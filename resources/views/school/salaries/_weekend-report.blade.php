@@ -29,7 +29,9 @@
                 @php
                     $weekendCents = $report['weekendCents'];
                     $totalCents = $report['payment']?->total_cents ?? ($report['salary']['total_cents'] ?? null);
-                    $weekendNet = $weekendCents === null || $totalCents === null ? null : min($weekendCents, $totalCents);
+                    $details = collect($report['payment']?->deduction_details ?? $report['salary']['deduction_details'] ?? []);
+                    $weekendNet = \App\Services\EmployeeSalaryDeductions::weekendNet($weekendCents, $totalCents, $details);
+                    $attendanceDeductions = $details->where('weekend', true);
                     $weekendDeduction = $weekendNet === null ? null : $weekendCents - $weekendNet;
                     $weekendWork = $report['weekendWork'];
                     $money = fn ($cents) => $cents === null ? '—' : '$'.\App\Support\Money::decimal($cents).' USD';
@@ -52,7 +54,14 @@
                     <td>{{ $weekendWork->sum('sessions') }}</td>
                     <td>{{ round($weekendWork->sum('hours'), 2) }}</td>
                     <td class="payroll-strip-amount">{{ $money($weekendCents) }}</td>
-                    <td class="payroll-strip-deduction">{{ $money($weekendDeduction) }}</td>
+                    <td class="payroll-strip-deduction">
+                        {{ $money($weekendDeduction) }}
+                        @foreach(['absence_cents' => __('Absent'), 'late_cents' => __('Late'), 'excused_cents' => __('Excused')] as $field => $label)
+                            @if($amount = $attendanceDeductions->sum($field))
+                                <div class="small">{{ $label }} {{ $money($amount) }}</div>
+                            @endif
+                        @endforeach
+                    </td>
                     <td class="payroll-strip-total">{{ $money($weekendNet) }}</td>
                 </tr>
         </tbody>
@@ -60,7 +69,7 @@
 </div>
 </section>
 @endforeach
-<p class="small text-secondary mt-2 mb-0" lang="km">ចំនួនវេន និងម៉ោងគិតតាមកាលវិភាគបច្ចុប្បន្ន។ ប្រាក់កាត់ត្រូវដកពីប្រាក់ខែថ្ងៃធ្វើការជាមុនសិន។</p>
+<p class="small text-secondary mt-2 mb-0" lang="km">ចំនួនវេន និងម៉ោងគិតតាមកាលវិភាគបច្ចុប្បន្ន។ ប្រាក់កាត់តាមវត្តមានចុងសប្តាហ៍ត្រូវដកពីប្រាក់ឈ្នួលចុងសប្តាហ៍។</p>
 @if($reports->contains(fn ($report) => $report['payment'] && $report['weekendCents'] === null))
     <p class="small text-secondary mb-0" lang="km">ការទូទាត់ចាស់ៗខ្លះអាចមិនមានកំណត់ត្រាប្រាក់ខែចុងសប្ដាហ៍ដាច់ដោយឡែក។</p>
 @endif

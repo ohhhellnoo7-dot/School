@@ -631,6 +631,36 @@ class EmployeeSalaryTest extends TestCase
         $this->get($weekday)->assertOk()->assertSee('$327.50 USD');
     }
 
+    public function test_weekend_absence_deducts_only_the_missed_session_from_weekend_pay(): void
+    {
+        $this->travelTo(Carbon::parse('2026-11-29 18:00:00'));
+        $admin = User::factory()->create(['role' => 'administrator']);
+        $teacher = $this->employee();
+        $this->profile($teacher, $admin);
+        $this->assignHours($teacher, 50);
+        foreach ([['07:00', '09:00'], ['13:00', '15:00']] as [$start, $end]) {
+            \Illuminate\Support\Facades\DB::table('teacher_working_periods')->insert([
+                'teacher_id' => $teacher->id, 'weekday' => 'Saturday',
+                'start_time' => $start, 'end_time' => $end, 'unavailable' => false,
+            ]);
+        }
+        TeacherAttendance::create([
+            'teacher_id' => $teacher->id, 'date' => '2026-11-28', 'status' => 'absent',
+            'program' => $teacher->program, 'recorded_by' => $teacher->id,
+        ]);
+        foreach (['Morning' => 'absent', 'Afternoon' => 'present'] as $session => $status) {
+            TeacherSessionAttendance::create([
+                'teacher_id' => $teacher->id, 'date' => '2026-11-28', 'session' => $session, 'status' => $status,
+            ]);
+        }
+
+        $report = ['teacher' => $teacher->id, 'month' => '2026-11'];
+        $this->actingAs($admin)->get(route('employee-salaries.teacher-reports', $report + ['report' => 'weekend']))
+            ->assertOk()->assertSeeInOrder(['$20.00 USD', '$2.50 USD', '$17.50 USD']);
+        $this->get(route('employee-salaries.teacher-reports', $report + ['report' => 'salary']))
+            ->assertOk()->assertSee('$327.50 USD')->assertDontSee('$2.50 USD');
+    }
+
     public function test_approved_weekend_settings_apply_per_teacher_and_preserve_earlier_rates(): void
     {
         $this->travelTo(Carbon::parse('2026-02-01'));

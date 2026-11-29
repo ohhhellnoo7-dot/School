@@ -9,7 +9,12 @@
     if ($slip === 'salary' && !empty($weekdayOnly)) {
         $fullSalary = $weekendCents === null ? null : ($payment ? $fullSalary - $weekendCents : $fullSalary);
         $baseSalary = $weekendCents === null ? null : $baseSalary - $weekendCents;
-        $netSalary = $weekendCents === null ? null : max(0, $netSalary - $weekendCents);
+        $weekendNet = \App\Services\EmployeeSalaryDeductions::weekendNet($weekendCents, $netSalary, $deductions);
+        $netSalary = $weekendNet === null ? null : $netSalary - $weekendNet;
+        if ($displaySalary) {
+            $displaySalary['deduction_cents'] -= $deductions->where('weekend', true)->sum('total_cents');
+        }
+        $deductions = $deductions->reject(fn ($detail) => !empty($detail['weekend']));
     }
     $money = fn ($cents) => $cents === null ? '—' : '$'.\App\Support\Money::decimal($cents).' USD';
     $gender = match (strtolower(trim($teacher->gender ?? ''))) {

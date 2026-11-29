@@ -100,11 +100,25 @@ class EmployeeSalaryDeductions
         $details = [];
         $total = 0;
         $freeExcuseUsed = [];
+        $weekend = null;
         foreach ($days as $date) {
             if ($date > $asOf->toDateString() || $date < $profile->service_started_on->toDateString()) continue;
             $day = $daily->first(fn ($r) => $r->date->toDateString() === $date);
             $custom = $overrides->filter(fn ($r) => $r->date->toDateString() === $date)->keyBy('session');
             $sessions = $scans->filter(fn ($r) => $r->date->toDateString() === $date)->keyBy('session');
+            if (Carbon::parse($date)->isWeekend()) {
+                $weekend ??= app(EmployeeSalaryCalculator::class)->weekendWorkPeriods([$profile->teacher_id])->get($profile->teacher_id, collect());
+                $month = substr($date, 0, 7);
+                $detail = $this->weekendDeduction($profile, $date, $weekend, $day, $custom, $sessions, $rates, !isset($freeExcuseUsed[$month]));
+                if ($detail) {
+                    if (in_array('excused', $detail['statuses'], true)) {
+                        $freeExcuseUsed[$month] = true;
+                    }
+                    $details[] = $detail;
+                    $total += $detail['total_cents'];
+                }
+                continue;
+            }
             $statuses = [];
             foreach (['Morning', 'Afternoon', 'Evening'] as $session) {
                 if ($session === 'Evening' && ! $profile->evening_sessions) continue;
@@ -141,5 +155,65 @@ class EmployeeSalaryDeductions
         $salary['total_cents'] = max(0, $salary['gross_cents'] - $total);
 
         return $salary;
+    }
+
+    private function weekendDeduction(EmployeeSalaryProfile $profile, string $date, Collection $periods, $day, Collection $overrides, Collection $scans, array $rates, bool $excuseAvailable): ?array
+    {
+        $attendanceDate = Carbon::parse($date);
+        $periods = $periods->where('weekday', $attendanceDate->format('l'));
+        $scheduledMinutes = TeacherManagementService::workingMinutes($periods);
+        if (!$scheduledMinutes || !$profile->teacher) {
+            return null;
+        }
+
+        $windows = app(TeacherScanAttendance::class)->sessions($profile->teacher, $date);
+        if ($windows->has('Weekend')) {
+            $windows = collect([
+                'Morning' => ['00:00', '12:00'],
+                'Afternoon' => ['12:00', config('classrooms.sessions.Evening.starts_at')],
+                'Evening' => [config('classrooms.sessions.Evening.starts_at'), '24:00'],
+            ]);
+        } else {
+            $windows = $windows->map(fn ($window) => [$window['start']->format('H:i'), $window['end']->format('H:i')]);
+        }
+
+        $statuses = [];
+        $minutesByStatus = [];
+        foreach ($windows as $session => [$start, $end]) {
+            $minutes = TeacherManagementService::workingMinutes($periods->map(fn ($period) => (object) [
+                'weekday' => $period->weekday, 'unavailable' => $period->unavailable,
+                'start_time' => max(substr($period->start_time, 0, 5), $start),
+                'end_time' => min(substr($period->end_time, 0, 5), $end),
+            ])->filter(fn ($period) => $period->start_time < $period->end_time));
+            if (!$minutes) {
+                continue;
+            }
+            $status = $overrides->get($session)?->status ?? $overrides->get('Weekend')?->status ?? $overrides->get('All')?->status
+                ?? ($day?->recorded_by !== $profile->teacher_id ? $day?->status : null)
+                ?? $scans->get($session)?->status ?? $scans->get('Weekend')?->status;
+            $statuses[$session] = $status;
+            $minutesByStatus[$status] = ($minutesByStatus[$status] ?? 0) + $minutes;
+        }
+
+        $setting = app(TeacherWeekendSalary::class)->settingsFor([$profile->teacher_id], $attendanceDate)->get($profile->teacher_id);
+        $dailyPay = min($scheduledMinutes, $setting->daily_minutes ?? $scheduledMinutes) * ($setting->hourly_cents ?? $rates['weekend_hourly']) / 60;
+        $payFor = fn ($status) => (int) round($dailyPay * min(1, ($minutesByStatus[$status] ?? 0) / $scheduledMinutes));
+        $absence = $payFor('absent');
+        $late = min($rates['late'], $payFor('late'), max(0, (int) round($dailyPay) - $absence));
+        $freeExcuse = $excuseAvailable && isset($minutesByStatus['excused']);
+        $excused = $freeExcuse ? 0 : min($rates['excused'], $payFor('excused'), max(0, (int) round($dailyPay) - $absence - $late));
+        $total = $absence + $late + $excused;
+
+        return $total || $freeExcuse ? ['date' => $date, 'statuses' => $statuses, 'absence_cents' => $absence,
+            'late_cents' => $late, 'excused_cents' => $excused, 'total_cents' => $total, 'free_excuse' => $freeExcuse, 'weekend' => true] : null;
+    }
+
+    public static function weekendNet(?int $gross, ?int $total, Collection $details): ?int
+    {
+        if ($gross === null || $total === null) {
+            return null;
+        }
+
+        return min($total, max(0, $gross - $details->where('weekend', true)->sum('total_cents')));
     }
 }
