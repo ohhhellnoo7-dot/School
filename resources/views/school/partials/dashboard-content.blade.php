@@ -360,7 +360,9 @@
     'attendanceTitle' => 'Teacher attendance report',
     'attendanceChartId' => 'teacherAttendanceChart',
     'attendanceActionUrl' => route('modules.index', ['module' => 'teachers', 'attendance_date' => $reportDate->toDateString(), 'attendance_session' => $attendanceSession]).'#teacher-attendance-records',
-    'attendanceScope' => ($attendanceSession ?: 'All sessions').' across all programs for the selected report date.',
+    'attendanceScope' => $reportDate->isWeekend()
+        ? __('Counts teachers scheduled to work on the selected weekend date.')
+        : ($attendanceSession ?: 'All sessions').' across all programs for the selected report date.',
 ])
 </div>
 @endif

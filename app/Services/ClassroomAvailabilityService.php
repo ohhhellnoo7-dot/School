@@ -46,8 +46,6 @@ class ClassroomAvailabilityService
             ? CarbonImmutable::instance($moment)->setTimezone($timezone)
             : CarbonImmutable::parse($moment, $timezone);
         $holiday = app(SchoolHolidayClosure::class)->holiday($selected);
-        $dailyTeacherStatuses = $holiday ? collect() : \App\Models\TeacherAttendance::whereDate('date', $selected->toDateString())->pluck('status', 'teacher_id');
-        $teacherAttendance = $dailyTeacherStatuses->filter(fn ($status) => in_array($status, ['absent', 'excused'], true));
         $activeStudies = \App\Models\TemporaryClassStudy::whereDate('date', $selected->toDateString())
             ->where('starts_at', '<=', $selected->format('H:i:s'))->where('ends_at', '>', $selected->format('H:i:s'))->get();
         $minute = ($selected->hour * 60) + $selected->minute;
@@ -71,6 +69,13 @@ class ClassroomAvailabilityService
             (! $scopeProgram || $lesson->schoolClass?->program === $scopeProgram) &&
             (! $scopeSession || $lesson->schoolClass?->session === $scopeSession) && ChineseEveningPeriod::matches($lesson, $period));
         $lessons = $holiday ? collect() : $weeklyLessons->where('day', $day);
+        if ($selected->isWeekend() && $selected->isToday() && in_array(auth()->user()?->role, ['administrator', 'teacher'], true)) {
+            app(TeacherScanAttendance::class)->refreshDate($selected->toDateString(), $lessons
+                ->reject(fn (Schedule $lesson) => $lesson->isRelaxation())
+                ->pluck('teacher_id')->filter()->unique()->values()->all());
+        }
+        $dailyTeacherStatuses = $holiday ? collect() : \App\Models\TeacherAttendance::whereDate('date', $selected->toDateString())->pluck('status', 'teacher_id');
+        $teacherAttendance = $dailyTeacherStatuses->filter(fn ($status) => in_array($status, ['absent', 'excused'], true));
         $weeklyBookings = ClassroomBooking::with('classGroup', 'classSession', 'teacher')
             ->when($scheduleDays !== null, fn ($query) => $query->whereIn('day_of_week', $scheduleDays))
             ->get()->filter(fn ($booking) => (! $scopeProgram || $booking->classGroup?->program === $scopeProgram) && (! $scopeSession || $booking->classSession?->session === $scopeSession) && ChineseEveningPeriod::matches($booking, $period))->groupBy('classroom_id');
@@ -208,7 +213,8 @@ class ClassroomAvailabilityService
                 // Room membership comes from the full weekly timetable, even on non-teaching days.
                 $assignedLessons = $lessonsByRoom->get($classroom->id) ?? collect();
                 $assignedBookings = $weeklyBookings->get($classroom->id) ?? collect();
-                return compact('classroom', 'status', 'current', 'next', 'roomLessons', 'programs', 'programDetails', 'cardProgramDetails', 'assignedLessons', 'assignedBookings', 'holiday') + $activity;
+                $weekendTeacherStatuses = $dailyTeacherStatuses->only($assignedLessons->where('day', $day)->pluck('teacher_id')->filter()->all());
+                return compact('classroom', 'status', 'current', 'next', 'roomLessons', 'programs', 'programDetails', 'cardProgramDetails', 'assignedLessons', 'assignedBookings', 'holiday', 'weekendTeacherStatuses') + $activity;
             })
             ->filter(fn (array $entry) => $this->matchesFilters($entry, $filters))
             ->values();

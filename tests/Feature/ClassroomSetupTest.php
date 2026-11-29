@@ -375,7 +375,21 @@ class ClassroomSetupTest extends TestCase
 
         $weekendRoom = route('classrooms.index', ['class_days' => 'weekend', 'academic_year' => '2026-2027']);
         $this->post(route('classrooms.store'), $data)->assertSessionHasNoErrors()->assertRedirect($weekendRoom.'#classroom-view');
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-11-29 06:55'));
         $this->get($weekendRoom)->assertOk()->assertSee('Chea Sovann')->assertSee('Sunday · 07:00–10:00');
+        $sunday = $weekendRoom.'&date=2026-11-29';
+        $this->get($sunday)->assertOk()->assertSee('room-teacher-attendance is-unmarked', false);
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-11-29 07:30'));
+        $this->get($sunday)->assertOk()->assertSee('room-teacher-attendance is-absent', false);
+        $attendance = \App\Models\TeacherAttendance::where('teacher_id', $f['teacher']->id)->whereDate('date', '2026-11-29')->sole();
+        $attendance->recorded_by = $f['admin']->id;
+        foreach (['present', 'absent', 'late', 'excused'] as $status) {
+            $attendance->fill(['status' => $status])->save();
+            $this->get($sunday)->assertOk()->assertSee('room-teacher-attendance is-'.$status, false);
+            $this->get(route('dashboard', ['date' => '2026-11-29']))->assertOk()
+                ->assertViewHas('teacherAttendanceCounts', fn ($counts) => $counts->get($status) === 1)
+                ->assertViewHas('teacherAttendanceTotal', 1);
+        }
         foreach ($expected as $index => [$day, $start, $end]) {
             $this->assertDatabaseHas('schedules', [
                 'subject_id' => $subjects[$index]->id, 'day' => $day, 'starts_at' => $start, 'ends_at' => $end,

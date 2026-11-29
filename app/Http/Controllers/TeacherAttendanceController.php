@@ -213,7 +213,7 @@ class TeacherAttendanceController extends Controller
         return view('school.attendance.teachers', $this->data($request));
     }
 
-    public function data(Request $request, bool $embedded = false): array {
+    public function data(Request $request, bool $embedded = false, bool $scheduledWeekendOnly = false): array {
         abort_unless(in_array($request->user()->role, ['administrator', 'teacher']), 403);
         $prefix = $embedded ? 'attendance_' : '';
         $session = AttendanceSession::selected($request, $prefix.'session');
@@ -238,6 +238,10 @@ class TeacherAttendanceController extends Controller
             ->when($filters['program'] ?? null, fn ($q, $program) => $q->where(fn ($scope) => $scope->where('program', $program)->orWhereIn('id', $records->keys())))
             ->when($filters['search'] ?? null, fn ($q, $search) => $q->where(fn ($q) => $q->where('name', 'like', '%'.$search.'%')->orWhere('email', 'like', '%'.$search.'%')))
             ->orderBy('name')->get();
+        $reportDay = \Illuminate\Support\Carbon::parse($date);
+        if ($scheduledWeekendOnly && $reportDay->isWeekend()) {
+            $teachers = $teachers->whereIn('id', $this->weekendTeacherIds($reportDay, $session));
+        }
         $records = $records->only($teachers->pluck('id')->all());
         if ($session) {
             $sessionRecords = \App\Models\TeacherSessionAttendance::whereDate('date', $date)
@@ -263,9 +267,12 @@ class TeacherAttendanceController extends Controller
                 ->when($filters['program'] ?? null, fn ($q, $program) => $q->where('program', $program))
                 ->when($filters['search'] ?? null, fn ($q, $search) => $q->whereHas('teacher', fn ($q) => $q->where(fn ($q) => $q->where('name', 'like', '%'.$search.'%')->orWhere('email', 'like', '%'.$search.'%'))))
                 ->get()->groupBy(fn ($record) => $record->date->toDateString());
-            $trend = collect(range(6, 0))->map(function ($offset) use ($end, $history, $closure) {
+            $trend = collect(range(6, 0))->map(function ($offset) use ($end, $history, $closure, $session, $scheduledWeekendOnly) {
                 $day = $end->copy()->subDays($offset);
                 $daily = $history->get($day->toDateString(), collect());
+                if ($scheduledWeekendOnly && $day->isWeekend() && $daily->isNotEmpty()) {
+                    $daily = $daily->whereIn('teacher_id', $this->weekendTeacherIds($day, $session));
+                }
                 return ['date' => $day->toDateString(), 'label' => $day->format('D'), 'recorded' => $daily->count(), 'holiday' => $closure->holiday($day),
                     'rate' => $daily->isEmpty() ? null : (int) round($daily->where('status', 'present')->count() / $daily->count() * 100)];
             });
@@ -283,6 +290,26 @@ class TeacherAttendanceController extends Controller
         $workingHours = DB::table('teacher_working_periods')->whereIn('teacher_id', $teachers->pluck('id'))->where('unavailable', false)->orderBy('start_time')->get()->groupBy('teacher_id')->map(fn ($periods) => $periods->map(fn ($p) => substr($p->start_time, 0, 5).'–'.substr($p->end_time, 0, 5))->unique()->join(', '));
         return compact('teachers', 'records', 'counts', 'total', 'date', 'workingHours', 'filters', 'embedded', 'prefix', 'insights', 'holiday');
     }
+
+    private function weekendTeacherIds(\Illuminate\Support\Carbon $date, ?string $session): \Illuminate\Support\Collection
+    {
+        $day = $date->englishDayOfWeek;
+        $ids = \App\Models\Schedule::where('day', $day)
+            ->forAcademicYear($date->year.'-'.($date->year + 1))
+            ->where(fn ($query) => $query->whereNull('entry_type')->orWhere('entry_type', \App\Models\Schedule::TYPE_ACADEMIC))
+            ->when($session, fn ($query) => $query->whereHas('schoolClass', fn ($classes) => $classes->where('session', $session)))
+            ->whereNotNull('teacher_id')->distinct()->pluck('teacher_id');
+
+        if ($session) {
+            return $ids;
+        }
+
+        $working = DB::table('teacher_working_periods')->where('weekday', $day)->get()->groupBy('teacher_id')
+            ->filter(fn ($periods) => \App\Services\TeacherManagementService::workingMinutes($periods) > 0);
+
+        return $ids->merge($working->keys())->unique();
+    }
+
     public function store(Request $request) {
         abort_unless($request->user()->role === 'administrator', 403);
         $data = $request->validate([

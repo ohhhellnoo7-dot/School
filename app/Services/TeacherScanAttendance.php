@@ -25,21 +25,43 @@ class TeacherScanAttendance
 
     public function sessions(User $teacher, string $date): Collection
     {
-        if (Carbon::parse($date)->isWeekend() || app(SchoolHolidayClosure::class)->holiday($date)) {
+        if (app(SchoolHolidayClosure::class)->holiday($date)) {
             return collect();
         }
 
-        $settings = \App\Models\AttendanceSessionSetting::where('updated_at', '<=', Carbon::parse($date)->endOfDay())->get()->keyBy('session');
-        return Schedule::with('schoolClass')->where('teacher_id', $teacher->id)
-            ->where('day', Carbon::parse($date)->format('l'))
+        $day = Carbon::parse($date);
+        $settings = \App\Models\AttendanceSessionSetting::where('updated_at', '<=', $day->copy()->endOfDay())->get()->keyBy('session');
+        $sessions = Schedule::with('schoolClass')->where('teacher_id', $teacher->id)
+            ->where('day', $day->format('l'))
             ->where(fn ($q) => $q->whereNull('entry_type')->orWhere('entry_type', Schedule::TYPE_ACADEMIC))
+            ->when($day->isWeekend(), fn ($query) => $query->forAcademicYear($day->year.'-'.($day->year + 1)))
             ->get()->filter(fn ($lesson) => $lesson->schoolClass?->session)
             ->groupBy(fn ($lesson) => $lesson->schoolClass->session)
-            ->map(fn ($lessons, $session) => [
-                'start' => Carbon::parse($date.' '.($settings->get($session)?->starts_at ?? $lessons->min('starts_at'))),
-                'end' => Carbon::parse($date.' '.($settings->get($session)?->ends_at ?? $lessons->max('ends_at'))),
-                'grace_minutes' => $settings->get($session)?->grace_minutes ?? 10,
-            ]);
+            ->map(function ($lessons, $session) use ($date, $day, $settings) {
+                $setting = $settings->get($session);
+                $hours = $day->isWeekend() ? null : $setting;
+                return [
+                    'start' => Carbon::parse($date.' '.($hours?->starts_at ?? $lessons->min('starts_at'))),
+                    'end' => Carbon::parse($date.' '.($hours?->ends_at ?? $lessons->max('ends_at'))),
+                    'grace_minutes' => $setting?->grace_minutes ?? 10,
+                ];
+            });
+
+        if (! $day->isWeekend() || $sessions->isNotEmpty()) {
+            return $sessions;
+        }
+
+        $periods = app(TeacherManagementService::class)->periods($teacher)->where('weekday', $day->format('l'));
+        if (TeacherManagementService::workingMinutes($periods) === 0) {
+            return collect();
+        }
+
+        $working = $periods->where('unavailable', false);
+        return collect(['Weekend' => [
+            'start' => Carbon::parse($date.' '.$working->min('start_time')),
+            'end' => Carbon::parse($date.' '.$working->max('end_time')),
+            'grace_minutes' => 10,
+        ]]);
     }
 
     public function scan(User $teacher): array
@@ -78,7 +100,10 @@ class TeacherScanAttendance
             User::whereKey($teacher->id)->lockForUpdate()->firstOrFail();
             $existing = TeacherAttendance::where('teacher_id', $teacher->id)->whereDate('date', $date)->first();
             if ($existing?->status === 'excused') return;
-            foreach ($this->sessions($teacher, $date) as $session => $times) {
+            // Avoid generating absences retroactively for weekends before scans were enabled.
+            $pastWeekend = Carbon::parse($date)->isWeekend() && $date < today()->toDateString();
+            $sessions = $pastWeekend ? collect() : $this->sessions($teacher, $date);
+            foreach ($sessions as $session => $times) {
                 if (now()->gt($times['start']->copy()->addMinutes($times['grace_minutes']))) {
                     TeacherSessionAttendance::firstOrCreate([
                         'teacher_id' => $teacher->id, 'date' => $date, 'session' => $session,
@@ -143,10 +168,11 @@ class TeacherScanAttendance
         };
     }
 
-    public function refreshDate(string $date): void
+    public function refreshDate(string $date, ?array $teacherIds = null): void
     {
         if ($date > today()->toDateString() || app(SchoolHolidayClosure::class)->holiday($date)) return;
         User::where('role', 'teacher')->where(fn ($q) => $q->where('status', 'active')->orWhereNull('status'))
+            ->when($teacherIds !== null, fn ($query) => $query->whereKey($teacherIds))
             ->each(fn ($teacher) => $this->refresh($teacher, $date));
     }
 }

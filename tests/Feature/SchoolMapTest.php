@@ -19,22 +19,56 @@ class SchoolMapTest extends TestCase
         $this->travelTo(\Illuminate\Support\Carbon::parse('2026-11-20 10:00', config('classrooms.timezone')));
     }
 
-    public function test_weekend_work_scans_do_not_record_attendance(): void
+    public function test_weekend_work_scans_require_scheduled_work(): void
     {
         [$admin, , $scan] = $this->siteAndScan();
         $teacher = User::factory()->create(['role' => 'teacher', 'status' => 'active']);
         foreach (['2026-11-21', '2026-11-22'] as $date) {
             $this->travelTo(\Illuminate\Support\Carbon::parse($date.' 11:34', config('classrooms.timezone')));
             $scan['sampled_at'] = now()->toIso8601String();
-            foreach (['check_in', 'check_out'] as $action) {
-                $this->actingAs($teacher)->postJson(route('school.map.scan'), $scan + ['action' => $action])
-                    ->assertUnprocessable()->assertJsonPath('success', false)->assertJsonPath('reason', 'weekend');
-            }
+            $this->actingAs($teacher)->postJson(route('school.map.scan'), $scan)
+                ->assertUnprocessable()->assertJsonPath('success', false)->assertJsonPath('reason', 'weekend');
+            $this->postJson(route('school.map.scan'), $scan + ['action' => 'check_out'])->assertUnprocessable();
             $this->actingAs($admin)->postJson(route('school.map.scan'), $scan)->assertOk()->assertJsonPath('test_only', true);
         }
         $this->assertDatabaseCount('teacher_attendances', 0);
         $this->assertDatabaseCount('teacher_session_attendances', 0);
         $this->assertDatabaseCount('school_location_check_ins', 0);
+    }
+
+    public function test_weekend_scans_record_saturday_lessons_and_sunday_work_periods(): void
+    {
+        [$admin, , $scan] = $this->siteAndScan();
+        User::factory()->create(['role' => 'teacher', 'status' => 'active']);
+        $teacher = User::factory()->create(['role' => 'teacher', 'status' => 'active', 'program' => 'English']);
+        $class = \App\Models\SchoolClass::create(['name' => 'Weekend English', 'section' => 'A', 'session' => 'Morning']);
+        \App\Models\Schedule::create([
+            'teacher_id' => $teacher->id, 'school_class_id' => $class->id, 'day' => 'Saturday',
+            'starts_at' => '09:00', 'ends_at' => '11:00', 'room' => 'A',
+        ]);
+        \Illuminate\Support\Facades\DB::table('teacher_working_periods')->insert([
+            'teacher_id' => $teacher->id, 'weekday' => 'Sunday', 'start_time' => '09:00', 'end_time' => '11:00', 'unavailable' => false,
+        ]);
+
+        foreach (['2026-11-21' => 'Morning', '2026-11-22' => 'Weekend'] as $date => $session) {
+            $this->travelTo(now()->parse($date.' 09:05'));
+            $scan['sampled_at'] = now()->toIso8601String();
+            $this->actingAs($teacher)->postJson(route('school.map.scan'), $scan)
+                ->assertOk()->assertJsonPath('status', 'present')->assertJsonPath('session', $session);
+            $this->postJson(route('school.map.scan'), $scan + ['action' => 'check_out'])->assertUnprocessable();
+
+            $this->travelTo(now()->parse($date.' 11:05'));
+            $scan['sampled_at'] = now()->toIso8601String();
+            $this->postJson(route('school.map.scan'), $scan + ['action' => 'check_out'])
+                ->assertOk()->assertJsonPath('action', 'check_out')->assertJsonPath('session', $session);
+
+            $this->actingAs($admin)->get(route('dashboard'))
+                ->assertOk()->assertViewHas('teacherAttendanceCounts', fn ($counts) => $counts->get('present') === 1)
+                ->assertViewHas('teacherAttendanceTotal', 1);
+        }
+
+        $this->assertDatabaseCount('teacher_attendances', 2);
+        $this->assertDatabaseCount('school_location_check_ins', 2);
     }
 
     public function test_only_administrators_can_edit_saved_location_radius(): void

@@ -262,7 +262,11 @@ class DashboardController extends Controller
         $finance = $canViewFees ? (app(\App\Services\SchoolFinanceService::class)->summary((clone $fees)->with(['adjustments', 'payments'])->get())['USD'] ?? []) : [];
         $months = collect(range(5, 0))->map(fn ($i) => now()->startOfMonth()->subMonths($i));
         $dashboardAttendance = $user->role === 'administrator'
-            ? app(TeacherAttendanceController::class)->data($request->duplicate(['attendance_date' => $reportDate->toDateString(), 'attendance_session' => $attendanceSession]), true)
+            ? app(TeacherAttendanceController::class)->data(
+                $request->duplicate(['attendance_date' => $reportDate->toDateString(), 'attendance_session' => $attendanceSession]),
+                embedded: true,
+                scheduledWeekendOnly: true,
+            )
             : null;
         $teacherAttendanceCounts = $dashboardAttendance['counts'] ?? collect();
         $teacherAttendanceTotal = $dashboardAttendance['total'] ?? 0;

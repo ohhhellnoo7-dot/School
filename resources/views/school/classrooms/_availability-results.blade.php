@@ -179,6 +179,9 @@
                                     <i class="bi bi-person-badge" aria-hidden="true"></i>
                                     <div>
                                         <strong>{{ $scheduled->teacher?->name ?? __('Teacher unassigned') }}</strong>
+                                        @if(in_array(auth()->user()->role, ['administrator', 'teacher'], true) && $moment->isWeekend() && ! $entry['holiday'] && $scheduled->teacher && $classLessons->contains('day', $moment->englishDayOfWeek))
+                                            @include('school.classrooms._teacher-attendance-badge', ['teacherAttendanceStatus' => $entry['weekendTeacherStatuses']->get($scheduled->teacher_id, 'unmarked')])
+                                        @endif
                                         @foreach($hoursByDay->groupBy(fn ($hours) => $hours, preserveKeys: true) as $hours => $days)
                                             <small class="d-block">{{ $days->keys()->join(' / ') }} · {{ $hours }}</small>
                                         @endforeach

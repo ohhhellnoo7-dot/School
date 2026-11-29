@@ -142,14 +142,6 @@ class SchoolMapController extends Controller
                 'message' => $closure->message($holiday),
             ], 422);
         }
-        if ($request->user()->role === 'teacher' && today(config('classrooms.timezone'))->isWeekend()) {
-            return response()->json([
-                'success' => false,
-                'reason' => 'weekend',
-                'teacher_name' => $request->user()->name,
-                'message' => 'Work scans are available Monday through Friday. No attendance was recorded today.',
-            ], 422);
-        }
         $data = $request->validate([
             'latitude' => 'required|numeric|between:-90,90',
             'longitude' => 'required|numeric|between:-180,180',
@@ -197,6 +189,7 @@ class SchoolMapController extends Controller
             $teacher = User::whereKey($request->user()->id)->lockForUpdate()->firstOrFail();
             abort_unless(in_array($teacher->status, [null, 'active'], true), 403);
             $scanService = app(\App\Services\TeacherScanAttendance::class);
+            $today = today();
             if (($data['action'] ?? 'check_in') === 'check_out') {
                 $scan = $scanService->checkout($teacher, [
                     'checkout_location_id' => $location->id,
@@ -213,7 +206,7 @@ class SchoolMapController extends Controller
                     'message' => __('You are excused today. No check-in is needed.'),
                 ], 422);
             }
-            if ($scanService->sessions($teacher, today()->toDateString())->isNotEmpty()) {
+            if ($scanService->sessions($teacher, $today->toDateString())->isNotEmpty()) {
                 $scan = $scanService->scan($teacher);
                 if (! $scan['success']) return response()->json($result + $scan, 422);
                 if ($scan['fresh']) {
@@ -229,6 +222,14 @@ class SchoolMapController extends Controller
                 if ($savedLocation) $result['location_name'] = $savedLocation;
                 unset($scan['attendance'], $scan['fresh'], $scan['session_record_id']);
                 return response()->json($result + $scan + ['teacher_name' => $teacher->name, 'teacher_number' => $teacher->profile_number, 'timezone' => config('app.timezone')]);
+            }
+            if ($today->isWeekend()) {
+                return response()->json($result + [
+                    'success' => false,
+                    'reason' => 'weekend',
+                    'teacher_name' => $teacher->name,
+                    'message' => 'You have no scheduled work today.',
+                ], 422);
             }
             if (! $attendance) {
                 $attendance = TeacherAttendance::create([
