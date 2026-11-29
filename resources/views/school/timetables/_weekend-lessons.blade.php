@@ -22,7 +22,7 @@
                         @foreach($weekendDays as $day)
                             <td class="timetable-hour-cell day-{{ strtolower($day) }}">
                                 @forelse($lessons->where('day', $day) as $entry)
-                                    @include('school.timetables.lesson')
+                                    @include('school.timetables.lesson', ['showLessonDetails' => true])
                                 @empty
                                     <span class="text-secondary">{{ __('No lesson scheduled') }}</span>
                                 @endforelse
