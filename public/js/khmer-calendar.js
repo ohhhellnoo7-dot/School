@@ -59,7 +59,7 @@
         }
     }
 
-    function renderDayPreview(key, label, date, weekend) {
+    function renderDayPreview(key, label, date) {
         const row = calendar.closest('.dashboard-feature-row');
         const slot = row?.querySelector('[data-calendar-holiday-slot]');
         if (!slot) return;
@@ -72,7 +72,7 @@
         slot.querySelector('[data-calendar-day-preview]')?.remove();
         if (!showPreview) return;
 
-        const template = slot.querySelector(label ? '[data-calendar-holiday-template]' : '[data-calendar-weekend-template]');
+        const template = slot.querySelector(label ? '[data-calendar-holiday-template]' : '[data-calendar-schedule-template]');
         const preview = template.content.firstElementChild.cloneNode(true);
         preview.dataset.calendarDayPreview = '';
         const time = preview.querySelector('time');
@@ -80,13 +80,7 @@
         time.textContent = fullDateLabel.format(date);
         if (!label) {
             slot.append(preview);
-            if (weekend) {
-                preview.querySelector('img').src = date.getUTCDay() === 0 ? template.dataset.sundayArt : template.dataset.saturdayArt;
-            } else {
-                preview.querySelector('h2').textContent = template.dataset.scheduleLabel;
-                preview.querySelector('.teacher-weekend').remove();
-                loadTeachingSchedule(template, preview, dateKey);
-            }
+            loadTeachingSchedule(template, preview, dateKey);
             return;
         }
 
@@ -120,7 +114,7 @@
         selectedHoliday.querySelector('p').textContent = holiday || '';
         selectedHoliday.hidden = !holiday;
         selectedWeekend.hidden = Boolean(holiday) || !weekend;
-        renderDayPreview(key, holiday, date, weekend);
+        renderDayPreview(key, holiday, date);
         for (const button of body.querySelectorAll('button')) {
             button.setAttribute('aria-pressed', Number(button.dataset.calendarDay) === day);
         }

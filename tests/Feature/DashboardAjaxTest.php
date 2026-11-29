@@ -144,7 +144,7 @@ class DashboardAjaxTest extends TestCase
 
         $this->actingAs($teacher)->get('/dashboard')->assertOk()
             ->assertSee('src="'.asset('images/teacher-weekend.png').'"', false)
-            ->assertSee('data-calendar-weekend-template', false)
+            ->assertSee('data-calendar-schedule-template', false)
             ->assertSee('data-selected-weekend', false);
         $html = $this->getJson('/dashboard/data')->assertOk()->json('html');
         $this->assertStringContainsString('src="'.asset('images/teacher-weekend.png').'"', $html);
@@ -172,7 +172,7 @@ class DashboardAjaxTest extends TestCase
         $this->assertStringNotContainsString('src="'.asset('images/teacher-weekend.png').'"', $html);
     }
 
-    public function test_selected_weekday_shows_the_signed_in_teachers_periods_and_excludes_holidays(): void
+    public function test_selected_date_shows_the_signed_in_teachers_periods_and_excludes_holidays(): void
     {
         $this->seed(SchoolSeeder::class);
         $teacher = User::where('email', 'teacher@school.test')->firstOrFail();
@@ -187,6 +187,16 @@ class DashboardAjaxTest extends TestCase
         $this->get('/dashboard/teaching-schedule?date=2026-11-04')
             ->assertOk()->assertSee('You have no teaching periods scheduled for this date.');
         $this->get('/dashboard/teaching-schedule?date=2026-11-24')->assertNotFound();
+
+        $periods->where('day', 'Tuesday')->firstOrFail()->update(['day' => 'Saturday', 'room' => 'Saturday preview room']);
+        Schedule::where('teacher_id', '!=', $teacher->id)->update(['day' => 'Sunday', 'room' => 'Other teacher weekend room']);
+
+        $this->get('/dashboard/teaching-schedule?date=2026-11-28')
+            ->assertOk()->assertSee('Saturday, November 28, 2026')->assertSee('Saturday preview room')
+            ->assertDontSee('teacher-weekend.png');
+        $this->get('/dashboard/teaching-schedule?date=2026-11-29')
+            ->assertOk()->assertSee('Sunday, November 29, 2026')->assertSee('teacher-weekend-sunday.png')
+            ->assertDontSee('Other teacher weekend room')->assertDontSee('Saturday preview room');
     }
 
     public function test_teacher_dashboard_replaces_scheduled_periods_with_the_calendar_holiday(): void
@@ -276,6 +286,7 @@ class DashboardAjaxTest extends TestCase
         $this->assertStringNotContainsString('Outside Teacher Scope was marked absent.', $html);
         $this->assertStringNotContainsString('Linked Teacher Child arrived', $html);
         $childHtml = $this->getJson('/dashboard/data?attendance_scope=children')->assertOk()->json('html');
+        $this->assertStringContainsString('>My children</a>', $childHtml);
         $this->assertStringContainsString('Linked Teacher Child arrived late.', $childHtml);
         $this->assertStringContainsString('Linked Teacher Child arrived on time.', $childHtml);
         $this->assertStringNotContainsString('Attendance Feed Student arrived', $childHtml);
@@ -290,6 +301,15 @@ class DashboardAjaxTest extends TestCase
             ->assertSee($student->name.' arrived late.')->assertDontSee('Sat, Nov 21')->assertDontSee('Outside Teacher Scope');
         $this->get(route('attendance.student-history', ['week' => '2026-11-16', 'attendance_scope' => 'children']))->assertOk()
             ->assertSee('Linked Teacher Child arrived late.')->assertDontSee('Attendance Feed Student arrived');
+
+        Student::where('parent_id', $teacher->id)->update(['parent_id' => null]);
+        $this->get('/dashboard?attendance_scope=children')->assertOk()
+            ->assertSee('Attendance Feed Student arrived on time.')->assertDontSee('>My children</a>', false);
+        $html = $this->getJson('/dashboard/data?attendance_scope=children')->assertOk()->json('html');
+        $this->assertStringContainsString('Attendance Feed Student arrived on time.', $html);
+        $this->assertStringNotContainsString('>My children</a>', $html);
+        $this->get(route('attendance.student-history', ['week' => '2026-11-16', 'attendance_scope' => 'children']))->assertOk()
+            ->assertSee('Attendance Feed Student arrived late.')->assertDontSee('>My children</a>', false);
     }
 
     public function test_family_notices_start_three_days_ahead_and_show_one_current_weekday_status(): void

@@ -2,9 +2,10 @@
     @include('school.timetables._parent-lesson')
 @else
 @php($mutedSubject = !empty($subjectSearch) && $entry->subject?->name !== $subjectSearch)
+@php($subjectName = $entry->subject?->name ?? __('Missing subject'))
 <article data-lesson-id="{{ $entry->id }}" class="shared-lesson {{ $mutedSubject ? 'lesson-other-subject' : '' }} {{ \App\Services\TeacherManagementService::duration($entry->starts_at,$entry->ends_at) === 120 ? 'two-hour-entry' : '' }}">
 @if($mutedSubject)<span class="lesson-other-subject-label">{{ __('Busy · Other subject') }}</span>@endif
-<strong class="shared-lesson-title"><i class="bi bi-{{ $entry->isRelaxation() ? 'cup-hot' : 'book' }}" aria-hidden="true"></i><span>{{ $entry->isRelaxation() ? __('Relaxation Period') : ($entry->subject?->name ?? __('Missing subject')) }}</span></strong>
+<strong class="shared-lesson-title"><i class="bi bi-{{ $entry->isRelaxation() ? 'cup-hot' : 'book' }}" aria-hidden="true"></i><span>{{ $entry->isRelaxation() ? __('Relaxation Period') : (($labelSubject ?? false) && $entry->subject ? __('Subject: :name', ['name' => $subjectName]) : $subjectName) }}</span></strong>
 @if($continuation ?? false)<span class="lesson-continuation">{{ __('Continued lesson') }}</span>@endif
 <p><i class="bi bi-clock" aria-hidden="true"></i><span>{{ __($entry->day) }} {{ substr($entry->starts_at,0,5) }}–{{ substr($entry->ends_at,0,5) }}</span></p>
 <p><i class="bi bi-journal" aria-hidden="true"></i><span>{{ $entry->schoolClass?->label }}</span></p><p><i class="bi bi-person" aria-hidden="true"></i><span>{{ $entry->isRelaxation() ? __('Room reserved for cohort · No teacher-led lesson') : ($entry->teacher?->name ?? __('Missing teacher')) }}</span></p>

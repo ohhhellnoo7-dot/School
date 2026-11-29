@@ -31,7 +31,7 @@ class DashboardController extends Controller
     {
         $data = $request->validate(['date' => ['required', 'date_format:Y-m-d']]);
         $date = Carbon::parse($data['date']);
-        abort_if($date->isWeekend() || $holidays->calendarHolidayKey($date), 404);
+        abort_if($holidays->calendarHolidayKey($date), 404);
 
         return response()->view('school.partials.today-teaching-periods', [
             'teachingScheduleDate' => $date,
@@ -224,10 +224,12 @@ class DashboardController extends Controller
             'attendance_scope' => 'nullable|in:students,children',
         ]);
         $weekStart = Carbon::parse($validated['week'] ?? today()->toDateString())->startOfWeek(Carbon::MONDAY);
-        $attendanceScope = $validated['attendance_scope'] ?? 'students';
-        $records = $this->attendanceMessages($request->user(), $weekStart, $attendanceScope);
+        $teacher = $request->user();
+        $hasLinkedChildren = $teacher->children()->exists();
+        $attendanceScope = $hasLinkedChildren ? ($validated['attendance_scope'] ?? 'students') : 'students';
+        $records = $this->attendanceMessages($teacher, $weekStart, $attendanceScope);
 
-        return response()->view('school.attendance.weekly-history', compact('weekStart', 'records', 'attendanceScope'))
+        return response()->view('school.attendance.weekly-history', compact('weekStart', 'records', 'attendanceScope', 'hasLinkedChildren'))
             ->header('Cache-Control', 'no-store, private');
     }
 
@@ -255,7 +257,9 @@ class DashboardController extends Controller
         $user = $request->user();
         $isParent = $user->role === 'parent';
         $validated = $request->validate(['date' => 'nullable|date_format:Y-m-d', 'attendance_scope' => 'nullable|in:students,children']);
-        $attendanceScope = $validated['attendance_scope'] ?? 'students';
+        $staffChildCount = in_array($user->role, User::STAFF_ROLES, true) ? $user->children()->count() : 0;
+        $hasLinkedChildren = $staffChildCount > 0;
+        $attendanceScope = $hasLinkedChildren ? ($validated['attendance_scope'] ?? 'students') : 'students';
         $today = today();
         $teachingHoliday = $user->role === 'teacher' ? app(SchoolHolidayClosure::class)->calendarHolidayKey($today) : null;
         $attendanceWeekStart = $today->copy()->startOfWeek(Carbon::MONDAY);
@@ -320,12 +324,13 @@ class DashboardController extends Controller
             'attendanceSession' => $attendanceSession,
             'attendanceWeekStart' => $attendanceWeekStart,
             'attendanceScope' => $attendanceScope,
+            'hasLinkedChildren' => $hasLinkedChildren,
             'attendanceMessages' => $user->role === 'teacher' ? $this->attendanceMessages($user, $attendanceWeekStart, $attendanceScope) : collect(),
             'monthlyAttendance' => $monthlyAttendance,
             'attendanceStudentCount' => (clone $attendanceStudents)->count(),
             'teacherRecordedCount' => $teacherAttendanceCounts->sum(),
             'parentChildNames' => $user->role === 'parent' ? (clone $students)->limit(2)->pluck('name') : collect(),
-            'staffChildCount' => in_array($user->role, User::STAFF_ROLES, true) ? $user->children()->count() : 0,
+            'staffChildCount' => $staffChildCount,
             'reportDate' => $reportDate,
             'programBreakdowns' => $programBreakdowns,
             'todayClasses' => $user->role === 'student' && ! app(SchoolHolidayClosure::class)->holiday(today()) ? SchoolModules::query('schedules', $user)->with('subject')->where('day', today()->format('l'))->orderBy('starts_at')->get() : collect(),

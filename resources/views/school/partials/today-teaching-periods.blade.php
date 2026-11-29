@@ -1,5 +1,6 @@
 @php
     $isSchedulePreview = isset($teachingScheduleDate);
+    $scheduleDate = $teachingScheduleDate ?? today();
 @endphp
 <section class="panel h-100 teacher-schedule-panel" aria-labelledby="today-teaching-periods-title">
     <div class="panel-header">
@@ -7,7 +8,7 @@
             <span class="teacher-schedule-icon" aria-hidden="true"><i class="bi bi-calendar2-check"></i></span>
             <div>
                 <h2 id="today-teaching-periods-title">{{ $isSchedulePreview ? __('Teaching schedule') : __('Today’s teaching schedule') }}</h2>
-                <p>{{ ($teachingScheduleDate ?? today())->translatedFormat('l, F j, Y') }}</p>
+                <p>{{ $scheduleDate->translatedFormat('l, F j, Y') }}</p>
             </div>
         </div>
         <a class="text-link" href="{{ route('teachers.schedule', auth()->id()) }}">{{ __('Full schedule') }} <i class="bi bi-arrow-right ms-1" aria-hidden="true"></i></a>
@@ -18,8 +19,8 @@
             @if($todayTeacherExcuse->notes)<span>· {{ $todayTeacherExcuse->notes }}</span>@endif
         </div>
     @endif
-    @if(!$isSchedulePreview && $todayTeachingPeriods->isEmpty() && !$todayTeacherExcuse && today()->isWeekend())
-        @include('school.partials.teaching-weekend', ['sunday' => today()->isSunday()])
+    @if($todayTeachingPeriods->isEmpty() && !$todayTeacherExcuse && $scheduleDate->isWeekend())
+        @include('school.partials.teaching-weekend', ['sunday' => $scheduleDate->isSunday()])
     @elseif($todayTeachingPeriods->isEmpty())
         <p class="empty-state p-3 mb-0">{{ $isSchedulePreview ? __('You have no teaching periods scheduled for this date.') : __('You have no teaching periods scheduled today.') }}</p>
     @else
@@ -101,7 +102,7 @@
                                 @if($period->subject)
                                     <small class="d-flex align-items-center gap-2 text-secondary">
                                         <span class="text-primary">@include('school.partials.subject-icon', ['name' => $period->subject->name])</span>
-                                        <span>{{ $period->subject->name }}</span>
+                                        <span>{{ $scheduleDate->isWeekend() ? __('Subject: :name', ['name' => $period->subject->name]) : $period->subject->name }}</span>
                                     </small>
                                 @endif
                                 @if($class && !$isSchedulePreview)
