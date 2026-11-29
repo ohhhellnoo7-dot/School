@@ -94,6 +94,10 @@
                 </p>
             </header>
             @if($filters['report'] === 'weekend')
+                <div class="d-flex flex-wrap align-items-center gap-2 mb-3 d-print-none">
+                    <span class="small text-secondary">{{ __('Weekend work is included in payroll on the first of the following month.') }}</span>
+                    @include('school.salaries._withdrawal-button')
+                </div>
                 @include('school.salaries._weekend-report')
             @else
             @if($filters['report'] !== 'leave' && $reports->contains(fn ($report) => $report['payment'] && $report['weekendCents'] === null))

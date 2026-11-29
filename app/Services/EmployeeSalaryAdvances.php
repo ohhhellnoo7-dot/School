@@ -36,7 +36,10 @@ class EmployeeSalaryAdvances
             EmployeeSalaryProfile::where('teacher_id', $employeeId)->first(),
             $calculator->assignedMinutes([$employeeId])->get($employeeId, 0),
         );
-        $salary = $profile ? $calculator->calculate($profile, $month, $minutes)['base_cents'] : 0;
+        $weekendMonth = app(EmployeeSalaryDeductions::class)->attendanceMonth($month);
+        $weekendPaid = $calculator->settledTransitionWeekend($month, [$employeeId])->has($employeeId);
+        $salary = $profile ? $calculator->calculate($profile, $month, $minutes,
+            $weekendPaid ? collect() : null, weekendMonth: $weekendMonth)['base_cents'] : 0;
         $committed = TeacherAdvanceRequest::where('teacher_id', $employeeId)->whereDate('salary_month', $month)
             ->whereNull('cancelled_at')->whereNull('rejected_at')
             ->when($approvingId, fn ($query) => $query->where('id', '!=', $approvingId)->whereNotNull('approved_at'))

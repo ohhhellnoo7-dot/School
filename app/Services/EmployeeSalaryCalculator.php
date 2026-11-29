@@ -100,7 +100,23 @@ class EmployeeSalaryCalculator
         return $afternoonOnly ? 'Afternoon' : 'Morning';
     }
 
-    public function calculate(EmployeeSalaryProfile $profile, Carbon $asOf, int $assignedMinutes, ?Collection $workPeriods = null, ?Collection $weekendSettings = null): array
+    public function settledTransitionWeekend(Carbon $month, array $teacherIds): Collection
+    {
+        $first = Carbon::parse(EmployeeSalaryDeductions::FIRST_CARRY_FORWARD_MONTH);
+        $previous = $first->copy()->subMonthNoOverflow();
+        $other = match ($month->toDateString()) {
+            $first->toDateString() => $previous,
+            $previous->toDateString() => $first,
+            default => null,
+        };
+
+        return $other
+            ? EmployeeSalaryPayment::whereIn('teacher_id', $teacherIds)->whereDate('salary_month', $other)
+                ->where('weekend_cents', '>', 0)->pluck('teacher_id')->flip()
+            : collect();
+    }
+
+    public function calculate(EmployeeSalaryProfile $profile, Carbon $asOf, int $assignedMinutes, ?Collection $workPeriods = null, ?Collection $weekendSettings = null, ?Carbon $weekendMonth = null): array
     {
         $started = $profile->service_started_on;
         $months = max(0, ($asOf->year - $started->year) * 12 + $asOf->month - $started->month);
@@ -114,13 +130,14 @@ class EmployeeSalaryCalculator
         $workPeriods ??= $this->weekendWorkPeriods([$profile->teacher_id])->get($profile->teacher_id, collect());
         $minutesByDay = $workPeriods->whereIn('weekday', self::WEEKEND_DAYS)->groupBy('weekday')
             ->map(fn ($periods) => TeacherManagementService::workingMinutes($periods));
+        $weekendMonth ??= $asOf;
         $weekendSettings ??= $profile->teacher_id !== null && $minutesByDay->sum() > 0
-            ? app(TeacherWeekendSalary::class)->settingsFor([$profile->teacher_id], $asOf)
+            ? app(TeacherWeekendSalary::class)->settingsFor([$profile->teacher_id], $weekendMonth)
             : collect();
         $weekendSetting = $weekendSettings->get($profile->teacher_id);
         $weekendMinutes = 0;
-        $end = $asOf->copy()->endOfMonth();
-        for ($date = $asOf->copy()->startOfMonth(); $date->lte($end); $date->addDay()) {
+        $end = $weekendMonth->copy()->endOfMonth();
+        for ($date = $weekendMonth->copy()->startOfMonth(); $date->lte($end); $date->addDay()) {
             if ($date->gte($started)) {
                 $scheduledMinutes = $minutesByDay->get($date->format('l'), 0);
                 $weekendMinutes += min($scheduledMinutes, $weekendSetting->daily_minutes ?? $scheduledMinutes);

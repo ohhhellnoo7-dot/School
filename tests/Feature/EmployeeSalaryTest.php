@@ -47,6 +47,42 @@ class EmployeeSalaryTest extends TestCase
         $this->get($withdrawal)->assertForbidden();
     }
 
+    public function test_first_day_payroll_pays_the_previous_months_weekend_work(): void
+    {
+        $this->travelTo(Carbon::parse('2026-12-01 08:00'));
+        $admin = User::factory()->create(['role' => 'administrator']);
+        $teacher = $this->employee();
+        $this->profile($teacher, $admin)->update([
+            'service_started_on' => '2026-11-01', 'day_sessions' => 0, 'evening_sessions' => 0,
+        ]);
+        \Illuminate\Support\Facades\DB::table('teacher_working_periods')->insert([
+            'teacher_id' => $teacher->id, 'weekday' => 'Sunday',
+            'start_time' => '07:00', 'end_time' => '10:00', 'unavailable' => false,
+        ]);
+        foreach (['01', '08', '15', '22', '29'] as $day) {
+            TeacherAttendance::create([
+                'teacher_id' => $teacher->id, 'date' => '2026-11-'.$day, 'status' => 'present',
+                'program' => $teacher->program, 'recorded_by' => $admin->id,
+            ]);
+        }
+
+        $payday = route('employee-salaries.payday', $teacher);
+        $this->actingAs($admin)->get(route('employee-salaries.teacher-reports', ['report' => 'weekend']))
+            ->assertOk()->assertSee('Withdraw money for employees')->assertSee('<td>5 / 5</td>', false);
+        $this->get(route('employee-salaries.index', ['withdrawal' => 1]))
+            ->assertOk()->assertSee('Total still to pay $18.75 USD')->assertSee($payday, false);
+        $payment = ['month' => '2026-12', 'paid_on' => '2026-12-01', 'confirm' => 1, 'expected_total_cents' => 1875];
+        $this->post($payday, $payment)->assertSessionHasNoErrors();
+        $this->post($payday, $payment)->assertSessionHasErrors('salary');
+        $recorded = EmployeeSalaryPayment::where('teacher_id', $teacher->id)->sole();
+        $this->assertSame('2026-12-01', $recorded->salary_month->toDateString());
+        $this->assertSame('2026-12-01', $recorded->paid_on->toDateString());
+        $this->assertDatabaseHas('employee_salary_payments', [
+            'teacher_id' => $teacher->id,
+            'weekend_cents' => 1875, 'total_cents' => 1875,
+        ]);
+    }
+
     public function test_early_salary_requires_approval_before_payout_and_is_applied_to_the_next_payday(): void
     {
         $this->travelTo(Carbon::parse('2026-11-25 12:00'));
