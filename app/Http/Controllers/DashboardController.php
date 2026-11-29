@@ -21,6 +21,7 @@ use App\Services\TuitionPaymentCoverage;
 use App\Support\SchoolModules;
 use App\Support\AttendanceSession;
 use Illuminate\Http\Request;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -48,6 +49,7 @@ class DashboardController extends Controller
         $date = Carbon::parse($data['attendance_date']);
         app(SchoolHolidayClosure::class)->ensureOpen($date);
         $period = $attendance->periods($request->user(), $date)->findOrFail($schedule);
+        abort_unless($attendance->matchesClassDays($period, $date), 404);
         $attendance->save($request->user(), $period, $student, $data['attendance_date'], $data['status']);
 
         if ($request->expectsJson()) {
@@ -78,7 +80,7 @@ class DashboardController extends Controller
         $periods = $date->isSameDay($today) ? $todayPeriods : (
             app(SchoolHolidayClosure::class)->holiday($date) ? collect() : $attendance->periods($request->user(), $date)->get()
         );
-        $periods = $periods->filter(fn (Schedule $period) => $period->schoolClass || $period->subject?->schoolClass);
+        $periods = $periods->filter(fn (Schedule $period) => $attendance->matchesClassDays($period, $date));
         $time = now()->format('H:i:s');
         $current = $date->isSameDay($today) && ! $todayTeacherExcuse ? $periods->first(
             fn (Schedule $period) => str_pad($period->starts_at, 8, ':00') <= $time
@@ -97,6 +99,10 @@ class DashboardController extends Controller
             'todayTeachingPeriods' => $todayPeriods,
             'todayTeacherExcuse' => $todayTeacherExcuse,
             'classAttendanceDate' => $dateString,
+            'classAttendanceDayType' => $date->isWeekend() ? 'Weekend' : 'Weekday',
+            'classAttendanceDayDates' => $date->isWeekend()
+                ? ['Weekday' => $today->isWeekend() ? $today->copy()->previous(Carbon::FRIDAY)->toDateString() : null, 'Weekend' => $filters['class_attendance_date'] ?? null]
+                : ['Weekday' => $filters['class_attendance_date'] ?? null, 'Weekend' => $today->isWeekend() ? null : $today->copy()->previous(Carbon::SUNDAY)->toDateString()],
             'classAttendancePeriods' => $periods,
             'classAttendancePeriod' => $period,
             'classAttendanceStudents' => $students,
@@ -114,18 +120,23 @@ class DashboardController extends Controller
         $session = AttendanceSession::selected($request);
         app(SchoolHolidayClosure::class)->ensureOpen(today());
         $counts = DB::transaction(function () use ($session) {
-            $students = AttendanceSession::students(Student::query(), $session)->pluck('id')->shuffle()->values();
+            $students = AttendanceSession::studentsForDate(Student::query(), today(), $session)->pluck('id')->shuffle()->values();
             $total = $students->count();
             $present = (int) round($total * 0.7);
             $late = min($total - $present, (int) round($total * 0.15));
             $absent = min($total - $present - $late, (int) round($total * 0.1));
             $date = today()->toDateString();
             $timestamp = now();
-            $students->map(fn ($id, $index) => [
+            $rows = $students->map(fn ($id, $index) => [
                 'student_id' => $id, 'date' => $date,
                 'status' => $index < $present ? 'present' : ($index < $present + $late ? 'late' : ($index < $present + $late + $absent ? 'absent' : 'excused')),
                 'created_at' => $timestamp, 'updated_at' => $timestamp,
-            ])->chunk(100)->each(fn ($rows) => Attendance::upsert($rows->all(), ['student_id', 'date'], ['status', 'updated_at']));
+            ]);
+            $rows->chunk(100)->each(fn ($rows) => Attendance::upsert($rows->all(), ['student_id', 'date'], ['status', 'updated_at']));
+            foreach ($rows->groupBy('status') as $status => $marks) {
+                $marks->pluck('student_id')->chunk(500)->each(fn ($ids) => $this->classAttendanceForDate(today(), $session)
+                    ->whereIn('student_id', $ids)->update(['status' => $status, 'recorded_by' => auth()->id()]));
+            }
 
             $students->chunk(500)->each(fn ($ids) => StudentExcuse::where('session', StudentExcuse::RANDOM_SESSION)
                 ->where('starts_on', $date)->whereIn('student_id', $ids->all())->delete());
@@ -153,10 +164,12 @@ class DashboardController extends Controller
         app(SchoolHolidayClosure::class)->ensureOpen(today());
         $count = DB::transaction(function () use ($session) {
             $date = today()->toDateString();
-            $students = AttendanceSession::students(Student::query(), $session);
+            $students = AttendanceSession::studentsForDate(Student::query(), today(), $session);
             $count = (clone $students)->count();
             Attendance::whereIn('student_id', (clone $students)->select('id'))->whereDate('date', $date)
                 ->whereNotIn('status', ['present', 'late'])->update(['status' => 'present', 'updated_at' => now()]);
+            $this->classAttendanceForDate(today(), $session)->whereIn('student_id', (clone $students)->select('id'))
+                ->whereNotIn('status', ['present', 'late'])->update(['status' => 'present', 'recorded_by' => auth()->id()]);
             (clone $students)->whereDoesntHave('attendances', fn ($query) => $query->whereDate('date', $date))
                 ->select('id')->chunkById(500, function ($students) use ($date) {
                     $now = now();
@@ -254,9 +267,9 @@ class DashboardController extends Controller
         $noticeDate = \Carbon\CarbonImmutable::today('Asia/Phnom_Penh');
         $attendanceSession = AttendanceSession::selected($request);
         $monthlyAttendance = app(MonthlyStudentAttendance::class)->dashboard($request);
-        $attendanceStudents = AttendanceSession::students(Student::visibleForAttendance($user), $attendanceSession);
-        $ids = (clone $attendanceStudents)->select('id');
-        $attendance = Attendance::whereIn('student_id', $ids)->whereDate('date', $reportDate);
+        $attendanceStudents = AttendanceSession::studentsForDate(Student::visibleForAttendance($user), $reportDate, $attendanceSession);
+        $attendance = $this->studentAttendanceRecords($attendanceStudents, $reportDate, $attendanceSession, viewer: $user);
+        $attendanceCounts = $attendance->countBy('status');
         $fees = Fee::whereIn('student_id', (clone $students)->select('id'))->where('currency', 'USD');
         $canViewFees = in_array($user->role, ['administrator', 'parent'], true);
         $finance = $canViewFees ? (app(\App\Services\SchoolFinanceService::class)->summary((clone $fees)->with(['adjustments', 'payments'])->get())['USD'] ?? []) : [];
@@ -265,7 +278,7 @@ class DashboardController extends Controller
             ? app(TeacherAttendanceController::class)->data(
                 $request->duplicate(['attendance_date' => $reportDate->toDateString(), 'attendance_session' => $attendanceSession]),
                 embedded: true,
-                scheduledWeekendOnly: true,
+                scheduledByDate: true,
             )
             : null;
         $teacherAttendanceCounts = $dashboardAttendance['counts'] ?? collect();
@@ -277,7 +290,7 @@ class DashboardController extends Controller
             'revenue' => $user->role === 'administrator' ? $months->map(fn ($date) => ($finance['trend'][$date->format('Y-m')] ?? 0) / 100)->values() : [],
             'gender' => $isParent ? [] : collect(['female', 'male', 'other'])->map(fn ($gender) => (clone $students)->where('gender', $gender)->count()),
             'teacherAttendance' => collect(['present', 'absent', 'late', 'excused'])->map(fn ($status) => (int) ($teacherAttendanceCounts[$status] ?? 0))->values(),
-            'attendance' => collect(['present', 'absent', 'late', 'excused'])->map(fn ($status) => (clone $attendance)->where('status', $status)->count()),
+            'attendance' => collect(['present', 'absent', 'late', 'excused'])->map(fn ($status) => $attendanceCounts->get($status, 0)),
             'monthlyAttendance' => $monthlyAttendance['days'],
         ];
 
@@ -303,10 +316,6 @@ class DashboardController extends Controller
             }
         }
 
-        $activeTeacherIds = $user->role === 'administrator' && $reportDate->isToday()
-            ? AttendanceSession::teachers(User::where('role', 'teacher'), $attendanceSession)->where(fn ($q) => $q->where('status', 'active')->orWhereNull('status'))->pluck('id')
-            : collect();
-
         return [
             'attendanceSession' => $attendanceSession,
             'attendanceWeekStart' => $attendanceWeekStart,
@@ -314,8 +323,7 @@ class DashboardController extends Controller
             'attendanceMessages' => $user->role === 'teacher' ? $this->attendanceMessages($user, $attendanceWeekStart, $attendanceScope) : collect(),
             'monthlyAttendance' => $monthlyAttendance,
             'attendanceStudentCount' => (clone $attendanceStudents)->count(),
-            'activeTeacherCount' => $activeTeacherIds->count(),
-            'teacherRecordedCount' => $activeTeacherIds->isEmpty() ? 0 : \App\Models\TeacherAttendance::whereDate('date', $reportDate)->whereIn('teacher_id', $activeTeacherIds)->count(),
+            'teacherRecordedCount' => $teacherAttendanceCounts->sum(),
             'parentChildNames' => $user->role === 'parent' ? (clone $students)->limit(2)->pluck('name') : collect(),
             'staffChildCount' => in_array($user->role, User::STAFF_ROLES, true) ? $user->children()->count() : 0,
             'reportDate' => $reportDate,
@@ -343,10 +351,10 @@ class DashboardController extends Controller
                         : SchoolClass::enrolledFor($user)))
                     ->select('name', 'section')->distinct()->get()->count(),
             'subjectCount' => SchoolModules::subjects($user)->distinct()->count('name'),
-            'presentCount' => (clone $attendance)->where('status', 'present')->count(),
-            'absentCount' => (clone $attendance)->where('status', 'absent')->count(),
-            'lateCount' => (clone $attendance)->where('status', 'late')->count(),
-            'attendanceCount' => (clone $attendance)->count(), 'collected' => $canViewFees ? \App\Support\Money::decimal($finance['paid'] ?? 0) : null,
+            'presentCount' => $attendanceCounts->get('present', 0),
+            'absentCount' => $attendanceCounts->get('absent', 0),
+            'lateCount' => $attendanceCounts->get('late', 0),
+            'attendanceCount' => $attendance->count(), 'collected' => $canViewFees ? \App\Support\Money::decimal($finance['paid'] ?? 0) : null,
             'pending' => $canViewFees ? \App\Support\Money::decimal($finance['balance'] ?? 0) : null,
             'recent' => $isParent ? collect() : (clone $students)->with(['schoolClass', 'user', 'parent'])->latest()->latest('id')->limit(5)->get(),
             'dashboardChildren' => $dashboardChildren,
@@ -365,9 +373,31 @@ class DashboardController extends Controller
         ];
     }
 
+    private function classAttendanceForDate(Carbon $date, ?string $session, ?string $program = null, ?User $viewer = null): Builder
+    {
+        return ClassAttendance::whereDate('date', $date)
+            ->whereHas('schoolClass', fn ($classes) => AttendanceSession::classesForDate($classes, $date, $session)
+                ->when($program, fn ($query) => $query->where('program', $program))
+                ->when($viewer?->role === 'teacher', fn ($query) => $query->scheduledForTeacher($viewer)))
+            ->whereExists(fn ($enrollments) => $enrollments->selectRaw('1')->from('student_class_enrollments')
+                ->whereColumn('student_class_enrollments.student_id', 'class_attendances.student_id')
+                ->whereColumn('student_class_enrollments.school_class_id', 'class_attendances.school_class_id'));
+    }
+
+    private function studentAttendanceRecords(Builder $students, Carbon $date, ?string $session, ?string $program = null, ?User $viewer = null): \Illuminate\Support\Collection
+    {
+        $ids = (clone $students)->select('students.id');
+        $daily = Attendance::whereIn('student_id', clone $ids)->whereDate('date', $date)->orderBy('id')->get()->toBase()->keyBy('student_id');
+        $classMarks = $this->classAttendanceForDate($date, $session, $program, $viewer)->whereIn('student_id', $ids)
+            ->orderBy('updated_at')->orderBy('id')->get()->keyBy('student_id');
+
+        return $daily->replace($classMarks);
+    }
+
     public function attendancePeople(Request $request, string $kind, string $status)
     {
         $date = $request->validate(['date' => 'nullable|date_format:Y-m-d'])['date'] ?? today()->toDateString();
+        $reportDay = Carbon::parse($date);
         $session = AttendanceSession::selected($request);
         $user = $request->user();
         $filters = $request->validate([
@@ -387,19 +417,25 @@ class DashboardController extends Controller
         $nameMatch = fn ($query, $search) => $query->whereRaw('LOWER('.$nameExpression.') LIKE ?', [mb_strtolower(trim($search)).'%']);
         if ($kind === 'teachers') {
             abort_unless(in_array($user->role, ['administrator', 'teacher'], true), 403);
-            $teachers = AttendanceSession::teachers(User::where('role', 'teacher'), $session)
+            $teachers = AttendanceSession::teachersForDate(User::where('role', 'teacher'), $reportDay, $session)
                 ->when($user->role === 'teacher', fn ($q) => $q->whereKey($user->id));
             $records = \App\Models\TeacherAttendance::with('teacher')->whereIn('teacher_id', $teachers->select('users.id'))
                 ->when($filters['program'] ?? null, fn ($q, $program) => $q->where('program', $program))
                 ->when($filters['search'] ?? null, fn ($q, $search) => $q->whereHas('teacher', fn ($teacher) => $nameMatch($teacher, $search)));
+            $records = $records->whereDate('date', $date)->where('status', $status)->orderBy('id')->paginate(50)->withQueryString();
         } else {
-            $students = AttendanceSession::students(Student::visibleForAttendance($user), $session)
-                ->when($filters['program'] ?? null, fn ($q, $program) => $q->whereHas('studyClasses', fn ($classes) => $classes->where('program', $program)))
+            $students = AttendanceSession::studentsForDate(Student::visibleForAttendance($user), $reportDay, $session)
+                ->when($filters['program'] ?? null, fn ($q, $program) => $q->whereHas('studyClasses',
+                    fn ($classes) => AttendanceSession::classesForDate($classes, $reportDay, $session)->where('program', $program)))
                 ->when($filters['search'] ?? null, $nameMatch)
                 ->when($filters['letter'] ?? null, fn ($q, $letter) => $q->whereRaw('UPPER(LTRIM(name)) LIKE ?', [$letter.'%']));
-            $records = Attendance::with('student.schoolClass')->whereIn('student_id', $students->select('id'));
+            $marks = $this->studentAttendanceRecords($students, $reportDay, $session, $filters['program'] ?? null, $user)->where('status', $status);
+            $page = \Illuminate\Pagination\Paginator::resolveCurrentPage();
+            $items = new \Illuminate\Database\Eloquent\Collection($marks->forPage($page, 50)->values()->all());
+            $items->load('student.schoolClass.classGroup');
+            $items->filter(fn ($mark) => $mark instanceof ClassAttendance)->load('schoolClass.classGroup');
+            $records = (new \Illuminate\Pagination\LengthAwarePaginator($items, $marks->count(), 50, $page, ['path' => $request->url()]))->withQueryString();
         }
-        $records = $records->whereDate('date', $date)->where('status', $status)->orderBy('id')->paginate(50)->withQueryString();
         return view('school.attendance.people', compact('records', 'kind', 'status', 'date', 'session'));
     }
 

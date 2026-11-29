@@ -575,9 +575,14 @@ class EmployeeSalaryController extends Controller
     {
         $data = $request->validate(['date' => 'nullable|date_format:Y-m-d|before_or_equal:today', 'search' => 'nullable|string|max:255']);
         $date = $data['date'] ?? today()->toDateString();
-        $teachers = User::where('role', 'teacher')->when($request->filled('search'), fn ($q) => $q->where(fn ($q) =>
+        $reportDay = Carbon::parse($date);
+        $teachers = \App\Support\AttendanceSession::teachersForDate(User::where('role', 'teacher'), $reportDay, null)
+            ->when($request->filled('search'), fn ($q) => $q->where(fn ($q) =>
             $q->where('name', 'like', '%'.$request->search.'%')->orWhere('profile_number', 'like', '%'.$request->search.'%')))
             ->orderBy('name')->paginate(20)->withQueryString();
+        if ($reportDay->isToday()) {
+            app(\App\Services\TeacherScanAttendance::class)->refreshDate($date, $teachers->modelKeys());
+        }
         $daily = TeacherAttendance::whereIn('teacher_id', $teachers->modelKeys())->whereDate('date', $date)->get()->keyBy('teacher_id');
         $scans = TeacherSessionAttendance::whereIn('teacher_id', $teachers->modelKeys())->whereDate('date', $date)->get()->groupBy('teacher_id');
         $overrides = EmployeeSalaryAttendance::whereIn('teacher_id', $teachers->modelKeys())->whereDate('date', $date)->get()->groupBy('teacher_id');

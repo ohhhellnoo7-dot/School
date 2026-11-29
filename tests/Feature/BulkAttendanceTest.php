@@ -13,6 +13,12 @@ class BulkAttendanceTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-11-20 10:00'));
+    }
+
     public function test_selected_session_marks_only_enrolled_students_and_preserves_late_records(): void
     {
         $admin = User::factory()->create(['role' => 'administrator']);

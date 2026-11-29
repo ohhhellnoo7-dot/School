@@ -66,13 +66,26 @@
                 <p><span class="windy-original">Here's what's happening at Greenfield Academy today.</span><span class="windy-only">Here's what's happening at your school today.</span></p>
             @endif
     </div>
-    @if($role === 'administrator' && $reportDate->isToday())
-        <div class="dashboard-attendance-actions d-flex flex-wrap gap-2">
-        <details class="attendance-actions">
+    @if($role === 'administrator')
+        @php
+            $today = today();
+            $attendanceDayDates = $reportDate->isWeekend()
+                ? ['Weekday' => $today->isWeekend() ? $today->copy()->previous(\Illuminate\Support\Carbon::FRIDAY) : $today, 'Weekend' => $reportDate]
+                : ['Weekday' => $reportDate, 'Weekend' => $today->isWeekend() ? $today : $today->copy()->previous(\Illuminate\Support\Carbon::SUNDAY)];
+            $reportQuery = array_filter(['date' => $reportDate->toDateString(), 'session' => $attendanceSession]);
+        @endphp
+        <div class="dashboard-attendance-actions d-flex flex-wrap align-items-center gap-2">
+        <details class="attendance-actions" @if(request('attendance_menu') === 'teachers') open @endif>
             <summary class="btn btn-primary"><i class="bi bi-check2-all me-2" aria-hidden="true"></i>Teacher attendance <i class="bi bi-chevron-down ms-2" aria-hidden="true"></i></summary>
             <div class="attendance-action-menu">
-                <div class="attendance-menu-heading"><strong>{{ __('Today\'s attendance') }}</strong><span>{{ $reportDate->format('M d, Y') }} &middot; {{ $activeTeacherCount }} active teachers</span></div>
-                <p class="attendance-recorded">{{ $teacherRecordedCount }} recorded &middot; {{ max(0, $activeTeacherCount - $teacherRecordedCount) }} unmarked</p>
+                @include('school.partials.attendance-day-switch', ['menu' => 'teachers', 'menuLabel' => __('Teacher attendance')])
+                <div class="attendance-menu-heading"><strong>{{ __('Teacher attendance') }}</strong><span>{{ $reportDate->format('M d, Y') }} &middot; {{ $teacherAttendanceTotal }} teachers</span></div>
+                <p class="attendance-recorded">{{ $teacherRecordedCount }} recorded &middot; {{ max(0, $teacherAttendanceTotal - $teacherRecordedCount) }} unmarked</p>
+                <div class="d-flex flex-wrap gap-2 mb-2">
+                    <a class="btn btn-outline-primary btn-sm" href="{{ route('teacher-attendance.index', ['scheduled_by_date' => 1] + $reportQuery) }}">{{ __('View teacher records') }}</a>
+                    <a class="btn btn-outline-primary btn-sm" href="{{ route('employee-salaries.attendance', ['date' => $reportDate->toDateString()]) }}">{{ __('Employee attendance') }}</a>
+                </div>
+                @if($reportDate->isToday())
                 <form method="post" action="{{ route('dashboard.teacher-attendance.bulk', 'all-present') }}">
                     @csrf
                     <label for="teacher-bulk-session" class="form-label">Session to mark present</label>
@@ -108,13 +121,17 @@
                 </form>
                 <small class="attendance-action-note"><a href="{{ route('students.index') }}#student-excuses">{{ __('View student excuses') }}</a> <span class="student-excuse-badge" data-excuse-count title="{{ __('Unread student excuses today') }}" hidden></span></small>
                 <small class="attendance-action-note">Mark all present preserves teachers' scan results and marks teachers who have not scanned as present. Random attendance replaces today's statuses for {{ $attendanceSession ? $attendanceSession.' active teachers' : 'all active teachers' }}. Random totals are rounded to whole teachers.</small>
+                @endif
             </div>
         </details>
-        <details class="attendance-actions">
+        <details class="attendance-actions" @if(request('attendance_menu') === 'students') open @endif>
             <summary class="btn btn-primary"><i class="bi bi-check2-all me-2" aria-hidden="true"></i>Student attendance <i class="bi bi-chevron-down ms-2" aria-hidden="true"></i></summary>
             <div class="attendance-action-menu">
-                <div class="attendance-menu-heading"><strong>{{ __('Today\'s attendance') }}</strong><span>{{ $reportDate->format('M d, Y') }} &middot; {{ $attendanceStudentCount }} students</span></div>
+                @include('school.partials.attendance-day-switch', ['menu' => 'students', 'menuLabel' => __('Student attendance')])
+                <div class="attendance-menu-heading"><strong>{{ __('Student attendance') }}</strong><span>{{ $reportDate->format('M d, Y') }} &middot; {{ $attendanceStudentCount }} students</span></div>
                 <p class="attendance-recorded">{{ $attendanceCount }} recorded &middot; {{ max(0, $attendanceStudentCount - $attendanceCount) }} unmarked</p>
+                <a class="btn btn-outline-primary btn-sm mb-2" href="{{ route('attendance.people', ['kind' => 'students', 'status' => 'present'] + $reportQuery) }}">{{ __('View student records') }}</a>
+                @if($reportDate->isToday())
                 <form method="post" action="{{ route('dashboard.attendance.all-present') }}">
                     @csrf
                     <label for="student-bulk-session" class="form-label">Session to mark present</label>
@@ -134,6 +151,7 @@
                     <div class="attendance-ratio"><span>70% present</span><span>15% late</span><span>10% absent</span><span>5% excused</span></div>
                 </form>
                 <small class="attendance-action-note">Mark all present preserves existing present and late records. Random attendance replaces today's statuses for {{ $attendanceSession ? $attendanceSession.' students' : 'all students' }}. Random totals are rounded to whole students.</small>
+                @endif
             </div>
         </details>
         </div>
@@ -359,7 +377,7 @@
     'filters' => ['session' => $attendanceSession],
     'attendanceTitle' => 'Teacher attendance report',
     'attendanceChartId' => 'teacherAttendanceChart',
-    'attendanceActionUrl' => route('modules.index', ['module' => 'teachers', 'attendance_date' => $reportDate->toDateString(), 'attendance_session' => $attendanceSession]).'#teacher-attendance-records',
+    'attendanceActionUrl' => route('teacher-attendance.index', ['scheduled_by_date' => 1] + $reportQuery).'#teacher-attendance-records',
     'attendanceScope' => $reportDate->isWeekend()
         ? __('Counts teachers scheduled to work on the selected weekend date.')
         : ($attendanceSession ?: 'All sessions').' across all programs for the selected report date.',

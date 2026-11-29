@@ -108,6 +108,7 @@ class DashboardAjaxTest extends TestCase
         ];
 
         foreach ($pages as $html) {
+            $this->assertStringContainsString('aria-current="true" >Weekday</a>', $html);
             $this->assertStringContainsString('Up next', $html);
             $this->assertStringContainsString('class="teaching-period-next"', $html);
             $this->assertStringNotContainsString('class="teaching-period-current"', $html);
@@ -150,8 +151,19 @@ class DashboardAjaxTest extends TestCase
 
         $period->update(['day' => 'Saturday']);
         $html = $this->getJson('/dashboard/data')->assertOk()->json('html');
+        $this->assertStringContainsString('aria-current="true" >Weekend</a>', $html);
+        $this->assertStringContainsString('class_attendance_date=2026-11-27#class-attendance-roster', $html);
+        $this->assertStringNotContainsString('name="class_attendance_period"', $html);
         $this->assertStringContainsString('Period 1', $html);
         $this->assertStringNotContainsString('src="'.asset('images/teacher-weekend.png').'"', $html);
+
+        $weekendGroup = \App\Models\ClassGroup::create([
+            'name' => 'Weekend test class', 'program' => 'English', 'grade' => 2,
+            'section' => 'A', 'status' => 'active', 'class_days' => 'weekend',
+        ]);
+        $period->schoolClass->update(['class_group_id' => $weekendGroup->id]);
+        $this->get('/dashboard')->assertOk()
+            ->assertViewHas('classAttendancePeriods', fn ($periods) => $periods->modelKeys() === [$period->id]);
 
         $this->travelTo(\Illuminate\Support\Carbon::parse('2026-11-29 09:00'));
         $this->get('/dashboard')->assertOk()->assertSee('src="'.asset('images/teacher-weekend-sunday.png').'"', false);
@@ -314,6 +326,7 @@ class DashboardAjaxTest extends TestCase
 
     public function test_daily_report_uses_selected_date_for_totals_and_chart(): void
     {
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-11-20 10:00'));
         $admin = User::factory()->create();
         $admin->role = 'administrator';
         $admin->save();

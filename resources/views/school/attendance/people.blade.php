@@ -44,7 +44,7 @@
 <section class="panel"><div class="table-responsive"><table class="table"><thead><tr><th>Name</th><th>{{ $kind === 'teachers' ? 'Program' : 'Class' }}</th><th>Status</th><th>Notes</th></tr></thead><tbody>
 @forelse($records as $record)
 @php($person = $kind === 'teachers' ? $record->teacher : $record->student)
-<tr><td>{{ $person?->name ?? 'Unavailable' }}</td><td>{{ $kind === 'teachers' ? ($record->program ?: 'Unassigned') : ($person?->schoolClass?->label ?: 'Unassigned') }}</td><td>{{ ucfirst($record->status) }}</td><td>{{ $record->notes ?: '?' }}</td></tr>
+<tr><td>{{ $person?->name ?? 'Unavailable' }}</td><td>{{ $kind === 'teachers' ? ($record->program ?: 'Unassigned') : (($record->schoolClass ?? $person?->schoolClass)?->label ?: 'Unassigned') }}</td><td>{{ ucfirst($record->status) }}</td><td>{{ $record->notes ?: '?' }}</td></tr>
 @empty
 <tr><td colspan="4" class="text-center p-4">No {{ $status }} {{ $kind }} match the selected date, session and filters.</td></tr>
 @endforelse

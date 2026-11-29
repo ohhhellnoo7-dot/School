@@ -16,11 +16,25 @@
             <a class="btn btn-outline-primary" href="{{ route('dashboard') }}#class-attendance-roster">{{ __('Follow current class') }}</a>
         </form>
     </div>
+    <div class="d-flex flex-wrap align-items-center gap-2 px-3 pb-2">
+        @if($classAttendancePeriods->isNotEmpty())
+            <label for="class-attendance-period">{{ __('Teaching period') }}</label>
+        @else
+            <span>{{ __('Teaching period') }}</span>
+        @endif
+        <nav id="class-attendance-day-type" class="d-flex gap-2" aria-label="{{ __('Teaching days') }}">
+            @foreach($classAttendanceDayDates as $dayType => $dayDate)
+                <a class="btn btn-sm {{ $dayType === $classAttendanceDayType ? 'btn-primary' : 'btn-outline-primary' }}"
+                    href="{{ route('dashboard', array_merge(request()->only(['date', 'session', 'attendance_scope']), ['class_attendance_date' => $dayDate])) }}#class-attendance-roster"
+                    @if($dayType === $classAttendanceDayType) aria-current="true" @endif>{{ __($dayType) }}</a>
+            @endforeach
+        </nav>
+    </div>
     @if($classAttendancePeriods->isNotEmpty())
         <form class="d-flex flex-wrap gap-2 align-items-end px-3 pb-3" method="get" action="{{ route('dashboard') }}#class-attendance-roster">
             <input type="hidden" name="class_attendance_date" value="{{ $classAttendanceDate }}">
-            <label>{{ __('Teaching period') }}
-                <select class="form-select" name="class_attendance_period" required>
+            <div>
+                <select class="form-select" id="class-attendance-period" name="class_attendance_period" required>
                     <option value="">{{ __('Choose a period') }}</option>
                     @foreach($classAttendancePeriods as $period)
                         @php($class = $period->schoolClass ?? $period->subject?->schoolClass)
@@ -29,7 +43,7 @@
                         </option>
                     @endforeach
                 </select>
-            </label>
+            </div>
             <button class="btn btn-outline-primary">{{ __('Open roster') }}</button>
         </form>
     @endif

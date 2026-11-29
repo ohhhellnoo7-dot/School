@@ -18,12 +18,19 @@ class TeachingAttendance
 
     public function periods(User $teacher, Carbon $date)
     {
-        return Schedule::with(['subject.schoolClass', 'schoolClass', 'classroom.buildingRecord'])
+        return Schedule::with(['subject.schoolClass.classGroup', 'schoolClass.classGroup', 'classroom.buildingRecord'])
             ->where('teacher_id', $teacher->id)
             ->whereNotNull('subject_id')
             ->where('day', $date->format('l'))
             ->forAcademicYear($date->year.'-'.($date->year + 1))
             ->orderBy('starts_at')->orderBy('id');
+    }
+
+    public function matchesClassDays(Schedule $period, Carbon $date): bool
+    {
+        $class = $period->schoolClass ?? $period->subject?->schoolClass;
+
+        return $class !== null && ($class->classGroup?->class_days === 'weekend') === $date->isWeekend();
     }
 
     public function roster(Schedule $period)

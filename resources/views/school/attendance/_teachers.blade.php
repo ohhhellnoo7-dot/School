@@ -6,6 +6,7 @@
 @else
 <form method="post" action="{{ route('teacher-attendance.store') }}">
 @csrf
+@if(request()->boolean('scheduled_by_date'))<input type="hidden" name="scheduled_by_date" value="1">@endif
 @if($embedded)<input type="hidden" name="return_to" value="teachers"><input type="hidden" name="attendance_page" value="{{ $teachers->currentPage() }}">@endif
 <input type="hidden" name="session" value="{{ $filters['session'] ?? '' }}"><input type="hidden" name="date" value="{{ $date }}"><input type="hidden" name="program" value="{{ $filters['program'] ?? '' }}">
 <section class="panel"><div class="panel-header"><h2>Teachers ({{ $total }})</h2>

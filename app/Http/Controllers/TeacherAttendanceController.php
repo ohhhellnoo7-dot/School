@@ -108,7 +108,7 @@ class TeacherAttendanceController extends Controller
             return $this->bulkScan($request, $action, $session);
         }
         $count = DB::transaction(function () use ($request, $action, $session) {
-            $teachers = AttendanceSession::teachers(User::where('role', 'teacher'), $session)
+            $teachers = AttendanceSession::teachersForDate(User::where('role', 'teacher'), today(), $session)
                 ->where(fn ($q) => $q->where('status', 'active')->orWhereNull('status'))
                 ->lockForUpdate()->get()->shuffle()->values();
             $total = $teachers->count();
@@ -163,7 +163,7 @@ class TeacherAttendanceController extends Controller
     {
         $count = DB::transaction(function () use ($action, $session, $request) {
             $service = app(\App\Services\TeacherScanAttendance::class);
-            $teachers = AttendanceSession::teachers(User::where('role', 'teacher'), $session)
+            $teachers = AttendanceSession::teachersForDate(User::where('role', 'teacher'), today(), $session)
                 ->where(fn ($q) => $q->where('status', 'active')->orWhereNull('status'))
                 ->lockForUpdate()->get();
             $excusedTeachers = $action === 'scan-in'
@@ -210,10 +210,10 @@ class TeacherAttendanceController extends Controller
         if ($request->user()->role === 'teacher') {
             return redirect()->route('timetables.index', ['view' => 'teachers']);
         }
-        return view('school.attendance.teachers', $this->data($request));
+        return view('school.attendance.teachers', $this->data($request, scheduledByDate: $request->boolean('scheduled_by_date')));
     }
 
-    public function data(Request $request, bool $embedded = false, bool $scheduledWeekendOnly = false): array {
+    public function data(Request $request, bool $embedded = false, bool $scheduledByDate = false): array {
         abort_unless(in_array($request->user()->role, ['administrator', 'teacher']), 403);
         $prefix = $embedded ? 'attendance_' : '';
         $session = AttendanceSession::selected($request, $prefix.'session');
@@ -227,21 +227,21 @@ class TeacherAttendanceController extends Controller
         $closure = app(SchoolHolidayClosure::class);
         $holiday = $closure->holiday($date);
         app(\App\Services\TeacherScanAttendance::class)->refreshDate($date);
-        $sessionTeacherIds = AttendanceSession::teachers(User::where('role', 'teacher'), $session)->select('users.id');
+        $reportDay = \Illuminate\Support\Carbon::parse($date);
+        $population = $scheduledByDate
+            ? AttendanceSession::teachersForDate(User::where('role', 'teacher'), $reportDay, $session)
+            : AttendanceSession::teachers(User::where('role', 'teacher'), $session);
+        $sessionTeacherIds = (clone $population)->select('users.id');
         $records = TeacherAttendance::whereDate('date', $date)
             ->when($session, fn ($q) => $q->whereIn('teacher_id', clone $sessionTeacherIds))
             ->when($request->user()->role === 'teacher', fn ($q) => $q->where('teacher_id', $request->user()->id))
             ->when($filters['program'] ?? null, fn ($q, $program) => $q->where('program', $program))->get()->toBase()->keyBy('teacher_id');
-        $teachers = AttendanceSession::teachers(User::where('role', 'teacher'), $session)
+        $teachers = $population
             ->where(fn ($q) => $q->where('status', 'active')->orWhereNull('status')->orWhereIn('id', $records->keys()))
             ->when($request->user()->role === 'teacher', fn ($q) => $q->whereKey($request->user()->id))
             ->when($filters['program'] ?? null, fn ($q, $program) => $q->where(fn ($scope) => $scope->where('program', $program)->orWhereIn('id', $records->keys())))
             ->when($filters['search'] ?? null, fn ($q, $search) => $q->where(fn ($q) => $q->where('name', 'like', '%'.$search.'%')->orWhere('email', 'like', '%'.$search.'%')))
             ->orderBy('name')->get();
-        $reportDay = \Illuminate\Support\Carbon::parse($date);
-        if ($scheduledWeekendOnly && $reportDay->isWeekend()) {
-            $teachers = $teachers->whereIn('id', $this->weekendTeacherIds($reportDay, $session));
-        }
         $records = $records->only($teachers->pluck('id')->all());
         if ($session) {
             $sessionRecords = \App\Models\TeacherSessionAttendance::whereDate('date', $date)
@@ -263,15 +263,17 @@ class TeacherAttendanceController extends Controller
         $insights = null;
         if ($embedded && $request->user()->role === 'administrator') {
             $end = \Illuminate\Support\Carbon::parse($date);
-            $history = TeacherAttendance::when($session, fn ($q) => $q->whereIn('teacher_id', clone $sessionTeacherIds))->whereDate('date', '>=', $end->copy()->subDays(6)->toDateString())->whereDate('date', '<=', $date)
+            $history = TeacherAttendance::when($session && ! $scheduledByDate, fn ($q) => $q->whereIn('teacher_id', clone $sessionTeacherIds))->whereDate('date', '>=', $end->copy()->subDays(6)->toDateString())->whereDate('date', '<=', $date)
                 ->when($filters['program'] ?? null, fn ($q, $program) => $q->where('program', $program))
                 ->when($filters['search'] ?? null, fn ($q, $search) => $q->whereHas('teacher', fn ($q) => $q->where(fn ($q) => $q->where('name', 'like', '%'.$search.'%')->orWhere('email', 'like', '%'.$search.'%'))))
                 ->get()->groupBy(fn ($record) => $record->date->toDateString());
-            $trend = collect(range(6, 0))->map(function ($offset) use ($end, $history, $closure, $session, $scheduledWeekendOnly) {
+            $trend = collect(range(6, 0))->map(function ($offset) use ($end, $history, $closure, $session, $scheduledByDate) {
                 $day = $end->copy()->subDays($offset);
                 $daily = $history->get($day->toDateString(), collect());
-                if ($scheduledWeekendOnly && $day->isWeekend() && $daily->isNotEmpty()) {
-                    $daily = $daily->whereIn('teacher_id', $this->weekendTeacherIds($day, $session));
+                if ($scheduledByDate && $daily->isNotEmpty()) {
+                    $eligible = AttendanceSession::teachersForDate(User::where('role', 'teacher'), $day, $session)
+                        ->whereKey($daily->pluck('teacher_id')->all())->pluck('id');
+                    $daily = $daily->whereIn('teacher_id', $eligible);
                 }
                 return ['date' => $day->toDateString(), 'label' => $day->format('D'), 'recorded' => $daily->count(), 'holiday' => $closure->holiday($day),
                     'rate' => $daily->isEmpty() ? null : (int) round($daily->where('status', 'present')->count() / $daily->count() * 100)];
@@ -291,30 +293,12 @@ class TeacherAttendanceController extends Controller
         return compact('teachers', 'records', 'counts', 'total', 'date', 'workingHours', 'filters', 'embedded', 'prefix', 'insights', 'holiday');
     }
 
-    private function weekendTeacherIds(\Illuminate\Support\Carbon $date, ?string $session): \Illuminate\Support\Collection
-    {
-        $day = $date->englishDayOfWeek;
-        $ids = \App\Models\Schedule::where('day', $day)
-            ->forAcademicYear($date->year.'-'.($date->year + 1))
-            ->where(fn ($query) => $query->whereNull('entry_type')->orWhere('entry_type', \App\Models\Schedule::TYPE_ACADEMIC))
-            ->when($session, fn ($query) => $query->whereHas('schoolClass', fn ($classes) => $classes->where('session', $session)))
-            ->whereNotNull('teacher_id')->distinct()->pluck('teacher_id');
-
-        if ($session) {
-            return $ids;
-        }
-
-        $working = DB::table('teacher_working_periods')->where('weekday', $day)->get()->groupBy('teacher_id')
-            ->filter(fn ($periods) => \App\Services\TeacherManagementService::workingMinutes($periods) > 0);
-
-        return $ids->merge($working->keys())->unique();
-    }
-
     public function store(Request $request) {
         abort_unless($request->user()->role === 'administrator', 403);
         $data = $request->validate([
             'date' => 'required|date_format:Y-m-d|before_or_equal:today',
             'return_to' => 'nullable|in:teachers',
+            'scheduled_by_date' => 'sometimes|boolean',
             'session' => ['nullable', Rule::in(AttendanceSession::OPTIONS)],
             'attendance_page' => 'nullable|integer|min:1',
             'program' => ['nullable', Rule::in(Program::names())],
@@ -326,7 +310,12 @@ class TeacherAttendanceController extends Controller
         ]);
         app(SchoolHolidayClosure::class)->ensureOpen($data['date']);
         $saved = DB::transaction(function () use ($data, $request) {
-            $teachers = AttendanceSession::teachers(User::where('role', 'teacher'), $data['session'] ?? null)->whereIn('id', array_column($data['records'], 'teacher_id'))->lockForUpdate()->get()->keyBy('id');
+            $query = User::where('role', 'teacher');
+            $session = $data['session'] ?? null;
+            $teachers = (! empty($data['scheduled_by_date'])
+                ? AttendanceSession::teachersForDate($query, \Illuminate\Support\Carbon::parse($data['date']), $session)
+                : AttendanceSession::teachers($query, $session))
+                ->whereIn('id', array_column($data['records'], 'teacher_id'))->lockForUpdate()->get()->keyBy('id');
             $saved = 0;
             foreach ($data['records'] as $row) {
                 $teacher = $teachers->get($row['teacher_id']);
@@ -343,6 +332,6 @@ class TeacherAttendanceController extends Controller
         if (($data['return_to'] ?? null) === 'teachers') {
             return redirect()->to(route('modules.index', array_filter(['module' => 'teachers', 'attendance_date' => $data['date'], 'attendance_session' => $data['session'] ?? null, 'attendance_program' => $data['program'] ?? null, 'attendance_page' => $data['attendance_page'] ?? null])).'#teacher-attendance')->with('success', $saved.' teacher attendance records saved.');
         }
-        return redirect()->route('teacher-attendance.index', array_filter(['date' => $data['date'], 'session' => $data['session'] ?? null, 'program' => $data['program'] ?? null]))->with('success', $saved.' teacher attendance records saved.');
+        return redirect()->route('teacher-attendance.index', array_filter(['date' => $data['date'], 'session' => $data['session'] ?? null, 'program' => $data['program'] ?? null, 'scheduled_by_date' => $data['scheduled_by_date'] ?? null]))->with('success', $saved.' teacher attendance records saved.');
     }
 }

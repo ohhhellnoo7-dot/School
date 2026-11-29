@@ -11,6 +11,12 @@ class BulkTeacherAttendanceTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-11-20 10:00'));
+    }
+
     public function test_auto_absent_without_a_scan_is_marked_present(): void
     {
         $admin = User::factory()->create(['role' => 'administrator']);
