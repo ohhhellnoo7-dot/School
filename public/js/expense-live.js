@@ -1,6 +1,5 @@
 (() => {
-    const regions = ['metrics', 'history', 'queue'];
-    const counts = Array.from(document.querySelectorAll('[data-expense-live-count]'));
+    const regions = Array.from(document.querySelectorAll('[data-expense-live]'), region => region.dataset.expenseLive);
     let timer;
     let pending = false;
     let failures = 0;
@@ -51,13 +50,21 @@
                 const selector = `[data-expense-live="${region}"]`;
                 const current = document.querySelector(selector);
                 const next = documentUpdate.querySelector(selector);
-                if (!current || !next || current.innerHTML === next.innerHTML || current.contains(document.activeElement)) continue;
+                if (!current || !next || current.innerHTML === next.innerHTML) continue;
+                const focused = current.contains(document.activeElement) ? document.activeElement : null;
+                if (focused && !region.startsWith('cash-')) continue;
+                const nextFocus = focused && Array.from(next.querySelectorAll('a[href]'))
+                    .find(link => link.getAttribute('href') === focused.getAttribute('href')
+                        || (link.matches('.reports-expense-view') && focused.matches('.reports-expense-view')));
                 const scrollLeft = current.querySelector('.table-responsive')?.scrollLeft ?? 0;
                 current.replaceWith(next);
                 const table = next.querySelector('.table-responsive');
                 if (table) table.scrollLeft = scrollLeft;
+                nextFocus?.focus({preventScroll: true});
             }
-            for (const badge of counts) updateCount(badge, pendingCount, pendingLabel);
+            for (const badge of document.querySelectorAll('[data-expense-live-count]')) {
+                updateCount(badge, pendingCount, pendingLabel);
+            }
             failures = 0;
         } catch {
             failures = Math.min(failures + 1, 3);
@@ -73,5 +80,6 @@
         else refresh();
     });
     document.getElementById('employee-advance-modal')?.addEventListener('shown.bs.modal', refresh);
+    window.addEventListener('focus', refresh);
     schedule();
 })();

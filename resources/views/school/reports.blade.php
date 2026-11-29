@@ -5,7 +5,7 @@
 <div class="reports-redesign">
 <x-scholar-hero tag="section" class="reports-hero" style="--reports-image:url('{{ asset('images/reports-hero.png') }}')">
 <div class="reports-hero-copy"><div class="eyebrow">TURN INFORMATION INTO INSIGHT</div><h1>School Reports</h1><p>A clear view of your school&#8217;s operations.</p></div>
-<div class="reports-hero-actions"><form method="get"><input type="hidden" name="date" value="{{ $date }}"><label class="visually-hidden" for="report-year">Academic year</label><select id="report-year" class="form-select" name="academic_year" onchange="this.form.submit()"><option value="">All academic years</option>
+<div class="reports-hero-actions"><form method="get">@if(request()->filled('date'))<input type="hidden" name="date" value="{{ $date }}">@endif<label class="visually-hidden" for="report-year">Academic year</label><select id="report-year" class="form-select" name="academic_year" onchange="this.form.submit()"><option value="">All academic years</option>
 @foreach($reportYears as $year)
 <option value="{{ $year }}" @selected(request('academic_year') === $year)>Academic Year {{ $year }}</option>
 @endforeach
@@ -33,4 +33,5 @@
 @push('scripts')
 <script src="{{ asset('vendor/chart/chart.umd.min.js') }}"></script>
 <script src="{{ asset('js/report-charts.js') }}?v={{ filemtime(public_path('js/report-charts.js')) }}" defer></script>
+<script src="{{ asset('js/expense-live.js') }}?v={{ filemtime(public_path('js/expense-live.js')) }}" defer></script>
 @endpush

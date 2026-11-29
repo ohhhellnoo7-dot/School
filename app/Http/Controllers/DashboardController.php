@@ -451,10 +451,30 @@ class DashboardController extends Controller
         }
 
         abort_unless($request->user()->role === 'administrator', 403);
-        $classes = SchoolClass::withCount('students')->with('teacher')->get();
         $date = $request->validate(['date' => 'nullable|date'])['date'] ?? today()->toDateString();
-        $attendance = Attendance::whereDate('date', $date)->selectRaw('status, COUNT(*) as total')->groupBy('status')->pluck('total', 'status');
         $reportFilters = $request->validate(['academic_year' => ['nullable', 'regex:/^\d{4}-\d{4}$/']]);
+        $cashService = app(\App\Services\SchoolCashReport::class);
+        $cashMonth = Carbon::parse($date)->startOfMonth();
+        $withdrawalTotals = app(EmployeeSalaryController::class)->withdrawalTotals(today()->startOfMonth());
+        $pendingAdvanceCount = \App\Models\TeacherAdvanceRequest::pending()->count();
+
+        if ($request->header('X-Expense-Live') === '1') {
+            $html = collect(['USD', 'KHR'])->map(fn ($currency) => view('school.partials.reports-cash', [
+                'currency' => $currency,
+                'cashReport' => ['month' => $cashMonth, 'totals' => [$currency => $cashService->currencyTotals($cashMonth, $currency)]],
+                'withdrawalTotals' => $withdrawalTotals,
+                'pendingAdvanceCount' => $pendingAdvanceCount,
+            ])->render())->implode('');
+
+            return response()->json([
+                'html' => $html,
+                'pendingCount' => $pendingAdvanceCount,
+                'pendingLabel' => trans_choice(':count pending request|:count pending requests', $pendingAdvanceCount),
+            ])->header('Cache-Control', 'private, no-store');
+        }
+
+        $classes = SchoolClass::withCount('students')->with('teacher')->get();
+        $attendance = Attendance::whereDate('date', $date)->selectRaw('status, COUNT(*) as total')->groupBy('status')->pluck('total', 'status');
         $reportYears = Fee::whereNotNull('academic_year')->distinct()->orderByDesc('academic_year')->pluck('academic_year');
         $reportFees = Fee::with(['adjustments', 'payments', 'items'])->when($reportFilters['academic_year'] ?? null, fn ($q, $year) => $q->where('academic_year', $year))->get();
         $summary = app(\App\Services\SchoolFinanceService::class)->summary($reportFees);
@@ -467,9 +487,8 @@ class DashboardController extends Controller
 
         $studentsByProgram = collect(['Khmer', 'Chinese', 'English', 'Japan'])->merge(\App\Models\Program::names())->unique()->mapWithKeys(fn ($program) => [$program => Student::where('status', 'active')->whereDate('enrollment_date', '<=', today())->whereHas('studyClasses', fn ($q) => $q->where('program', $program))->count()]);
 
-        $cashReport = app(\App\Services\SchoolCashReport::class)->month($date);
-        $withdrawalTotals = app(EmployeeSalaryController::class)->withdrawalTotals($cashReport['month']);
+        $cashReport = $cashService->month($date);
         $dailyExpenses = \App\Models\SchoolExpense::with('recorder')->whereDate('spent_on', $date)->latest('id')->get();
-        return view('school.reports', compact('classes', 'date', 'attendance', 'summary', 'studentsByProgram', 'reportDetails', 'reportYears', 'cashReport', 'dailyExpenses', 'withdrawalTotals'));
+        return view('school.reports', compact('classes', 'date', 'attendance', 'summary', 'studentsByProgram', 'reportDetails', 'reportYears', 'cashReport', 'dailyExpenses', 'withdrawalTotals', 'pendingAdvanceCount'));
     }
 }

@@ -33,9 +33,20 @@ class EmployeeSalaryTest extends TestCase
             ->assertSee('data-payroll-withdrawal-paid>$0.00', false);
         $this->get($withdrawal)->assertOk()->assertSee('29 February 2028')->assertSee('Total still to pay $235.00 USD')
             ->assertSee($pay, false)->assertViewHas('recorded', fn ($recorded) => (int) $recorded->paid_count === 0);
+        $advance = \App\Models\TeacherAdvanceRequest::create([
+            'teacher_id' => $teacher->id, 'amount_cents' => 500, 'request_key' => (string) \Illuminate\Support\Str::uuid(),
+        ]);
+        $liveHeaders = ['X-Expense-Live' => '1'];
+        $live = $this->getJson(route('reports'), $liveHeaders)->assertOk()->assertJsonPath('pendingCount', 1)->json('html');
+        $this->assertStringContainsString('data-expense-live-count="reports"', $live);
+        $this->assertStringContainsString('data-payroll-withdrawal-remaining>$235.00', $live);
         $this->post($pay, [
             'month' => '2028-03', 'paid_on' => '2028-03-01', 'confirm' => 1, 'expected_total_cents' => 23500, 'expected_advance_cents' => 0,
         ])->assertSessionHasNoErrors()->assertRedirect();
+        $advance->forceFill(['rejected_at' => now()])->save();
+        $live = $this->getJson(route('reports'), $liveHeaders)->assertOk()->assertJsonPath('pendingCount', 0)->json('html');
+        $this->assertStringContainsString('data-payroll-withdrawal-remaining>$0.00', $live);
+        $this->assertStringContainsString('data-payroll-withdrawal-paid>$235.00', $live);
         $this->get($withdrawal)->assertOk()->assertSee('Total still to pay $0.00 USD')->assertDontSee($pay, false)
             ->assertViewHas('recorded', fn ($recorded) => (int) $recorded->paid_count === 1);
         $this->get(route('reports'))->assertOk()

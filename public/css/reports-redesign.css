@@ -62,3 +62,4 @@
 .reports-expense-view{position:absolute;right:14px;bottom:12px;display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--surface);color:var(--primary);border:1px solid var(--border-color);font-size:18px;text-decoration:none}
 .reports-expense-view:hover{background:var(--primary);color:var(--on-action,#fff)}
 .reports-expense-view:focus-visible{outline:3px solid var(--primary);outline-offset:3px}
+.reports-expense-count{position:absolute;top:-7px;right:-7px;font-size:.65rem}
