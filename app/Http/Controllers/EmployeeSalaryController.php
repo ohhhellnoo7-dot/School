@@ -327,8 +327,12 @@ class EmployeeSalaryController extends Controller
                 ->filter(fn ($record) => $record->date->isSameMonth($attendanceMonth)), [$daily, $sessions, $overrides]);
             $weekendWork = $weekendPeriods->get($id, collect());
             $weekendSummary = $this->reportWeekendWork($weekendWork);
+            $weekendAttendanceFrom = $attendanceProfile?->service_started_on->copy()->max($attendanceMonth);
             $weekendCounts = $showWeekend
-                ? $deductions->weekendSlipCounts($teacher, $weekendWork, $marks[0], $marks[1], $marks[2], $asOf)
+                ? $deductions->weekendSlipCounts(
+                    $teacher, $weekendWork, $marks[0], $marks[1], $marks[2],
+                    $attendanceMonth->copy()->endOfMonth()->min($asOf), $weekendAttendanceFrom,
+                )
                 : collect();
             $weekendDaysWorked = $weekendCounts->get('worked', 0);
             if ($showWeekend && !$attendanceMonth->isSameMonth($month)) {
