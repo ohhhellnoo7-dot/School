@@ -4,7 +4,7 @@
     <table class="payroll-slip-table" lang="km" aria-label="ប័ណ្ណប្រាក់ខែចុងសប្ដាហ៍">
         <colgroup><col span="2"></colgroup>
         <colgroup><col span="4"></colgroup>
-        <colgroup><col span="5"></colgroup>
+        <colgroup><col span="6"></colgroup>
         <colgroup><col></colgroup>
         <colgroup><col span="4"></colgroup>
         <colgroup><col></colgroup>
@@ -13,7 +13,7 @@
                 <th scope="col" rowspan="2">ឈ្មោះ</th>
                 <th scope="col" rowspan="2">ភេទ</th>
                 <th scope="colgroup" colspan="4">ការងារចុងសប្ដាហ៍ប្រចាំសប្ដាហ៍</th>
-                <th scope="colgroup" colspan="5">ចំនួនថ្ងៃ</th>
+                <th scope="colgroup" colspan="6">ចំនួនថ្ងៃ</th>
                 <th scope="colgroup">ប្រាក់ខែ</th>
                 <th scope="colgroup" colspan="4">ប្រាក់កាត់</th>
                 <th scope="col" rowspan="2">ប្រាក់សរុបត្រូវទទួល</th>
@@ -23,6 +23,7 @@
                 <th scope="col">ថ្ងៃអាទិត្យ<br><small>វេន / ម៉ោង</small></th>
                 <th scope="col">វេនសរុប</th>
                 <th scope="col">ម៉ោងសរុប</th>
+                <th scope="col" title="{{ __('Weekend days worked / scheduled in the selected month') }}">ថ្ងៃធ្វើការចុងសប្ដាហ៍<br><small>បានធ្វើការ / តាមកាលវិភាគ</small></th>
                 <th scope="col" title="Present">វត្តមាន</th>
                 <th scope="col" title="Late">មកយឺត</th>
                 <th scope="col" class="payroll-strip-wrap-heading" title="{{ __('Full-day absence') }}">អវត្តមាន<br>ពេញថ្ងៃ</th>
@@ -63,6 +64,7 @@
                     @endforeach
                     <td>{{ $weekendWork->sum('sessions') }}</td>
                     <td>{{ round($weekendWork->sum('hours'), 2) }}</td>
+                    <td>{{ $report['weekendDaysWorked'] }} / {{ $report['weekendDays'] }}</td>
                     @foreach(['present', 'late', 'absent_full', 'absent_partial', 'excused'] as $status)
                         <td>{{ $report['counts']->get($status, 0) }}</td>
                     @endforeach

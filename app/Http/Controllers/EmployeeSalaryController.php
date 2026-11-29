@@ -326,6 +326,17 @@ class EmployeeSalaryController extends Controller
             $marks = array_map(fn ($records) => $records->get($id, collect())
                 ->filter(fn ($record) => $record->date->isSameMonth($attendanceMonth)), [$daily, $sessions, $overrides]);
             $weekendWork = $weekendPeriods->get($id, collect());
+            $weekendSummary = $this->reportWeekendWork($weekendWork);
+            $weekendCounts = $showWeekend
+                ? $deductions->weekendSlipCounts($teacher, $weekendWork, $marks[0], $marks[1], $marks[2], $asOf)
+                : collect();
+            $weekendDaysWorked = $weekendCounts->get('worked', 0);
+            if ($showWeekend && !$attendanceMonth->isSameMonth($month)) {
+                $workMarks = array_map(fn ($records) => $records->get($id, collect())
+                    ->filter(fn ($record) => $record->date->isSameMonth($month)), [$daily, $sessions, $overrides]);
+                $weekendDaysWorked = $deductions->weekendSlipCounts($teacher, $weekendWork, $workMarks[0], $workMarks[1], $workMarks[2], today())
+                    ->get('worked', 0);
+            }
             $weekdayMarks = array_map(fn ($records) => $records->reject(fn ($record) => $record->date->isWeekend()), $marks);
             $salary = $salaryProfile && !$payment ? $advanceService->apply($deductions->payroll(
                 $calculator->calculate($salaryProfile, $asOf, $salaryMinutes), $attendanceProfile,
@@ -337,10 +348,14 @@ class EmployeeSalaryController extends Controller
                 'earlyPayout' => $earlyPayouts->get($id),
                 'earlyPayoutAwaiting' => $approvedEarlyRequests->has($id),
                 'counts' => $showWeekend
-                    ? $deductions->weekendSlipCounts($teacher, $weekendWork, $marks[0], $marks[1], $marks[2], $asOf)
+                    ? $weekendCounts
                     : $deductions->slipCounts($weekdayMarks[0], $weekdayMarks[1], $weekdayMarks[2], $attendanceMonth->isSameMonth($month) ? ($payment ?? $salaryProfile) : $attendanceProfile),
                 'work' => $this->reportWork($payment ?? $salaryProfile, $salaryMinutes, $calculator, $asOf, $requiredMonths),
-                'weekendWork' => $this->reportWeekendWork($weekendWork),
+                'weekendWork' => $weekendSummary,
+                'weekendDays' => $showWeekend ? $this->reportWeekendDays(
+                    $weekendSummary, $month, ($payment ?? $salaryProfile)?->service_started_on,
+                ) : null,
+                'weekendDaysWorked' => $weekendDaysWorked,
                 'weekendCents' => $payment ? $payment->weekend_cents : ($salary['weekend_cents'] ?? null),
                 'leaveMonths' => $showLeave ? $leave->countLeaveMonths($dailyMonths, $sessionMonths, $overrideMonths, $deductions) : collect(),
                 'attendanceBonus' => $showLeave ? $bonus->forYear(
@@ -436,6 +451,22 @@ class EmployeeSalaryController extends Controller
             'sessions' => $day->where('unavailable', false)->count(),
             'hours' => round(TeacherManagementService::workingMinutes($day) / 60, 2),
         ]);
+    }
+
+    private function reportWeekendDays(Collection $weekendWork, Carbon $month, ?Carbon $serviceStart): int
+    {
+        $scheduledDays = $weekendWork->filter(fn ($day) => $day['hours'] > 0);
+        $end = $month->copy()->endOfMonth();
+        $total = 0;
+
+        for ($date = $month->copy()->startOfMonth(); $date->lte($end); $date->addDay()) {
+            if (!$scheduledDays->has($date->format('l')) || ($serviceStart && $date->lt($serviceStart))) {
+                continue;
+            }
+            $total++;
+        }
+
+        return $total;
     }
 
     private function reportWork(EmployeeSalaryPayment|EmployeeSalaryProfile|null $settings, int $assignedMinutes, EmployeeSalaryCalculator $calculator, Carbon $asOf, int $requiredMonths): array

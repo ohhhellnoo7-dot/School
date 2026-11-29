@@ -616,6 +616,10 @@ class EmployeeSalaryTest extends TestCase
         $report = ['teacher' => $teacher->id, 'month' => '2026-11'];
         $weekday = route('employee-salaries.teacher-reports', $report + ['report' => 'salary']);
         $weekend = route('employee-salaries.teacher-reports', $report + ['report' => 'weekend']);
+        $this->travelTo(Carbon::parse('2026-11-14 12:00:00'));
+        $this->get($weekend, ['X-Requested-With' => 'XMLHttpRequest'])->assertOk()->assertSee('<td>0 / 4</td>', false);
+        $this->travelTo(Carbon::parse('2026-11-28 12:00:00'));
+        $this->get($weekend, ['X-Requested-With' => 'XMLHttpRequest'])->assertOk()->assertSee('<td>0 / 4</td>', false);
         $this->get($weekday)->assertOk()->assertSee('$327.50 USD')->assertDontSee('$355.00 USD')
             ->assertDontSee('<td>2 / 5.5</td>', false);
         $this->get($weekend)->assertOk()
@@ -657,7 +661,8 @@ class EmployeeSalaryTest extends TestCase
         $report = ['teacher' => $teacher->id, 'month' => '2026-11'];
         $this->actingAs($admin)->get(route('employee-salaries.teacher-reports', $report + ['report' => 'weekend']))
             ->assertOk()
-            ->assertViewHas('reports', fn ($reports) => $reports->first()['counts']->all() === ['absent_partial' => 1])
+            ->assertViewHas('reports', fn ($reports) => $reports->first()['counts']->get('absent_partial') === 1)
+            ->assertSee('<td>1 / 4</td>', false)
             ->assertSeeInOrder([
                 'title="Absence deduction"', 'title="Late deduction"', 'title="Excused deduction"', 'title="Total deductions"',
                 '$20.00 USD', '$2.50 USD', '$0.00 USD', '$0.00 USD', '$2.50 USD', '$17.50 USD',

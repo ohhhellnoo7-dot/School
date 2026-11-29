@@ -81,12 +81,16 @@ class EmployeeSalaryDeductions
         [$daily, $scans, $overrides] = array_map($byDate, [$daily, $scans, $overrides]);
 
         return $daily->keys()->merge($scans->keys())->merge($overrides->keys())->unique()
-            ->map(function ($date) use ($teacher, $periods, $daily, $scans, $overrides) {
+            ->flatMap(function ($date) use ($teacher, $periods, $daily, $scans, $overrides) {
                 $work = $periods->where('weekday', Carbon::parse($date)->format('l'));
                 [$statuses] = $this->weekendAttendance($teacher, $date, $work, $daily->get($date)?->first(),
                     $overrides->get($date, collect())->keyBy('session'), $scans->get($date, collect())->keyBy('session'));
 
-                return $this->slipStatus(collect($statuses));
+                $statuses = collect($statuses);
+                return [
+                    $this->slipStatus($statuses),
+                    $statuses->contains('present') || $statuses->contains('late') ? 'worked' : null,
+                ];
             })->filter()->countBy();
     }
 
