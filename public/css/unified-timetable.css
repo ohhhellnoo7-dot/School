@@ -515,9 +515,9 @@
 /* Weekend teaching timetable */
 .weekend-lessons {
     margin-top: 1rem;
-    padding: clamp(1rem, 2vw, 2rem) clamp(.75rem, 1.75vw, 1.75rem) clamp(5.5rem, 11vw, 10rem);
+    padding: clamp(1rem, 2vw, 2rem) clamp(.75rem, 1.75vw, 1.75rem);
     border-radius: clamp(1.5rem, 3vw, 3rem);
-    background: #edf7fb url('../images/weekend-lessons-landscape.png') center / 100% 100% no-repeat;
+    background: #edf7fb;
     color: #101c3c;
     container-type: inline-size;
 }
