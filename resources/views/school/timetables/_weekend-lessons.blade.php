@@ -1,52 +1,38 @@
-<section class="weekend-lessons" aria-labelledby="weekend-lessons-heading">
-    <header class="weekend-lessons-heading">
-        <span class="weekend-heading-icon" aria-hidden="true"><i class="bi bi-calendar-week-fill"></i></span>
-        <div>
-            <h2 id="weekend-lessons-heading">{{ __('Weekend lessons') }}</h2>
-            <p>{{ __('Class schedule for Saturday and Sunday') }}</p>
-        </div>
-    </header>
-    <div class="weekend-days">
-        @foreach(['Saturday' => 'SAT', 'Sunday' => 'SUN'] as $day => $shortDay)
-            <section @class(['weekend-day', 'weekend-day-sunday' => $day === 'Sunday'])>
-                <header class="weekend-day-heading">
-                    <span class="weekend-date-badge" aria-hidden="true">{{ __($shortDay) }}</span>
-                    <h3>{{ __($day) }}</h3>
-                    <span class="weekend-day-art" aria-hidden="true">{{ $day === 'Saturday' ? '🎓📚' : '🎧🌳' }}</span>
-                </header>
-                <div class="weekend-day-lessons">
-                    @forelse($weekendLessons->where('day', $day)->sortBy('starts_at') as $entry)
-                        @php
-                            $class = $entry->schoolClass;
-                            $subject = $entry->subject?->name ?? __('Missing subject');
-                            $room = $entry->classroom?->room_number ?: $entry->room;
-                        @endphp
-                        <article class="weekend-lesson" data-lesson-id="{{ $entry->id }}">
-                            <div class="weekend-lesson-title">
-                                <i class="bi bi-{{ $entry->isRelaxation() ? 'cup-hot' : (str_contains(strtolower($subject), 'listening') ? 'headphones' : 'book') }}" aria-hidden="true"></i>
-                                <h4>
-                                    @if($entry->isRelaxation())
-                                        {{ __('Relaxation Period') }}
-                                    @else
-                                        <span>{{ __('Subject:') }}</span> {{ $subject }}
-                                    @endif
-                                </h4>
-                                @if($class)
-                                    <span class="weekend-pill"><i class="bi bi-mortarboard" aria-hidden="true"></i> {{ $class->name }}</span>
-                                @endif
-                            </div>
-                            <dl class="weekend-lesson-details">
-                                <div><dt><i class="bi bi-clock" aria-hidden="true"></i>{{ __('Time') }}</dt><dd>{{ substr($entry->starts_at, 0, 5) }} &ndash; {{ substr($entry->ends_at, 0, 5) }}</dd></div>
-                                <div><dt><i class="bi bi-layers" aria-hidden="true"></i>{{ __('Program') }}</dt><dd>{{ implode(' – ', array_filter([$class?->program, $class?->session])) ?: '—' }}</dd></div>
-                                <div><dt><i class="bi bi-person" aria-hidden="true"></i>{{ __('Teacher') }}</dt><dd>{{ $entry->isRelaxation() ? __('No teacher-led lesson') : ($entry->teacher?->name ?? __('Missing teacher')) }}</dd></div>
-                                <div><dt><i class="bi bi-geo-alt" aria-hidden="true"></i>{{ __('Room') }}</dt><dd><span class="weekend-pill">{{ $room ?: '—' }}</span></dd></div>
-                            </dl>
-                        </article>
-                    @empty
-                        <p class="weekend-no-lessons">{{ __('No lessons scheduled') }}</p>
-                    @endforelse
-                </div>
-            </section>
-        @endforeach
+@php
+    $weekendDays = ['Saturday', 'Sunday'];
+    $timeRows = $weekendLessons->groupBy(fn ($lesson) => substr($lesson->starts_at, 0, 5).'|'.substr($lesson->ends_at, 0, 5))->sortKeys();
+@endphp
+<section class="mt-3" aria-labelledby="weekend-lessons-heading">
+    <h2 id="weekend-lessons-heading" class="h5 px-3">{{ __('Weekend lessons') }}</h2>
+    <div class="panel timetable-scroll" role="region" aria-labelledby="weekend-lessons-heading" tabindex="0">
+        <table class="shared-timetable weekend-timetable" aria-labelledby="weekend-lessons-heading">
+            <thead>
+                <tr>
+                    <th scope="col"><i class="bi bi-clock" aria-hidden="true"></i>{{ __('Time') }}</th>
+                    @foreach($weekendDays as $day)
+                        <th scope="col"><i class="bi bi-calendar2" aria-hidden="true"></i>{{ __($day) }}</th>
+                    @endforeach
+                </tr>
+            </thead>
+            <tbody>
+                @forelse($timeRows as $time => $lessons)
+                    @php([$from, $to] = explode('|', $time))
+                    <tr class="timetable-hour-row">
+                        <th scope="row"><strong>{{ $from }}</strong><br>{{ $to }}</th>
+                        @foreach($weekendDays as $day)
+                            <td class="timetable-hour-cell day-{{ strtolower($day) }}">
+                                @forelse($lessons->where('day', $day) as $entry)
+                                    @include('school.timetables.lesson')
+                                @empty
+                                    <span class="text-secondary">{{ __('No lesson scheduled') }}</span>
+                                @endforelse
+                            </td>
+                        @endforeach
+                    </tr>
+                @empty
+                    <tr><td colspan="3" class="text-center text-secondary">{{ __('No lessons scheduled') }}</td></tr>
+                @endforelse
+            </tbody>
+        </table>
     </div>
 </section>

@@ -58,24 +58,6 @@
 </table></div>
 @endunless
 @if($weekendCohort || $weekendLessons->isNotEmpty())
-    @if(in_array(auth()->user()->role, ['student', 'teacher'], true))
-        @include('school.timetables._weekend-lessons')
-    @else
-    <section class="panel p-3 mt-3">
-        <h2 class="h5">Weekend lessons</h2>
-        <div class="row g-3">
-            @foreach(['Saturday', 'Sunday'] as $day)
-                <div class="col-md-6">
-                    <h3 class="h6">{{ $day }}</h3>
-                    @forelse($weekendLessons->where('day', $day)->sortBy('starts_at') as $entry)
-                        @include('school.timetables.lesson', ['labelSubject' => true])
-                    @empty
-                        <p class="text-secondary">No lessons scheduled</p>
-                    @endforelse
-                </div>
-            @endforeach
-        </div>
-    </section>
-    @endif
+    @include('school.timetables._weekend-lessons')
 @endif
 @if($outsideWeekdayLessons->isNotEmpty())<section class="panel p-3 mt-3"><h2 class="h5">Lessons outside the configured grid</h2><p>These records need review and are shown in full.</p>@foreach($outsideWeekdayLessons as $entry)@include('school.timetables.lesson')@endforeach</section>@endif
