@@ -309,7 +309,8 @@ class EmployeeSalaryController extends Controller
         $approvedEarlyRequests = $advanceService->approvedEarlyRequestsInMonth($ids, $month);
         $coverage = app(CombinedClassPay::class)->totals($ids, $month);
         $weekendPeriods = $calculator->weekendWorkPeriods($ids);
-        $reports = $teachers->getCollection()->map(function (User $teacher) use ($month, $asOf, $profiles, $payments, $daily, $sessions, $overrides, $minutes, $calculator, $deductions, $bonus, $showLeave, $bonusTimetables, $bonusPayments, $closedDates, $stops, $stopHistory, $leave, $requiredMonths, $advanceService, $advances, $legacy, $earlyPayouts, $approvedEarlyRequests, $coverage, $weekendPeriods) {
+        $showWeekend = $filters['report'] === 'weekend';
+        $reports = $teachers->getCollection()->map(function (User $teacher) use ($month, $asOf, $profiles, $payments, $daily, $sessions, $overrides, $minutes, $calculator, $deductions, $bonus, $showLeave, $bonusTimetables, $bonusPayments, $closedDates, $stops, $stopHistory, $leave, $requiredMonths, $advanceService, $advances, $legacy, $earlyPayouts, $approvedEarlyRequests, $coverage, $weekendPeriods, $showWeekend) {
             $id = $teacher->id;
             $profile = $profiles->get($id);
             $payment = $payments->get($id);
@@ -324,6 +325,8 @@ class EmployeeSalaryController extends Controller
             [$attendanceProfile] = $stops->payrollAt($history, $attendanceMonth, $profile, 0);
             $marks = array_map(fn ($records) => $records->get($id, collect())
                 ->filter(fn ($record) => $record->date->isSameMonth($attendanceMonth)), [$daily, $sessions, $overrides]);
+            $weekendWork = $weekendPeriods->get($id, collect());
+            $weekdayMarks = array_map(fn ($records) => $records->reject(fn ($record) => $record->date->isWeekend()), $marks);
             $salary = $salaryProfile && !$payment ? $advanceService->apply($deductions->payroll(
                 $calculator->calculate($salaryProfile, $asOf, $salaryMinutes), $attendanceProfile,
                 $daily->get($id, collect()), $sessions->get($id, collect()), $overrides->get($id, collect()), $month, $asOf, isset($legacy[$id]),
@@ -333,9 +336,11 @@ class EmployeeSalaryController extends Controller
             $report = compact('teacher', 'payment', 'salary') + [
                 'earlyPayout' => $earlyPayouts->get($id),
                 'earlyPayoutAwaiting' => $approvedEarlyRequests->has($id),
-                'counts' => $deductions->slipCounts($marks[0], $marks[1], $marks[2], $attendanceMonth->isSameMonth($month) ? ($payment ?? $salaryProfile) : $attendanceProfile),
+                'counts' => $showWeekend
+                    ? $deductions->weekendSlipCounts($teacher, $weekendWork, $marks[0], $marks[1], $marks[2], $asOf)
+                    : $deductions->slipCounts($weekdayMarks[0], $weekdayMarks[1], $weekdayMarks[2], $attendanceMonth->isSameMonth($month) ? ($payment ?? $salaryProfile) : $attendanceProfile),
                 'work' => $this->reportWork($payment ?? $salaryProfile, $salaryMinutes, $calculator, $asOf, $requiredMonths),
-                'weekendWork' => $this->reportWeekendWork($weekendPeriods->get($id, collect())),
+                'weekendWork' => $this->reportWeekendWork($weekendWork),
                 'weekendCents' => $payment ? $payment->weekend_cents : ($salary['weekend_cents'] ?? null),
                 'leaveMonths' => $showLeave ? $leave->countLeaveMonths($dailyMonths, $sessionMonths, $overrideMonths, $deductions) : collect(),
                 'attendanceBonus' => $showLeave ? $bonus->forYear(

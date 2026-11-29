@@ -656,7 +656,12 @@ class EmployeeSalaryTest extends TestCase
 
         $report = ['teacher' => $teacher->id, 'month' => '2026-11'];
         $this->actingAs($admin)->get(route('employee-salaries.teacher-reports', $report + ['report' => 'weekend']))
-            ->assertOk()->assertSeeInOrder(['$20.00 USD', '$2.50 USD', '$17.50 USD']);
+            ->assertOk()
+            ->assertViewHas('reports', fn ($reports) => $reports->first()['counts']->all() === ['absent_partial' => 1])
+            ->assertSeeInOrder([
+                'title="Absence deduction"', 'title="Late deduction"', 'title="Excused deduction"', 'title="Total deductions"',
+                '$20.00 USD', '$2.50 USD', '$0.00 USD', '$0.00 USD', '$2.50 USD', '$17.50 USD',
+            ], false);
         $this->get(route('employee-salaries.teacher-reports', $report + ['report' => 'salary']))
             ->assertOk()->assertSee('$327.50 USD')->assertDontSee('$2.50 USD');
     }

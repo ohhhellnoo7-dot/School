@@ -4,16 +4,18 @@
     <table class="payroll-slip-table" lang="km" aria-label="ប័ណ្ណប្រាក់ខែចុងសប្ដាហ៍">
         <colgroup><col span="2"></colgroup>
         <colgroup><col span="4"></colgroup>
+        <colgroup><col span="5"></colgroup>
         <colgroup><col></colgroup>
-        <colgroup><col></colgroup>
+        <colgroup><col span="4"></colgroup>
         <colgroup><col></colgroup>
         <thead>
             <tr>
                 <th scope="col" rowspan="2">ឈ្មោះ</th>
                 <th scope="col" rowspan="2">ភេទ</th>
                 <th scope="colgroup" colspan="4">ការងារចុងសប្ដាហ៍ប្រចាំសប្ដាហ៍</th>
+                <th scope="colgroup" colspan="5">ចំនួនថ្ងៃ</th>
                 <th scope="colgroup">ប្រាក់ខែ</th>
-                <th scope="colgroup">ប្រាក់កាត់</th>
+                <th scope="colgroup" colspan="4">ប្រាក់កាត់</th>
                 <th scope="col" rowspan="2">ប្រាក់សរុបត្រូវទទួល</th>
             </tr>
             <tr>
@@ -21,8 +23,16 @@
                 <th scope="col">ថ្ងៃអាទិត្យ<br><small>វេន / ម៉ោង</small></th>
                 <th scope="col">វេនសរុប</th>
                 <th scope="col">ម៉ោងសរុប</th>
+                <th scope="col" title="Present">វត្តមាន</th>
+                <th scope="col" title="Late">មកយឺត</th>
+                <th scope="col" class="payroll-strip-wrap-heading" title="{{ __('Full-day absence') }}">អវត្តមាន<br>ពេញថ្ងៃ</th>
+                <th scope="col" class="payroll-strip-wrap-heading" title="{{ __('Partial absence') }}">អវត្តមាន<br>តាមវេន</th>
+                <th scope="col" title="Excused">មាន<wbr>ច្បាប់</th>
                 <th scope="col">ប្រាក់ខែតាមម៉ោង</th>
-                <th scope="col">សរុប</th>
+                <th scope="col" title="Absence deduction">អវត្តមាន</th>
+                <th scope="col" title="Late deduction">មកយឺត</th>
+                <th scope="col" title="Excused deduction">មាន<wbr>ច្បាប់</th>
+                <th scope="col" title="Total deductions">សរុប</th>
             </tr>
         </thead>
         <tbody>
@@ -53,15 +63,14 @@
                     @endforeach
                     <td>{{ $weekendWork->sum('sessions') }}</td>
                     <td>{{ round($weekendWork->sum('hours'), 2) }}</td>
+                    @foreach(['present', 'late', 'absent_full', 'absent_partial', 'excused'] as $status)
+                        <td>{{ $report['counts']->get($status, 0) }}</td>
+                    @endforeach
                     <td class="payroll-strip-amount">{{ $money($weekendCents) }}</td>
-                    <td class="payroll-strip-deduction">
-                        {{ $money($weekendDeduction) }}
-                        @foreach(['absence_cents' => 'អវត្តមាន', 'late_cents' => 'មកយឺត', 'excused_cents' => 'មានច្បាប់'] as $field => $label)
-                            @if($amount = $attendanceDeductions->sum($field))
-                                <div class="small">{{ $label }} {{ $money($amount) }}</div>
-                            @endif
-                        @endforeach
-                    </td>
+                    @foreach(['absence_cents', 'late_cents', 'excused_cents'] as $field)
+                        <td class="payroll-strip-deduction">{{ $money($weekendDeduction === null ? null : $attendanceDeductions->sum($field)) }}</td>
+                    @endforeach
+                    <td class="payroll-strip-deduction">{{ $money($weekendDeduction) }}</td>
                     <td class="payroll-strip-total">{{ $money($weekendNet) }}</td>
                 </tr>
         </tbody>
