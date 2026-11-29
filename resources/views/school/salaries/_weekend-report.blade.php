@@ -56,7 +56,7 @@
                     <td class="payroll-strip-amount">{{ $money($weekendCents) }}</td>
                     <td class="payroll-strip-deduction">
                         {{ $money($weekendDeduction) }}
-                        @foreach(['absence_cents' => __('Absent'), 'late_cents' => __('Late'), 'excused_cents' => __('Excused')] as $field => $label)
+                        @foreach(['absence_cents' => 'អវត្តមាន', 'late_cents' => 'មកយឺត', 'excused_cents' => 'មានច្បាប់'] as $field => $label)
                             @if($amount = $attendanceDeductions->sum($field))
                                 <div class="small">{{ $label }} {{ $money($amount) }}</div>
                             @endif

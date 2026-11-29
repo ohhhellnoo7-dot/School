@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\EmployeeSalaryPayment;
 use App\Models\EmployeeSalaryProfile;
+use App\Models\TeacherAttendance;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 
@@ -157,7 +158,7 @@ class EmployeeSalaryDeductions
         return $salary;
     }
 
-    private function weekendDeduction(EmployeeSalaryProfile $profile, string $date, Collection $periods, $day, Collection $overrides, Collection $scans, array $rates, bool $excuseAvailable): ?array
+    private function weekendDeduction(EmployeeSalaryProfile $profile, string $date, Collection $periods, ?TeacherAttendance $day, Collection $overrides, Collection $scans, array $rates, bool $excuseAvailable): ?array
     {
         $attendanceDate = Carbon::parse($date);
         $periods = $periods->where('weekday', $attendanceDate->format('l'));
@@ -192,7 +193,12 @@ class EmployeeSalaryDeductions
                 ?? ($day?->recorded_by !== $profile->teacher_id ? $day?->status : null)
                 ?? $scans->get($session)?->status ?? $scans->get('Weekend')?->status;
             $statuses[$session] = $status;
-            $minutesByStatus[$status] = ($minutesByStatus[$status] ?? 0) + $minutes;
+            if ($status !== null) {
+                $minutesByStatus[$status] = ($minutesByStatus[$status] ?? 0) + $minutes;
+            }
+        }
+        if (!array_intersect_key($minutesByStatus, array_flip(['absent', 'late', 'excused']))) {
+            return null;
         }
 
         $setting = app(TeacherWeekendSalary::class)->settingsFor([$profile->teacher_id], $attendanceDate)->get($profile->teacher_id);
