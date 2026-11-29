@@ -17,7 +17,8 @@
         <p>{{ __('Track and manage teacher attendance, leaves, and holiday schedules.') }}</p>
     </div>
 </header>
-<div class="teacher-attendance-summary" aria-label="Teacher totals for {{ $summaryDate->format('d M Y') }}" title="Teacher totals for {{ $summaryDate->format('d M Y') }}">
+@fragment('attendance-summary')
+<div id="teacher-attendance-summary" class="teacher-attendance-summary" aria-label="Teacher totals for {{ $summaryDate->format('d M Y') }}" title="Teacher totals for {{ $summaryDate->format('d M Y') }}">
     @foreach(['present' => ['check-lg', 'Present', 'people-fill'], 'late' => ['clock', 'Late', 'clock'], 'absent' => ['x-lg', 'Absent', 'calendar-x'], 'excused' => ['file-earmark-text', 'Excused', 'file-earmark-check']] as $status => [$icon, $label, $art])
         <div class="teacher-summary-card teacher-summary-{{ $status }}">
             <span class="teacher-summary-icon"><i class="bi bi-{{ $icon }}" aria-hidden="true"></i></span>
@@ -27,17 +28,25 @@
         </div>
     @endforeach
 </div>
+@endfragment
 <section class="panel teacher-monthly-filter-panel" aria-labelledby="teacher-monthly-filter-heading">
     <header class="teacher-monthly-filter-title">
         <i class="bi bi-funnel" aria-hidden="true"></i>
         <div>
             <h2 id="teacher-monthly-filter-heading">{{ __('Filter Attendance') }}</h2>
-            <p>{{ __('Find teacher attendance by month, program, session, and status.') }}</p>
+            <p>{{ __('Find teacher attendance by name, month, program, session, and status.') }}</p>
         </div>
     </header>
-    <form method="get" class="teacher-monthly-filter-form" id="teacher-monthly-filters" data-status="{{ $filters['status'] ?? '' }}">
+    <form method="get" class="teacher-monthly-filter-form" id="teacher-monthly-filters">
+        <input type="hidden" name="status" value="{{ $filters['status'] ?? '' }}" id="grid-current-status">
+        <button type="submit" hidden>{{ __('Search teachers') }}</button>
         <div class="teacher-monthly-filter-main">
             <div class="teacher-monthly-selects">
+                <div>
+                    <label class="form-label" for="grid-search"><i class="bi bi-search" aria-hidden="true"></i> {{ __('Teacher name') }}</label>
+                    <input id="grid-search" class="form-control" type="search" name="search" value="{{ $filters['search'] ?? '' }}"
+                        placeholder="{{ __('Starts with…') }}" maxlength="100" autocomplete="off" aria-controls="teacher-attendance-results">
+                </div>
                 <div>
                     <label class="form-label" for="grid-month"><i class="bi bi-calendar3" aria-hidden="true"></i> {{ __('Month') }}</label>
                     <input id="grid-month" class="form-control" type="month" name="month" value="{{ $month->format('Y-m') }}" required>
@@ -78,13 +87,17 @@
                 <label class="form-label" for="grid-date"><i class="bi bi-calendar-event" aria-hidden="true"></i> {{ __('Filter by Day (Optional)') }}</label>
                 <input id="grid-date" class="form-control" type="date" name="date" value="{{ $filters['date'] ?? '' }}">
             </div>
-            <div class="teacher-monthly-date-actions">
+            @fragment('attendance-day-actions')
+            <div class="teacher-monthly-date-actions" id="teacher-attendance-day-actions">
                 <a class="btn btn-outline-primary" href="{{ request()->fullUrlWithQuery(['date' => today()->toDateString(), 'month' => today()->format('Y-m')]) }}"><i class="bi bi-calendar-check" aria-hidden="true"></i> {{ __('Today') }}</a>
                 <a class="btn btn-outline-primary" href="{{ request()->fullUrlWithQuery(['date' => null, 'month' => $month->format('Y-m')]) }}"><i class="bi bi-calendar-week" aria-hidden="true"></i> {{ __('Whole month') }}</a>
             </div>
+            @endfragment
         </div>
     </form>
 </section>
+@fragment('attendance-results')
+<div id="teacher-attendance-results">
 @if($activeHoliday)
     <section class="panel teacher-monthly-holiday-panel" aria-labelledby="teacher-monthly-holidays">
         <div class="teacher-monthly-holiday-heading">
@@ -205,6 +218,8 @@ if ($status === 'excused' && $record->notes) $description .= ' · '.$record->not
 </tbody></table></div>
 </section>
 @empty<section class="panel p-4">No teachers match these filters.</section>@endforelse
+</div>
+@endfragment
 </div>
 <script src="{{ asset('js/teacher-monthly-filters.js') }}?v={{ filemtime(public_path('js/teacher-monthly-filters.js')) }}" defer></script>
 @endsection

@@ -17,12 +17,16 @@ class TeacherAttendanceController extends Controller
     {
         abort_unless(in_array($request->user()->role, ['administrator', 'teacher']), 403);
         $filters = $request->validate(['month' => 'nullable|date_format:Y-m', 'program' => ['nullable', Rule::in(Program::names())], 'session' => ['nullable', Rule::in(AttendanceSession::OPTIONS)], 'status' => ['nullable', Rule::in(['present', 'absent', 'late', 'excused'])]]);
-        $filters += $request->validate(['date' => 'nullable|date_format:Y-m-d']);
+        $filters += $request->validate(['date' => 'nullable|date_format:Y-m-d', 'search' => 'nullable|string|max:100']);
         $selectedDate = empty($filters['date']) ? null : \Carbon\Carbon::parse($filters['date']);
         $month = $selectedDate ? $selectedDate->copy()->startOfMonth() : \Carbon\Carbon::createFromFormat('!Y-m', $filters['month'] ?? today()->format('Y-m'));
         $teachers = User::where('role', 'teacher')->with(['classes', 'subjects.schoolClass'])
             ->when($request->user()->role === 'teacher', fn ($q) => $q->whereKey($request->user()->id))
             ->when($filters['program'] ?? null, fn ($q, $program) => $q->where('program', $program))
+            ->when(filled($filters['search'] ?? null), function ($query) use ($filters) {
+                $prefix = strtr(mb_strtolower($filters['search']), ['!' => '!!', '%' => '!%', '_' => '!_']);
+                $query->whereRaw("LOWER(name) LIKE ? ESCAPE '!'", [$prefix.'%']);
+            })
             ->orderBy('program')->orderBy('name')->get();
         $until = $month->copy()->addMonth()->toDateString();
         $records = \App\Models\TeacherSessionAttendance::whereIn('teacher_id', $teachers->modelKeys())
@@ -96,7 +100,11 @@ class TeacherAttendanceController extends Controller
 
         $printing = $request->boolean('print');
 
-        return view('school.attendance.teacher-monthly', compact('groups', 'month', 'filters', 'summaryMarks', 'summaryDate', 'holidayDays', 'activeHoliday', 'activeHolidayDays', 'printing'));
+        $view = view('school.attendance.teacher-monthly', compact('groups', 'month', 'filters', 'summaryMarks', 'summaryDate', 'holidayDays', 'activeHoliday', 'activeHolidayDays', 'printing'));
+
+        return $request->ajax()
+            ? response($view->fragments(['attendance-summary', 'attendance-day-actions', 'attendance-results']))->header('Cache-Control', 'private, no-store')
+            : $view;
     }
 
     public function bulk(Request $request, string $action) {

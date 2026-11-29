@@ -8,6 +8,21 @@ use Tests\TestCase;
 class TeacherAttendanceTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_monthly_attendance_search_matches_teacher_name_prefixes(): void
+    {
+        $admin = User::factory()->create(['role' => 'administrator']);
+        foreach (['Alice Search', 'Joan Alice', 'A_percent'] as $name) {
+            User::factory()->create(['name' => $name, 'role' => 'teacher', 'program' => 'English', 'status' => 'active']);
+        }
+
+        $route = fn ($search) => route('teacher-attendance.monthly', ['search' => $search, 'program' => 'English']);
+        $this->actingAs($admin)->get($route('a'))->assertOk()
+            ->assertSee('Alice Search')->assertSee('A_percent')->assertDontSee('Joan Alice');
+        $this->get($route('A_'), ['X-Requested-With' => 'XMLHttpRequest'])->assertOk()
+            ->assertSee('id="teacher-attendance-results"', false)->assertSee('A_percent')->assertDontSee('Alice Search');
+    }
+
     public function test_attendance_workspace_uses_real_filtered_history_and_marks_empty_days(): void {
         $admin = User::factory()->create(['role' => 'administrator']);
         $teacher = User::factory()->create(['role' => 'teacher', 'program' => 'Khmer', 'status' => 'active']);
