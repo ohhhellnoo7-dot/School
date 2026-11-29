@@ -54,6 +54,11 @@ class ClassroomAvailabilityService
         $day = $selected->englishDayOfWeek;
         $academicYear = $filters['academic_year'] ?? $selected->year.'-'.($selected->year+1);
         $weeklyLessons = Schedule::with(['subject.teacher', 'teacher', 'schoolClass.classGroup'])->where(fn ($q)=>$q->where('academic_year',$academicYear)->orWhereNull('academic_year'))->get();
+        $scheduleDays = match ($filters['detail_days'] ?? $filters['class_days'] ?? null) {
+            'weekday' => TeacherManagementService::DAYS,
+            'weekend' => TeacherManagementService::WEEKEND_DAYS,
+            default => null,
+        };
         $scheduledOwnerIds = $weeklyLessons->pluck('school_class_id');
         $scheduledSubjectIds = $weeklyLessons->pluck('subject_id')->filter()->flip();
         // Detail selectors scope the contents, while ordinary availability filters only find rooms.
@@ -62,10 +67,13 @@ class ClassroomAvailabilityService
         $period = \App\Models\EveningStudyPeriod::options($scopeProgram)[$filters['detail_evening_period'] ?? 0] ?? null;
         $period = is_array($period) && isset($period['starts_at']) ? $period : null;
         $weeklyLessons = $weeklyLessons->filter(fn ($lesson) =>
+            ($scheduleDays === null || in_array($lesson->day, $scheduleDays, true)) &&
             (! $scopeProgram || $lesson->schoolClass?->program === $scopeProgram) &&
             (! $scopeSession || $lesson->schoolClass?->session === $scopeSession) && ChineseEveningPeriod::matches($lesson, $period));
         $lessons = $holiday ? collect() : $weeklyLessons->where('day', $day);
-        $weeklyBookings = ClassroomBooking::with('classGroup', 'classSession', 'teacher')->get()->filter(fn ($booking) => (! $scopeProgram || $booking->classGroup?->program === $scopeProgram) && (! $scopeSession || $booking->classSession?->session === $scopeSession) && ChineseEveningPeriod::matches($booking, $period))->groupBy('classroom_id');
+        $weeklyBookings = ClassroomBooking::with('classGroup', 'classSession', 'teacher')
+            ->when($scheduleDays !== null, fn ($query) => $query->whereIn('day_of_week', $scheduleDays))
+            ->get()->filter(fn ($booking) => (! $scopeProgram || $booking->classGroup?->program === $scopeProgram) && (! $scopeSession || $booking->classSession?->session === $scopeSession) && ChineseEveningPeriod::matches($booking, $period))->groupBy('classroom_id');
         $programsByRoom = $weeklyLessons->groupBy('classroom_id')->map(fn ($entries) => $entries->pluck('schoolClass.program')->filter());
         $cohorts = \App\Models\SchoolClass::with(['classGroup', 'subjects.teacher'])->withCount(['students as enrolled_count' => fn ($query) => $query->where('status', 'active')])->get();
         $lessonsByRoom = $weeklyLessons->groupBy('classroom_id');
@@ -75,7 +83,7 @@ class ClassroomAvailabilityService
         $programSessionMap = \App\Models\Program::sessionMap();
         $rooms = Classroom::query()
             ->with(['buildingRecord', 'bookings' => fn ($query) => $query
-                ->where('day_of_week', $holiday ? null : $day)
+                ->where('day_of_week', $holiday || ($scheduleDays !== null && ! in_array($day, $scheduleDays, true)) ? null : $day)
                 ->with(['classGroup', 'classSession', 'teacher'])
                 ->orderBy('starts_minute')])
             ->orderBy('room_number')
@@ -86,7 +94,7 @@ class ClassroomAvailabilityService
                 $programs = ($programsByRoom->get($classroom->id) ?? collect())
                     ->merge(($weeklyBookings->get($classroom->id) ?? collect())->pluck('classGroup.program'))
                     ->filter()->unique()->sort()->values();
-                $buildProgramDetails = function ($program, $detailSession = null) use ($classroom, $weeklyBookings, $lessonsByRoom, $cohorts, $visibleStudyClasses, $day, $minute, $teacherAttendance, $period, $scheduledOwnerIds, $scheduledSubjectIds, $holiday) {
+                $buildProgramDetails = function ($program, $detailSession = null) use ($classroom, $weeklyBookings, $lessonsByRoom, $cohorts, $visibleStudyClasses, $day, $minute, $teacherAttendance, $period, $scheduledOwnerIds, $scheduledSubjectIds, $holiday, $filters) {
                     $programLessons = ($lessonsByRoom->get($classroom->id) ?? collect())->filter(fn ($lesson) => $lesson->schoolClass?->program === $program && (! $detailSession || $lesson->schoolClass?->session === $detailSession));
                     $programBookings = ($weeklyBookings->get($classroom->id) ?? collect())->filter(fn ($booking) => $booking->classGroup?->program === $program && (! $detailSession || $booking->classSession?->session === $detailSession));
                     if ($visibleStudyClasses !== null) {
@@ -117,12 +125,16 @@ class ClassroomAvailabilityService
                                 ->pluck('subject.name')->merge($assignedSubjects->where('teacher_id', $teacher->id)->pluck('name'))->filter()->unique()->values(),
                             'supervisor' => $teacherBookings->contains('teacher_id', $teacher->id),
                         ])->values();
+                    $enrolledClasses = ($filters['detail_days'] ?? $filters['class_days'] ?? null) === 'weekend'
+                        ? $classes->filter(fn ($class) => $class->classGroup?->class_days === 'weekend')
+                        : $classes;
                     return [
                         'display_lesson' => $displayLesson,
                         'display_teacher_attendance' => $teacherAttendance->get($displayLesson?->teacher_id),
-                        'students' => $classes->sum('enrolled_count'),
+                        'students' => $enrolledClasses->sum('enrolled_count'),
                         'classes' => $classes->pluck('label')->unique()->values(),
                         'class_ids' => $classes->pluck('id')->values(),
+                        'enrolled_class_ids' => $enrolledClasses->pluck('id')->values(),
                         'streams' => $classes->pluck('classGroup.stream')->merge($programBookings->pluck('classGroup.stream'))->filter()->unique()->mapWithKeys(fn ($stream) => isset(\App\Models\ClassGroup::STREAMS[$stream]) ? [$stream => \App\Models\ClassGroup::STREAMS[$stream]] : [])->all(),
                         'teachers' => $teacherAssignments->pluck('name')->unique()->values(),
                         'teacher_assignments' => $teacherAssignments,
@@ -137,6 +149,9 @@ class ClassroomAvailabilityService
                 $programDetails = $programs->mapWithKeys(fn ($program) => [$program => $buildProgramDetails($program)]);
                 $cardProgramDetails = $programs->mapWithKeys(function ($program) use ($programDetails, $buildProgramDetails, $classroom, $lessonsByRoom, $day, $minute, $filters, $programSessionMap) {
                     $sessions = collect(['Morning', 'Afternoon', 'Evening'])->intersect($programSessionMap[$program] ?? $programDetails[$program]['sessions'])->values();
+                    if (filled($filters['class_days'] ?? null) && $programDetails[$program]['sessions']->isNotEmpty()) {
+                        $sessions = $sessions->intersect($programDetails[$program]['sessions'])->values();
+                    }
                     $activeLesson = ($lessonsByRoom->get($classroom->id) ?? collect())->first(fn ($lesson) => $lesson->schoolClass?->program === $program && $lesson->day === $day && TeacherManagementService::minute($lesson->starts_at) <= $minute && TeacherManagementService::minute($lesson->ends_at) > $minute);
                     $booking = $classroom->bookings->first(fn ($booking) => $booking->classGroup?->program === $program && $booking->starts_minute <= $minute && $booking->ends_minute > $minute);
                     $requestedSession = $filters['room_sessions'][$classroom->id][$program] ?? $filters['session'] ?? null;
@@ -230,6 +245,10 @@ class ClassroomAvailabilityService
     {
         /** @var Classroom $classroom */
         $classroom = $entry['classroom'];
+
+        if (filled($filters['class_days'] ?? null) && $entry['assignedLessons']->isEmpty() && $entry['assignedBookings']->isEmpty()) {
+            return false;
+        }
 
         if (filled($filters['building'] ?? null) && $classroom->building !== $filters['building']) {
             return false;

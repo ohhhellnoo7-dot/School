@@ -10,6 +10,7 @@
         if (panel.dataset.eveningPeriod) query.set('evening_period', panel.dataset.eveningPeriod);
         if (panel.dataset.session) query.set('session', panel.dataset.session);
         if (panel.dataset.academicYear) query.set('academic_year', panel.dataset.academicYear);
+        if (panel.dataset.classDays) query.set('class_days', panel.dataset.classDays);
         try {
             const response = await fetch(`${panel.dataset.endpoint}?${query}`, {headers: {Accept: 'application/json'}, cache: 'no-store'});
             if (!response.ok) throw new Error('Refresh failed');

@@ -39,6 +39,8 @@ class ClassroomController extends Controller
                 ->pluck('name', 'room_number'),
             'buildings' => \App\Models\Building::orderBy('name')->get(),
             'programs' => \App\Models\Program::names(),
+            'academicYears' => \App\Models\Schedule::whereIn('classroom_id', $this->visibleClassrooms($request->user())->select('classrooms.id'))
+                ->whereNotNull('academic_year')->distinct()->orderByDesc('academic_year')->pluck('academic_year'),
         ]);
     }
 
@@ -106,11 +108,14 @@ class ClassroomController extends Controller
             'evening_period' => ['nullable', 'integer', 'exists:evening_study_periods,id'],
             'attendance_month' => ['nullable', 'date_format:Y-m'],
             'attendance_date' => ['nullable', 'date_format:Y-m-d'],
+            'class_days' => ['nullable', Rule::in(['weekday', 'weekend'])],
         ]);
         $moment = $this->moment($filters);
         if ($request->boolean('live')) $moment = CarbonImmutable::now(config('app.timezone'));
         $academicYear = $filters['academic_year'] ?? $moment->year.'-'.($moment->year+1);
-        $snapshot = collect($availabilityService->forMoment($moment, ['search' => $classroom->room_number,'academic_year'=>$academicYear]))
+        $classDays = $filters['class_days'] ?? null;
+        $detailDays = $classDays === 'weekend' ? \App\Services\TeacherManagementService::WEEKEND_DAYS : self::DAYS;
+        $snapshot = collect($availabilityService->forMoment($moment, ['search' => $classroom->room_number, 'academic_year' => $academicYear, 'detail_days' => $classDays]))
             ->first(fn ($entry) => (int) data_get($entry, 'classroom.id') === (int) $classroom->id);
 
         $programOptions = collect(data_get($snapshot, 'programDetails', []))->keys();
@@ -125,13 +130,14 @@ class ClassroomController extends Controller
             ? $filters['session'] : $sessionOptions[0];
         $eveningPeriods = $selectedSession === 'Evening' ? \App\Models\EveningStudyPeriod::options($selectedProgram) : [];
         if (isset($filters['evening_period']) && ! isset($eveningPeriods[$filters['evening_period']])) throw ValidationException::withMessages(['evening_period' => 'Choose an evening period for this program.']);
-        $defaultEveningPeriod = $moment->isWeekend() ? null : array_key_first($eveningPeriods);
+        $defaultEveningPeriod = $classDays === 'weekend' || ($classDays === null && $moment->isWeekend()) ? null : array_key_first($eveningPeriods);
         $selectedEveningPeriod = isset($filters['evening_period']) ? (int) $filters['evening_period'] : $defaultEveningPeriod;
         $eveningPeriod = $eveningPeriods[$selectedEveningPeriod] ?? null;
         $snapshot = $availabilityService->forMoment($moment, [
             'search' => $classroom->room_number, 'academic_year' => $academicYear,
             'detail_program' => $selectedProgram, 'detail_session' => $selectedSession,
             'detail_evening_period' => $selectedEveningPeriod,
+            'detail_days' => $classDays,
         ])->first(fn ($entry) => (int) $entry['classroom']->id === (int) $classroom->id);
 
         $classroom->load(['bookings' => fn ($query) => $query
@@ -145,18 +151,20 @@ class ClassroomController extends Controller
 
         $classroom->setRelation('bookings', $classroom->bookings->filter(fn ($booking) =>
             $booking->classGroup?->program === $selectedProgram && $booking->classSession?->session === $selectedSession
+            && ($classDays === null || in_array($booking->day_of_week, $detailDays, true))
             && \App\Services\ChineseEveningPeriod::matches($booking, $eveningPeriod)));
 
-        $weekly = collect(self::SESSIONS)->mapWithKeys(function (string $session) use ($classroom) {
-            return [$session => collect(self::DAYS)->mapWithKeys(fn (string $day) => [
+        $weekly = collect(self::SESSIONS)->mapWithKeys(function (string $session) use ($classroom, $detailDays) {
+            return [$session => collect($detailDays)->mapWithKeys(fn (string $day) => [
                 $day => $classroom->bookings->filter(fn (ClassroomBooking $booking) => $booking->day_of_week === $day && $booking->classSession?->session === $session),
             ])];
         });
 
         $lessons = app(\App\Services\RoomLessonService::class)->lessons($classroom, \App\Models\Schedule::with(['schoolClass', 'subject', 'teacher'])->where(fn ($q)=>$q->where('academic_year',$academicYear)->orWhereNull('academic_year'))->when($visibleCohorts !== null, fn ($q) => $q->whereIn('school_class_id', $visibleCohorts->map->timetableOwnerId()->unique()->all()))->get());
         $lessons = $lessons->filter(fn ($lesson) => $lesson->schoolClass?->program === $selectedProgram && $lesson->schoolClass?->session === $selectedSession
+            && ($classDays === null || in_array($lesson->day, $detailDays, true))
             && \App\Services\ChineseEveningPeriod::matches($lesson, $eveningPeriod));
-        $roomClassIds = collect(data_get($snapshot, 'programDetails', []))->flatMap(fn ($details) => $details['class_ids'] ?? [])->unique()->values();
+        $roomClassIds = collect(data_get($snapshot, 'programDetails', []))->flatMap(fn ($details) => $details['enrolled_class_ids'] ?? [])->unique()->values();
         $roomStudents = \App\Models\Student::visibleTo($request->user())->where('status', 'active')
             ->enrolledIn($roomClassIds)->with(['user', 'parent',
                 'studyClasses' => fn ($q) => $q->whereIn('school_classes.id', $roomClassIds),
@@ -179,7 +187,8 @@ class ClassroomController extends Controller
             'roomStudents' => $roomStudents,
             'moment' => $moment,
             'weekly' => $weekly,
-            'days' => self::DAYS,
+            'days' => $detailDays,
+            'classDays' => $classDays,
             'sessions' => [$selectedSession],
             'programOptions' => $programOptions,
             'sessionOptions' => $sessionOptions,
@@ -336,9 +345,10 @@ class ClassroomController extends Controller
     public function lessonStatus(Request $request, Classroom $classroom, ClassroomAvailabilityService $availabilityService): JsonResponse
     {
         abort_unless($this->visibleClassrooms($request->user())->whereKey($classroom)->exists(), 403);
+        $classDays = $request->validate(['class_days' => ['nullable', Rule::in(['weekday', 'weekend'])]])['class_days'] ?? null;
         $filters = $request->validate(['date' => 'nullable|date_format:Y-m-d', 'time' => 'nullable|date_format:H:i', 'academic_year' => ['nullable', 'regex:/^\d{4}-\d{4}$/'], 'program' => ['nullable', Rule::in(\App\Models\Program::names())], 'session' => ['nullable', Rule::in(self::SESSIONS)], 'evening_period' => ['nullable', 'integer', 'exists:evening_study_periods,id']]);
         $moment = $request->boolean('live') ? CarbonImmutable::now(config('app.timezone')) : $this->moment($filters);
-        $snapshot = $availabilityService->forMoment($moment, ['academic_year' => $filters['academic_year'] ?? $moment->year.'-'.($moment->year+1), 'detail_evening_period' => $filters['evening_period'] ?? null, 'detail_program' => $filters['program'] ?? null, 'detail_session' => ($filters['program'] ?? null) === 'Chinese' ? 'Evening' : ($filters['session'] ?? null)])->first(fn ($row) => $row['classroom']->id === $classroom->id);
+        $snapshot = $availabilityService->forMoment($moment, ['academic_year' => $filters['academic_year'] ?? $moment->year.'-'.($moment->year+1), 'detail_evening_period' => $filters['evening_period'] ?? null, 'detail_program' => $filters['program'] ?? null, 'detail_session' => ($filters['program'] ?? null) === 'Chinese' ? 'Evening' : ($filters['session'] ?? null), 'detail_days' => $classDays])->first(fn ($row) => $row['classroom']->id === $classroom->id);
         return response()->json(['html' => view('school.classrooms._lesson-status', compact('snapshot'))->render(), 'label' => $moment->format('D, M j, Y H:i')])->header('Cache-Control', 'no-store');
     }
 
@@ -356,13 +366,25 @@ class ClassroomController extends Controller
             $request->validate(['existing_classroom_id' => 'required|integer|exists:classrooms,id']);
             $classroom = Classroom::findOrFail($request->integer('existing_classroom_id'));
             app(\App\Services\ClassroomSetupService::class)->save([], $request, $classroom);
-            return redirect()->route('classrooms.show', $classroom)->with('success', 'Lessons saved to room '.$classroom->room_number.'.');
+            return $this->savedClassroom($request, $classroom)->with('success', 'Lessons saved to room '.$classroom->room_number.'.');
         }
         $attributes = $this->validatedClassroom($request);
         $classroom = app(\App\Services\ClassroomSetupService::class)->save($attributes, $request);
 
-        return redirect()->route('classrooms.show', $classroom)
+        return $this->savedClassroom($request, $classroom)
             ->with('success', "Room {$classroom->room_number} was created.");
+    }
+
+    private function savedClassroom(Request $request, Classroom $classroom): RedirectResponse
+    {
+        if ($request->boolean('plan_enabled') && $request->input('class_days') === 'weekend') {
+            return redirect()->to(route('classrooms.index', [
+                'class_days' => 'weekend',
+                'academic_year' => $request->input('academic_year'),
+            ]).'#classroom-view');
+        }
+
+        return redirect()->route('classrooms.show', $classroom);
     }
 
     public function edit(Classroom $classroom): View
@@ -390,7 +412,7 @@ class ClassroomController extends Controller
         $attributes = $this->validatedClassroom($request, $classroom);
         app(\App\Services\ClassroomSetupService::class)->save($attributes, $request, $classroom);
 
-        return redirect()->route('classrooms.show', $classroom)
+        return $this->savedClassroom($request, $classroom)
             ->with('success', "Room {$classroom->room_number} was updated.");
     }
 
@@ -406,6 +428,29 @@ class ClassroomController extends Controller
         $classroom->delete();
 
         return redirect()->route('classrooms.index')->with('success', "Room {$number} was deleted.");
+    }
+
+    public function destroyPendingSession(ClassSession $classSession): RedirectResponse
+    {
+        $label = app(\App\Services\TeacherManagementService::class)->locked(function () use ($classSession) {
+            $session = ClassSession::lockForUpdate()->findOrFail($classSession->id);
+            $group = $session->classGroup;
+            $cohorts = \App\Models\SchoolClass::withoutGlobalScope('unmerged')
+                ->where('class_group_id', $group->id)->where('session', $session->session);
+            if ($group->status !== 'active' || $group->teacher_id || $session->bookings()->exists()
+                || $cohorts->where(fn ($classes) => $classes->whereNotNull('teacher_id')->orWhereHas('students')
+                    ->orWhereHas('schedules', fn ($lessons) => $lessons->withoutGlobalScope('active')))->exists()) {
+                throw ValidationException::withMessages([
+                    'class_session' => __('This session has linked students, teachers, lessons, or bookings and cannot be deleted here.'),
+                ]);
+            }
+
+            $session->delete();
+
+            return $group->display_name.' · '.$session->session;
+        });
+
+        return back()->with('success', __(':session was deleted.', ['session' => $label]))->with('showAwaitingSetup', true);
     }
 
     public function bookingCreate(Request $request): View
@@ -479,12 +524,26 @@ class ClassroomController extends Controller
             'date' => ['nullable', 'date_format:Y-m-d'],
             'time' => ['nullable', 'date_format:H:i'],
             'room' => ['nullable', 'string', 'max:100'],
+            'class_days' => ['nullable', Rule::in(['weekday', 'weekend'])],
+            'academic_year' => ['nullable', 'regex:/^\d{4}-\d{4}$/'],
             'building' => ['nullable', Rule::exists('buildings', 'code')],
         ]);
+        if (($filters['class_days'] ?? null) === 'weekend') {
+            unset($filters['room']);
+        }
         $moment = $this->moment($filters);
         $allowedRoomIds = $this->visibleClassrooms($request->user())->pluck('id')->map(fn ($id) => (int) $id);
         if ($request->boolean('live')) $moment = CarbonImmutable::now(config('app.timezone'));
         $serviceFilters = $filters;
+        $academicYear = $filters['academic_year'] ?? $moment->year.'-'.($moment->year + 1);
+        if (($filters['class_days'] ?? null) === 'weekend' && empty($filters['academic_year'])) {
+            $weekendLessons = \App\Models\Schedule::whereIn('classroom_id', $allowedRoomIds)
+                ->whereIn('day', \App\Services\TeacherManagementService::WEEKEND_DAYS);
+            if (!(clone $weekendLessons)->forAcademicYear($academicYear)->exists()) {
+                $academicYear = $weekendLessons->max('academic_year') ?? $academicYear;
+            }
+        }
+        $serviceFilters['academic_year'] = $academicYear;
         $serviceFilters['search'] = $filters['room'] ?? null;
         $availability = collect($availabilityService->forMoment($moment, $serviceFilters))
             ->filter(fn ($entry) => $allowedRoomIds->contains((int) data_get($entry, 'classroom.id')))
@@ -493,18 +552,34 @@ class ClassroomController extends Controller
 
         $awaitingSetup = collect();
         if ($request->user()->role === 'administrator') {
-            $year = $moment->year.'-'.($moment->year + 1);
-            $awaitingSetup = ClassSession::with(['bookings.classroom', 'classGroup.teacher',
-                'classGroup.schoolClasses.schedules' => fn ($q) => $q->where(fn ($q) => $q->where('academic_year', $year)->orWhereNull('academic_year')),
+            $year = $academicYear;
+            $selectedDays = match ($filters['class_days'] ?? null) {
+                'weekday' => \App\Services\TeacherManagementService::DAYS,
+                'weekend' => \App\Services\TeacherManagementService::WEEKEND_DAYS,
+                default => null,
+            };
+            $awaitingSetup = ClassSession::with([
+                'bookings' => fn ($q) => $q->when($selectedDays !== null, fn ($bookings) => $bookings->whereIn('day_of_week', $selectedDays))->with('classroom'),
+                'classGroup.teacher',
+                'classGroup.schoolClasses.schedules' => fn ($q) => $q->forAcademicYear($year)
+                    ->when($selectedDays !== null, fn ($lessons) => $lessons->whereIn('day', $selectedDays)),
                 'classGroup.schoolClasses.schedules.classroom',
-            ])->whereHas('classGroup', function ($q) use ($filters) {
+            ])->whereHas('classGroup', function ($q) use ($filters, $year, $selectedDays) {
                 $q->where('status', 'active')
+                    ->when($filters['class_days'] ?? null, fn ($groups, $days) => $groups->where(fn ($schedule) =>
+                        $schedule->where('class_days', $days)->when($days === 'weekday',
+                            fn ($legacy) => $legacy->orWhereNull('class_days'),
+                            fn ($legacy) => $legacy->orWhereHas('schoolClasses.schedules', fn ($lessons) =>
+                                $lessons->forAcademicYear($year)->whereIn('day', $selectedDays)->whereNull('classroom_id')))))
                     ->when($filters['program'] ?? null, fn ($q, $program) => $q->where('program', $program))
                     ->when($filters['grade'] ?? null, fn ($q, $grade) => $q->where('grade', $grade));
             })->when($filters['session'] ?? null, fn ($q, $session) => $q->where('session', $session))
                 ->orderBy('class_group_id')->orderBy('starts_at')->get()
-                ->filter(function ($session) {
+                ->filter(function ($session) use ($filters) {
                     $lessons = $session->classGroup->schoolClasses->where('session', $session->session)->flatMap->schedules;
+                    if (($filters['class_days'] ?? null) === 'weekend' && $session->classGroup->class_days !== 'weekend') {
+                        return $lessons->contains(fn ($lesson) => ! $lesson->classroom);
+                    }
                     return $lessons->isEmpty() || ($session->bookings->isEmpty() && $lessons->contains(fn ($lesson) => ! $lesson->classroom));
                 })
                 ->values();
@@ -514,7 +589,7 @@ class ClassroomController extends Controller
         $holiday = $closure->holiday($moment);
         $holidayClosuresEnabled = $request->user()->role === 'administrator' && $closure->enabled();
 
-        return compact('availability', 'stats', 'filters', 'moment', 'awaitingSetup', 'holiday', 'holidayClosuresEnabled');
+        return compact('availability', 'stats', 'filters', 'moment', 'academicYear', 'awaitingSetup', 'holiday', 'holidayClosuresEnabled');
     }
 
     /** @param array<string, mixed> $filters */

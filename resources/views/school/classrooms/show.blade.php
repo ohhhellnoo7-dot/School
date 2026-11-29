@@ -36,17 +36,27 @@
 
 <section id="room-programs" class="panel room-context-panel my-4" aria-label="Program and session">
     <div class="room-context-heading"><div><span class="eyebrow">Explore this room</span><h2 class="h5">Choose program and session</h2></div><span class="room-context-selection"><i class="bi bi-funnel" aria-hidden="true"></i> {{ $selectedProgram }} &middot; {{ $selectedSession }}</span></div>
+    <form class="d-flex flex-wrap gap-2 mb-3" method="get" action="{{ route('classrooms.show', $classroom) }}#room-programs" aria-label="{{ __('Classroom schedule') }}">
+        @foreach(request()->only('program', 'session', 'date', 'time', 'live', 'academic_year', 'attendance_month', 'attendance_date') as $key => $value)
+            <input type="hidden" name="{{ $key }}" value="{{ $value }}">
+        @endforeach
+        @foreach(['weekday' => __('Weekday'), 'weekend' => __('Weekend')] as $schedule => $label)
+            <button type="submit" name="class_days" value="{{ $schedule }}"
+                @class(['btn', 'btn-primary' => $classDays === $schedule, 'btn-outline-primary' => $classDays !== $schedule])
+                aria-pressed="{{ $classDays === $schedule ? 'true' : 'false' }}">{{ $label }}</button>
+        @endforeach
+    </form>
     <div class="room-context-grid"><div><h3 class="room-filter-label">01 <span>Academic program</span></h3>
     <div class="d-flex flex-wrap gap-2 mb-3" role="group" aria-label="Program">
         @forelse($programOptions as $program)
             @php($programFlag = match($program) { 'Khmer' => 'km', 'Chinese' => 'zh', 'English' => 'en', 'Japan', 'Japanese' => 'jp', 'French' => 'fr', default => null })
-            <a class="btn {{ $program === $selectedProgram ? 'btn-primary' : 'btn-outline-primary' }}" aria-current="{{ $program === $selectedProgram ? 'true' : 'false' }}" href="{{ route('classrooms.show', ['classroom' => $classroom] + array_merge(request()->only('date', 'time', 'live', 'academic_year'), ['program' => $program, 'session' => $program === 'Chinese' ? 'Evening' : 'Morning'])) }}">@if($programFlag)<img class="room-program-flag" src="{{ asset('images/flags/'.$programFlag.'.svg') }}" width="32" height="22" alt="" aria-hidden="true">@else<i class="bi bi-book" aria-hidden="true"></i>@endif<span>{{ $program }}</span>@if($program === $selectedProgram)<i class="bi bi-check-circle-fill room-choice-check" aria-hidden="true"></i>@endif</a>
+            <a class="btn {{ $program === $selectedProgram ? 'btn-primary' : 'btn-outline-primary' }}" aria-current="{{ $program === $selectedProgram ? 'true' : 'false' }}" href="{{ route('classrooms.show', ['classroom' => $classroom] + array_merge(request()->only('date', 'time', 'live', 'academic_year', 'class_days'), ['program' => $program, 'session' => $program === 'Chinese' ? 'Evening' : 'Morning'])) }}">@if($programFlag)<img class="room-program-flag" src="{{ asset('images/flags/'.$programFlag.'.svg') }}" width="32" height="22" alt="" aria-hidden="true">@else<i class="bi bi-book" aria-hidden="true"></i>@endif<span>{{ $program }}</span>@if($program === $selectedProgram)<i class="bi bi-check-circle-fill room-choice-check" aria-hidden="true"></i>@endif</a>
         @empty <p>No programs assigned yet.</p> @endforelse
     </div>
     </div><div><h3 class="room-filter-label">02 <span>Study session</span></h3>
     <div class="d-flex flex-wrap gap-2" role="group" aria-label="Session">
         @foreach($sessionOptions as $option)
-            <a class="btn {{ $option === $selectedSession ? 'btn-primary' : 'btn-outline-primary' }}" aria-current="{{ $option === $selectedSession ? 'true' : 'false' }}" href="{{ route('classrooms.show', ['classroom' => $classroom] + array_merge(request()->only('date', 'time', 'live', 'academic_year'), ['program' => $selectedProgram, 'session' => $option])) }}"><i class="bi {{ $option === 'Morning' ? 'bi-sun' : ($option === 'Afternoon' ? 'bi-cloud-sun' : 'bi-moon-stars') }}" aria-hidden="true"></i><span>{{ $option }}</span>@if($option === $selectedSession)<i class="bi bi-check-circle-fill room-choice-check" aria-hidden="true"></i>@endif</a>
+            <a class="btn {{ $option === $selectedSession ? 'btn-primary' : 'btn-outline-primary' }}" aria-current="{{ $option === $selectedSession ? 'true' : 'false' }}" href="{{ route('classrooms.show', ['classroom' => $classroom] + array_merge(request()->only('date', 'time', 'live', 'academic_year', 'class_days'), ['program' => $selectedProgram, 'session' => $option])) }}"><i class="bi {{ $option === 'Morning' ? 'bi-sun' : ($option === 'Afternoon' ? 'bi-cloud-sun' : 'bi-moon-stars') }}" aria-hidden="true"></i><span>{{ $option }}</span>@if($option === $selectedSession)<i class="bi bi-check-circle-fill room-choice-check" aria-hidden="true"></i>@endif</a>
         @endforeach
     </div>
     </div></div>
@@ -55,7 +65,7 @@
             <p class="small mb-2">Choose evening study period</p>
             <div class="d-flex flex-wrap gap-2">
                 @foreach($eveningPeriods as $number => $period)
-                    <a class="btn {{ $selectedEveningPeriod === $number ? 'btn-primary' : 'btn-outline-primary' }}" aria-current="{{ $selectedEveningPeriod === $number ? 'true' : 'false' }}" href="{{ route('classrooms.show', ['classroom' => $classroom] + array_merge(request()->only('date', 'time', 'live', 'academic_year', 'attendance_month', 'attendance_date'), ['program' => $selectedProgram, 'session' => 'Evening', 'evening_period' => $number])) }}">{{ $period['label'] }} <span class="small">({{ $period['starts_at'] }}&ndash;{{ $period['ends_at'] }})</span></a>
+                    <a class="btn {{ $selectedEveningPeriod === $number ? 'btn-primary' : 'btn-outline-primary' }}" aria-current="{{ $selectedEveningPeriod === $number ? 'true' : 'false' }}" href="{{ route('classrooms.show', ['classroom' => $classroom] + array_merge(request()->only('date', 'time', 'live', 'academic_year', 'class_days', 'attendance_month', 'attendance_date'), ['program' => $selectedProgram, 'session' => 'Evening', 'evening_period' => $number])) }}">{{ $period['label'] }} <span class="small">({{ $period['starts_at'] }}&ndash;{{ $period['ends_at'] }})</span></a>
                 @endforeach
             </div>
         </div>
@@ -100,8 +110,8 @@
     @if($classroom->notes)<div class="mt-3"><h3 class="h6">Room notes</h3><p>{{ $classroom->notes }}</p></div>@endif
 </section>
 
-<section id="room-lessons" class="panel p-4 my-4" data-room-live data-evening-period="{{ $selectedEveningPeriod }}" data-program="{{ $selectedProgram }}" data-session="{{ $selectedSession }}" data-academic-year="{{ request('academic_year', $moment->year.'-'.($moment->year+1)) }}" data-endpoint="{{ route('classrooms.lesson-status', $classroom) }}" data-live="{{ (!request()->filled('date') && !request()->filled('time')) || request()->boolean('live') ? '1' : '0' }}" data-date="{{ $moment->format('Y-m-d') }}" data-time="{{ $moment->format('H:i') }}">
-<div class="d-flex justify-content-between gap-3"><h2 class="h5">Current and next lesson</h2><a class="btn btn-outline-secondary" href="{{ route('classrooms.show', ['classroom' => $classroom, 'live' => 1, 'evening_period' => $selectedEveningPeriod, 'program' => $selectedProgram, 'session' => $selectedSession, 'academic_year' => request('academic_year')]) }}">Follow current time</a></div>
+<section id="room-lessons" class="panel p-4 my-4" data-room-live data-class-days="{{ $classDays }}" data-evening-period="{{ $selectedEveningPeriod }}" data-program="{{ $selectedProgram }}" data-session="{{ $selectedSession }}" data-academic-year="{{ request('academic_year', $moment->year.'-'.($moment->year+1)) }}" data-endpoint="{{ route('classrooms.lesson-status', $classroom) }}" data-live="{{ (!request()->filled('date') && !request()->filled('time')) || request()->boolean('live') ? '1' : '0' }}" data-date="{{ $moment->format('Y-m-d') }}" data-time="{{ $moment->format('H:i') }}">
+<div class="d-flex justify-content-between gap-3"><h2 class="h5">Current and next lesson</h2><a class="btn btn-outline-secondary" href="{{ route('classrooms.show', ['classroom' => $classroom, 'live' => 1, 'class_days' => $classDays, 'evening_period' => $selectedEveningPeriod, 'program' => $selectedProgram, 'session' => $selectedSession, 'academic_year' => request('academic_year')]) }}">Follow current time</a></div>
 <p class="small text-secondary" data-room-live-label aria-live="polite">{{ $moment->format('D, M j, Y H:i') }}</p><div data-room-live-content>@include('school.classrooms._lesson-status')</div>
 </section>
 <section class="panel p-4 mb-4"><h2 class="h5">Daily lessons &middot; {{ $moment->englishDayOfWeek }}</h2>
@@ -111,7 +121,7 @@
 </section>
 <section class="panel p-4 mb-4"><h2 class="h5">Weekly lesson rotation</h2><div class="table-responsive"><table class="table"><thead><tr>@foreach($days as $day)<th>{{ $day }}</th>@endforeach</tr></thead><tbody><tr>@foreach($days as $day)<td>@forelse($lessons->where('day', $day) as $lesson)<article class="schedule-cell"><strong>{{ $lesson->isRelaxation() ? 'Scheduled relaxation' : $lesson->subject?->name }}</strong><span>{{ $lesson->schoolClass?->label }}</span><small>{{ substr($lesson->starts_at, 0, 5) }}&ndash;{{ substr($lesson->ends_at, 0, 5) }} &middot; {{ $lesson->isRelaxation() ? 'No teacher' : $lesson->teacher?->name }}</small></article>@empty<span>No Class</span>@endforelse</td>@endforeach</tr></tbody></table></div></section>
 <section class="panel weekly-room-panel" id="weekly-lessons">
-    <div class="panel-header"><div><h2>Room reservations</h2><p>Recurring classroom bookings from Monday to Friday.</p></div><form class="detail-moment-form" method="get"><input type="hidden" name="program" value="{{ $selectedProgram }}"><input type="hidden" name="session" value="{{ $selectedSession }}"><input type="hidden" name="evening_period" value="{{ $selectedEveningPeriod }}"><input type="hidden" name="academic_year" value="{{ request('academic_year', $moment->year.'-'.($moment->year+1)) }}"><label class="visually-hidden" for="detail-date">Date</label><input class="form-control" id="detail-date" type="date" name="date" value="{{ $moment->format('Y-m-d') }}"><label class="visually-hidden" for="detail-time">{{ __('Time') }}</label><input class="form-control" id="detail-time" type="time" name="time" value="{{ $moment->format('H:i') }}"><button class="btn btn-outline-secondary">Check time</button></form></div>
+    <div class="panel-header"><div><h2>Room reservations</h2><p>Recurring classroom bookings for the selected days.</p></div><form class="detail-moment-form" method="get"><input type="hidden" name="class_days" value="{{ $classDays }}"><input type="hidden" name="program" value="{{ $selectedProgram }}"><input type="hidden" name="session" value="{{ $selectedSession }}"><input type="hidden" name="evening_period" value="{{ $selectedEveningPeriod }}"><input type="hidden" name="academic_year" value="{{ request('academic_year', $moment->year.'-'.($moment->year+1)) }}"><label class="visually-hidden" for="detail-date">Date</label><input class="form-control" id="detail-date" type="date" name="date" value="{{ $moment->format('Y-m-d') }}"><label class="visually-hidden" for="detail-time">{{ __('Time') }}</label><input class="form-control" id="detail-time" type="time" name="time" value="{{ $moment->format('H:i') }}"><button class="btn btn-outline-secondary">Check time</button></form></div>
     <div class="table-responsive"><table class="table weekly-room-table"><thead><tr><th>{{ __('Session') }}</th>@foreach($days as $day)<th>{{ $day }}</th>@endforeach</tr></thead><tbody>
         @foreach($sessions as $session)
             <tr><th><span class="session-row-title">{{ $session }}</span></th>

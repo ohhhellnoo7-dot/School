@@ -1,4 +1,10 @@
 {
+  "Weekday": "ថ្ងៃធ្វើការ",
+  "Weekend": "ចុងសប្ដាហ៍",
+  "Salary schedule": "ជម្រើសប័ណ្ណប្រាក់ខែ",
+  "Weekday salary": "ប្រាក់ខែថ្ងៃធ្វើការ",
+  "Weekend salary": "ប្រាក់ខែចុងសប្ដាហ៍",
+  "No weekend work matches these filters.": "មិនមានការងារចុងសប្ដាហ៍ត្រូវនឹងតម្រងទាំងនេះទេ។",
   "No leave records match these filters for :year.": "មិនមានកំណត់ត្រាច្បាប់ឈប់សម្រាកត្រូវនឹងតម្រងទាំងនេះសម្រាប់ឆ្នាំ :year ទេ។",
   "Leave record year": "ឆ្នាំកំណត់ត្រាច្បាប់ឈប់សម្រាក",
   "Applies to all teachers.": "អនុវត្តចំពោះគ្រូបង្រៀនទាំងអស់។",

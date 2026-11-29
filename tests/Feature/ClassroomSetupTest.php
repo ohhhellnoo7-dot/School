@@ -269,13 +269,44 @@ class ClassroomSetupTest extends TestCase
             'slots' => [['starts_at' => $f['start'], 'subject_id' => $f['subject']->id, 'teacher_id' => $f['teacher']->id]]];
     }
 
-    public function test_weekend_lessons_save_and_weekday_choice_rejects_weekend_slots(): void
+    public function test_awaiting_setup_card_can_delete_only_its_unused_session(): void
+    {
+        $f = $this->fixture();
+        $morning = ClassSession::where('class_group_id', $f['class']->class_group_id)->sole();
+        $afternoon = ClassSession::create([
+            'class_group_id' => $morning->class_group_id, 'session' => 'Afternoon', 'starts_at' => '13:00', 'ends_at' => '17:00',
+        ]);
+        $index = route('classrooms.index');
+        $deleteMorning = route('classrooms.pending.destroy', $morning);
+        $this->get($index)->assertOk()->assertSee($deleteMorning, false)->assertSee('Delete classroom');
+        $this->actingAs($f['teacher'])->delete($deleteMorning)->assertForbidden();
+        $this->actingAs($f['admin'])->from($index)->delete($deleteMorning)
+            ->assertRedirect($index)->assertSessionHasNoErrors();
+        $this->assertModelMissing($morning);
+        $this->assertModelExists($afternoon);
+        $this->assertModelExists($f['class']);
+
+        $f['class']->update(['session' => 'Afternoon', 'teacher_id' => $f['teacher']->id]);
+        $this->from($index)->delete(route('classrooms.pending.destroy', $afternoon))->assertSessionHasErrors('class_session');
+        $this->assertModelExists($afternoon);
+    }
+
+    public function test_weekday_teacher_can_add_weekend_work_with_a_separate_teaching_limit(): void
     {
         $f = $this->fixture('English');
-        app(TeacherManagementService::class)->saveProfile($f['teacher'], [$f['subject']->name], 1200, [
-            ['weekday' => 'Saturday', 'start_time' => $f['start'], 'end_time' => $f['end'], 'unavailable' => false],
+        $f['subject']->update(['required_weekly_minutes' => 60]);
+        app(TeacherManagementService::class)->saveProfile($f['teacher'], [$f['subject']->name], 60, [
+            ['weekday' => 'Monday', 'start_time' => $f['start'], 'end_time' => $f['end'], 'unavailable' => false],
+            ['weekday' => 'Sunday', 'start_time' => $f['start'], 'end_time' => $f['end'], 'unavailable' => true],
         ]);
         $data = $this->data($f);
+        $this->post(route('classrooms.store'), array_replace($data, ['room_number' => 'WEEKDAY']))
+            ->assertSessionHasNoErrors();
+        $query = ['school_class_id' => $f['class']->id, 'subject_id' => $f['subject']->id,
+            'day' => 'Saturday', 'starts_at' => $f['start'], 'ends_at' => '08:00', 'academic_year' => $data['academic_year']];
+        $this->getJson(route('classrooms.setup-options', $query))->assertOk()->assertJsonPath('teachers.0.available', true);
+        $this->getJson(route('classrooms.setup-options', array_replace($query, ['day' => 'Sunday'])))
+            ->assertOk()->assertJsonPath('teachers.0.reasons', ['Outside working hours or unavailable']);
         $data['day'] = 'Saturday';
         $data['slots'][0]['day'] = 'Saturday';
         $data['class_days'] = 'weekday';
@@ -284,14 +315,33 @@ class ClassroomSetupTest extends TestCase
         $data['class_days'] = 'weekend';
         $this->post(route('classrooms.store'), $data)->assertSessionHasNoErrors()->assertRedirect();
         $this->assertDatabaseHas('schedules', ['school_class_id' => $f['class']->id, 'day' => 'Saturday']);
+        $periods = app(\App\Services\EmployeeSalaryCalculator::class)->weekendWorkPeriods([$f['teacher']->id]);
+        $this->assertSame(60, TeacherManagementService::workingMinutes($periods->get($f['teacher']->id)));
+        $this->getJson(route('classrooms.setup-options', array_replace($query, [
+            'starts_at' => '08:00', 'ends_at' => '09:00', 'classroom_id' => Classroom::where('room_number', 'NEW1')->sole()->id,
+        ])))
+            ->assertOk()->assertJsonPath('teachers.0.reasons', ['Weekly teaching limit reached']);
+        $data['day'] = $data['slots'][0]['day'] = 'Sunday';
+        $data['room_number'] = 'SUNDAY';
+        $this->post(route('classrooms.store'), $data)->assertSessionHasErrors([
+            'slots.0.teacher_id' => '07:00: English has a weekend limit of 1 hours per week. Only 0 hours remain.',
+        ]);
     }
 
     public function test_evening_class_can_save_independent_weekend_study_hours(): void
     {
         $f = $this->fixture('English', 'Evening');
+        $f['teacher']->update(['name' => 'Chea Sovann']);
+        $f['class']->classGroup->update(['class_days' => 'weekend']);
+        $this->get(route('classrooms.index', ['class_days' => 'weekend', 'date' => '2026-11-28']))
+            ->assertOk()->assertSee('data-show-with-rooms', false)
+            ->assertSee('data-awaiting-class="'.$f['class']->class_group_id.'"', false)
+            ->assertSee('Assign room and lessons');
         $subjects = collect([$f['subject']]);
         foreach (['English Reading', 'English Writing', 'English Listening'] as $name) {
-            $subjects->push($f['class']->subjects()->create(['name' => $name, 'code' => uniqid('SUB'), 'lesson_minutes' => 60]));
+            $subjects->push($f['class']->subjects()->create([
+                'name' => $name, 'code' => uniqid('SUB'), 'lesson_minutes' => 60, 'required_weekly_minutes' => 0,
+            ]));
         }
         app(TeacherManagementService::class)->saveProfile($f['teacher'], $subjects->pluck('name')->all(), 1200, [
             ['weekday' => 'Saturday', 'start_time' => '13:30', 'end_time' => '14:30', 'unavailable' => false],
@@ -309,14 +359,23 @@ class ClassroomSetupTest extends TestCase
             'day' => $expected[$index][0], 'starts_at' => $expected[$index][1],
             'subject_id' => $subject->id, 'teacher_id' => $f['teacher']->id,
         ])->all();
+        $weekdayTeacher = User::factory()->create(['role' => 'teacher', 'program' => 'English', 'status' => 'active']);
+        $weekdayRoom = Classroom::create(['room_number' => 'WEEKDAY', 'name' => 'Weekday room', 'building' => 'A', 'capacity' => 40, 'status' => 'active']);
+        \Illuminate\Support\Facades\DB::table('schedules')->insert([
+            'school_class_id' => $f['class']->id, 'subject_id' => $f['subject']->id, 'teacher_id' => $weekdayTeacher->id,
+            'classroom_id' => $weekdayRoom->id, 'room' => 'WEEKDAY', 'day' => 'Monday', 'starts_at' => '17:30', 'ends_at' => '18:30',
+            'entry_type' => 'academic', 'academic_year' => '2026-2027',
+        ]);
 
         $invalid = $data;
         $invalid['slots'][3]['starts_at'] = '09:30';
         $this->post(route('classrooms.store'), $invalid)->assertSessionHasErrors('slots');
         $this->assertDatabaseMissing('classrooms', ['room_number' => 'NEW1']);
-        $this->assertDatabaseCount('schedules', 0);
+        $this->assertDatabaseCount('schedules', 1);
 
-        $this->post(route('classrooms.store'), $data)->assertSessionHasNoErrors()->assertRedirect();
+        $weekendRoom = route('classrooms.index', ['class_days' => 'weekend', 'academic_year' => '2026-2027']);
+        $this->post(route('classrooms.store'), $data)->assertSessionHasNoErrors()->assertRedirect($weekendRoom.'#classroom-view');
+        $this->get($weekendRoom)->assertOk()->assertSee('Chea Sovann')->assertSee('Sunday · 07:00–10:00');
         foreach ($expected as $index => [$day, $start, $end]) {
             $this->assertDatabaseHas('schedules', [
                 'subject_id' => $subjects[$index]->id, 'day' => $day, 'starts_at' => $start, 'ends_at' => $end,
@@ -326,6 +385,29 @@ class ClassroomSetupTest extends TestCase
         $this->get(route('classrooms.show', [
             'classroom' => $room, 'program' => 'English', 'session' => 'Evening', 'date' => '2026-11-29', 'time' => '09:15',
         ]))->assertOk()->assertSee('English Listening');
+        $detail = ['classroom' => $room, 'program' => 'English', 'session' => 'Evening', 'date' => '2026-11-28', 'time' => '21:47'];
+        $this->get(route('classrooms.show', $detail + ['class_days' => 'weekend']))
+            ->assertOk()->assertSee('<th>Saturday</th>', false)->assertSee('<th>Sunday</th>', false)->assertSee('English Listening');
+        $this->get(route('classrooms.show', $detail + ['class_days' => 'weekday']))
+            ->assertOk()->assertSee('<th>Monday</th>', false)->assertDontSee('English Listening');
+        $student = \App\Models\Student::factory()->create(['name' => 'Roster Check Student', 'school_class_id' => $f['class']->id, 'status' => 'active']);
+        $this->get(route('classrooms.show', $detail + ['class_days' => 'weekend']))
+            ->assertOk()->assertSee($student->name);
+        $f['class']->classGroup->update(['class_days' => null]);
+        $this->get(route('classrooms.show', $detail + ['class_days' => 'weekend']))
+            ->assertOk()->assertSee('English Listening')->assertSee('No students are enrolled in a weekend class for this room.')
+            ->assertDontSee($student->name);
+        $card = 'data-room-card="'.$room->id.'"';
+        $this->get(route('classrooms.index', ['class_days' => 'weekend', 'date' => '2026-11-28', 'time' => '21:47']))
+            ->assertOk()->assertSee($card, false)->assertSee('data-weekend-room-schedule', false)
+            ->assertSeeInOrder(['Chea Sovann', 'Saturday · 13:30–14:30', 'Sunday · 07:00–10:00'])
+            ->assertDontSee('4 scheduled weekend lessons');
+        $this->get(route('classrooms.index', ['class_days' => 'weekend', 'date' => '2025-11-29']))
+            ->assertOk()->assertSee($card, false)->assertSee('Timetable year 2026-2027');
+        $this->get(route('classrooms.index', ['class_days' => 'weekend', 'date' => '2025-11-29', 'academic_year' => '2025-2026']))
+            ->assertOk()->assertDontSee($card, false);
+        $this->getJson(route('classrooms.data', ['class_days' => 'weekday', 'date' => '2026-11-29']))
+            ->assertOk()->assertJsonPath('html', fn ($html) => !str_contains($html, $card));
         $this->get(route('timetables.index', ['class' => $f['class']->id, 'academic_year' => '2026-2027']))
             ->assertOk()->assertSee('Weekend lessons')->assertSee('English Listening');
     }

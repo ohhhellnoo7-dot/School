@@ -15,6 +15,7 @@ use App\Support\AttendanceSession;
 use App\Support\Money;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -139,8 +140,7 @@ class EmployeeSalaryController extends Controller
         $recorded->paid_count += $earlyOnly->count();
         $recorded->paid_cents += $earlyPayments->sum();
         $withdrawalTotals = $withdrawal ? $this->withdrawalTotals($month, $rows) : null;
-        $weekendPeriods = DB::table('teacher_working_periods')
-            ->whereIn('weekday', EmployeeSalaryCalculator::WEEKEND_DAYS)->get()->groupBy('teacher_id');
+        $weekendPeriods = $calculator->weekendWorkPeriods();
         $weekendTeachers = (clone $teacherPopulation)->whereIn('id', $weekendPeriods->keys())->orderBy('name')->get(['id', 'name']);
         $weekendSettings = app(\App\Services\TeacherWeekendSalary::class)->settingsFor($weekendTeachers->modelKeys(), today());
         $weekendOptions = $weekendTeachers->map(function (User $teacher) use ($weekendPeriods, $weekendSettings) {
@@ -195,7 +195,11 @@ class EmployeeSalaryController extends Controller
         $stops = app(TeacherSessionStops::class);
         $stopHistory = $stops->history($teachers->modelKeys());
         $weeklyLimits = DB::table('teacher_profiles')->whereIn('teacher_id', $teachers->modelKeys())->pluck('weekly_minutes', 'teacher_id');
-        $workPeriods = DB::table('teacher_working_periods')->whereIn('teacher_id', $teachers->modelKeys())->get()->groupBy('teacher_id');
+        $weekdayPeriods = DB::table('teacher_working_periods')->whereIn('teacher_id', $teachers->modelKeys())
+            ->whereNotIn('weekday', EmployeeSalaryCalculator::WEEKEND_DAYS)->get()->groupBy('teacher_id');
+        $weekendPeriods = $calculator->weekendWorkPeriods($teachers->modelKeys());
+        $workPeriods = $weekdayPeriods->keys()->merge($weekendPeriods->keys())->unique()->mapWithKeys(fn ($id) =>
+            [$id => $weekdayPeriods->get($id, collect())->concat($weekendPeriods->get($id, collect()))]);
         $weekendSettings = app(\App\Services\TeacherWeekendSalary::class)->settingsFor($teachers->modelKeys(), $month);
         $advanceService = app(EmployeeSalaryAdvances::class);
         $advances = $advanceService->outstanding($teachers->modelKeys(), $asOf->min(today()), $month);
@@ -237,7 +241,7 @@ class EmployeeSalaryController extends Controller
     {
         $filters = $request->validate([
             'search' => 'nullable|string|max:255',
-            'report' => 'nullable|in:all,salary,leave',
+            'report' => 'nullable|in:all,salary,leave,weekend',
             'year' => 'nullable|integer|between:1900,9999',
             'teacher' => 'nullable|integer',
             'program' => ['nullable', Rule::in(\App\Models\Program::names())],
@@ -254,6 +258,14 @@ class EmployeeSalaryController extends Controller
         $teacherOptions = User::where('role', 'teacher')->orderBy('name')->orderBy('id')->get(['id', 'name', 'profile_number']);
         $search = mb_strtolower(trim($filters['search'] ?? ''));
         $teachers = AttendanceSession::teachers(User::where('role', 'teacher'), $filters['session'])
+            ->when($filters['report'] === 'weekend', function ($query) use ($month, $calculator) {
+                $query->where(function ($teachers) use ($month, $calculator) {
+                    $teachers->whereIn('users.id', DB::table('teacher_working_periods')
+                        ->whereIn('weekday', EmployeeSalaryCalculator::WEEKEND_DAYS)->where('unavailable', false)->select('teacher_id'))
+                        ->orWhereIn('users.id', $calculator->weekendLessons()->select('teacher_id'))
+                        ->orWhereIn('users.id', EmployeeSalaryPayment::whereDate('salary_month', $month)->where('weekend_cents', '>', 0)->select('teacher_id'));
+                });
+            })
             ->when($filters['report'] === 'leave' && $month->year !== today()->year, function ($query) use ($year, $month) {
                 $query->where(function ($teachers) use ($year, $month) {
                     $teachers->whereIn('users.id', TeacherAttendance::whereBetween('date', $year)->select('teacher_id'))
@@ -282,7 +294,7 @@ class EmployeeSalaryController extends Controller
         $minutes = $calculator->assignedMinutes($ids);
         $bonus = app(EmployeeAttendanceBonus::class);
         $requiredMonths = $bonus->requiredServiceMonths();
-        $showLeave = $filters['report'] !== 'salary';
+        $showLeave = in_array($filters['report'], ['all', 'leave'], true);
         $bonusTimetables = $showLeave ? $bonus->timetables($ids, $month->year) : collect();
         $bonusPayments = $showLeave ? EmployeeSalaryPayment::whereIn('teacher_id', $ids)->whereBetween('salary_month', $year)
             ->get()->groupBy('teacher_id')->map(fn ($entries) => $entries->keyBy(fn ($entry) => $entry->salary_month->month)) : collect();
@@ -296,7 +308,8 @@ class EmployeeSalaryController extends Controller
         $earlyPayouts = $advanceService->earlyPayoutsInMonth($ids, $month);
         $approvedEarlyRequests = $advanceService->approvedEarlyRequestsInMonth($ids, $month);
         $coverage = app(CombinedClassPay::class)->totals($ids, $month);
-        $reports = $teachers->getCollection()->map(function (User $teacher) use ($month, $asOf, $profiles, $payments, $daily, $sessions, $overrides, $minutes, $calculator, $deductions, $bonus, $showLeave, $bonusTimetables, $bonusPayments, $closedDates, $stops, $stopHistory, $leave, $requiredMonths, $advanceService, $advances, $legacy, $earlyPayouts, $approvedEarlyRequests, $coverage) {
+        $weekendPeriods = $calculator->weekendWorkPeriods($ids);
+        $reports = $teachers->getCollection()->map(function (User $teacher) use ($month, $asOf, $profiles, $payments, $daily, $sessions, $overrides, $minutes, $calculator, $deductions, $bonus, $showLeave, $bonusTimetables, $bonusPayments, $closedDates, $stops, $stopHistory, $leave, $requiredMonths, $advanceService, $advances, $legacy, $earlyPayouts, $approvedEarlyRequests, $coverage, $weekendPeriods) {
             $id = $teacher->id;
             $profile = $profiles->get($id);
             $payment = $payments->get($id);
@@ -322,6 +335,8 @@ class EmployeeSalaryController extends Controller
                 'earlyPayoutAwaiting' => $approvedEarlyRequests->has($id),
                 'counts' => $deductions->slipCounts($marks[0], $marks[1], $marks[2], $attendanceMonth->isSameMonth($month) ? ($payment ?? $salaryProfile) : $attendanceProfile),
                 'work' => $this->reportWork($payment ?? $salaryProfile, $salaryMinutes, $calculator, $asOf, $requiredMonths),
+                'weekendWork' => $this->reportWeekendWork($weekendPeriods->get($id, collect())),
+                'weekendCents' => $payment ? $payment->weekend_cents : ($salary['weekend_cents'] ?? null),
                 'leaveMonths' => $showLeave ? $leave->countLeaveMonths($dailyMonths, $sessionMonths, $overrideMonths, $deductions) : collect(),
                 'attendanceBonus' => $showLeave ? $bonus->forYear(
                     $id, $month, $profile, $bonusPayments->get($id, collect()), $bonusTimetables->get($id, collect()),
@@ -386,6 +401,7 @@ class EmployeeSalaryController extends Controller
             $data = compact('slip', 'teacher', 'month', 'profile', 'salary', 'payment', 'counts', 'work');
             if ($slip === 'salary') {
                 $advances = app(EmployeeSalaryAdvances::class);
+                $data['weekendWork'] = $this->reportWeekendWork($calculator->weekendWorkPeriods([$teacher->id])->get($teacher->id, collect()));
                 $data['earlyPayout'] = $advances->earlyPayoutsInMonth([$teacher->id], $month)->get($teacher->id);
                 $data['earlyPayoutAwaiting'] = $advances->approvedEarlyRequestsInMonth([$teacher->id], $month)->has($teacher->id);
             }
@@ -407,6 +423,14 @@ class EmployeeSalaryController extends Controller
             ->orderBy('date')->orderBy('starts_at')->get();
 
         return view('school.salaries.show', compact('teacher', 'month', 'profile', 'salary', 'payment', 'history', 'attendance', 'scans', 'asOf', 'overrides', 'counts', 'coverageStudies'));
+    }
+
+    private function reportWeekendWork(Collection $periods): Collection
+    {
+        return $periods->groupBy('weekday')->map(fn (Collection $day) => [
+            'sessions' => $day->where('unavailable', false)->count(),
+            'hours' => round(TeacherManagementService::workingMinutes($day) / 60, 2),
+        ]);
     }
 
     private function reportWork(EmployeeSalaryPayment|EmployeeSalaryProfile|null $settings, int $assignedMinutes, EmployeeSalaryCalculator $calculator, Carbon $asOf, int $requiredMonths): array
@@ -535,6 +559,7 @@ class EmployeeSalaryController extends Controller
                 'day_sessions' => $profile->day_sessions, 'evening_sessions' => $profile->evening_sessions,
                 'service_started_on' => $profile->service_started_on,
                 'base_cents' => $salary['base_cents'], 'full_salary_cents' => $salary['full_salary_cents'],
+                'weekend_cents' => $salary['weekend_cents'],
                 'raise_cents' => $salary['raise_cents'], 'total_cents' => $salary['total_cents'],
                 'combined_class_cents' => $salary['combined_class_cents'],
                 'deduction_cents' => $salary['deduction_cents'], 'deduction_details' => $salary['deduction_details'], 'advance_cents' => $salary['advance_cents'],

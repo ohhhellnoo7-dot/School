@@ -282,7 +282,7 @@ class UnifiedTimetableTest extends TestCase
             $service->save(array_replace($row, ['day' => 'Thursday']));
             $this->fail('A third two-hour lesson exceeded the weekly subject limit.');
         } catch (ValidationException $error) {
-            $this->assertStringContainsString('weekly limit of 4 hours', $error->getMessage());
+            $this->assertStringContainsString('weekday limit of 4 hours per week', $error->getMessage());
         }
         $this->assertSame(2, Schedule::count());
         // A different academic year has its own allowance.

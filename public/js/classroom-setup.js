@@ -75,6 +75,7 @@
     const periods = root.querySelector('[data-lesson-periods]');
     const message = root.querySelector('[data-planner-message]');
     let generation = 0;
+    let teacherSelection = 0;
     let choices = {};
     let displayedDay = day.value;
     let weeklyChoices = {};
@@ -174,6 +175,44 @@
         list('Teaching schedule', teacher.lessons.map(p => `${p.day} ${p.start}-${p.end}: ${p.subject || 'Lesson'} (${p.class || 'Class'})`));
         list('Scheduled breaks', teacher.breaks.map(p => `${p.day} ${p.start}-${p.end}`));
     };
+    const fetchTeachers = async (weekday, subjectId, start, end) => {
+        const query = new URLSearchParams({school_class_id: cohort.value, subject_id: subjectId, day: weekday, academic_year: year.value, starts_at: start, ends_at: time(end)});
+        if (program.value === 'Japan' && classTeacher.value) query.set('class_teacher_id', classTeacher.value);
+        if (root.dataset.classroomId) query.set('classroom_id', root.dataset.classroomId);
+        const response = await fetch(`${root.dataset.endpoint}?${query}`, {headers: {Accept: 'application/json'}, cache: 'no-store'});
+        if (!response.ok) throw new Error(`Could not check teacher availability for ${weekday} at ${start}.`);
+        return (await response.json()).teachers;
+    };
+    const fillWeekendTeacher = async (teacher, selection) => {
+        const version = generation;
+        const cls = selectedClass();
+        const slots = availableDays().flatMap(weekday => {
+            const [, finish] = studyHours(cls, weekday);
+            return Object.values(weeklyChoices[weekday] || {}).flatMap(slot => {
+                if (!slot.subject_id || slot.teacher_id) return [];
+                const subject = cls.subjects.find(item => String(item.id) === String(slot.subject_id));
+                if (!subject) return [];
+                const end = minute(slot.starts_at) + subject.minutes;
+                return end <= minute(finish) ? [{slot, weekday, end}] : [];
+            });
+        });
+        if (!slots.length) return;
+        message.textContent = `Checking ${teacher.name} for the other weekend periods…`;
+        const results = await Promise.allSettled(slots.map(({slot, weekday, end}) =>
+            fetchTeachers(weekday, slot.subject_id, slot.starts_at, end)));
+        if (version !== generation || selection !== teacherSelection) return;
+        let filled = 0;
+        results.forEach((result, index) => {
+            const {slot} = slots[index];
+            if (result.status === 'fulfilled' && result.value.some(item => item.id === teacher.id && item.available)) {
+                slot.teacher_id = String(teacher.id);
+                filled++;
+            }
+        });
+        if (filled) render();
+        message.textContent = `${teacher.name} was added to ${filled} other weekend period${filled === 1 ? '' : 's'}.`
+            + (filled < slots.length ? ' Choose a teacher for any periods still empty.' : '');
+    };
     const loadTeachers = async (row, subject, end, currentGeneration) => {
         const select = row.querySelector('[data-teacher]');
         const status = row.querySelector('[data-slot-status]');
@@ -185,31 +224,33 @@
         select.disabled = true;
         status.textContent = 'Checking qualifications, teaching hours, lessons and breaks...';
         try {
-            const query = new URLSearchParams({school_class_id: cohort.value, subject_id: subject.id, day: day.value, academic_year: year.value, starts_at: row.dataset.start, ends_at: time(end)});
-            if (japanese && classTeacher.value) query.set('class_teacher_id', classTeacher.value);
-            if (root.dataset.classroomId) query.set('classroom_id', root.dataset.classroomId);
-            const response = await fetch(`${root.dataset.endpoint}?${query}`, {headers: {Accept: 'application/json'}, cache: 'no-store'});
-            if (!response.ok) throw new Error('Could not check teacher availability. Check the academic year and try again.');
-            const payload = await response.json();
+            const teachers = await fetchTeachers(day.value, subject.id, row.dataset.start, end);
             if (currentGeneration !== generation || !row.isConnected) return;
             select.replaceChildren(option('', 'Select a free teacher'));
             inspect.replaceChildren(option('', 'Inspect any teacher, including busy teachers'));
-            payload.teachers.forEach(teacher => {
+            teachers.forEach(teacher => {
                 const label = `${teacher.name} - ${teacher.available ? 'Free' : teacher.reasons.join('; ')}`;
                 select.append(option(teacher.id, label, !teacher.available));
                 inspect.append(option(teacher.id, label));
             });
             select.disabled = false;
-            if (payload.teachers.some(t => String(t.id) === String(wanted) && t.available)) select.value = wanted;
-            const free = payload.teachers.filter(t => t.available).length;
+            if (teachers.some(t => String(t.id) === String(wanted) && t.available)) select.value = wanted;
+            const free = teachers.filter(t => t.available).length;
             status.textContent = `${free} available teacher${free === 1 ? '' : 's'} for this period`;
             if (japanese) {
-                const teacher = payload.teachers.find(t => String(t.id) === String(wanted));
+                const teacher = teachers.find(t => String(t.id) === String(wanted));
                 status.textContent = teacher ? `${teacher.name}: ${teacher.available ? 'Available' : teacher.reasons.join('; ')}` : 'Choose the Japanese class teacher above.';
             }
             status.dataset.availability = free ? 'available' : 'none';
-            const show = id => teacherDetails(details, payload.teachers.find(t => String(t.id) === id));
-            select.addEventListener('change', () => { remember(); inspect.value = select.value; show(select.value); });
+            const show = id => teacherDetails(details, teachers.find(t => String(t.id) === id));
+            select.addEventListener('change', () => {
+                const selection = ++teacherSelection;
+                remember();
+                inspect.value = select.value;
+                show(select.value);
+                const teacher = teachers.find(item => String(item.id) === select.value);
+                if (isWeekend() && !japanese && teacher) fillWeekendTeacher(teacher, selection);
+            });
             inspect.addEventListener('change', () => show(inspect.value));
             if (select.value) { inspect.value = select.value; show(select.value); }
         } catch (error) {
@@ -227,6 +268,8 @@
     if (restoredRoom) availabilityBuilding.value = restoredRoom.building;
     const availabilityClassroom = root.querySelector('[data-availability-classroom]');
     const originalClassroomId = root.dataset.classroomId;
+    let manualRoomChoice = Boolean(restoredRoom || originalClassroomId);
+    let manualBuildingChoice = false;
     const syncRoomSelection = () => {
         const room = (config.rooms || []).find(item => String(item.id) === availabilityClassroom.value);
         form.elements.existing_classroom_id.value = room?.id || '';
@@ -241,34 +284,54 @@
         updateSummary();
     };
     const renderRoomAvailability = () => {
-        const previous = availabilityClassroom.value || String(config.old.existing_classroom_id || root.dataset.classroomId);
-        availabilityClassroom.replaceChildren(option('', availabilityBuilding.value ? 'Select classroom' : 'Select a building first'));
+        const previous = availabilityClassroom.value || String(restoredRoom?.id || originalClassroomId || '');
         const cls = selectedClass();
         const windows = (isWeekend() ? availableDays() : [day.value]).map(weekday => {
             const [start, end] = studyHours(cls, weekday);
             return {weekday, start, end};
         }).filter(({start, end}) => start < end);
-        const summary = windows.map(({weekday, start, end}) => `${weekday} ${start}–${end}`).join(' / ');
-        root.querySelector('[data-room-availability-context]').textContent = summary ? `${summary}. Busy means an overlapping lesson or reservation.` : 'Set study hours to check room availability.';
-        const rooms = (config.rooms || []).filter(room => room.building === availabilityBuilding.value);
-        rooms.forEach(room => {
-            const busy = room.commitments.some(item => {
+        const isBusy = room => room.commitments.some(item => {
                 if (isWeekend() && cls && item.class_group_id === cls.class_group_id && item.session === cls.session) return false;
                 if (isWeekend() && cls && item.class_id === cls.timetable_owner_id && item.year === year.value &&
                     weeklyChoices[item.day]?.[item.start]?.subject_id) return false;
                 return windows.some(({weekday, start, end}) => item.day === weekday && (!item.year || !year.value || item.year === year.value) && item.start < end && item.end > start);
-            });
+        });
+        const allRooms = config.rooms || [];
+        const assignedRooms = cls && isWeekend() && !manualRoomChoice
+            ? allRooms.filter(room => room.status === 'active' && (!manualBuildingChoice || room.building === availabilityBuilding.value)
+                && room.commitments.some(item => (!item.year || item.year === year.value) &&
+                    (String(item.class_id) === String(cls.timetable_owner_id) || (item.class_group_id === cls.class_group_id && item.session === cls.session)))
+                && !isBusy(room))
+            : [];
+        const assignedRoom = assignedRooms.length === 1 ? assignedRooms[0] : null;
+        if (assignedRoom) availabilityBuilding.value = assignedRoom.building;
+        availabilityClassroom.replaceChildren(option('', availabilityBuilding.value ? 'Select classroom' : 'Select a building first'));
+        const rooms = allRooms.filter(room => room.building === availabilityBuilding.value);
+        rooms.forEach(room => {
+            const busy = isBusy(room);
             const unavailable = room.status !== 'active';
             const status = unavailable ? 'Out of service' : busy ? 'Busy' : 'Free';
             availabilityClassroom.append(option(room.id, `${room.number} - ${room.name} - ${status}`, unavailable || busy));
         });
-        if (rooms.some(room => String(room.id) === previous)) availabilityClassroom.value = previous;
+        if (assignedRoom) availabilityClassroom.value = String(assignedRoom.id);
+        else if ((manualRoomChoice || !isWeekend()) && rooms.some(room => String(room.id) === previous)) availabilityClassroom.value = previous;
         if (availabilityBuilding.value && !rooms.length) availabilityClassroom.replaceChildren(option('', 'No classrooms in this building'));
+        const summary = windows.map(({weekday, start, end}) => `${weekday} ${start}–${end}`).join(' / ');
+        const prompt = assignedRoom ? `Using this class’s existing room, ${assignedRoom.number}.`
+            : availabilityClassroom.value ? 'Busy means an overlapping lesson or reservation.'
+            : 'Choose a classroom here to reuse an existing room.';
+        root.querySelector('[data-room-availability-context]').textContent = [summary, prompt].filter(Boolean).join('. ');
         availabilityClassroom.setCustomValidity(isWeekend() && availabilityClassroom.selectedOptions[0]?.disabled ? 'Choose a classroom available for both study days.' : '');
         syncRoomSelection();
     };
-    availabilityBuilding.addEventListener('change', () => { remember(); render(); });
-    availabilityClassroom.addEventListener('change', () => { remember(); syncRoomSelection(); render(); });
+    availabilityBuilding.addEventListener('change', () => {
+        remember();
+        manualBuildingChoice = true;
+        manualRoomChoice = false;
+        availabilityClassroom.value = '';
+        render();
+    });
+    availabilityClassroom.addEventListener('change', () => { remember(); manualRoomChoice = true; syncRoomSelection(); render(); });
     const render = () => {
         renderRoomAvailability();
         const currentGeneration = ++generation;
@@ -707,6 +770,7 @@
             syncClassTeacher();
             render();
             updateSummary();
+            message.textContent = `${created.label} was created. Choose a classroom and save its lessons to show it in Classroom Availability.`;
             classDialog.close();
         } catch (error) {
             classError.textContent = error.message;
@@ -735,13 +799,8 @@
         try {
             const errors = await Promise.all(assigned.map(async slot => {
                 const subject = selectedClass().subjects.find(item => String(item.id) === String(slot.subject_id));
-                const query = new URLSearchParams({school_class_id: cohort.value, subject_id: slot.subject_id, day: slot.day, academic_year: year.value, starts_at: slot.starts_at, ends_at: time(minute(slot.starts_at) + subject.minutes)});
-                if (program.value === 'Japan') query.set('class_teacher_id', classTeacher.value);
-                if (root.dataset.classroomId) query.set('classroom_id', root.dataset.classroomId);
-                const response = await fetch(`${root.dataset.endpoint}?${query}`, {headers: {Accept: 'application/json'}, cache: 'no-store'});
-                if (!response.ok) throw new Error(`Could not check ${slot.day} at ${slot.starts_at}. Please try saving again.`);
-                const payload = await response.json();
-                const teacher = payload.teachers.find(item => String(item.id) === String(slot.teacher_id));
+                const teachers = await fetchTeachers(slot.day, slot.subject_id, slot.starts_at, minute(slot.starts_at) + subject.minutes);
+                const teacher = teachers.find(item => String(item.id) === String(slot.teacher_id));
                 return teacher?.available ? null : `${slot.day} ${slot.starts_at}: ${teacher ? teacher.reasons.join('; ') : 'Choose an eligible teacher for this program.'}`;
             }));
             if (version !== generation) throw new Error('Your choices changed during the check. Save again to check the updated week.');

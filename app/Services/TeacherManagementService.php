@@ -10,7 +10,8 @@ use Illuminate\Validation\ValidationException;
 class TeacherManagementService
 {
     public const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
-    public const ALL_DAYS = [...self::DAYS, 'Saturday', 'Sunday'];
+    public const WEEKEND_DAYS = ['Saturday', 'Sunday'];
+    public const ALL_DAYS = [...self::DAYS, ...self::WEEKEND_DAYS];
     public const SESSIONS = ['Morning' => ['07:00', '11:00'], 'Afternoon' => ['13:00', '17:00'], 'Evening' => ['16:30', '18:30']];
 
     public function locked(callable $callback): mixed
@@ -153,6 +154,25 @@ class TeacherManagementService
         return ! $this->periods($teacher)->contains(fn ($p) => $p->weekday === $day && $p->unavailable && self::overlaps($start, $end, $p->start_time, $p->end_time));
     }
 
+    public function canAddWeekendWork(User $teacher, SchoolClass $class, string $day, string $start, string $end): bool
+    {
+        return in_array($day, self::WEEKEND_DAYS, true)
+            && $class->program !== 'Khmer'
+            && $class->classGroup?->class_days !== 'weekday'
+            && $teacher->status === 'active' && $teacher->program === $class->program
+            && ! $this->periods($teacher)->contains(fn ($period) =>
+                $period->weekday === $day && $period->unavailable && self::overlaps($start, $end, $period->start_time, $period->end_time));
+    }
+
+    public function exceedsTeachingLimit(User $teacher, iterable $lessons, string $day, string $start, string $end): bool
+    {
+        $weekend = in_array($day, self::WEEKEND_DAYS, true);
+        $used = collect($lessons)->sum(fn (Schedule $lesson) =>
+            in_array($lesson->day, self::WEEKEND_DAYS, true) === $weekend ? self::duration($lesson->starts_at, $lesson->ends_at) : 0);
+
+        return $used + self::duration($start, $end) > $this->limit($teacher);
+    }
+
     public function validateSubject(Subject $subject): void
     {
         if (! $subject->teacher_id) return;
@@ -188,7 +208,7 @@ class TeacherManagementService
         if (Subject::forTeaching()->where('teacher_id', $teacher->id)->where('id', '!=', $subject->id ?: 0)->pluck('name')->push($subject->name)->unique()->count() > $this->subjectLimit($teacher)) $this->fail('Resolve the Khmer teacher’s two-subject limit violation before adding lessons.');
         if ($this->breaks($teacher)->contains(fn ($b) => $b->weekday === $slot->day && self::overlaps($slot->starts_at, $slot->ends_at, $b->start_time, $b->end_time))) $this->fail('The teacher has a scheduled break during this time.');
         if (TimetableConflicts::exists($subject, $slot->day, $slot->starts_at, $slot->ends_at, $slot->room ?: '', $slot->id)) $this->fail('This time conflicts with a teacher, class, or classroom lesson.');
-        if ($workload && $this->lessons($teacher)->where('id', '!=', $slot->id)->sum(fn ($s) => self::duration($s->starts_at, $s->ends_at)) + self::duration($slot->starts_at, $slot->ends_at) > $this->limit($teacher)) $this->fail('The weekly teaching limit would be exceeded.');
+        if ($workload && $this->exceedsTeachingLimit($teacher, $this->lessons($teacher)->where('id', '!=', $slot->id), $slot->day, $slot->starts_at, $slot->ends_at)) $this->fail('The weekly teaching limit would be exceeded.');
     }
 
     public function validateBreak(User $teacher, array $break): void

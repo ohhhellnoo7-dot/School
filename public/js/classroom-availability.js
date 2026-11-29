@@ -6,12 +6,19 @@
 
     if (!dashboard || !form || !results) return;
 
+    const roomFilter = form.elements.room;
+    const availabilityUrl = new URL(window.location.href);
+    if (form.elements.class_days.value === 'weekend') {
+        availabilityUrl.searchParams.delete('room');
+        window.history.replaceState({}, '', availabilityUrl);
+    }
+    roomFilter.value = availabilityUrl.searchParams.get('room') || '';
     const endpoint = dashboard.dataset.endpoint;
     const interval = Number(dashboard.dataset.interval || 30000);
     let followNow = dashboard.dataset.followNow === '1';
     let requestController = null;
     let historyUpdatePending = false;
-    let lessonFilter = 'all';
+    let lessonFilter = document.querySelector('[data-awaiting-panel][data-reopen]') ? 'awaiting' : 'all';
     const roomPrograms = new Map();
     const roomSessions = new Map();
     const sessionPreviewTimers = new Map();
@@ -77,7 +84,8 @@
         const empty = results.querySelector('[data-lesson-empty]');
         if (empty) empty.hidden = lessonFilter === 'all' || lessonFilter === 'awaiting' || cards.some(card => !card.hidden);
         const awaiting = results.querySelector('[data-awaiting-panel]');
-        if (awaiting) awaiting.hidden = lessonFilter !== 'awaiting';
+        if (awaiting) awaiting.hidden = lessonFilter !== 'awaiting'
+            && !(lessonFilter === 'all' && awaiting.hasAttribute('data-show-with-rooms'));
         const roomGrid = results.querySelector('[data-physical-room-grid]');
         if (roomGrid) roomGrid.hidden = lessonFilter === 'awaiting';
         const selection = results.querySelector('[data-lesson-selection]');
@@ -207,6 +215,17 @@
             }
         }
     };
+
+    results.addEventListener('click', event => {
+        const link = event.target.closest('[data-class-days-filter]');
+        if (!link || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        if (link.hasAttribute('aria-current') && form.elements.class_days.value === link.dataset.classDaysFilter && !roomFilter.value) return;
+        form.elements.class_days.value = link.dataset.classDaysFilter;
+        roomFilter.value = '';
+        roomFilter.closest('.availability-room-filter').hidden = link.dataset.classDaysFilter === 'weekend';
+        refresh({updateHistory: true});
+    });
 
     document.addEventListener('click', event => {
         results.querySelectorAll('.room-session-picker[open]').forEach(picker => {

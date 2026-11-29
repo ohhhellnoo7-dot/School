@@ -63,8 +63,9 @@
         <div>
             <label class="form-label" for="weekend-estimate-days">{{ __('Weekend working days') }}</label>
             <select id="weekend-estimate-days" class="form-select">
+                <option value="auto" data-count="{{ $weekendDayCount }}">{{ $month->translatedFormat('F Y') }} · {{ __(':count weekend days', ['count' => $weekendDayCount]) }}</option>
                 @foreach([8, 9, 10] as $count)
-                    <option value="{{ $count }}" @selected($count === $weekendDayCount)>{{ $count }}</option>
+                    <option value="{{ $count }}">{{ $count }}</option>
                 @endforeach
             </select>
         </div>

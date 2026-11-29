@@ -187,6 +187,7 @@ Route::middleware(['auth', 'role:administrator,teacher,student,parent', \App\Htt
         Route::get('/school/classrooms/{classroom}/edit', [ClassroomController::class, 'edit'])->name('classrooms.edit');
         Route::put('/school/classrooms/{classroom}', [ClassroomController::class, 'update'])->name('classrooms.update');
         Route::delete('/school/classrooms/{classroom}', [ClassroomController::class, 'destroy'])->name('classrooms.destroy');
+        Route::delete('/school/classroom-setup/{classSession}', [ClassroomController::class, 'destroyPendingSession'])->name('classrooms.pending.destroy');
 
         Route::get('/classroom-bookings/create', [ClassroomController::class, 'bookingCreate'])->name('classroom-bookings.create');
         Route::post('/classroom-bookings', [ClassroomController::class, 'bookingStore'])->name('classroom-bookings.store');

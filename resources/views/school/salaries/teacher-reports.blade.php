@@ -6,7 +6,7 @@
     <div class="d-flex flex-wrap align-items-center gap-3">
         <div><h1>{{ __('Teacher reports') }}</h1><p>{{ __('Salary slips and annual leave records') }}</p></div>
         <nav class="d-flex flex-wrap gap-2" aria-label="{{ __('Report type') }}">
-            @foreach(['salary' => __('Salary slip'), 'leave' => __('Leave record'), 'all' => __('Show all')] as $type => $label)
+            @foreach(['leave' => __('Leave record'), 'all' => __('Weekday and leave')] as $type => $label)
                 <a @class(['btn', 'btn-primary' => $filters['report'] === $type, 'btn-outline-primary' => $filters['report'] !== $type])
                     href="{{ route('employee-salaries.teacher-reports', array_replace(request()->except(['page', 'year', 'month']), ['report' => $type], $type === 'leave' ? ['year' => $month->year] : ['month' => $month->format('Y-m')])) }}" data-teacher-report-type="{{ $type }}"
                     @if($filters['report'] === $type) aria-current="true" @endif>{{ $label }}</a>
@@ -66,26 +66,43 @@
     </div>
     <button type="submit" class="btn btn-primary">{{ __('Search') }}</button>
 </form>
-<div class="d-flex flex-wrap align-items-center justify-content-end gap-2 mb-3 d-print-none">
+<div class="d-flex flex-wrap align-items-center gap-2 mb-3 d-print-none">
+    <nav class="d-flex flex-wrap gap-2 me-auto" aria-label="{{ __('Salary schedule') }}">
+        @foreach(['salary' => __('Weekday'), 'weekend' => __('Weekend')] as $type => $label)
+            <a @class(['btn', 'btn-primary' => $filters['report'] === $type, 'btn-outline-primary' => $filters['report'] !== $type])
+                href="{{ route('employee-salaries.teacher-reports', array_replace(request()->except(['page', 'year']), ['report' => $type, 'month' => $month->format('Y-m')])) }}"
+                data-teacher-report-type="{{ $type }}" @if($filters['report'] === $type) aria-current="true" @endif>{{ $label }}</a>
+        @endforeach
+    </nav>
     <span class="small text-secondary" role="status" data-teacher-report-status>{{ __('Refreshes about every 30 seconds while open.') }}</span>
     <button class="btn btn-sm btn-outline-primary" type="button" data-refresh-teacher-reports><i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>{{ __('Refresh') }}</button>
 </div>
 @fragment('teacher-payroll-reports')
 <div id="teacher-payroll-report-results" data-reference-month="{{ $month->format('Y-m') }}">
     @if($reports->isEmpty())
-        <p class="panel p-4">{{ $filters['report'] === 'leave' ? __('No leave records match these filters for :year.', ['year' => $month->year]) : __('No teachers match these filters.') }}</p>
+        <p class="panel p-4">{{ match ($filters['report']) {
+            'leave' => __('No leave records match these filters for :year.', ['year' => $month->year]),
+            'weekend' => __('No weekend work matches these filters.'),
+            default => __('No teachers match these filters.'),
+        } }}</p>
     @else
         <div class="panel salary-report-book">
             <header class="salary-report-print-header d-none d-print-block mb-3">
                 <h1 class="h4">{{ config('finance.school_name') }} &middot; {{ __('Teacher reports') }}</h1>
                 <p class="mb-0">{{ $filters['report'] === 'leave' ? $month->year : $month->translatedFormat('F Y') }} &middot;
-                    {{ ['salary' => __('Salary slips'), 'leave' => __('Annual leave records'), 'all' => __('Salary slips and annual leave records')][$filters['report']] }}
+                    {{ ['salary' => __('Weekday salary'), 'weekend' => __('Weekend salary'), 'leave' => __('Annual leave records'), 'all' => __('Weekday salary and annual leave records')][$filters['report']] }}
                 </p>
             </header>
+            @if($filters['report'] === 'weekend')
+                @include('school.salaries._weekend-report')
+            @else
+            @if($filters['report'] !== 'leave' && $reports->contains(fn ($report) => $report['payment'] && $report['weekendCents'] === null))
+                <p class="small text-secondary">{{ __('For older payments without a recorded split, open the teacher’s salary slip to see the original amounts.') }}</p>
+            @endif
             @foreach($reports as $report)
                 <section class="salary-report-teacher" aria-label="{{ $report['teacher']->name }}">
                     @if($filters['report'] !== 'leave')
-                        @include('school.salaries._slip-table', ['reportRows' => [$report], 'slip' => 'salary'])
+                        @include('school.salaries._slip-table', ['reportRows' => [$report], 'slip' => 'salary', 'weekdayOnly' => true])
                     @endif
                     @if($filters['report'] !== 'salary')
                         @foreach($report['leaveSegments'] ?? [$report] as $leaveSegment)
@@ -97,6 +114,7 @@
             @endforeach
             @if($filters['report'] !== 'salary')
                 @include('school.salaries._leave-note')
+            @endif
             @endif
         </div>
     @endif

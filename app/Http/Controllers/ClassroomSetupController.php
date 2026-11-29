@@ -35,14 +35,16 @@ class ClassroomSetupController extends Controller
             $reasons = [];
             if ($teacher->status !== 'active') $reasons[] = 'Inactive';
             if (! $qualifications->contains($subject->name)) $reasons[] = 'Not qualified for this subject';
-            if (! $rules->onDuty($teacher, $data['day'], $data['starts_at'], $data['ends_at']) && ! $rules->canAddEveningWork($teacher, $class, $data['day'], $data['starts_at'], $data['ends_at'])) $reasons[] = 'Outside working hours or unavailable';
+            if (! $rules->onDuty($teacher, $data['day'], $data['starts_at'], $data['ends_at'])
+                && ! $rules->canAddWeekendWork($teacher, $class, $data['day'], $data['starts_at'], $data['ends_at'])
+                && ! $rules->canAddEveningWork($teacher, $class, $data['day'], $data['starts_at'], $data['ends_at'])) $reasons[] = 'Outside working hours or unavailable';
             if ($breaks->contains(fn ($b) => $b->weekday === $data['day'] && $rules::overlaps($b->start_time, $b->end_time, $data['starts_at'], $data['ends_at']))) $reasons[] = 'Scheduled break';
             $busy = $otherLessons->filter(fn ($s) => $s->day === $data['day'] && $rules::overlaps($s->starts_at, $s->ends_at, $data['starts_at'], $data['ends_at']));
             if ($busy->isNotEmpty()) {
                 $reasons[] = 'Busy teaching';
                 $reasons[] = 'Already scheduled: '.$busy->map(fn ($lesson) => ($lesson->schoolClass?->name ?? 'Class').' / room '.$lesson->room)->unique()->join(', ').'. Edit the existing classroom to change these lessons';
             }
-            if ($otherLessons->sum(fn ($s) => $rules::duration($s->starts_at, $s->ends_at)) + $rules::duration($data['starts_at'], $data['ends_at']) > $rules->limit($teacher)) $reasons[] = 'Weekly teaching limit reached';
+            if ($rules->exceedsTeachingLimit($teacher, $otherLessons, $data['day'], $data['starts_at'], $data['ends_at'])) $reasons[] = 'Weekly teaching limit reached';
             if (Subject::where('teacher_id', $teacher->id)->pluck('name')->concat($lessons->pluck('subject.name'))->push($subject->name)->filter()->unique()->count() > $rules->subjectLimit($teacher)) $reasons[] = 'Subject limit exceeded';
             try {
                 $rules->validateEnglishSession($teacher, new Schedule(['id' => $existing?->id, 'classroom_id' => $data['classroom_id'] ?? null, 'day' => $data['day'], 'starts_at' => $data['starts_at'], 'ends_at' => $data['ends_at'], 'academic_year' => $data['academic_year']]), $class);

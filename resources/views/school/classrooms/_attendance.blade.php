@@ -6,7 +6,7 @@
     <h2 class="h5">Student attendance · {{ $selectedProgram }} · {{ $selectedSession }}</h2>
     @include('school.classrooms._evening-period-time')
     <form method="get" class="d-flex flex-wrap align-items-end gap-2 mb-3">
-        @foreach(request()->only('date', 'time', 'academic_year') as $key => $value)
+        @foreach(request()->only('date', 'time', 'academic_year', 'class_days') as $key => $value)
             <input type="hidden" name="{{ $key }}" value="{{ $value }}">
         @endforeach
         <input type="hidden" name="program" value="{{ $selectedProgram }}">
@@ -104,5 +104,7 @@ $records = collect(range(1, $attendanceMonth->daysInMonth))->map(fn ($day) => $c
             @endif
         </details>
         @endif
-    @empty<p>No classes assigned to this program and session.</p>@endforelse
+    @empty
+        <p>{{ $classDays === 'weekend' ? __('No students are enrolled in a weekend class for this room.') : __('No classes assigned to this program and session.') }}</p>
+    @endforelse
 </section>

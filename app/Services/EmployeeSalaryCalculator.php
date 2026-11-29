@@ -13,9 +13,34 @@ use Illuminate\Support\Facades\DB;
 
 class EmployeeSalaryCalculator
 {
-    public const WEEKEND_DAYS = ['Saturday', 'Sunday'];
+    public const WEEKEND_DAYS = TeacherManagementService::WEEKEND_DAYS;
 
     private array $afternoonOnly = [];
+
+    public function weekendLessons(): \Illuminate\Database\Eloquent\Builder
+    {
+        return Schedule::where('entry_type', Schedule::TYPE_ACADEMIC)->whereIn('day', self::WEEKEND_DAYS)->whereNotNull('teacher_id');
+    }
+
+    public function weekendWorkPeriods(?array $teacherIds = null): Collection
+    {
+        $configured = DB::table('teacher_working_periods')->whereIn('weekday', self::WEEKEND_DAYS)
+            ->when($teacherIds !== null, fn ($query) => $query->whereIn('teacher_id', $teacherIds))->get()->groupBy('teacher_id');
+        $lessons = $this->weekendLessons()->when($teacherIds !== null, fn ($query) => $query->whereIn('teacher_id', $teacherIds))
+            ->get(['teacher_id', 'day', 'starts_at', 'ends_at'])->groupBy('teacher_id');
+
+        return $configured->keys()->merge($lessons->keys())->unique()->mapWithKeys(function ($id) use ($configured, $lessons) {
+            $periods = $configured->get($id, collect());
+            $extra = $lessons->get($id, collect())->reject(fn ($lesson) => $periods->contains(fn ($period) =>
+                ! $period->unavailable && $period->weekday === $lesson->day
+                && TeacherManagementService::minute($period->start_time) <= TeacherManagementService::minute($lesson->starts_at)
+                && TeacherManagementService::minute($period->end_time) >= TeacherManagementService::minute($lesson->ends_at)))
+                ->unique(fn ($lesson) => implode('|', [$lesson->day, $lesson->starts_at, $lesson->ends_at]))
+                ->map(fn ($lesson) => (object) ['weekday' => $lesson->day, 'start_time' => $lesson->starts_at, 'end_time' => $lesson->ends_at, 'unavailable' => false]);
+
+            return [$id => $periods->concat($extra)];
+        });
+    }
 
     public function assignedMinutes(array $teacherIds): Collection
     {
@@ -86,8 +111,7 @@ class EmployeeSalaryCalculator
         $weeklyMinutes = $this->weeklyWorkHours($profile->day_sessions, $profile->evening_sessions) * 60;
         $fullSalary = $this->fullSalaryCents($profile);
         $base = $weeklyMinutes > 0 ? (int) round($assignedMinutes * $fullSalary / $weeklyMinutes) : 0;
-        $workPeriods ??= DB::table('teacher_working_periods')->where('teacher_id', $profile->teacher_id)
-            ->whereIn('weekday', self::WEEKEND_DAYS)->get();
+        $workPeriods ??= $this->weekendWorkPeriods([$profile->teacher_id])->get($profile->teacher_id, collect());
         $minutesByDay = $workPeriods->whereIn('weekday', self::WEEKEND_DAYS)->groupBy('weekday')
             ->map(fn ($periods) => TeacherManagementService::workingMinutes($periods));
         $weekendSettings ??= $profile->teacher_id !== null && $minutesByDay->sum() > 0

@@ -49,6 +49,7 @@
 
 <section class="panel availability-filter-panel">
     <form class="availability-filters" method="get" action="{{ route('classrooms.index') }}" data-availability-filters>
+        <input type="hidden" name="class_days" value="{{ $filters['class_days'] ?? '' }}">
         <input type="hidden" name="building" value="{{ $filters['building'] ?? '' }}">
         <input type="hidden" name="program" value="{{ $filters['program'] ?? '' }}">
         <div>
@@ -64,6 +65,15 @@
             <select class="form-select" id="availability-status" name="status"><option value="">{{ __('All statuses') }}</option>@foreach(['available' => 'Available', 'busy' => 'Busy', 'upcoming' => 'Upcoming', 'out_of_service' => 'Out of service'] as $value => $label)<option value="{{ $value }}" @selected(($filters['status'] ?? '') === $value)>{{ $label }}</option>@endforeach</select>
         </div>
         <div>
+            <label class="form-label" for="availability-year">{{ __('Academic year') }}</label>
+            <select class="form-select" id="availability-year" name="academic_year">
+                <option value="">{{ __('Automatic') }}</option>
+                @foreach($academicYears->push($academicYear)->unique()->sortDesc() as $yearOption)
+                    <option value="{{ $yearOption }}" @selected(($filters['academic_year'] ?? '') === $yearOption)>{{ $yearOption }}</option>
+                @endforeach
+            </select>
+        </div>
+        <div>
             <label class="form-label" for="availability-date">Date</label>
             <input class="form-control" id="availability-date" type="date" name="date" value="{{ $moment->format('Y-m-d') }}">
         </div>
@@ -71,9 +81,9 @@
             <label class="form-label" for="availability-time">{{ __('Time') }}</label>
             <input class="form-control" id="availability-time" type="time" name="time" value="{{ $moment->format('H:i') }}">
         </div>
-        <div class="availability-room-filter">
+        <div class="availability-room-filter" @if(($filters['class_days'] ?? null) === 'weekend') hidden @endif>
             <label class="form-label" for="availability-room">Room name</label>
-            <select class="form-select" id="availability-room" name="room"><option value="">All rooms</option>@foreach($roomNames as $number => $name)<option value="{{ $number }}" @selected(($filters['room'] ?? '') === (string) $number)>{{ $number }}{{ $name && $name !== $number ? ' · '.$name : '' }}</option>@endforeach</select>
+            <select class="form-select" id="availability-room" name="room" autocomplete="off"><option value="">All rooms</option>@foreach($roomNames as $number => $name)<option value="{{ $number }}" @selected(($filters['room'] ?? '') === (string) $number)>{{ $number }}{{ $name && $name !== $number ? ' · '.$name : '' }}</option>@endforeach</select>
         </div>
         <div class="filter-actions"><a class="btn btn-light" href="{{ route('classrooms.index') }}">{{ __('Reset') }}</a></div>
     </form>

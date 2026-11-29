@@ -593,6 +593,44 @@ class EmployeeSalaryTest extends TestCase
         }
     }
 
+    public function test_salary_slips_show_scheduled_weekend_sessions_and_hours_by_day(): void
+    {
+        $this->travelTo(Carbon::parse('2026-11-28 12:00:00'));
+        $admin = User::factory()->create(['role' => 'administrator']);
+        $teacher = $this->employee();
+        $this->profile($teacher, $admin);
+        $this->assignHours($teacher, 50);
+        \Illuminate\Support\Facades\DB::table('teacher_working_periods')->insert([
+            ['teacher_id' => $teacher->id, 'weekday' => 'Saturday', 'start_time' => '07:00', 'end_time' => '10:00', 'unavailable' => false],
+            ['teacher_id' => $teacher->id, 'weekday' => 'Saturday', 'start_time' => '13:00', 'end_time' => '15:30', 'unavailable' => false],
+            ['teacher_id' => $teacher->id, 'weekday' => 'Sunday', 'start_time' => '07:00', 'end_time' => '10:00', 'unavailable' => true],
+        ]);
+
+        $this->actingAs($admin);
+        foreach ([
+            route('employee-salaries.show', ['teacher' => $teacher, 'slip' => 'salary', 'month' => '2026-11']),
+            route('employee-salaries.teacher-reports', ['teacher' => $teacher->id, 'report' => 'weekend', 'month' => '2026-11']),
+        ] as $url) {
+            $this->get($url)->assertOk()->assertSeeInOrder(['<td>2 / 5.5</td>', '<td>0 / 0</td>'], false);
+        }
+        $report = ['teacher' => $teacher->id, 'month' => '2026-11'];
+        $weekday = route('employee-salaries.teacher-reports', $report + ['report' => 'salary']);
+        $weekend = route('employee-salaries.teacher-reports', $report + ['report' => 'weekend']);
+        $this->get($weekday)->assertOk()->assertSee('$327.50 USD')->assertDontSee('$355.00 USD')
+            ->assertDontSee('<td>2 / 5.5</td>', false);
+        $this->get($weekend)->assertOk()
+            ->assertSeeInOrder(['ថ្ងៃសៅរ៍', 'ថ្ងៃអាទិត្យ', 'វេនសរុប', 'ម៉ោងសរុប', 'ប្រាក់ខែតាមម៉ោង'])
+            ->assertSeeInOrder(['$27.50 USD', '$0.00 USD', '$27.50 USD'])->assertDontSee('$327.50 USD');
+
+        $this->post(route('employee-salaries.pay', $teacher), [
+            'month' => '2026-11', 'paid_on' => '2026-11-28', 'confirm' => 1, 'expected_total_cents' => 35500,
+        ])->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('employee_salary_payments', ['teacher_id' => $teacher->id, 'weekend_cents' => 2750]);
+        \Illuminate\Support\Facades\DB::table('teacher_working_periods')->where('teacher_id', $teacher->id)->delete();
+        $this->get($weekend, ['X-Requested-With' => 'XMLHttpRequest'])->assertOk()->assertSee('$27.50 USD');
+        $this->get($weekday)->assertOk()->assertSee('$327.50 USD');
+    }
+
     public function test_approved_weekend_settings_apply_per_teacher_and_preserve_earlier_rates(): void
     {
         $this->travelTo(Carbon::parse('2026-02-01'));

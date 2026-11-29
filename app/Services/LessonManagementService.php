@@ -86,32 +86,45 @@ class LessonManagementService
         if ($lesson->isRelaxation()) return;
         $subject = Subject::findOrFail($lesson->subject_id);
         if ($subject->school_class_id !== $class->id) $this->rules->fail('Subject does not belong to this cohort.');
-        if ($subject->required_weekly_minutes !== null) {
+        $days = $weekend ? TeacherManagementService::WEEKEND_DAYS : TeacherManagementService::DAYS;
+        $subjectLimit = $subject->required_weekly_minutes;
+        // English weekday curriculum setup uses zero for subjects outside that rotation.
+        if ($weekend && $class->program === 'English' && $subjectLimit === 0) {
+            $subjectLimit = null;
+        }
+        if ($subjectLimit !== null) {
             $usedMinutes = Schedule::where('school_class_id', $class->id)->where('subject_id', $subject->id)
+                ->whereIn('day', $days)
                 ->when($lesson->id, fn ($query) => $query->where('id', '!=', $lesson->id))
                 ->where(fn ($query) => $query->where('academic_year', $lesson->academic_year)->orWhereNull('academic_year'))
                 ->get()->sum(fn ($entry) => $this->rules::duration($entry->starts_at, $entry->ends_at));
-            if ($usedMinutes + $minutes > $subject->required_weekly_minutes) {
-                $this->rules->fail($subject->name.' has a weekly limit of '.($subject->required_weekly_minutes / 60).' hours. Only '.(max(0, $subject->required_weekly_minutes - $usedMinutes) / 60).' hours remain.');
+            if ($usedMinutes + $minutes > $subjectLimit) {
+                $schedule = $weekend ? 'weekend' : 'weekday';
+                $this->rules->fail($subject->name.' has a '.$schedule.' limit of '.($subjectLimit / 60).' hours per week. Only '.(max(0, $subjectLimit - $usedMinutes) / 60).' hours remain.');
             }
         }
         $otherTeachers = Schedule::where('school_class_id', $class->id)
+            ->whereIn('day', $days)
             ->whereHas('subject', fn ($query) => $query->where('name', $subject->name))
             ->whereNotNull('teacher_id')->where('teacher_id', '!=', $lesson->teacher_id)
             ->when($lesson->id, fn ($query) => $query->where('id', '!=', $lesson->id))
             ->when($lesson->academic_year, fn ($query) => $query->where(fn ($year) => $year
                 ->where('academic_year', $lesson->academic_year)->orWhereNull('academic_year')));
         if ($class->program === 'Japan' && $studyPeriod) $otherTeachers->where('starts_at', '<', $studyPeriod->ends_at)->where('ends_at', '>', $studyPeriod->starts_at);
-        if ($lesson->teacher_id && $otherTeachers->exists()) $this->rules->fail('Each subject must have one teacher in this class and academic year within the same study time. Use the same teacher for every '.$subject->name.' lesson, or reassign the complete subject timetable.');
+        if ($lesson->teacher_id && $otherTeachers->exists()) {
+            $schedule = $weekend ? 'weekend' : 'weekday';
+            $this->rules->fail('Each subject must have one teacher per '.$schedule.' timetable. Use the same teacher for all '.$schedule.' '.$subject->name.' lessons in this class, academic year, and study time, or reassign those lessons together.');
+        }
         if (! $teacherRules) return;
         $teacher = User::findOrFail($lesson->teacher_id);
         if ($teacher->program !== $class->program) $this->rules->fail('Choose a teacher from the same academic program as the class.');
         if ($teacher->role !== 'teacher' || $teacher->status !== 'active' || ! $this->rules->qualifications($teacher)->contains($subject->name)) $this->rules->fail('Select an active qualified teacher.');
         $this->rules->validateEnglishSession($teacher, $lesson, $class);
-        if (! $this->rules->onDuty($teacher, $lesson->day, $lesson->starts_at, $lesson->ends_at)) $this->rules->fail('Teacher is unavailable during this lesson.');
+        if (! $this->rules->onDuty($teacher, $lesson->day, $lesson->starts_at, $lesson->ends_at)
+            && ! $this->rules->canAddWeekendWork($teacher, $class, $lesson->day, $lesson->starts_at, $lesson->ends_at)) $this->rules->fail('Teacher is unavailable during this lesson.');
         if ($this->rules->breaks($teacher)->contains(fn ($b) => $b->weekday === $lesson->day && $this->rules::overlaps($lesson->starts_at, $lesson->ends_at, $b->start_time, $b->end_time))) $this->rules->fail('Teacher has a designated free period.');
         $others = Schedule::with('subject')->where('teacher_id', $teacher->id)->when($lesson->academic_year,fn ($q)=>$q->where(fn ($year)=>$year->where('academic_year',$lesson->academic_year)->orWhereNull('academic_year')))->when($lesson->id, fn ($q) => $q->where('id', '!=', $lesson->id))->get();
-        if ($others->sum(fn ($s) => $this->rules::duration($s->starts_at, $s->ends_at)) + $minutes > $this->rules->limit($teacher)) $this->rules->fail('Teacher weekly workload limit exceeded.');
+        if ($this->rules->exceedsTeachingLimit($teacher, $others, $lesson->day, $lesson->starts_at, $lesson->ends_at)) $this->rules->fail('Teacher weekly workload limit exceeded.');
         if (Subject::where('teacher_id', $teacher->id)->pluck('name')->concat($others->pluck('subject.name'))->push($subject->name)->filter()->unique()->count() > $this->rules->subjectLimit($teacher)) $this->rules->fail('Khmer teacher exceeds the two-subject limit.');
     }
 

@@ -180,7 +180,7 @@ class ClassGroupController extends Controller
                     isset($attributes['teacher_id']) ? (int) $attributes['teacher_id'] : null);
             }
             $classGroup->update($attributes);
-            $this->syncSessions($classGroup);
+            $this->syncSessions($classGroup, createMissing: $classGroup->wasChanged('program'));
             if ($classGroup->program === 'Khmer') foreach ($classGroup->schoolClasses()->get() as $cohort) {
                 if (app(\App\Services\KhmerCurriculumService::class)->profileFor($cohort)) app(\App\Services\KhmerCurriculumService::class)->configure($cohort);
             }
@@ -319,15 +319,18 @@ class ClassGroupController extends Controller
         return $sessions;
     }
 
-    private function syncSessions(ClassGroup $classGroup): void
+    private function syncSessions(ClassGroup $classGroup, bool $createMissing = true): void
     {
         $sessions = $this->programSessions()[$classGroup->program];
 
         foreach ($sessions as $session => [$startsAt, $endsAt]) {
-            $classGroup->sessions()->updateOrCreate(
-                ['session' => $session],
-                ['starts_at' => $startsAt, 'ends_at' => $endsAt],
-            );
+            $existing = $classGroup->sessions()->where('session', $session)->first();
+            $hours = ['starts_at' => $startsAt, 'ends_at' => $endsAt];
+            if ($existing) {
+                $existing->update($hours);
+            } elseif ($createMissing) {
+                $classGroup->sessions()->create(['session' => $session] + $hours);
+            }
         }
 
         $obsolete = $classGroup->sessions()->whereNotIn('session', array_keys($sessions))->get();

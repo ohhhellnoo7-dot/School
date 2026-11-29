@@ -4,6 +4,7 @@
         'leaveMonths' => $leaveMonths ?? collect(), 'attendanceBonus' => $attendanceBonus ?? null,
         'earlyPayout' => $earlyPayout ?? null,
         'earlyPayoutAwaiting' => $earlyPayoutAwaiting ?? false,
+        'weekendWork' => $weekendWork ?? collect(),
     ]];
     $khmerMonths = ['មករា', 'កុម្ភៈ', 'មីនា', 'មេសា', 'ឧសភា', 'មិថុនា', 'កក្កដា', 'សីហា', 'កញ្ញា', 'តុលា', 'វិច្ឆិកា', 'ធ្នូ'];
 @endphp
@@ -25,6 +26,9 @@
                 <col class="payroll-strip-col-sessions">
                 <col class="payroll-strip-col-hours">
             </colgroup>
+            @empty($weekdayOnly)
+                <colgroup><col class="payroll-strip-col-weekend" span="2"></colgroup>
+            @endempty
             <colgroup>
                 <col class="payroll-strip-col-working-days">
                 <col class="payroll-strip-col-days" span="2">
@@ -39,12 +43,19 @@
                     <th scope="col" rowspan="2">ឈ្មោះ</th><th scope="col" rowspan="2">ភេទ</th>
                     <th scope="col" rowspan="2">ចំនួនវេន<br>ការងារ</th>
                     <th scope="col" rowspan="2" class="payroll-strip-wrap-heading" title="ម៉ោងបង្រៀនតាមកាលវិភាគ / ម៉ោងការងារកំណត់ក្នុងមួយសប្ដាហ៍">ម៉ោងការងារ<br>ប្រចាំសប្ដាហ៍</th>
+                    @empty($weekdayOnly)
+                        <th scope="colgroup" colspan="2" title="{{ __('Current weekly schedule') }}">ការងារចុងសប្តាហ៍<br><small>វេន / ម៉ោង</small></th>
+                    @endempty
                     <th scope="colgroup" colspan="6">ចំនួនថ្ងៃ</th>
                     <th scope="colgroup" colspan="4">ប្រាក់ខែ</th>
                     <th scope="colgroup" colspan="5">ប្រាក់កាត់</th>
                     <th scope="col" rowspan="2">ប្រាក់សរុប</th>
                 </tr>
                 <tr>
+                    @empty($weekdayOnly)
+                        <th scope="col">ថ្ងៃសៅរ៍</th>
+                        <th scope="col">ថ្ងៃអាទិត្យ</th>
+                    @endempty
                     <th scope="col" title="Total working days (Monday–Friday)">ថ្ងៃធ្វើការ</th>
                     <th scope="col" title="Present">វត្តមាន</th>
                     <th scope="col" title="Late">មកយឺត</th>

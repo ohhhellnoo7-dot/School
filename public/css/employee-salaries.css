@@ -594,6 +594,7 @@
 .payroll-strip-col-gender { width: 3%; }
 .payroll-strip-col-sessions { width: 6%; }
 .payroll-strip-col-hours { width: 8%; }
+.payroll-strip-col-weekend { width: 5%; }
 .payroll-strip-col-working-days { width: 4%; }
 .payroll-strip-col-days { width: 3.5%; }
 .payroll-strip-col-absence { width: 5%; }
@@ -603,7 +604,7 @@
 @media screen {
     .table-responsive:has(> .payroll-slip-table-salary) { container-type: inline-size; }
     .payroll-slip-table-salary {
-        min-width: 980px;
+        min-width: 1080px;
         font-size: clamp(.62rem, .96cqw, .76rem);
     }
     .payroll-slip-table-salary thead th {

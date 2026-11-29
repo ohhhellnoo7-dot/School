@@ -131,10 +131,12 @@ class ClassroomSetupService
                 $teacherId = $plan['class_teacher_id'] ?? $owner->teacher_id;
                 $teacher = \App\Models\User::where('role', 'teacher')->where('program', 'Japan')->where('status', 'active')->find($teacherId);
                 if (! $teacher) $this->fail('Choose an active Japanese class teacher.');
-                $otherClasses = SchoolClass::where('program', 'Japan')->where('teacher_id', $teacher->id)
+                $classDays = $plan['class_days'] ?? 'weekday';
+                $otherClasses = SchoolClass::with('classGroup')->where('program', 'Japan')->where('teacher_id', $teacher->id)
                     ->whereKeyNot($owner->id)->get();
-                if (! $studyPeriod && $otherClasses->contains(fn ($other) => ! $owner->class_group_id || $other->class_group_id !== $owner->class_group_id)) {
-                    $this->fail('This Japanese teacher is already assigned to another class. Choose a teacher who can teach this class Monday through Friday.');
+                if (! $studyPeriod && $otherClasses->contains(fn ($other) => ($other->classGroup?->class_days ?? 'weekday') === $classDays
+                    && (! $owner->class_group_id || $other->class_group_id !== $owner->class_group_id))) {
+                    $this->fail('This Japanese teacher is already assigned to another class on the selected class days.');
                 }
                 $otherTeacherLessons = $owner->schedules()->where('teacher_id', '!=', $teacher->id)
                     ->where(fn ($query) => $query->where('academic_year', $plan['academic_year'])->orWhereNull('academic_year'));
@@ -163,7 +165,7 @@ class ClassroomSetupService
                 }
                 if ($studyPeriod && ($slot['starts_at'] < substr($studyPeriod->starts_at, 0, 5) || $endMinute > TeacherManagementService::minute($studyPeriod->ends_at))) $this->fail('Lesson must fit within the selected evening period.');
                 $end = sprintf('%02d:%02d', intdiv($endMinute, 60), $endMinute % 60);
-                if ($class->program === 'Japan' && ($studyPeriod || $weekendHours)) {
+                if ($class->program === 'Japan' && $studyPeriod && ! in_array($weekday, TeacherManagementService::WEEKEND_DAYS, true)) {
                     $rules = app(TeacherManagementService::class);
                     if (! $rules->onDuty($teacher, $weekday, $slot['starts_at'], $end) && $rules->canAddEveningWork($teacher, $class, $weekday, $slot['starts_at'], $end)) {
                         \Illuminate\Support\Facades\DB::table('teacher_working_periods')->insert([

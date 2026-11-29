@@ -25,6 +25,13 @@ document.querySelectorAll('[data-salary-search]').forEach((form) => {
                 if (current && updated) current.replaceWith(updated);
             }
             document.getElementById('salary-rate-weekend')?.dispatchEvent(new Event('input'));
+            const automaticDays = document.querySelector('#weekend-estimate-days option[value="auto"]');
+            const updatedDays = documentResult.querySelector('#weekend-estimate-days option[value="auto"]');
+            if (automaticDays && updatedDays) {
+                automaticDays.textContent = updatedDays.textContent;
+                automaticDays.dataset.count = updatedDays.dataset.count;
+                automaticDays.parentElement.dispatchEvent(new Event('input'));
+            }
             window.history.replaceState({}, '', url);
         } catch (error) {
             if (error.name !== 'AbortError') window.location.assign(url);
@@ -155,7 +162,8 @@ document.querySelectorAll('#salary-calculator').forEach((dialog) => {
     const number = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
     const renderEstimate = () => {
         const hours = estimateHours.valueAsNumber;
-        const totalHours = hours * Number(estimateDays.value);
+        const days = estimateDays.selectedOptions[0];
+        const totalHours = hours * Number(days.dataset.count ?? days.value);
         const minHours = Number(estimateHours.min);
         const progress = (hours - minHours) / (Number(estimateHours.max) - minHours) * 100;
         estimateHours.closest('.salary-slider').style.setProperty('--slider-progress', `${progress}%`);

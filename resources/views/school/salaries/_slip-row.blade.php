@@ -3,6 +3,14 @@
     $deductions = collect($payment ? $payment->deduction_details : ($salary['deduction_details'] ?? []));
     $earlyPayout ??= null;
     $earlySalary = $earlyPayout || ($earlyPayoutAwaiting ?? false);
+    $fullSalary = $work['fullSalaryCents'] ?? null;
+    $baseSalary = $displaySalary['base_cents'] ?? null;
+    $netSalary = $displaySalary['total_cents'] ?? null;
+    if ($slip === 'salary' && !empty($weekdayOnly)) {
+        $fullSalary = $weekendCents === null ? null : ($payment ? $fullSalary - $weekendCents : $fullSalary);
+        $baseSalary = $weekendCents === null ? null : $baseSalary - $weekendCents;
+        $netSalary = $weekendCents === null ? null : max(0, $netSalary - $weekendCents);
+    }
     $money = fn ($cents) => $cents === null ? '—' : '$'.\App\Support\Money::decimal($cents).' USD';
     $gender = match (strtolower(trim($teacher->gender ?? ''))) {
         'male' => 'ប្រុស',
@@ -23,12 +31,20 @@
     @if($slip === 'salary')
         <td>{{ $work['sessions'] ?? '—' }}</td>
         <td>{{ $work['scheduledHours'] }}/{{ $work['weeklyHours'] ?? '—' }} ម៉ោង</td>
+        @empty($weekdayOnly)
+            @foreach(\App\Services\EmployeeSalaryCalculator::WEEKEND_DAYS as $day)
+                @php
+                    $dayWork = $weekendWork->get($day, ['sessions' => 0, 'hours' => 0]);
+                @endphp
+                <td>{{ $dayWork['sessions'] }} / {{ $dayWork['hours'] }}</td>
+            @endforeach
+        @endempty
         <td>{{ $workingDays }}</td>
         @foreach(['present', 'late', 'absent_full', 'absent_partial', 'excused'] as $status)
             <td>{{ $counts->get($status, 0) }}</td>
         @endforeach
-        <td class="payroll-strip-amount">{{ $money($work['fullSalaryCents']) }}</td>
-        <td class="payroll-strip-amount">{{ $money($displaySalary['base_cents'] ?? null) }}</td>
+        <td class="payroll-strip-amount">{{ $money($fullSalary) }}</td>
+        <td class="payroll-strip-amount">{{ $money($baseSalary) }}</td>
         <td class="payroll-strip-amount">{{ $money($displaySalary['raise_cents'] ?? null) }}</td>
         <td class="payroll-strip-amount">{{ $money($displaySalary['combined_class_cents'] ?? null) }}</td>
         @foreach(['absence_cents', 'late_cents', 'excused_cents'] as $field)
@@ -38,10 +54,10 @@
         <td class="payroll-strip-deduction">@unless($earlySalary){{ $money($displaySalary['deduction_cents'] ?? null) }}@endunless</td>
         <td @class(['payroll-strip-total', 'payroll-strip-early-paid' => $earlySalary])>
             @if($earlySalary)
-                {{ $money($displaySalary['base_cents'] ?? ($earlyPayout ? \App\Support\Money::cents($earlyPayout->amount) : null)) }}
+                {{ $money($baseSalary ?? (empty($weekdayOnly) && $earlyPayout ? \App\Support\Money::cents($earlyPayout->amount) : null)) }}
                 <small class="d-block">{{ $earlyPayout ? __('Paid early') : __('Early salary awaiting payout') }}</small>
             @else
-                {{ $money($displaySalary['total_cents'] ?? null) }}
+                {{ $money($netSalary) }}
             @endif
         </td>
     @else

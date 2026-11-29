@@ -1,5 +1,6 @@
 @php
     $subjectLabel = static fn ($name) => preg_replace('/^(?:Japanese|Japan|English|Chinese|Khmer)\s+(?=\S)/iu', '', (string) $name);
+    $showPendingAlongsideRooms = filled($filters['class_days'] ?? null) && $awaitingSetup->isNotEmpty();
 @endphp
 <section class="availability-stats" aria-label="Classroom availability summary">
     @foreach([
@@ -27,11 +28,21 @@
                 </div>
             </div>
         </div>
+        <nav class="d-flex flex-wrap gap-2" aria-label="{{ __('Classroom schedule') }}">
+            @foreach(['weekday' => __('Weekday'), 'weekend' => __('Weekend')] as $days => $label)
+                @php
+                    $selectedDays = ($filters['class_days'] ?? null) === $days;
+                @endphp
+                <a @class(['btn btn-sm', 'btn-primary' => $selectedDays, 'btn-outline-primary' => !$selectedDays])
+                    href="{{ route('classrooms.index', array_filter(array_replace($filters, ['class_days' => $days, 'room' => null, 'live' => request()->boolean('live') ? 1 : null]))) }}#classroom-view"
+                    data-class-days-filter="{{ $days }}" @if($selectedDays) aria-current="true" @endif>{{ $label }}</a>
+            @endforeach
+        </nav>
         @if(auth()->user()->role === 'teacher')
             @include('school.classrooms._teacher-room-switch', ['familyRoomView' => false])
         @endif
         </div>
-        <p>{{ $availability->count() }} {{ \Illuminate\Support\Str::plural('room', $availability->count()) }} match the selected date, time, and filters.<span data-lesson-selection></span></p>
+        <p>{{ $availability->count() }} {{ \Illuminate\Support\Str::plural('room', $availability->count()) }} match the selected date, time, and filters. {{ __('Timetable year :year', ['year' => $academicYear]) }}.<span data-lesson-selection></span></p>
     </div>
     <div class="d-flex flex-wrap align-items-center gap-3">
         @if(auth()->user()->role === 'administrator')
@@ -54,14 +65,18 @@
 @endif
 
 @if(auth()->user()->role === 'administrator')
-<section data-awaiting-panel data-awaiting-count="{{ $awaitingSetup->count() }}" hidden aria-label="Classes awaiting setup">
+<section data-awaiting-panel data-awaiting-count="{{ $awaitingSetup->count() }}"
+    @if(session('showAwaitingSetup')) data-reopen @endif
+    @if($showPendingAlongsideRooms) data-show-with-rooms @else hidden @endif aria-label="Classes awaiting setup">
+    @if($showPendingAlongsideRooms)<h3 class="h5">{{ __('Classes awaiting setup') }}</h3>@endif
     <p>Created classes awaiting a classroom or timetable. Filter by program, grade, or session above. Teachers and lessons can be assigned later.</p>
     <div class="classroom-grid">
     @forelse($awaitingSetup as $pending)
         @php
             $pendingGroup = $pending->classGroup;
-            $pendingLessons = $pendingGroup->schoolClasses->where('session', $pending->session)->flatMap->schedules;
-            $hasTeacher = $pendingGroup->teacher_id || $pendingLessons->whereNotNull('teacher_id')->isNotEmpty();
+            $pendingCohorts = $pendingGroup->schoolClasses->where('session', $pending->session);
+            $pendingLessons = $pendingCohorts->flatMap->schedules;
+            $hasTeacher = $pendingGroup->teacher_id || $pendingCohorts->whereNotNull('teacher_id')->isNotEmpty() || $pendingLessons->whereNotNull('teacher_id')->isNotEmpty();
         @endphp
         <article class="panel p-4" data-awaiting-class="{{ $pendingGroup->id }}">
             <span class="badge text-bg-warning">Awaiting setup</span>
@@ -73,7 +88,21 @@
                 <dt>Timetable</dt><dd>{{ $pendingLessons->isEmpty() ? 'Not created yet' : 'Lessons added' }}</dd>
             </dl>
             <a class="btn btn-outline-primary" href="{{ route('class-groups.show', $pendingGroup) }}">Set up class <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
-            @if($pendingCohort = $pendingGroup->schoolClasses->firstWhere('session', $pending->session))<a class="btn btn-primary mt-2" href="{{ route('timetables.lessons.create', ['school_class_id'=>$pendingCohort->id]) }}">Add lesson &amp; teacher</a>@endif
+            @if($pendingCohort = $pendingCohorts->first())
+                @if(($filters['class_days'] ?? $pendingGroup->class_days) === 'weekend')
+                    <a class="btn btn-primary mt-2" href="{{ route('classrooms.create', ['class_days' => 'weekend', 'program' => $pendingGroup->program, 'session' => $pending->session, 'school_class_id' => $pendingCohort->id, 'academic_year' => $academicYear]) }}">{{ __('Assign room and lessons') }}</a>
+                @else
+                    <a class="btn btn-primary mt-2" href="{{ route('timetables.lessons.create', ['school_class_id' => $pendingCohort->id]) }}">Add lesson &amp; teacher</a>
+                @endif
+            @endif
+            @if(!$hasTeacher && $pending->bookings->isEmpty() && $pendingLessons->isEmpty())
+                <form class="mt-2" method="post" action="{{ route('classrooms.pending.destroy', $pending) }}"
+                    data-confirm="{{ __('Delete the :session session for :class?', ['session' => $pending->session, 'class' => $pendingGroup->display_name]) }}">
+                    @csrf
+                    @method('DELETE')
+                    <button class="btn btn-outline-danger" type="submit">{{ __('Delete classroom') }}</button>
+                </form>
+            @endif
         </article>
     @empty
         <p class="empty-state">No classes are awaiting setup for this program, grade, and session.</p>
@@ -103,6 +132,8 @@
             $selectedProgram = $programDetails->has($activeProgram) ? $activeProgram : ($programDetails->has(request('program')) ? request('program') : ($programDetails->has($group?->program) ? $group->program : $programDetails->keys()->first()));
             $selectedSession = collect(data_get($programDetails->get($selectedProgram), 'sessions', []))->first();
             $activeOverviewProgram = collect(data_get($programDetails->get($activeProgram), 'sessions', []))->contains($activeSession) ? $activeProgram : '';
+            $weekendLessons = ($filters['class_days'] ?? null) === 'weekend'
+                ? $entry['assignedLessons']->whereNotNull('subject_id') : collect();
         @endphp
         <article class="classroom-card room-status-{{ $status }}" data-room-card="{{ $room->id }}" data-active-program="{{ $activeProgram }}" data-room-context="{{ $activeProgram }}|{{ $activeSession }}" data-lesson-state="{{ $lessonState }}">
             <div class="room-card-visual" aria-hidden="true"><img src="{{ asset('images/classroom-card.png') }}" alt="" loading="lazy" width="1672" height="941"><span class="room-visual-label"><i class="bi bi-{{ $icons[$status] ?? 'circle-fill' }}"></i> {{ str_replace('_', ' ', ucfirst($status)) }}</span></div>
@@ -112,6 +143,7 @@
                 </span>
                 <span class="room-status"><i class="bi bi-{{ $icons[$status] ?? 'circle-fill' }}" aria-hidden="true"></i> {{ str_replace('_', ' ', ucfirst($status)) }}</span>
             </div>
+            @if($weekendLessons->isEmpty())
             <div class="room-card-streams">
                     @foreach($programDetails as $streamProgram => $streamDetails)
                         @foreach($streamDetails['streams'] ?? [] as $stream => $streamLabel)
@@ -124,8 +156,37 @@
                     </div>
                 @endif
             </div>
+            @endif
             <div class="room-card-body">
                 @include('school.classrooms._study-arrangement', ['entry' => $entry])
+                @if($weekendLessons->isNotEmpty())
+                    <div data-weekend-room-schedule>
+                        @foreach($weekendLessons->groupBy(fn ($lesson) => $lesson->school_class_id.'|'.$lesson->teacher_id) as $classLessons)
+                                @php
+                                    $scheduled = $classLessons->first();
+                                    $hoursByDay = collect(\App\Services\TeacherManagementService::WEEKEND_DAYS)->mapWithKeys(fn ($day) => [
+                                        __($day) => \App\Services\RoomLessonService::timeRanges($classLessons->where('day', $day)),
+                                    ])->filter();
+                                @endphp
+                                <div class="booking-context">
+                                    <small>{{ __('Program classes') }}</small>
+                                    <strong>{{ $scheduled->schoolClass?->label }}</strong>
+                                    @if($scheduled->schoolClass?->program)
+                                        <span class="program-badge program-{{ strtolower($scheduled->schoolClass->program) }}">{{ $scheduled->schoolClass->program }}</span>
+                                    @endif
+                                </div>
+                                <div class="room-current-teacher">
+                                    <i class="bi bi-person-badge" aria-hidden="true"></i>
+                                    <div>
+                                        <strong>{{ $scheduled->teacher?->name ?? __('Teacher unassigned') }}</strong>
+                                        @foreach($hoursByDay->groupBy(fn ($hours) => $hours, preserveKeys: true) as $hours => $days)
+                                            <small class="d-block">{{ $days->keys()->join(' / ') }} · {{ $hours }}</small>
+                                        @endforeach
+                                    </div>
+                                </div>
+                        @endforeach
+                    </div>
+                @else
                 <div data-room-program-overview="{{ $activeOverviewProgram }}" @if($selectedProgram !== $activeOverviewProgram) hidden @endif>
                 @if(in_array($lessonState, ['studying', 'free', 'incomplete'], true))
                     @if($lessonState === 'free' && data_get($entry, 'currentTeacherAttendance'))<p class="small text-secondary mb-1">Teacher {{ data_get($entry, 'currentTeacherAttendance') }} for the selected date.</p>@endif
@@ -174,7 +235,7 @@
                             @if($showCurrentTeacher)
                                 <small>{{ substr((string) $lesson->starts_at, 0, 5) }}&ndash;{{ substr((string) $lesson->ends_at, 0, 5) }} · {{ __('Teacher') }}</small><strong>@include('school.classrooms._teacher-attendance-badge', ['teacherAttendanceStatus' => data_get($entry, 'currentTeacherAttendance')]) {{ $lesson->teacher->name }}</strong>
                                 @if(in_array(auth()->user()->role, ['administrator', 'teacher'], true) && in_array(data_get($entry, 'currentTeacherAttendance'), ['absent', 'excused'], true) && !data_get($entry, 'lessonConflict') && !data_get($entry, 'studyWith'))
-                                <a class="btn btn-outline-secondary btn-sm mt-2" href="{{ route('classrooms.matching-class', ['classroom' => $room, 'date' => $moment->format('Y-m-d'), 'time' => $moment->format('H:i'), 'academic_year' => request('academic_year'), 'live' => (request()->boolean('live') || (!request()->filled('date') && !request()->filled('time'))) ? 1 : 0]) }}"><i class="bi bi-search me-1" aria-hidden="true"></i>Find matching class</a>
+                                <a class="btn btn-outline-secondary btn-sm mt-2" href="{{ route('classrooms.matching-class', ['classroom' => $room, 'date' => $moment->format('Y-m-d'), 'time' => $moment->format('H:i'), 'academic_year' => $academicYear, 'live' => (request()->boolean('live') || (!request()->filled('date') && !request()->filled('time'))) ? 1 : 0]) }}"><i class="bi bi-search me-1" aria-hidden="true"></i>Find matching class</a>
                                 @endif
 
                             @else
@@ -187,14 +248,16 @@
                                     @endforelse
                                 </ul>
                                 @if(in_array(auth()->user()->role, ['administrator', 'teacher'], true) && data_get($teacherDetails, 'display_lesson') && ! $teacherDetails['display_lesson']->isRelaxation() && in_array($teacherDetails['display_teacher_attendance'] ?? null, ['absent', 'excused'], true))
-                                <a class="btn btn-outline-secondary btn-sm mt-2" href="{{ route('classrooms.matching-class', ['classroom' => $room, 'date' => $moment->format('Y-m-d'), 'time' => max($moment->format('H:i'), substr($teacherDetails['display_lesson']->starts_at, 0, 5)), 'academic_year' => request('academic_year'), 'live' => 0]) }}"><i class="bi bi-search me-1" aria-hidden="true"></i>Find matching class</a>
+                                <a class="btn btn-outline-secondary btn-sm mt-2" href="{{ route('classrooms.matching-class', ['classroom' => $room, 'date' => $moment->format('Y-m-d'), 'time' => max($moment->format('H:i'), substr($teacherDetails['display_lesson']->starts_at, 0, 5)), 'academic_year' => $academicYear, 'live' => 0]) }}"><i class="bi bi-search me-1" aria-hidden="true"></i>Find matching class</a>
                                 <small class="d-block mt-1">For {{ substr($teacherDetails['display_lesson']->starts_at, 0, 5) }}&ndash;{{ substr($teacherDetails['display_lesson']->ends_at, 0, 5) }} lesson</small>
                                 @endif
                             @endif
                         </div>
                     </div>
                 @endforeach
+                @endif
             </div>
+            @if($weekendLessons->isEmpty())
             <div class="room-program-section">
                 <div class="room-program-tabs" role="group" aria-label="Programs in room {{ $room->room_number }}">
                     @forelse($programDetails as $programName => $details)
@@ -211,10 +274,21 @@
                     </div>
                 @endforeach
             </div>
-            <div class="room-card-footer"><span>Room details</span><a aria-label="View details for room {{ $room->room_number }}" href="{{ route('classrooms.show', ['classroom' => $room, 'date' => $moment->format('Y-m-d'), 'time' => $moment->format('H:i'), 'academic_year' => request('academic_year'), 'program' => $selectedProgram, 'session' => $selectedSession, 'live' => request()->boolean('live') || (!request()->filled('date') && !request()->filled('time')) ? 1 : 0]) }}">View <i class="bi bi-arrow-right" aria-hidden="true"></i></a></div>
+            @endif
+            <div class="room-card-footer"><span>Room details</span><a aria-label="View details for room {{ $room->room_number }}" href="{{ route('classrooms.show', ['classroom' => $room, 'date' => $moment->format('Y-m-d'), 'time' => $moment->format('H:i'), 'academic_year' => $academicYear, 'program' => $selectedProgram, 'session' => $selectedSession, 'class_days' => $filters['class_days'] ?? null, 'live' => request()->boolean('live') || (!request()->filled('date') && !request()->filled('time')) ? 1 : 0]) }}">View <i class="bi bi-arrow-right" aria-hidden="true"></i></a></div>
         </article>
     @empty
-        <div class="empty-state classroom-empty"><i class="bi bi-door-closed" aria-hidden="true"></i>No physical classrooms match these filters.</div>
+        <div class="empty-state classroom-empty">
+            <i class="bi bi-door-closed" aria-hidden="true"></i>
+            @if(($filters['class_days'] ?? null) === 'weekend')
+                {{ __('No rooms have saved weekend lessons or bookings for the selected year and filters.') }}
+                @if(auth()->user()->role === 'administrator' && !$showPendingAlongsideRooms)
+                    <a class="btn btn-outline-primary mt-2" href="{{ route('classrooms.create', ['class_days' => 'weekend', 'academic_year' => $academicYear]) }}">{{ __('Set up weekend lessons') }}</a>
+                @endif
+            @else
+                {{ __('No physical classrooms match these filters.') }}
+            @endif
+        </div>
     @endforelse
 </section>
 <p class="empty-state" data-lesson-empty hidden>No classrooms match this lesson filter at the selected time.</p>
