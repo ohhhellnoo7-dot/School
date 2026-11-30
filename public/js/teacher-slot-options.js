@@ -24,6 +24,8 @@
     function confirmReplacement(match, subject, button) {
         if (replacing) return;
         proposedReplacement = { match, button };
+        const currentTeacher = confirmation.querySelector('[data-replacement-current]');
+        currentTeacher.textContent = [...new Set(match.lessons.map(lesson => lesson.teacher || currentTeacher.dataset.unassigned))].join(', ');
         const details = {
             teacher: teacherName, class: match.class, subject, year: slot.year, count: match.lessons.length,
         };

@@ -48,6 +48,7 @@
                 </div>
             </header>
             <dl class="teacher-replacement-details">
+                <div><dt>{{ __('Current teacher(s)') }}</dt><dd data-replacement-current data-unassigned="{{ __('No teacher assigned') }}"></dd></div>
                 <div><dt>{{ __('New teacher') }}</dt><dd data-replacement-teacher></dd></div>
                 <div><dt>{{ __('Class') }}</dt><dd data-replacement-class></dd></div>
                 <div><dt>{{ __('Subject') }}</dt><dd data-replacement-subject></dd></div>
