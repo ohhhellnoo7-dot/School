@@ -8,6 +8,12 @@
     const heading = dialog.querySelector('[data-slot-heading]');
     const status = dialog.querySelector('[data-slot-status]');
     const results = dialog.querySelector('[data-slot-results]');
+    const progress = confirmation.querySelector('[data-replacement-progress]');
+    const progressTitle = confirmation.querySelector('[data-replacement-progress-title]');
+    const progressMessage = confirmation.querySelector('[data-replacement-progress-message]');
+    const replacementError = confirmation.querySelector('[data-replacement-error]');
+    const confirmationDetails = confirmation.querySelector('.teacher-replacement-details');
+    const confirmationActions = confirmation.querySelector('.teacher-replacement-actions');
     let slot;
     let pending;
     let replacing = false;
@@ -47,6 +53,7 @@
 
     function confirmReplacement(match, subject, button) {
         if (replacing) return;
+        replacementError.hidden = true;
         proposedReplacement = { match, button };
         const currentTeacher = confirmation.querySelector('[data-replacement-current]');
         currentTeacher.replaceChildren();
@@ -70,13 +77,19 @@
     }
 
     async function replace({ match, button }) {
+        const request = new AbortController();
+        const timeout = window.setTimeout(() => request.abort(), 5 * 60 * 1000);
         replacing = true;
         button.disabled = true;
-        subjects.disabled = true;
-        status.textContent = 'Replacing teacher…';
+        replacementError.hidden = true;
+        confirmationDetails.hidden = true;
+        confirmationActions.hidden = true;
+        progress.hidden = false;
+        progressTitle.focus();
         try {
             const response = await fetch(match.replacement.url, {
                 method: 'PUT',
+                signal: request.signal,
                 headers: {
                     Accept: 'application/json',
                     'Content-Type': 'application/json',
@@ -88,17 +101,27 @@
             });
             const data = await response.json();
             if (response.ok) {
-                window.location.reload();
+                progress.classList.add('is-saved');
+                progressTitle.textContent = 'Replacement saved';
+                progressMessage.textContent = 'Refreshing the timetable…';
+                window.setTimeout(() => window.location.reload(), 850);
                 return;
             }
-            status.textContent = Object.values(data.errors ?? {}).flat()[0] || data.message || 'Could not replace the teacher.';
+            replacementError.textContent = Object.values(data.errors ?? {}).flat()[0] || data.message || 'Could not replace the teacher.';
         } catch {
-            status.textContent = 'Could not confirm the replacement. Reload the timetable to check the assignment.';
+            replacementError.textContent = request.signal.aborted
+                ? 'The server took more than five minutes to respond. Reload the timetable to check whether the change was saved.'
+                : 'Could not confirm the replacement. Reload the timetable to check the assignment.';
         } finally {
-            replacing = false;
-            button.disabled = false;
-            subjects.disabled = false;
+            window.clearTimeout(timeout);
         }
+        replacing = false;
+        button.disabled = false;
+        progress.hidden = true;
+        confirmationDetails.hidden = false;
+        confirmationActions.hidden = false;
+        replacementError.hidden = false;
+        confirmationActions.querySelector('[value="cancel"]').focus();
     }
 
     async function load(subject = '') {
@@ -187,10 +210,16 @@
     subjects.addEventListener('change', () => load(subjects.value));
     dialog.addEventListener('close', () => pending?.abort());
     confirmation.querySelector('form').addEventListener('submit', event => {
+        if (replacing) {
+            event.preventDefault();
+            return;
+        }
         if (event.submitter?.value !== 'replace') return;
         event.preventDefault();
-        confirmation.close();
         replace(proposedReplacement);
+    });
+    confirmation.addEventListener('cancel', event => {
+        if (replacing) event.preventDefault();
     });
     confirmation.addEventListener('close', () => {
         proposedReplacement = null;

@@ -55,6 +55,12 @@
                 <div><dt>{{ __('Academic year') }}</dt><dd data-replacement-year></dd></div>
                 <div><dt>{{ __('Weekday lessons to update') }}</dt><dd data-replacement-count></dd></div>
             </dl>
+            <section class="teacher-replacement-progress" data-replacement-progress hidden>
+                <div class="teacher-replacement-orbit" aria-hidden="true"><i class="bi bi-calendar-check"></i></div>
+                <h3 data-replacement-progress-title tabindex="-1">{{ __('Saving replacement') }}</h3>
+                <p role="status" data-replacement-progress-message>{{ __('Checking the schedule and saving the new assignment.') }}</p>
+            </section>
+            <p class="teacher-replacement-error" data-replacement-error role="alert" hidden></p>
             <footer class="teacher-replacement-actions">
                 <button type="submit" value="cancel" class="btn btn-outline-secondary" autofocus>{{ __('Cancel') }}</button>
                 <button type="submit" value="replace" class="btn btn-primary">{{ __('Confirm replacement') }}</button>
