@@ -123,6 +123,7 @@ class UnifiedTimetableController extends Controller
         $scheduleProgram = $view === 'teachers'
             ? ($teachers->firstWhere('id', $selected)?->program ?? $teacherProgram)
             : $timetableProgram;
+        $weeklyTeachingMinutes = null;
         if ($scheduleProgram) {
             $configuredSessions = \App\Support\ProgramSessions::for($scheduleProgram);
             $periods = array_values(array_filter($periods, function ($period) use ($configuredSessions) {
@@ -131,7 +132,16 @@ class UnifiedTimetableController extends Controller
             }));
         }
         if ($view === 'teachers') {
-            if (($selectedTeacher = $teachers->firstWhere('id', $selected))?->program === 'English') {
+            $selectedTeacher = $teachers->firstWhere('id', $selected);
+            if ($selectedTeacher) {
+                $weeklyTeachingMinutes = Schedule::forAcademicYear($academicYear)
+                    ->forTeachingTimetable($selectedTeacher)
+                    ->whereIn('day', TeacherManagementService::DAYS)
+                    ->where('entry_type', Schedule::TYPE_ACADEMIC)
+                    ->get(['starts_at', 'ends_at'])
+                    ->sum(fn (Schedule $lesson) => TeacherManagementService::duration($lesson->starts_at, $lesson->ends_at));
+            }
+            if ($selectedTeacher?->program === 'English') {
                 $workingPeriods = app(TeacherManagementService::class)->periods($selectedTeacher);
                 if ($workingPeriods->isNotEmpty()) {
                     $periods = array_values(array_filter($periods, function ($period) use ($workingPeriods, $lessons) {
@@ -200,7 +210,7 @@ class UnifiedTimetableController extends Controller
             ];
         }
 
-        return compact('subjectSearch', 'subjectChoices', 'programs', 'timetableProgram', 'view', 'classes', 'teachers', 'rooms', 'selected', 'lessons', 'periods', 'breaks','roomIssues','curriculum','academicYear','studentClasses','teacherProgram','teacherSession','availableTeacherSessions','teacherId', 'parentSchedule') + $grid;
+        return compact('subjectSearch', 'subjectChoices', 'programs', 'timetableProgram', 'view', 'classes', 'teachers', 'rooms', 'selected', 'lessons', 'periods', 'breaks','roomIssues','curriculum','academicYear','studentClasses','teacherProgram','teacherSession','availableTeacherSessions','teacherId', 'parentSchedule', 'weeklyTeachingMinutes') + $grid;
     }
 
     public function index(Request $request)

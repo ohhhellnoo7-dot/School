@@ -97,11 +97,16 @@ class UnifiedTimetableTest extends TestCase
             $filters = ['view' => $view, 'subject' => 'English', 'academic_year' => '2026-2027', 'classroom' => $f['rooms'][0]->id];
             $this->get(route('timetables.index', $filters))->assertOk()
                 ->assertViewHas('lessons', fn ($lessons) => $lessons->pluck('subject_id')->all() === [$english->id])
+                ->assertViewHas('weeklyTeachingMinutes', $view === 'teachers' ? 240 : null)
                 ->assertViewHas('rooms', fn ($rooms) => $rooms->modelKeys() === [$f['rooms'][1]->id]);
             $html = $this->getJson(route('timetables.data', $filters))->assertOk()->json('html');
             $this->assertStringContainsString(e($f['classes'][1]->label), $html);
             $this->assertStringNotContainsString(e($f['classes'][0]->label), $html);
         }
+        $fragment = $this->getJson(route('timetables.data', array_replace($filters, ['view' => 'teachers', 'fragment' => 1])))
+            ->assertOk()->json('html');
+        $this->assertStringContainsString('Weekly teaching hours', $fragment);
+        $this->assertStringContainsString('4 h', $fragment);
     }
 
     public function test_teacher_timetable_only_shows_that_teachers_data_in_all_views(): void

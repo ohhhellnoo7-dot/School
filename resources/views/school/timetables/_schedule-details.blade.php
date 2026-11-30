@@ -32,6 +32,18 @@
     @endif
     <div><dt>{{ __('Classroom') }}</dt><dd>{{ $detailRooms->pluck('room_number')->join(', ') ?: __('Not assigned') }}</dd></div>
     <div><dt>{{ __('Building') }}</dt><dd>{{ $detailBuildings->join(', ') ?: __('Not assigned') }}</dd></div>
+    @if($weeklyTeachingMinutes !== null)
+        <div>
+            <dt>{{ __('Weekly teaching hours') }}</dt>
+            <dd>
+                @if($weeklyTeachingMinutes % 60)
+                    {{ __(':hours h :minutes min', ['hours' => intdiv($weeklyTeachingMinutes, 60), 'minutes' => $weeklyTeachingMinutes % 60]) }}
+                @else
+                    {{ __(':hours h', ['hours' => intdiv($weeklyTeachingMinutes, 60)]) }}
+                @endif
+            </dd>
+        </div>
+    @endif
     @if($parentSchedule ?? null)
         <div>
             <dt>{{ __('This week') }}</dt>
