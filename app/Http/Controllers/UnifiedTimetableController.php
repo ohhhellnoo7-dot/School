@@ -275,6 +275,7 @@ class UnifiedTimetableController extends Controller
         $result = [
             'teacher' => $teacher->name,
             'teacher_profile_url' => route('modules.show', ['teachers', $teacher->id]),
+            'teacher_photo_url' => $teacher->profile_photo_url,
             'subjects' => $subjects,
             'classes' => [],
         ];
@@ -323,6 +324,7 @@ class UnifiedTimetableController extends Controller
                     'teacher_profile_url' => ($assigned = $entry->teacher ?? $subject->teacher) && !$assigned->archived_at
                         ? route('modules.show', ['teachers', $assigned->id])
                         : null,
+                    'teacher_photo_url' => $assigned?->profile_photo_url,
                     'matches_slot' => $entry->day === $day && $atTime($entry, $end),
                     'availability' => $availabilityAt($entry->day, $entry->starts_at, $entry->ends_at, $entry->id),
                 ]);

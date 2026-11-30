@@ -14,18 +14,28 @@
     let proposedReplacement;
     let teacherName;
     let teacherProfileUrl;
+    let teacherPhotoUrl;
 
-    function appendProfile(container, name, url) {
-        if (!url) {
-            container.append(name);
-            return;
+    function appendProfile(container, name, url, photoUrl) {
+        const profile = document.createElement(url ? 'a' : 'span');
+        profile.className = 'teacher-replacement-profile';
+        if (url) {
+            profile.href = url;
+            profile.target = '_blank';
+            profile.rel = 'noopener';
         }
-        const link = document.createElement('a');
-        link.href = url;
-        link.target = '_blank';
-        link.rel = 'noopener';
-        link.textContent = name;
-        container.append(link);
+        const avatar = document.createElement('span');
+        avatar.className = 'teacher-replacement-avatar bi bi-person-fill';
+        avatar.setAttribute('aria-hidden', 'true');
+        if (photoUrl) {
+            const photo = document.createElement('img');
+            photo.alt = '';
+            photo.addEventListener('error', () => photo.remove(), { once: true });
+            photo.src = photoUrl;
+            avatar.append(photo);
+        }
+        profile.append(avatar, name);
+        container.append(profile);
     }
 
     function detail(parent, value, className = '') {
@@ -45,12 +55,11 @@
             lesson,
         ]));
         for (const lesson of profiles.values()) {
-            if (currentTeacher.hasChildNodes()) currentTeacher.append(', ');
-            appendProfile(currentTeacher, lesson.teacher || currentTeacher.dataset.unassigned, lesson.teacher_profile_url);
+            appendProfile(currentTeacher, lesson.teacher || currentTeacher.dataset.unassigned, lesson.teacher_profile_url, lesson.teacher_photo_url);
         }
         const newTeacher = confirmation.querySelector('[data-replacement-teacher]');
         newTeacher.replaceChildren();
-        appendProfile(newTeacher, teacherName, teacherProfileUrl);
+        appendProfile(newTeacher, teacherName, teacherProfileUrl, teacherPhotoUrl);
         const details = {
             class: match.class, subject, year: slot.year, count: match.lessons.length,
         };
@@ -118,6 +127,7 @@
             if (!subject) {
                 teacherName = data.teacher;
                 teacherProfileUrl = data.teacher_profile_url;
+                teacherPhotoUrl = data.teacher_photo_url;
                 heading.textContent = `${data.teacher} · ${slot.day}, ${slot.start}–${slot.end}`;
                 subjects.replaceChildren(new Option('Choose a subject', ''),
                     ...data.subjects.map(name => new Option(name, name)));

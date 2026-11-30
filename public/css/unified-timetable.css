@@ -560,6 +560,20 @@
 .teacher-replacement-details > div + div { border-top: 1px solid var(--border-color); }
 .teacher-replacement-details dt { color: var(--text-secondary); font-size: .85rem; font-weight: 500; }
 .teacher-replacement-details dd { margin: 0; font-size: .9rem; font-weight: 700; overflow-wrap: anywhere; }
+.teacher-replacement-profile { display: flex; align-items: center; gap: .55rem; }
+.teacher-replacement-profile + .teacher-replacement-profile { margin-top: .45rem; }
+.teacher-replacement-avatar {
+    position: relative;
+    display: grid;
+    flex: 0 0 2rem;
+    height: 2rem;
+    place-items: center;
+    overflow: hidden;
+    border-radius: 50%;
+    color: var(--primary);
+    background: var(--surface-tint);
+}
+.teacher-replacement-avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .teacher-replacement-actions {
     display: flex;
     flex-wrap: wrap;
