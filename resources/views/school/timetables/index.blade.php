@@ -28,7 +28,7 @@
 @if($parentSchedule)<p id="parent-timetable-action-status" class="small mb-0" role="status"></p>@endif
 @if(auth()->user()->role === 'administrator')
     @include('school.timetables._reset-dialogs')
-    <dialog id="teacher-slot-dialog" class="panel p-4 border" data-options-url="{{ route('timetables.teacher-slot-options') }}" aria-labelledby="teacher-slot-title">
+    <dialog id="teacher-slot-dialog" class="panel p-4 border" data-options-url="{{ route('timetables.teacher-slot-options') }}" data-csrf="{{ csrf_token() }}" aria-labelledby="teacher-slot-title">
         <header class="d-flex align-items-start justify-content-between gap-3">
             <div><h2 class="h5" id="teacher-slot-title">{{ __('Find classes for this slot') }}</h2><p class="text-secondary" data-slot-heading></p></div>
             <form method="dialog"><button type="submit" class="btn-close" aria-label="{{ __('Close') }}"></button></form>

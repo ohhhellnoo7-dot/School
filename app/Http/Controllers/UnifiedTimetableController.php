@@ -219,7 +219,7 @@ class UnifiedTimetableController extends Controller
         return response()->json(['html' => view($template, $context)->render()])->header('Cache-Control', 'no-store');
     }
 
-    public function teacherSlotOptions(Request $request, TeacherManagementService $rules)
+    public function teacherSlotOptions(Request $request, TeacherManagementService $rules, LessonManagementService $service)
     {
         $data = $request->validate([
             'teacher' => 'required|integer',
@@ -232,7 +232,8 @@ class UnifiedTimetableController extends Controller
         $teacher = User::where('role', 'teacher')->findOrFail($data['teacher']);
         $year = Schedule::forAcademicYear($data['academic_year']);
         $teacherLessons = (clone $year)->where('teacher_id', $teacher->id)->with('subject')->get();
-        $subjects = $rules->qualifications($teacher);
+        $qualifications = $rules->qualifications($teacher);
+        $subjects = $qualifications;
         if ($subjects->isEmpty()) {
             $subjects = Subject::where('teacher_id', $teacher->id)->pluck('name')->merge($teacherLessons->pluck('subject.name'));
         }
@@ -264,25 +265,52 @@ class UnifiedTimetableController extends Controller
             ->with('teacher')->orderBy('starts_at')->get()->groupBy('school_class_id');
         $eveningWindows = \App\Models\EveningStudyPeriod::where('program', $teacher->program)->get();
         $managed = $rules->managed($teacher->id);
-        $breaks = $rules->breaks($teacher)->where('weekday', $day);
-        $teacherDay = $teacherLessons->where('day', $day);
+        $breaks = $rules->breaks($teacher)->groupBy('weekday');
+        $teacherDays = $teacherLessons->groupBy('day');
         $availability = [];
-        $teacherFits = function ($from, $to) use (&$availability, $managed, $rules, $teacher, $day, $teacherDay, $breaks) {
-            return $availability[$from.'-'.$to] ??= (!$managed || $rules->onDuty($teacher, $day, $from, $to))
-                && !$teacherDay->contains(fn ($entry) => TeacherManagementService::overlaps($from, $to, $entry->starts_at, $entry->ends_at))
-                && !$breaks->contains(fn ($entry) => TeacherManagementService::overlaps($from, $to, $entry->start_time, $entry->end_time));
+        $availabilityAt = function ($lessonDay, $from, $to, $ignore = null) use (&$availability, $rules, $teacher, $teacherDays, $breaks) {
+            return $availability["$lessonDay-$from-$to-$ignore"] ??= match (true) {
+                $teacherDays->get($lessonDay, collect())->contains(fn ($entry) =>
+                    $entry->id !== $ignore && TeacherManagementService::overlaps($from, $to, $entry->starts_at, $entry->ends_at)) => 'Has another lesson',
+                $breaks->get($lessonDay, collect())->contains(fn ($entry) =>
+                    TeacherManagementService::overlaps($from, $to, $entry->start_time, $entry->end_time)) => 'Designated free period',
+                !$rules->onDuty($teacher, $lessonDay, $from, $to) => 'Outside working hours',
+                default => 'Available',
+            };
         };
-        $result['classes'] = $classSubjects->map(function (Subject $subject) use ($lessons, $eveningWindows, $teacherFits, $day, $start, $end, $atTime) {
+        $qualified = $teacher->status === 'active' && $qualifications->containsStrict($name);
+        $result['classes'] = $classSubjects->map(function (Subject $subject) use ($lessons, $eveningWindows, $availabilityAt, $managed, $day, $start, $end, $atTime, $qualified, $teacher, $service) {
             $class = $subject->schoolClass;
             $entries = $lessons->get($class->id, collect());
-            $subjectEntries = $entries->where('subject_id', $subject->id);
-            $matching = $subjectEntries->where('day', $day)->filter(fn ($entry) =>
-                $atTime($entry, $end) && $teacherFits($entry->starts_at, $entry->ends_at));
-            $rows = $matching->map(fn ($entry) => [
-                'class' => $class->label, 'start' => substr($entry->starts_at, 0, 5), 'end' => substr($entry->ends_at, 0, 5),
-                'scheduled' => true, 'teachers' => array_values(array_filter([$entry->teacher?->name ?? $subject->teacher?->name])),
-            ])->values()->all();
-            if ($rows) return $rows;
+            $subjectEntries = $entries->where('subject_id', $subject->id)->where('entry_type', Schedule::TYPE_ACADEMIC)
+                ->sortBy(fn ($entry) => [array_search($entry->day, TeacherManagementService::DAYS, true), $entry->starts_at])->values();
+            if ($subjectEntries->isNotEmpty()) {
+                $times = $subjectEntries->map(fn ($entry) => [
+                    'day' => $entry->day, 'start' => substr($entry->starts_at, 0, 5), 'end' => substr($entry->ends_at, 0, 5),
+                    'teacher' => $entry->teacher?->name ?? $subject->teacher?->name,
+                    'matches_slot' => $entry->day === $day && $atTime($entry, $end),
+                    'availability' => $availabilityAt($entry->day, $entry->starts_at, $entry->ends_at, $entry->id),
+                ]);
+                $first = $times->firstWhere('matches_slot', true) ?? $times->first();
+                $blocker = match (true) {
+                    !$qualified => 'An active teacher with this subject qualification is required.',
+                    $times->contains(fn ($time) => $time['availability'] !== 'Available') => 'The teacher must be available for every lesson shown.',
+                    $subjectEntries->contains(fn ($entry) => !$entry->academic_year || !$entry->classroom_id) => 'Every lesson needs an academic year and physical classroom.',
+                    !$subjectEntries->contains(fn ($entry) => (int) $entry->teacher_id !== $teacher->id) => 'This teacher is already assigned.',
+                    default => null,
+                };
+
+                return [[
+                    'class' => $class->label, 'start' => $first['start'], 'end' => $first['end'], 'scheduled' => true,
+                    'matches_slot' => $first['matches_slot'],
+                    'teachers' => $times->pluck('teacher')->filter()->unique()->values(),
+                    'lessons' => $times, 'blocker' => $blocker,
+                    'replacement' => $blocker === null ? [
+                        'url' => route('timetables.teacher-slot-replace', $subject),
+                        'version' => $service->assignmentVersion($subjectEntries),
+                    ] : null,
+                ]];
+            }
 
             $duration = \App\Support\KhmerLessonDuration::minutes($subject);
             $until = TeacherManagementService::minute($start) + max(60, $duration, TeacherManagementService::duration($start, $end));
@@ -295,16 +323,32 @@ class UnifiedTimetableController extends Controller
                     $start >= substr($window->starts_at, 0, 5) && $slotEnd <= substr($window->ends_at, 0, 5)
                     && TeacherManagementService::duration($window->starts_at, $start) % 60 === 0);
             }
-            if (!$fits || !$teacherFits($start, $slotEnd)
+            $availability = $availabilityAt($day, $start, $slotEnd);
+            if (!$fits || ($availability !== 'Available' && !(!$managed && $availability === 'Outside working hours'))
                 || $entries->where('day', $day)->contains(fn ($entry) => $atTime($entry, $slotEnd))) return [];
 
             return [[
                 'class' => $class->label, 'start' => $start, 'end' => $slotEnd, 'scheduled' => false,
-                'teachers' => $subjectEntries->pluck('teacher.name')->push($subject->teacher?->name)->filter()->unique()->values()->all(),
+                'matches_slot' => true,
+                'teachers' => array_values(array_filter([$subject->teacher?->name])),
+                'availability' => $availability,
             ]];
-        })->collapse()->sortBy([['scheduled', 'desc'], ['class', 'asc']])->values();
+        })->collapse()->sortBy([['matches_slot', 'desc'], ['scheduled', 'desc'], ['class', 'asc']])->values();
 
         return response()->json($result)->header('Cache-Control', 'private, no-store');
+    }
+
+    public function replaceTeacherForSubject(Request $request, Subject $subject, LessonManagementService $service)
+    {
+        $data = $request->validate([
+            'teacher' => 'required|integer|exists:users,id',
+            'academic_year' => ['required', 'regex:/^\d{4}-\d{4}$/'],
+            'version' => 'required|string|size:64',
+        ]);
+
+        return response()->json([
+            'updated' => $service->replaceWeekdayTeacher($subject, $data['academic_year'], (int) $data['teacher'], $data['version']),
+        ])->header('Cache-Control', 'private, no-store');
     }
 
     public function diagnostics()

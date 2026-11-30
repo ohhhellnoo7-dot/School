@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\{Classroom, ClassroomBooking, ClassSession, Schedule, SchoolClass, Subject, User};
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Collection;
 
 class LessonManagementService
 {
@@ -12,6 +13,40 @@ class LessonManagementService
     public function version(Schedule $lesson): string
     {
         return hash('sha256', json_encode($lesson->getAttributes(), JSON_THROW_ON_ERROR));
+    }
+
+    public function assignmentVersion(Collection $lessons): string
+    {
+        return hash('sha256', $lessons->sortBy('id')->map(fn (Schedule $lesson) => $this->version($lesson))->implode(''));
+    }
+
+    public function replaceWeekdayTeacher(Subject $subject, string $year, int $teacherId, string $version): int
+    {
+        return $this->rules->locked(function () use ($subject, $year, $teacherId, $version) {
+            $lessons = Schedule::forAcademicYear($year)->whereIn('day', TeacherManagementService::DAYS)
+                ->where('subject_id', $subject->id)->where('entry_type', Schedule::TYPE_ACADEMIC)->get();
+
+            if ($lessons->isEmpty() || !hash_equals($this->assignmentVersion($lessons), $version)) {
+                $this->rules->fail('The subject schedule changed. Reload before replacing its teacher.');
+            }
+            if ($lessons->contains(fn (Schedule $lesson) => !$lesson->academic_year || !$lesson->classroom_id)) {
+                $this->rules->fail('Every lesson needs an academic year and physical classroom before replacing the teacher.');
+            }
+
+            $changed = $lessons->filter(fn (Schedule $lesson) => (int) $lesson->teacher_id !== $teacherId);
+            Schedule::whereKey($changed->modelKeys())->update(['teacher_id' => $teacherId]);
+            foreach ($lessons as $lesson) {
+                $lesson->teacher_id = $teacherId;
+                $this->validate($lesson);
+            }
+
+            $teacher = User::findOrFail($teacherId);
+            if ($changed->isNotEmpty() && $this->rules->breaks($teacher)->isEmpty() && $this->rules->eligibleForBreaks($teacher)) {
+                $this->rules->saveBreaks($teacher, $this->rules->proposeBreaks($teacher));
+            }
+
+            return $changed->count();
+        });
     }
 
     public function save(array $data, ?Schedule $lesson = null, bool $strict = true): Schedule

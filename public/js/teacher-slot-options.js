@@ -9,6 +9,48 @@
     const results = dialog.querySelector('[data-slot-results]');
     let slot;
     let pending;
+    let replacing = false;
+
+    function detail(parent, value, className = '') {
+        const line = document.createElement('div');
+        line.className = className;
+        line.textContent = value;
+        parent.append(line);
+    }
+
+    async function replace(match, subject, button) {
+        if (replacing || !window.confirm(`Assign the selected teacher to all ${match.lessons.length} weekday ${subject} lesson(s) for ${match.class} in ${slot.year}?`)) return;
+
+        replacing = true;
+        button.disabled = true;
+        subjects.disabled = true;
+        status.textContent = 'Replacing teacher…';
+        try {
+            const response = await fetch(match.replacement.url, {
+                method: 'PUT',
+                headers: {
+                    Accept: 'application/json',
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': dialog.dataset.csrf,
+                },
+                body: JSON.stringify({
+                    teacher: slot.teacherSlot, academic_year: slot.year, version: match.replacement.version,
+                }),
+            });
+            const data = await response.json();
+            if (response.ok) {
+                window.location.reload();
+                return;
+            }
+            status.textContent = Object.values(data.errors ?? {}).flat()[0] || data.message || 'Could not replace the teacher.';
+        } catch {
+            status.textContent = 'Could not confirm the replacement. Reload the timetable to check the assignment.';
+        } finally {
+            replacing = false;
+            button.disabled = false;
+            subjects.disabled = false;
+        }
+    }
 
     async function load(subject = '') {
         pending?.abort();
@@ -42,17 +84,35 @@
                 return;
             }
 
-            status.textContent = data.classes.length ? '' : 'No classes match this subject and time.';
+            status.textContent = data.classes.length ? '' : 'No scheduled lessons or open class slots found for this subject.';
             for (const match of data.classes) {
                 const item = document.createElement('li');
                 item.className = 'list-group-item';
                 const name = document.createElement('strong');
                 name.textContent = match.class;
-                const time = document.createElement('div');
-                time.textContent = `${match.start}–${match.end} · ${match.scheduled ? 'Lesson scheduled' : 'Open class slot'}`;
-                const assignment = document.createElement('div');
-                assignment.textContent = match.teachers.length ? `Assigned teacher: ${match.teachers.join(', ')}` : 'No teacher assigned';
-                item.append(name, time, assignment);
+                item.append(name);
+                if (match.scheduled) {
+                    for (const lesson of match.lessons) {
+                        const block = document.createElement('div');
+                        block.className = 'mt-2';
+                        detail(block, `${lesson.day}, ${lesson.start}–${lesson.end} · ${lesson.matches_slot ? 'Overlaps selected slot' : 'Outside selected slot'}`);
+                        detail(block, lesson.teacher ? `Assigned teacher: ${lesson.teacher}` : 'No teacher assigned');
+                        detail(block, lesson.availability, lesson.availability === 'Available' ? 'text-success' : 'text-danger');
+                        item.append(block);
+                    }
+                    if (match.blocker) detail(item, match.blocker, 'small text-secondary mt-2');
+                    if (match.replacement) {
+                        const button = document.createElement('button');
+                        button.type = 'button';
+                        button.className = 'btn btn-sm btn-outline-primary mt-2';
+                        button.textContent = 'Replace teacher';
+                        button.addEventListener('click', () => replace(match, subject, button));
+                        item.append(button);
+                    }
+                } else {
+                    detail(item, `${slot.day}, ${match.start}–${match.end} · Open class slot`);
+                    detail(item, match.availability);
+                }
                 results.append(item);
             }
         } catch {
@@ -61,7 +121,7 @@
     }
 
     function open(button) {
-        if (!button || dialog.open) return;
+        if (!button || dialog.open || replacing) return;
         slot = button.dataset;
         heading.textContent = `${slot.day}, ${slot.start}–${slot.end}`;
         subjects.replaceChildren();

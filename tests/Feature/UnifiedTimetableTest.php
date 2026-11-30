@@ -36,6 +36,43 @@ class UnifiedTimetableTest extends TestCase
         $this->actingAs($f['substitute'])->getJson($url())->assertForbidden();
     }
 
+    public function test_teacher_slot_replacement_checks_every_subject_lesson_and_saves_together(): void
+    {
+        $f = $this->fixture();
+        $f['subjects'][0]->update(['required_weekly_minutes' => 240]);
+        $service = app(LessonManagementService::class);
+        $monday = $service->save($this->data($f));
+        $tuesday = $service->save(array_replace($this->data($f), ['day' => 'Tuesday']));
+        $teacher = $f['substitute']->id;
+        $year = '2026-2027';
+        $options = route('timetables.teacher-slot-options', [
+            'teacher' => $teacher, 'academic_year' => $year, 'subject' => 'Mathematics',
+            'day' => 'Monday', 'start' => '07:00', 'end' => '08:00',
+        ]);
+        $this->actingAs($f['admin']);
+        $match = $this->getJson($options)->assertOk()
+            ->assertJsonPath('classes.0.lessons.0.matches_slot', true)
+            ->assertJsonPath('classes.0.lessons.1.matches_slot', false)
+            ->assertJsonPath('classes.0.lessons.1.availability', 'Available')
+            ->json('classes.0.replacement');
+        $payload = ['teacher' => $teacher, 'academic_year' => $year, 'version' => $match['version']];
+
+        $conflict = $service->save(array_replace($this->data($f, 1), ['day' => 'Tuesday', 'teacher_id' => $teacher]));
+        $this->getJson($options)->assertOk()
+            ->assertJsonPath('classes.0.lessons.1.availability', 'Has another lesson')
+            ->assertJsonPath('classes.0.replacement', null);
+        $this->putJson($match['url'], $payload)->assertUnprocessable();
+        $this->assertSame($f['primary']->id, $monday->fresh()->teacher_id);
+        $this->assertSame($f['primary']->id, $tuesday->fresh()->teacher_id);
+
+        $service->cancel($conflict);
+        $this->putJson($match['url'], $payload)->assertOk()->assertJsonPath('updated', 2);
+        $this->assertSame($teacher, $monday->fresh()->teacher_id);
+        $this->assertSame($teacher, $tuesday->fresh()->teacher_id);
+        $this->putJson($match['url'], $payload)->assertUnprocessable();
+        $this->actingAs($f['substitute'])->putJson($match['url'], $payload)->assertForbidden();
+    }
+
     public function test_teacher_subject_filter_shows_matching_classes_and_rooms(): void
     {
         $f = $this->fixture();
