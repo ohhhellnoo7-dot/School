@@ -1,6 +1,6 @@
 /* The campus layout uses the selected theme's surface, ink, and navigation colors. */
 #request-money-modal {
-    --bs-modal-width: 47rem;
+    --bs-modal-width: 32rem;
     --request-ink: var(--text-primary, #104631);
     --request-accent: var(--action, #167539);
     --request-paper: var(--surface, #fbfdfc);
@@ -32,8 +32,8 @@ body:has(#request-money-modal.show) > .modal-backdrop.show {
     display: flex;
     align-items: flex-start;
     gap: clamp(.75rem, 2.55cqw, 2.35rem);
-    min-height: clamp(9rem, 19.5cqw, 18rem);
-    padding: clamp(1.1rem, 3.95cqw, 3.65rem);
+    min-height: 6.5rem;
+    padding: 1rem;
     background:
         radial-gradient(ellipse at 85% 110%, var(--surface-tint, #d6f5e1) 19%, transparent 65%),
         linear-gradient(120deg, var(--surface-tint, #eaf8f2) 45%, color-mix(in srgb, var(--request-accent) 22%, var(--request-paper)) 100%);
@@ -142,7 +142,7 @@ body:has(#request-money-modal.show) > .modal-backdrop.show {
 .request-money-body {
     position: relative;
     margin-block-start: -2.1cqw;
-    padding: 3.2cqw 5.2cqw 0;
+    padding: 1rem;
     border-radius: 4cqw 4cqw 0 0;
     background: linear-gradient(145deg, var(--request-paper) 40%, var(--surface-tint));
 }
@@ -150,7 +150,7 @@ body:has(#request-money-modal.show) > .modal-backdrop.show {
     display: flex;
     align-items: center;
     gap: .55em;
-    margin-block-end: .7em;
+    margin-block-end: .35rem;
     color: var(--request-ink);
     font-size: clamp(1rem, 2.65cqw, 2.4rem);
     font-weight: 750;
@@ -194,7 +194,7 @@ body:has(#request-money-modal.show) > .modal-backdrop.show {
     flex-wrap: wrap;
     justify-content: space-between;
     gap: .75rem;
-    padding: 6.15cqw 3.95cqw 0;
+    padding: .75rem 1rem 0;
 }
 .request-money-actions .btn {
     display: inline-flex;
@@ -221,7 +221,7 @@ body:has(#request-money-modal.show) > .modal-backdrop.show {
 
 .request-money-landscape {
     position: relative;
-    height: clamp(2.5rem, 8.35cqw, 7.65rem);
+    height: 1.5rem;
     background:
         radial-gradient(ellipse 47% 95% at 92% 135%, color-mix(in srgb, var(--request-accent) 43%, var(--request-paper)) 97%, transparent 100%),
         radial-gradient(ellipse 49% 90% at 38% 140%, color-mix(in srgb, var(--request-accent) 33%, var(--request-paper)) 97%, transparent 100%),
@@ -238,7 +238,7 @@ body:has(#request-money-modal.show) > .modal-backdrop.show {
     clip-path: polygon(0 100%, 9% 72%, 6% 100%, 17% 58%, 13% 100%, 26% 44%, 21% 100%, 35% 63%, 30% 100%, 46% 35%, 40% 100%, 58% 14%, 49% 100%, 69% 9%, 61% 100%, 81% 20%, 74% 100%, 96% 0, 85% 100%, 100% 29%, 100% 100%);
 }
 
-@container (max-width: 550px) {
+@container (max-width: 420px) {
     .request-money-heading { padding-inline-end: 1.5rem; }
     .request-money-heading p { max-width: 22ch; }
     .request-money-wallet { inset-block-end: -.45rem; }

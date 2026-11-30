@@ -100,6 +100,9 @@
                                 <div class="collapse" id="advance-details-{{ $advance->id }}">
                                     <div class="advance-history-details">
                                         <span><strong>{{ __('Requested on') }}</strong> {{ $advance->created_at->translatedFormat('M j, Y, H:i') }}</span>
+                                        @if($advance->reason !== null)
+                                            <span class="text-break"><strong>{{ __('Reason') }}</strong> {{ $advance->reason }}</span>
+                                        @endif
                                         @if($advance->cancelled_at)
                                             <span><strong>{{ __('Cancelled on') }}</strong> {{ $advance->cancelled_at->translatedFormat('M j, Y, H:i') }}</span>
                                         @elseif($advance->rejected_at)

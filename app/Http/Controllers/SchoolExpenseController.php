@@ -111,6 +111,7 @@ class SchoolExpenseController extends Controller {
    'request_type' => 'nullable|in:advance,early_salary',
    'requested_amount' => ['exclude_if:request_type,early_salary', 'required', 'regex:/^\d{1,10}(?:\.\d{1,2})?$/'],
    'submission_key' => 'required|uuid',
+   'reason' => 'required|string|max:1000',
    'repayment_months' => 'exclude_if:request_type,early_salary|nullable|integer|min:1|max:'.EmployeeSalaryAdvances::PLAN_MAX_MONTHS,
   ], ['requested_amount.regex' => 'Enter a number with up to two decimal places.']);
   $early = ($data['request_type'] ?? 'advance') === 'early_salary';
@@ -132,7 +133,7 @@ class SchoolExpenseController extends Controller {
    $advance = TeacherAdvanceRequest::where('request_key', $data['submission_key'])->first();
    if ($advance) {
     abort_unless((int) $advance->teacher_id === $employee->id, 403);
-    if ((!$early && $advance->amount_cents !== $amount) || $advance->repayment_months !== $months || ($advance->salary_month !== null) !== $early) {
+    if ((!$early && $advance->amount_cents !== $amount) || $advance->repayment_months !== $months || ($advance->salary_month !== null) !== $early || $advance->reason !== $data['reason']) {
      throw ValidationException::withMessages(['requested_amount' => 'This request has already been submitted. Reopen the form to make a new request.']);
     }
     return;
@@ -147,7 +148,7 @@ class SchoolExpenseController extends Controller {
    }
    TeacherAdvanceRequest::create([
     'request_key' => $data['submission_key'], 'teacher_id' => $employee->id, 'amount_cents' => $amount,
-    'repayment_months' => $months, 'salary_month' => $month?->toDateString(),
+    'repayment_months' => $months, 'salary_month' => $month?->toDateString(), 'reason' => $data['reason'],
    ]);
   });
 

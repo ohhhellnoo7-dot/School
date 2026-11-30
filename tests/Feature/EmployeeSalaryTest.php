@@ -114,6 +114,8 @@ class EmployeeSalaryTest extends TestCase
         $payload = ['request_type' => 'early_salary', 'submission_key' => (string) \Illuminate\Support\Str::uuid()];
         $store = route('dashboard.advance-requests.store');
         $this->actingAs($teacher)->get(route('dashboard'))->assertOk()->assertSee('data-early-salary-amount="250.00"', false);
+        $this->post($store, $payload)->assertSessionHasErrors('reason');
+        $payload['reason'] = 'Cover rent before payday';
         $this->post($store, $payload + ['requested_amount' => '20.00'])->assertSessionHasNoErrors()->assertRedirect();
         $this->post($store, $payload)->assertSessionHasNoErrors()->assertRedirect();
         $early = \App\Models\TeacherAdvanceRequest::sole();
@@ -207,7 +209,7 @@ class EmployeeSalaryTest extends TestCase
         ]);
 
         $store = route('dashboard.advance-requests.store');
-        $request = ['requested_amount' => '100', 'submission_key' => (string) \Illuminate\Support\Str::uuid()];
+        $request = ['requested_amount' => '100', 'submission_key' => (string) \Illuminate\Support\Str::uuid(), 'reason' => 'Cover a repair'];
         $this->actingAs($teacher)->from(route('dashboard'))->post($store, $request)->assertSessionHasErrors('repayment_months');
         $this->post($store, $request + ['repayment_months' => 5])->assertRedirect(route('dashboard'));
         $this->get(route('dashboard.advance-requests.history'))->assertOk()->assertSee('$20.00 per month for 5 months');
@@ -271,6 +273,8 @@ class EmployeeSalaryTest extends TestCase
         $data = ['requested_amount' => '10', 'submission_key' => (string) \Illuminate\Support\Str::uuid()];
         $this->actingAs($admin)->post($store, $data)->assertForbidden();
         $this->actingAs($teacher)->get(route('dashboard'))->assertOk()->assertSee('Request money');
+        $this->from(route('dashboard'))->post($store, $data + ['reason' => '   '])->assertSessionHasErrors('reason');
+        $data['reason'] = 'Cover transport costs';
         $this->from(route('dashboard'))->post($store, array_replace($data, ['requested_amount' => '$10']))
             ->assertSessionHasErrors('requested_amount');
         $this->post($store, $data)->assertRedirect(route('dashboard'));
@@ -280,12 +284,13 @@ class EmployeeSalaryTest extends TestCase
 
         $advance = \App\Models\TeacherAdvanceRequest::sole();
         $confirm = route('reports.expenses.advance-requests.confirm', $advance);
+        $this->assertSame($data['reason'], $advance->reason);
         $history = route('reports.expenses.index', ['currency' => 'USD', 'month' => '2026-11']);
         $report = route('employee-salaries.teacher-reports', ['teacher' => $teacher->id, 'month' => '2026-11', 'report' => 'salary']);
         $liveExpenseHeaders = ['Accept' => 'application/json', 'X-Expense-Live' => '1'];
         $this->get($history, $liveExpenseHeaders)->assertForbidden();
         $this->post($confirm)->assertForbidden();
-        $this->actingAs($admin)->get($history)->assertOk()->assertSee(['1 pending request', 'Amara Teacher requested $10.00']);
+        $this->actingAs($admin)->get($history)->assertOk()->assertSee(['1 pending request', 'Amara Teacher requested $10.00', $data['reason']]);
         $liveExpenses = $this->get($history, $liveExpenseHeaders)->assertOk()
             ->assertHeader('Cache-Control', 'no-store, private')->assertJsonPath('pendingCount', 1)->json('html');
         $this->assertStringContainsString('Amara Teacher requested $10.00', $liveExpenses);
@@ -312,14 +317,14 @@ class EmployeeSalaryTest extends TestCase
 
         $otherTeacher = User::factory()->create(['role' => 'teacher']);
         $this->actingAs($otherTeacher)->post($store, [
-            'requested_amount' => '99', 'submission_key' => (string) \Illuminate\Support\Str::uuid(),
+            'requested_amount' => '99', 'submission_key' => (string) \Illuminate\Support\Str::uuid(), 'reason' => 'Cover a bill',
         ])->assertRedirect(route('dashboard'));
         $requestHistory = route('dashboard.advance-requests.history');
         $this->actingAs($admin)->get($requestHistory)->assertForbidden();
         $this->actingAs($teacher)->get(route('dashboard'))->assertSee('Request History');
         foreach ([['date' => '2026-11-16'], ['month' => '2026-11'], ['year' => '2026']] as $filter) {
             $this->get(route('dashboard.advance-requests.history', $filter))->assertOk()
-                ->assertSee(['$10.00', 'Paid', 'Nov 16, 2026'])->assertDontSee('$99.00');
+                ->assertSee(['$10.00', 'Paid', 'Nov 16, 2026', $data['reason']])->assertDontSee('$99.00');
         }
         $this->get(route('dashboard.advance-requests.history', ['year' => '2025']))->assertOk()
             ->assertSee('No salary advance requests match these filters.')->assertDontSee('$10.00');
@@ -337,7 +342,7 @@ class EmployeeSalaryTest extends TestCase
             ->assertSessionHasErrors('advance_request');
 
         $this->actingAs($otherTeacher)->post($store, [
-            'requested_amount' => '3', 'submission_key' => (string) \Illuminate\Support\Str::uuid(),
+            'requested_amount' => '3', 'submission_key' => (string) \Illuminate\Support\Str::uuid(), 'reason' => 'Cover travel costs',
         ])->assertRedirect(route('dashboard'));
         $toReject = \App\Models\TeacherAdvanceRequest::pending()->sole();
         $reject = route('reports.expenses.advance-requests.reject', $toReject);

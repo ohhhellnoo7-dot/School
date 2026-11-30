@@ -22,6 +22,9 @@
                         @else
                             @include('school.expenses._repayment-plan', ['amountCents' => $advanceRequest->amount_cents, 'months' => $advanceRequest->repayment_months])
                         @endif
+                        @if($advanceRequest->reason !== null)
+                            <div class="small text-break"><strong>{{ __('Reason') }}</strong> {{ $advanceRequest->reason }}</div>
+                        @endif
                         </div>
                     </div>
                     <div class="d-flex flex-wrap gap-2">

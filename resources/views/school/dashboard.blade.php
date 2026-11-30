@@ -8,7 +8,7 @@
     @include('school.attendance.teacher-excuse-form')
     <div class="modal fade" id="request-money-modal" tabindex="-1" aria-labelledby="request-money-title" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable request-money-dialog">
-            <form class="modal-content" method="post" action="{{ route('dashboard.advance-requests.store') }}" data-request-money-form data-early-salary-amount="{{ \App\Support\Money::decimal($earlySalaryCents) }}" data-plan-minimum-cents="{{ \App\Services\EmployeeSalaryAdvances::PLAN_MINIMUM_CENTS }}" @if($errors->hasAny(['request_type', 'requested_amount', 'repayment_months'])) data-reopen-request @endif>
+            <form class="modal-content" method="post" action="{{ route('dashboard.advance-requests.store') }}" data-request-money-form data-early-salary-amount="{{ \App\Support\Money::decimal($earlySalaryCents) }}" data-plan-minimum-cents="{{ \App\Services\EmployeeSalaryAdvances::PLAN_MINIMUM_CENTS }}" @if($errors->hasAny(['request_type', 'requested_amount', 'repayment_months', 'reason'])) data-reopen-request @endif>
                 @csrf
                 <input type="hidden" name="submission_key" value="{{ \Illuminate\Support\Str::uuid() }}">
                 <div class="request-money-header">
@@ -56,6 +56,11 @@
                             data-final="{{ __('The final installment is :amount.') }}"></p>
                         <p class="small text-secondary mt-1 mb-0">{{ __('If a salary cannot cover an installment, the unpaid balance carries forward.') }}</p>
                     </fieldset>
+                    <div class="mt-3">
+                        <label class="form-label" for="money-request-reason">{{ __('Reason') }}</label>
+                        <textarea class="form-control @error('reason') is-invalid @enderror" id="money-request-reason" name="reason" rows="1" maxlength="1000" required @error('reason') aria-invalid="true" aria-describedby="money-request-reason-error" @enderror>{{ is_string(old('reason')) ? old('reason') : '' }}</textarea>
+                        @error('reason')<div class="invalid-feedback" id="money-request-reason-error">{{ $message }}</div>@enderror
+                    </div>
                 </div>
                 <div class="request-money-actions">
                     <a class="btn request-money-history" href="{{ route('dashboard.advance-requests.history') }}"><i class="bi bi-clock-history" aria-hidden="true"></i>{{ __('Request History') }}</a>
