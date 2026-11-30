@@ -272,7 +272,12 @@ class UnifiedTimetableController extends Controller
         if ($teacherLessons->where('day', $day)->contains(fn ($entry) => $atTime($entry, $end))) {
             throw ValidationException::withMessages(['slot' => __('This teacher already has a lesson at this time.')]);
         }
-        $result = ['teacher' => $teacher->name, 'subjects' => $subjects, 'classes' => []];
+        $result = [
+            'teacher' => $teacher->name,
+            'teacher_profile_url' => route('modules.show', ['teachers', $teacher->id]),
+            'subjects' => $subjects,
+            'classes' => [],
+        ];
         $name = $data['subject'] ?? null;
         if ($name === null) {
             return response()->json($result)->header('Cache-Control', 'private, no-store');
@@ -315,6 +320,9 @@ class UnifiedTimetableController extends Controller
                 $times = $subjectEntries->map(fn ($entry) => [
                     'day' => $entry->day, 'start' => substr($entry->starts_at, 0, 5), 'end' => substr($entry->ends_at, 0, 5),
                     'teacher' => $entry->teacher?->name ?? $subject->teacher?->name,
+                    'teacher_profile_url' => ($assigned = $entry->teacher ?? $subject->teacher) && !$assigned->archived_at
+                        ? route('modules.show', ['teachers', $assigned->id])
+                        : null,
                     'matches_slot' => $entry->day === $day && $atTime($entry, $end),
                     'availability' => $availabilityAt($entry->day, $entry->starts_at, $entry->ends_at, $entry->id),
                 ]);

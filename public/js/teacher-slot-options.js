@@ -13,6 +13,20 @@
     let replacing = false;
     let proposedReplacement;
     let teacherName;
+    let teacherProfileUrl;
+
+    function appendProfile(container, name, url) {
+        if (!url) {
+            container.append(name);
+            return;
+        }
+        const link = document.createElement('a');
+        link.href = url;
+        link.target = '_blank';
+        link.rel = 'noopener';
+        link.textContent = name;
+        container.append(link);
+    }
 
     function detail(parent, value, className = '') {
         const line = document.createElement('div');
@@ -25,9 +39,20 @@
         if (replacing) return;
         proposedReplacement = { match, button };
         const currentTeacher = confirmation.querySelector('[data-replacement-current]');
-        currentTeacher.textContent = [...new Set(match.lessons.map(lesson => lesson.teacher || currentTeacher.dataset.unassigned))].join(', ');
+        currentTeacher.replaceChildren();
+        const profiles = new Map(match.lessons.map(lesson => [
+            lesson.teacher_profile_url || lesson.teacher,
+            lesson,
+        ]));
+        for (const lesson of profiles.values()) {
+            if (currentTeacher.hasChildNodes()) currentTeacher.append(', ');
+            appendProfile(currentTeacher, lesson.teacher || currentTeacher.dataset.unassigned, lesson.teacher_profile_url);
+        }
+        const newTeacher = confirmation.querySelector('[data-replacement-teacher]');
+        newTeacher.replaceChildren();
+        appendProfile(newTeacher, teacherName, teacherProfileUrl);
         const details = {
-            teacher: teacherName, class: match.class, subject, year: slot.year, count: match.lessons.length,
+            class: match.class, subject, year: slot.year, count: match.lessons.length,
         };
         for (const [field, value] of Object.entries(details)) {
             confirmation.querySelector(`[data-replacement-${field}]`).textContent = value;
@@ -92,6 +117,7 @@
 
             if (!subject) {
                 teacherName = data.teacher;
+                teacherProfileUrl = data.teacher_profile_url;
                 heading.textContent = `${data.teacher} · ${slot.day}, ${slot.start}–${slot.end}`;
                 subjects.replaceChildren(new Option('Choose a subject', ''),
                     ...data.subjects.map(name => new Option(name, name)));
