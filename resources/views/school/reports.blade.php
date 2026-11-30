@@ -33,5 +33,4 @@
 @push('scripts')
 <script src="{{ asset('vendor/chart/chart.umd.min.js') }}"></script>
 <script src="{{ asset('js/report-charts.js') }}?v={{ filemtime(public_path('js/report-charts.js')) }}" defer></script>
-<script src="{{ asset('js/expense-live.js') }}?v={{ filemtime(public_path('js/expense-live.js')) }}" defer></script>
 @endpush

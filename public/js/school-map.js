@@ -15,7 +15,7 @@
         headerScanner.setAttribute('aria-label', state.label);
         headerScanner.title = state.label;
         headerScanner.querySelector('span').textContent = state.label;
-        headerScanner.querySelector('i').className = state.action === 'check_out' ? 'bi bi-box-arrow-right' : 'bi bi-crosshair';
+        headerScanner.querySelector('i').className = state.finished ? 'bi bi-check-circle' : (state.action === 'check_out' ? 'bi bi-box-arrow-right' : 'bi bi-crosshair');
         if (scanner?.matches('[data-scan-location]')) scanner.textContent = state.label;
     };
     if (headerScanner?.dataset.scanStateUrl) {
@@ -157,9 +157,15 @@
         const stamp = data.scanned_at ? new Date(data.scanned_at) : null;
         const validStamp = stamp && !Number.isNaN(stamp.getTime());
         // Match the school's attendance timezone, regardless of the device timezone.
-        const format = options => new Intl.DateTimeFormat('en-GB', { timeZone: data.timezone || 'Asia/Phnom_Penh', ...options }).format(stamp);
+        const format = (options, date = stamp) => new Intl.DateTimeFormat('en-GB', { timeZone: data.timezone || 'Asia/Phnom_Penh', ...options }).format(date);
+        const clockOptions = { hour: '2-digit', minute: '2-digit', hour12: true };
+        const dutyEnd = data.action === 'check_out' && data.scheduled_end ? new Date(data.scheduled_end) : null;
+        const timeDetail = [
+            data.session ? `${data.session} session` : null,
+            dutyEnd && !Number.isNaN(dutyEnd.getTime()) ? `Duty ended at ${format(clockOptions, dutyEnd).toUpperCase()}` : null,
+        ].filter(Boolean).join(' · ');
         row('calendar4', validStamp ? format({ day: '2-digit', month: 'short', year: 'numeric' }) : 'Date unavailable');
-        row('clock', validStamp ? format({ hour: '2-digit', minute: '2-digit', hour12: true }).toUpperCase() : 'Time unavailable', data.session ? `${data.session} session` : null);
+        row('clock', validStamp ? format(clockOptions).toUpperCase() : 'Time unavailable', timeDetail);
         row('geo-alt-fill', data.location_name);
         row('bullseye', Number.isFinite(Number(data.accuracy_meters)) && data.accuracy_meters != null ? `±${data.accuracy_meters} m` : 'Unavailable', 'Location accuracy');
         add('div', 'checkin-status', data.test_only ? '✓  Inside school area' : (late ? '◷  Late' : '✓  Present'));

@@ -1,10 +1,16 @@
 @if($advanceRequests->isNotEmpty())
-    <section class="border rounded p-3 mb-4" aria-labelledby="teacher-advance-requests-title">
-        <h3 class="h6" id="teacher-advance-requests-title">{{ __('Pending money requests') }}</h3>
+    <section class="advance-queue" aria-labelledby="teacher-advance-requests-title">
+        <h3 class="h6" id="teacher-advance-requests-title"><i class="bi bi-clock" aria-hidden="true"></i> {{ __('Pending money requests') }}</h3>
         <ul class="list-group list-group-flush">
             @foreach($advanceRequests as $advanceRequest)
                 <li class="list-group-item px-0 d-flex flex-wrap align-items-center justify-content-between gap-2">
-                    <div>
+                    <div class="advance-request-person">
+                        @if($advanceRequest->teacher?->account_photo_url)
+                            <img class="advance-avatar object-fit-cover" src="{{ $advanceRequest->teacher->account_photo_url }}" alt="" width="40" height="40">
+                        @else
+                            <span class="advance-avatar" aria-hidden="true"><i class="bi bi-person-fill"></i></span>
+                        @endif
+                        <div>
                         <strong>{{ $advanceRequest->salary_month ? __('Early salary') : __('Salary advance') }}</strong>
                         <div>{{ __(':teacher requested :amount', [
                             'teacher' => $advanceRequest->teacher?->name ?? __('Unavailable teacher'),
@@ -16,6 +22,7 @@
                         @else
                             @include('school.expenses._repayment-plan', ['amountCents' => $advanceRequest->amount_cents, 'months' => $advanceRequest->repayment_months])
                         @endif
+                        </div>
                     </div>
                     <div class="d-flex flex-wrap gap-2">
                         <form method="post" action="{{ route('reports.expenses.advance-requests.reject', $advanceRequest) }}">
@@ -30,6 +37,6 @@
                 </li>
             @endforeach
         </ul>
-        <p class="small text-secondary mb-0 mt-2">{{ __('Record payouts after handing the money to the employee.') }}</p>
+        <p class="advance-queue-note"><i class="bi bi-info-circle" aria-hidden="true"></i> {{ __('Record payouts after handing the money to the employee.') }}</p>
     </section>
 @endif

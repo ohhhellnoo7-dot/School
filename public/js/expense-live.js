@@ -1,5 +1,8 @@
 (() => {
     const regions = Array.from(document.querySelectorAll('[data-expense-live]'), region => region.dataset.expenseLive);
+    const sidebar = document.querySelector('[data-expense-live-count="sidebar"]');
+    const liveUrl = regions.length ? window.location.href : sidebar?.dataset.expenseLiveUrl;
+    if (!liveUrl) return;
     let timer;
     let pending = false;
     let failures = 0;
@@ -8,7 +11,8 @@
     function schedule() {
         clearTimeout(timer);
         if (document.hidden || stopped) return;
-        const delay = Math.min(5000 * 2 ** failures, 30000) + Math.random() * 500;
+        const interval = regions.length ? 2000 : 3000;
+        const delay = Math.min(interval * 2 ** failures, 15000) + Math.random() * 250;
         timer = setTimeout(refresh, delay);
     }
 
@@ -33,10 +37,10 @@
         const request = new AbortController();
         const timeout = setTimeout(() => request.abort(), 12000);
         try {
-            const response = await fetch(window.location.href, {
+            const response = await fetch(liveUrl, {
                 signal: request.signal,
                 cache: 'no-store',
-                headers: {Accept: 'application/json', 'X-Expense-Live': '1'},
+                headers: {Accept: 'application/json', 'X-Expense-Live': regions.length ? '1' : 'count'},
             });
             if (response.redirected || response.status === 401 || response.status === 403) {
                 stopped = true;
@@ -45,17 +49,18 @@
             if (!response.ok) throw new Error('Could not update expenses.');
 
             const {html, pendingCount, pendingLabel} = await response.json();
-            const documentUpdate = new DOMParser().parseFromString(html, 'text/html');
+            const documentUpdate = html ? new DOMParser().parseFromString(html, 'text/html') : null;
             for (const region of regions) {
                 const selector = `[data-expense-live="${region}"]`;
                 const current = document.querySelector(selector);
-                const next = documentUpdate.querySelector(selector);
+                const next = documentUpdate?.querySelector(selector);
                 if (!current || !next || current.innerHTML === next.innerHTML) continue;
                 const focused = current.contains(document.activeElement) ? document.activeElement : null;
-                if (focused && !region.startsWith('cash-')) continue;
-                const nextFocus = focused && Array.from(next.querySelectorAll('a[href]'))
-                    .find(link => link.getAttribute('href') === focused.getAttribute('href')
-                        || (link.matches('.reports-expense-view') && focused.matches('.reports-expense-view')));
+                if (focused && region !== 'queue' && !region.startsWith('cash-')) continue;
+                const nextFocus = focused && Array.from(next.querySelectorAll('a[href], form[action] button:not(:disabled)'))
+                    .find(control => (control.form && control.form.action === focused.form?.action)
+                        || (control.matches('a[href]') && control.href === focused.href)
+                        || (control.matches('.reports-expense-view') && focused.matches('.reports-expense-view')));
                 const scrollLeft = current.querySelector('.table-responsive')?.scrollLeft ?? 0;
                 current.replaceWith(next);
                 const table = next.querySelector('.table-responsive');
@@ -81,5 +86,8 @@
     });
     document.getElementById('employee-advance-modal')?.addEventListener('shown.bs.modal', refresh);
     window.addEventListener('focus', refresh);
-    schedule();
+    window.addEventListener('pageshow', event => {
+        if (event.persisted) refresh();
+    });
+    refresh();
 })();

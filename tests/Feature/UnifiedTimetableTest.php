@@ -13,6 +13,29 @@ class UnifiedTimetableTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_admin_can_find_subject_classes_and_teacher_assignments_for_an_empty_slot(): void
+    {
+        $f = $this->fixture();
+        app(LessonManagementService::class)->save($this->data($f));
+        $f['subjects'][1]->update(['teacher_id' => null]);
+        DB::table('teacher_qualifications')->insert([
+            'teacher_id' => $f['substitute']->id, 'subject_name' => 'English', 'slot' => 2,
+        ]);
+        $slot = ['teacher' => $f['substitute']->id, 'academic_year' => '2026-2027', 'day' => 'Monday', 'start' => '07:00', 'end' => '08:00'];
+        $url = fn (array $extra = []) => route('timetables.teacher-slot-options', $extra + $slot);
+        $this->actingAs($f['admin'])->get(route('timetables.index', [
+            'view' => 'teachers', 'teacher' => $slot['teacher'], 'academic_year' => $slot['academic_year'],
+        ]))->assertOk()->assertSee('data-teacher-slot="'.$slot['teacher'].'"', false);
+        $this->getJson($url())->assertOk()->assertJsonPath('subjects', ['English', 'Mathematics']);
+        $this->getJson($url(['subject' => 'Mathematics']))->assertOk()->assertJsonCount(2, 'classes')
+            ->assertJsonPath('classes.0.scheduled', true)->assertJsonPath('classes.0.teachers', [$f['primary']->name])
+            ->assertJsonPath('classes.1.scheduled', false)->assertJsonPath('classes.1.end', '09:00')
+            ->assertJsonPath('classes.1.teachers', []);
+        $this->getJson($url(['subject' => 'History']))->assertUnprocessable();
+        $this->getJson($url(['teacher' => $f['primary']->id]))->assertUnprocessable();
+        $this->actingAs($f['substitute'])->getJson($url())->assertForbidden();
+    }
+
     public function test_teacher_subject_filter_shows_matching_classes_and_rooms(): void
     {
         $f = $this->fixture();

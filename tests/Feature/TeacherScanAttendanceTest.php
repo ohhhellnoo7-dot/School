@@ -301,13 +301,34 @@ class TeacherScanAttendanceTest extends TestCase
         $this->getJson(route('school.map.scan-state'))->assertJsonPath('action', 'check_out')
             ->assertJsonPath('label', 'Finish work scan');
         app(TeacherScanAttendance::class)->checkout($teacher, []);
-        $this->getJson(route('school.map.scan-state'))->assertJsonPath('action', 'check_out');
+        $this->getJson(route('school.map.scan-state'))->assertJsonPath('action', 'check_out')
+            ->assertJsonPath('label', 'Work finished')->assertJsonPath('finished', true);
         $this->travelTo(now()->setTime(13, 0));
         $this->getJson(route('school.map.scan-state'))->assertJsonPath('action', 'check_in');
         $this->travelTo(now()->addDay()->setTime(7, 0));
         $this->getJson(route('school.map.scan-state'))->assertJsonPath('action', 'check_in');
         $this->actingAs(User::factory()->create(['role' => 'student']))
             ->getJson(route('school.map.scan-state'))->assertForbidden();
+    }
+
+    public function test_weekend_scan_uses_the_same_finish_states_as_weekdays(): void
+    {
+        $this->travelTo(now()->setDate(2026, 11, 29)->setTime(7, 0));
+        $teacher = $this->teacher();
+        Schedule::query()->where('teacher_id', $teacher->id)->where('day', 'Wednesday')->update(['day' => 'Sunday']);
+        $service = app(TeacherScanAttendance::class);
+        $url = route('school.map.scan-state');
+
+        $this->actingAs($teacher)->getJson($url)->assertJsonPath('label', 'Start work scan');
+        $this->assertTrue($service->scan($teacher)['success']);
+        $dutyEnd = $service->sessions($teacher, today()->toDateString())->get('Morning')['end'];
+        $this->travelTo($dutyEnd->copy()->addMinute());
+        $this->getJson($url)->assertJsonPath('label', 'Finish work scan')->assertJsonPath('finished', false);
+        $checkout = $service->checkout($teacher, []);
+        $this->assertTrue($checkout['success']);
+        $this->assertSame($dutyEnd->toIso8601String(), $checkout['scheduled_end']);
+        $this->assertSame(now()->toIso8601String(), $checkout['scanned_at']);
+        $this->getJson($url)->assertJsonPath('label', 'Work finished')->assertJsonPath('finished', true);
     }
 
     public function test_administrator_can_configure_each_session_and_other_roles_cannot(): void

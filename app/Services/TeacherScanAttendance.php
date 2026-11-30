@@ -19,8 +19,11 @@ class TeacherScanAttendance
             ->whereDate('date', $now)->where('session', $session)->first() : null;
         $finish = $record?->scanned_at && $now->gte($record->scheduled_end ?? $sessions[$session]['end']);
 
+        $finished = $finish && (bool) $record->checked_out_at;
+
         return ['action' => $finish ? 'check_out' : 'check_in',
-            'label' => $finish ? 'Finish work scan' : 'Start work scan'];
+            'label' => $finished ? 'Work finished' : ($finish ? 'Finish work scan' : 'Start work scan'),
+            'finished' => $finished];
     }
 
     public function sessions(User $teacher, string $date): Collection
@@ -146,6 +149,7 @@ class TeacherScanAttendance
             'already_scanned' => ! $fresh,
             'encouragement' => $fresh ? $this->sessionMessage($record->session, true) : 'You already scanned.',
             'scanned_at' => $record->checked_out_at->toIso8601String(), 'checked_in_at' => $record->scanned_at->toIso8601String(),
+            'scheduled_end' => $end?->toIso8601String(),
             'message' => 'Work finished. Your departure time has been saved.'];
     }
 

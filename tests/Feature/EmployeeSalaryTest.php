@@ -37,6 +37,8 @@ class EmployeeSalaryTest extends TestCase
             'teacher_id' => $teacher->id, 'amount_cents' => 500, 'request_key' => (string) \Illuminate\Support\Str::uuid(),
         ]);
         $liveHeaders = ['X-Expense-Live' => '1'];
+        $this->getJson(route('reports.expenses.index'), ['X-Expense-Live' => 'count'])
+            ->assertOk()->assertExactJson(['pendingCount' => 1, 'pendingLabel' => '1 pending request']);
         $live = $this->getJson(route('reports'), $liveHeaders)->assertOk()->assertJsonPath('pendingCount', 1)->json('html');
         $this->assertStringContainsString('data-expense-live-count="reports"', $live);
         $this->assertStringContainsString('data-payroll-withdrawal-remaining>$235.00', $live);
@@ -125,7 +127,7 @@ class EmployeeSalaryTest extends TestCase
         $this->get(route('employee-salaries.teacher-reports'))->assertOk()
             ->assertDontSee('data-pending-advance-badge', false)->assertDontSee('Pending money requests');
         $this->get(route('reports.expenses.index'))->assertOk()
-            ->assertSee('text-bg-danger ms-2" data-expense-live-count="modal"', false)
+            ->assertSee('data-expense-live-count="modal"', false)
             ->assertSee('1 pending request')->assertSee('Early salary');
         $this->post($approve)->assertSessionHasNoErrors()->assertRedirect();
         $this->assertDatabaseCount('school_expenses', 0);

@@ -82,7 +82,7 @@
     display: inline-block;
 }
 
-#class-attendance-roster .roster-status-icons [data-roster-icon="present"] { color: var(--bs-success-text-emphasis); }
-#class-attendance-roster .roster-status-icons [data-roster-icon="late"] { color: var(--bs-warning-text-emphasis); }
-#class-attendance-roster .roster-status-icons [data-roster-icon="absent"] { color: var(--bs-danger-text-emphasis); }
-#class-attendance-roster .roster-status-icons [data-roster-icon="excused"] { color: var(--bs-primary-text-emphasis); }
+#class-attendance-roster .roster-status-icons [data-roster-icon="present"] { color: #248944; }
+#class-attendance-roster .roster-status-icons [data-roster-icon="late"] { color: #a66d13; }
+#class-attendance-roster .roster-status-icons [data-roster-icon="absent"] { color: #d74458; }
+#class-attendance-roster .roster-status-icons [data-roster-icon="excused"] { color: #327fc7; }

@@ -577,7 +577,7 @@
         const defaultStart = config.sessionHours[session.value].starts_at;
         weekendTimes[group.dataset.weekendDay] = {start: defaultStart, end: defaultStart};
         start.value = previous?.starts_at || defaultStart;
-        duration.value = previous?.hours ?? 1;
+        duration.value = previous?.hours ?? 3;
         syncWeekendPreset(group);
         updateWeekendHours(group);
         preset.addEventListener('change', () => {

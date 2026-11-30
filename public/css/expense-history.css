@@ -189,3 +189,48 @@
     .advance-history .advance-history-filters { grid-template-columns: 1fr; }
     .advance-history-art { opacity: .17; }
 }
+
+/* Employee advance dialog */
+.advance-dialog { --bs-modal-width: min(94vw, 900px); --advance-green: #08753b; }
+.advance-dialog .modal-content { border: 1px solid #cfe7de; border-radius: 1.4rem; overflow: hidden; background: #fbfdfd; color: #102540; }
+.advance-dialog .modal-header {
+    position: relative; isolation: isolate; overflow: hidden; gap: clamp(.55rem, 1.3vw, 1rem);
+    border: 0; padding: 1rem clamp(1rem, 3vw, 1.65rem);
+    background: radial-gradient(ellipse 48% 95% at 84% 135%, #a5db72 98%, transparent 100%),
+        radial-gradient(ellipse 48% 110% at 72% 166%, #b0e8d4 98%, transparent 100%),
+        linear-gradient(100deg, #fff 38%, #e2f7d6);
+}
+.advance-wallet-icon, .advance-avatar { flex: none; display: grid; place-items: center; }
+.advance-wallet-icon { width: 3rem; aspect-ratio: 1; border-radius: 1.1rem; color: white; font-size: 1.55rem; background: linear-gradient(145deg, #a6df2b, #006035); }
+.advance-heading h2 { color: #101920; font-size: clamp(1.2rem, 2.1vw, 1.65rem); font-weight: 800; line-height: 1.12; }
+.advance-heading p { color: #364b60; margin: .25rem 0 0; }
+.advance-count { background: #fde4e6; color: #a60011; padding: .75em 1em; font-size: .875rem; }
+.advance-wallet-art { position: absolute; z-index: -1; right: 9%; top: 50%; transform: translateY(-50%); width: min(22%, 180px); height: auto; pointer-events: none; }
+.advance-dialog .modal-header .btn-close { background-color: white; border-radius: 50%; opacity: .9; padding: .85rem; flex: none; }
+.advance-dialog .modal-body { padding: clamp(.85rem, 2.3vw, 1.5rem) !important; padding-top: .85rem !important; }
+.advance-queue { padding: .85rem; margin-bottom: .9rem; border: 1px solid #dbede6; border-radius: 1rem; background: linear-gradient(#e9f7ef, #fbfdfd); }
+.advance-queue h3, .advance-form-title { margin: 0 0 .8rem; font-size: clamp(1.05rem, 1.7vw, 1.3rem); font-weight: 800; color: #102540; }
+.advance-dialog :is(.advance-queue h3, .advance-form-title, .form-label, .advance-payroll-note) > i { color: var(--advance-green); margin-inline-end: .4em; }
+.advance-queue .list-group-item { border: 1px solid #b9e4d5; border-inline-start: .35rem solid #36ab50; border-radius: .85rem; margin-bottom: .45rem; padding: .7rem 1rem !important; background: #e7f6f0; color: #102540; }
+.advance-request-person { display: flex; align-items: center; gap: .85rem; }
+.advance-request-person strong { font-size: 1.15rem; }
+.advance-avatar { width: 2.5rem; aspect-ratio: 1; border-radius: 50%; background: #c5eddb; color: var(--advance-green); font-size: 1.65rem; }
+.advance-queue-note, .advance-payroll-note { display: flex; align-items: center; gap: .6rem; margin: .65rem 0 0; padding: .65rem .9rem; border-radius: .65rem; background: #edf3fd; color: #23456e; }
+.advance-payroll-note { margin: 0 0 1.25rem; background: #e3f5eb; color: #163b2e; }
+.advance-form-title { border-top: 1px solid #dce6ed; padding-top: .95rem; }
+.advance-teacher-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--bs-gutter-x, 1rem); align-items: start; }
+.advance-dialog .form-label { color: #253d51; font-weight: 650; }
+.advance-dialog :is(.form-control, .form-select, .input-group-text) { min-height: 2.8rem; border-color: #b8d5df; background-color: white; color: #102540; }
+.advance-dialog :is(.form-select, .input-group-text) { background-color: #e5f7eb; }
+.advance-dialog .btn-primary { background: linear-gradient(#18873d, #076232); border-color: #08753b; color: white; font-weight: 750; box-shadow: 0 5px 12px #08753b26; }
+.advance-dialog .btn-outline-danger { background: #ffeaed; color: #af1324; border-color: #efabb4; font-weight: 700; }
+.advance-dialog #advance-details > button { padding: .55rem 1.15rem; border-radius: .85rem; }
+@media (max-width: 991px) {
+    .advance-wallet-art { display: none; }
+}
+@media (max-width: 575px) {
+    .advance-dialog .modal-header { flex-wrap: wrap; }
+    .advance-wallet-icon { width: 2.85rem; font-size: 1.4rem; }
+    .advance-count { order: 1; }
+    .advance-teacher-fields { grid-template-columns: 1fr; }
+}

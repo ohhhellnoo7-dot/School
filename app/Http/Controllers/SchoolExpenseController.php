@@ -13,6 +13,13 @@ use Illuminate\Validation\ValidationException;
 class SchoolExpenseController extends Controller {
  public function index(Request $request) {
   abort_unless($request->user()->role === 'administrator',403);
+  if ($request->header('X-Expense-Live') === 'count') {
+   $count = TeacherAdvanceRequest::pending()->count();
+   return response()->json([
+    'pendingCount' => $count,
+    'pendingLabel' => trans_choice(':count pending request|:count pending requests', $count),
+   ])->header('Cache-Control', 'private, no-store');
+  }
   $filters=$request->validate(['currency'=>'nullable|in:USD,KHR','month'=>'nullable|date_format:Y-m']);
   $currency=$filters['currency'] ?? 'USD';
   $month=\Carbon\Carbon::createFromFormat('!Y-m',$filters['month'] ?? today()->format('Y-m'));
@@ -57,7 +64,8 @@ class SchoolExpenseController extends Controller {
  }
 
  private function teachers() {
-  return User::where('role', 'teacher')->orderBy('name')->orderBy('id')->get(['id', 'name', 'profile_number']);
+  return User::where('role', 'teacher')->orderBy('name')->orderBy('id')
+   ->get(['id', 'name', 'profile_number', 'profile_photo_path', 'role', 'gender', 'program']);
  }
 
  public function storeAdvance(Request $request) {

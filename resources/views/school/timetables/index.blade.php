@@ -28,10 +28,23 @@
 @if($parentSchedule)<p id="parent-timetable-action-status" class="small mb-0" role="status"></p>@endif
 @if(auth()->user()->role === 'administrator')
     @include('school.timetables._reset-dialogs')
+    <dialog id="teacher-slot-dialog" class="panel p-4 border" data-options-url="{{ route('timetables.teacher-slot-options') }}" aria-labelledby="teacher-slot-title">
+        <header class="d-flex align-items-start justify-content-between gap-3">
+            <div><h2 class="h5" id="teacher-slot-title">{{ __('Find classes for this slot') }}</h2><p class="text-secondary" data-slot-heading></p></div>
+            <form method="dialog"><button type="submit" class="btn-close" aria-label="{{ __('Close') }}"></button></form>
+        </header>
+        <label for="teacher-slot-subject" class="form-label">{{ __('Teacher’s subject') }}</label>
+        <select id="teacher-slot-subject" class="form-select"></select>
+        <p class="small text-secondary mt-3" data-slot-status role="status"></p>
+        <ul class="list-group" data-slot-results></ul>
+    </dialog>
 @endif
 </div>
 @endsection
 @push('scripts')
+@if(auth()->user()->role === 'administrator')
+    <script src="{{ asset('js/teacher-slot-options.js') }}?v={{ filemtime(public_path('js/teacher-slot-options.js')) }}" defer></script>
+@endif
 <script>
 (() => {
     const schedule = document.getElementById('timetable-schedule');

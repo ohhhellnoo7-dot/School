@@ -134,7 +134,7 @@ a.attendance-status-tile:hover, a.attendance-status-tile:focus-visible { outline
             <a class="{{ request()->routeIs('reports') ? 'active' : '' }}" href="{{ route('reports') }}">
                 <i class="bi bi-bar-chart-line" aria-hidden="true"></i>
                 <span class="nav-label">{{ __('Reports') }}</span>
-                <span class="badge rounded-pill text-bg-danger ms-auto flex-shrink-0" data-expense-live-count="sidebar" @if($pendingAdvanceCount > 0) data-pending-advance-count @else hidden @endif><span class="visually-hidden">{{ __('Pending salary advance requests') }} </span>{{ $pendingAdvanceCount }}</span>
+                <span class="badge rounded-pill text-bg-danger ms-auto flex-shrink-0" data-expense-live-count="sidebar" data-expense-live-url="{{ route('reports.expenses.index') }}" @if($pendingAdvanceCount > 0) data-pending-advance-count @else hidden @endif><span class="visually-hidden">{{ __('Pending salary advance requests') }} </span>{{ $pendingAdvanceCount }}</span>
             </a>
         @endif
         @endif
@@ -181,7 +181,7 @@ a.attendance-status-tile:hover, a.attendance-status-tile:focus-visible { outline
 @if(auth()->user()->role === 'administrator')<a class="btn btn-outline-primary" href="{{ route('attendance-settings.edit') }}" title="Edit check-in session times" aria-label="Edit check-in session times"><i class="bi bi-clock" aria-hidden="true"></i><span class="d-none d-xl-inline ms-1">Session times</span></a>@endif
 @if(in_array(auth()->user()->role, ['administrator', 'teacher'], true))
 @php($scanState = auth()->user()->role === 'teacher' ? app(\App\Services\TeacherScanAttendance::class)->scanState(auth()->user()) : ['action' => 'check_in', 'label' => __('Start scan location')])
-<a class="btn btn-primary teacher-scan-shortcut" href="{{ route('school.map', ['scan' => 1]) }}#attendance-check-in" data-scan-action="{{ $scanState['action'] }}" @if(auth()->user()->role === 'teacher') data-scan-state-url="{{ route('school.map.scan-state') }}" @endif aria-label="{{ $scanState['label'] }}" title="{{ $scanState['label'] }}"><i class="bi bi-crosshair" aria-hidden="true"></i><span class="d-none d-xl-inline">{{ $scanState['label'] }}</span></a>
+<a class="btn btn-primary teacher-scan-shortcut" href="{{ route('school.map', ['scan' => 1]) }}#attendance-check-in" data-scan-action="{{ $scanState['action'] }}" @if(auth()->user()->role === 'teacher') data-scan-state-url="{{ route('school.map.scan-state') }}" @endif aria-label="{{ $scanState['label'] }}" title="{{ $scanState['label'] }}"><i class="{{ ($scanState['finished'] ?? false) ? 'bi bi-check-circle' : ($scanState['action'] === 'check_out' ? 'bi bi-box-arrow-right' : 'bi bi-crosshair') }}" aria-hidden="true"></i><span class="d-none d-xl-inline">{{ $scanState['label'] }}</span></a>
 @endif
 @php($accountPhotoUrl = auth()->user()->account_photo_url)
 <span class="term-badge d-none d-md-inline"><span class="live-dot"></span> {{ __('School portal') }}</span><a href="{{ route('profile.edit') }}" class="profile-link d-flex align-items-center gap-3" aria-label="{{ __('Edit your profile') }}" title="{{ __('Edit profile') }}">@if($accountPhotoUrl)<img class="user-avatar" src="{{ $accountPhotoUrl }}" alt="{{ __('Your profile photo') }}">@else<span class="user-avatar">{{ mb_substr(auth()->user()->name, 0, 1) }}</span>@endif<div class="user-info d-none d-sm-block"><strong>{{ auth()->user()->name }}</strong><small>{{ auth()->user()->role === 'teacher' && filled(auth()->user()->program) ? __('Teacher · :program', ['program' => __(auth()->user()->program)]) : __(ucfirst(auth()->user()->role)) }}</small></div></a><form action="{{ route('logout') }}" method="post">@csrf<button class="btn icon-button" aria-label="{{ __('Sign out') }}" title="{{ __('Sign out') }}"><i class="bi bi-box-arrow-right"></i></button></form></div>
@@ -212,6 +212,9 @@ a.attendance-status-tile:hover, a.attendance-status-tile:focus-visible { outline
 @endif
 @if(auth()->user()->role === 'administrator' || (auth()->user()->role === 'teacher' && request()->routeIs('dashboard')))
     <script src="{{ asset('js/teacher-excuses.js') }}?v={{ filemtime(public_path('js/teacher-excuses.js')) }}" defer></script>
+@endif
+@if(auth()->user()->role === 'administrator')
+<script src="{{ asset('js/expense-live.js') }}?v={{ filemtime(public_path('js/expense-live.js')) }}" defer></script>
 @endif
 @stack('scripts')
 @if(session()->has('student_draft_clear'))

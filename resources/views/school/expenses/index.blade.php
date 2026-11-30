@@ -117,13 +117,16 @@
     @endfragment
 </div>
 <div class="modal fade" id="employee-advance-modal" tabindex="-1" aria-labelledby="employee-advance-title" aria-hidden="true" @if($errors->any() && old('request_key')) data-reopen-advance @endif>
-    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable advance-dialog">
         <div class="modal-content">
             <div class="modal-header">
-                <h2 class="modal-title h5" id="employee-advance-title">
-                    Employee advance
-                    <span class="badge rounded-pill text-bg-danger ms-2" data-expense-live-count="modal" @if(!$pendingAdvanceCount) hidden @endif>{{ trans_choice(':count pending request|:count pending requests', $pendingAdvanceCount) }}</span>
-                </h2>
+                <span class="advance-wallet-icon" aria-hidden="true"><i class="bi bi-wallet2"></i></span>
+                <div class="advance-heading">
+                    <h2 class="modal-title h5" id="employee-advance-title">{{ __('Employee Advance') }}</h2>
+                    <p>{{ __('Manage salary advance and record payouts') }}</p>
+                </div>
+                <span class="badge rounded-pill advance-count" data-expense-live-count="modal" @if(!$pendingAdvanceCount) hidden @endif>{{ trans_choice(':count pending request|:count pending requests', $pendingAdvanceCount) }}</span>
+                <img class="advance-wallet-art" src="{{ asset('images/request-money-wallet.png') }}" alt="" width="400" height="400">
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{ __('Close') }}"></button>
             </div>
             <div class="modal-body p-4">
@@ -132,14 +135,10 @@
                 @include('school.expenses._pending-requests')
                 </div>
                 @endfragment
-                <p class="text-secondary">Record money paid to a teacher before payroll. The amount will be deducted from their salary.</p>
+                <p class="advance-payroll-note"><i class="bi bi-coin" aria-hidden="true"></i><span><strong>{{ __('Record money paid to a teacher before payroll.') }}</strong> {{ __('The amount will be deducted from their salary.') }}</span></p>
                 @include('school.expenses._advance-form')
             </div>
         </div>
     </div>
 </div>
 @endsection
-
-@push('scripts')
-<script src="{{ asset('js/expense-live.js') }}?v={{ filemtime(public_path('js/expense-live.js')) }}" defer></script>
-@endpush

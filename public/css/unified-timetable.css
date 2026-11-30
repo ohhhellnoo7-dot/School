@@ -516,3 +516,5 @@
 .weekend-timetable .shared-lesson + .shared-lesson { margin-top: 5px; }
 :root:root:root:root .timetable-workspace .weekend-timetable .shared-lesson { height: auto; }
 @media print { .timetable-workspace .shared-timetable.weekend-timetable { min-width: 0; } }
+#teacher-slot-dialog { width: min(42rem, calc(100% - 2rem)); max-height: 85vh; overflow: auto; color: var(--text-primary); background: var(--surface); }
+#teacher-slot-dialog::backdrop { background: #0e203866; }

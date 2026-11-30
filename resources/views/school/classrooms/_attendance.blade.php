@@ -43,7 +43,7 @@ $calendarDate = $attendanceMonth->setDay($day);
                     @php
 $records = collect(range(1, $attendanceMonth->daysInMonth))->map(fn ($day) => $classAttendance->get($attendanceClass->id.':'.$student->id.':'.$attendanceMonth->setDay($day)->toDateString()));
 @endphp
-                    <tr><td>{{ $loop->iteration }}</td><th scope="row" class="text-start"><div class="student-attendance-person">@include('school.partials.avatar', ['person' => $student, 'size' => 38])<span>{{ $student->name }}</span></div></th><td>
+                    <tr><td>{{ $loop->iteration }}</td><th scope="row" class="text-start"><div class="student-attendance-person">@include('school.partials.avatar', ['person' => $student, 'size' => 26])<span>{{ $student->name }}</span></div></th><td>
                         @php
                             $gender = strtolower($student->gender ?? '');
                             $genderLabel = in_array($gender, ['female', 'male'], true) ? ucfirst($gender) : 'Not specified';
@@ -54,7 +54,7 @@ $records = collect(range(1, $attendanceMonth->daysInMonth))->map(fn ($day) => $c
                         </span>
                     </td>
                         @foreach($records as $record)
-                            <td @class(['attendance-cell', 'attendance-cell-present' => $record?->status === 'present', 'attendance-cell-late' => $record?->status === 'late', 'attendance-cell-absent' => $record?->status === 'absent', 'attendance-cell-excused' => $record?->status === 'excused']) aria-label="{{ ucfirst($record?->status ?? 'Not recorded') }}" title="{{ ucfirst($record?->status ?? 'Not recorded') }}"><span @class(['fs-5 fw-bold' => in_array($record?->status, ['present', 'absent', 'late'], true)])>{{ ['present' => '✓', 'absent' => '✗', 'late' => 'L', 'excused' => 'E'][$record?->status] ?? '—' }}</span></td>
+                            <td @class(['attendance-cell', 'attendance-cell-present' => $record?->status === 'present', 'attendance-cell-late' => $record?->status === 'late', 'attendance-cell-absent' => $record?->status === 'absent', 'attendance-cell-excused' => $record?->status === 'excused']) aria-label="{{ ucfirst($record?->status ?? 'Not recorded') }}" title="{{ ucfirst($record?->status ?? 'Not recorded') }}"><span>{{ ['present' => '✓', 'absent' => '✗', 'late' => 'L', 'excused' => 'E'][$record?->status] ?? '—' }}</span></td>
                         @endforeach
                         <td>{{ $records->where('status', 'present')->count() }}</td><td>{{ $records->where('status', 'absent')->count() }}</td><td>{{ $records->where('status', 'late')->count() }}</td><td>{{ $records->where('status', 'excused')->count() }}</td>
                     </tr>
