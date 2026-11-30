@@ -518,3 +518,53 @@
 @media print { .timetable-workspace .shared-timetable.weekend-timetable { min-width: 0; } }
 #teacher-slot-dialog { width: min(42rem, calc(100% - 2rem)); max-height: 85vh; overflow: auto; color: var(--text-primary); background: var(--surface); }
 #teacher-slot-dialog::backdrop { background: #0e203866; }
+.teacher-replacement-dialog {
+    width: min(30rem, calc(100% - 2rem));
+    max-height: calc(100% - 2rem);
+    padding: 0;
+    overflow: auto;
+    border: 1px solid var(--border-color);
+    border-radius: 1.25rem;
+    color: var(--text-primary);
+    background: var(--surface);
+    box-shadow: 0 24px 64px #0e20384d;
+}
+.teacher-replacement-dialog::backdrop { background: #0e203875; }
+.teacher-replacement-header {
+    display: flex;
+    align-items: flex-start;
+    gap: .9rem;
+    padding: 1.3rem;
+    background: var(--surface-tint);
+    border-bottom: 1px solid var(--border-color);
+}
+.teacher-replacement-icon {
+    display: grid;
+    flex: 0 0 2.75rem;
+    height: 2.75rem;
+    place-items: center;
+    border-radius: .85rem;
+    color: var(--primary);
+    background: var(--surface);
+    font-size: 1.35rem;
+}
+.teacher-replacement-header h2 { margin: 0 0 .3rem; font-size: 1.2rem; font-weight: 750; }
+.teacher-replacement-header p { margin: 0; color: var(--text-secondary); font-size: .875rem; }
+.teacher-replacement-details { margin: 0; padding: .55rem 1.3rem; }
+.teacher-replacement-details > div {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    gap: .75rem;
+    padding: .65rem 0;
+}
+.teacher-replacement-details > div + div { border-top: 1px solid var(--border-color); }
+.teacher-replacement-details dt { color: var(--text-secondary); font-size: .85rem; font-weight: 500; }
+.teacher-replacement-details dd { margin: 0; font-size: .9rem; font-weight: 700; overflow-wrap: anywhere; }
+.teacher-replacement-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: .6rem;
+    padding: .9rem 1.3rem;
+    border-top: 1px solid var(--border-color);
+}

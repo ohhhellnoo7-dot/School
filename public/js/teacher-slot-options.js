@@ -1,7 +1,8 @@
 (() => {
     const dialog = document.getElementById('teacher-slot-dialog');
+    const confirmation = document.getElementById('teacher-replacement-dialog');
     const grid = document.getElementById('timetable-schedule');
-    if (!dialog || !grid) return;
+    if (!dialog || !confirmation || !grid) return;
 
     const subjects = dialog.querySelector('select');
     const heading = dialog.querySelector('[data-slot-heading]');
@@ -10,6 +11,8 @@
     let slot;
     let pending;
     let replacing = false;
+    let proposedReplacement;
+    let teacherName;
 
     function detail(parent, value, className = '') {
         const line = document.createElement('div');
@@ -18,9 +21,19 @@
         parent.append(line);
     }
 
-    async function replace(match, subject, button) {
-        if (replacing || !window.confirm(`Assign the selected teacher to all ${match.lessons.length} weekday ${subject} lesson(s) for ${match.class} in ${slot.year}?`)) return;
+    function confirmReplacement(match, subject, button) {
+        if (replacing) return;
+        proposedReplacement = { match, button };
+        const details = {
+            teacher: teacherName, class: match.class, subject, year: slot.year, count: match.lessons.length,
+        };
+        for (const [field, value] of Object.entries(details)) {
+            confirmation.querySelector(`[data-replacement-${field}]`).textContent = value;
+        }
+        confirmation.showModal();
+    }
 
+    async function replace({ match, button }) {
         replacing = true;
         button.disabled = true;
         subjects.disabled = true;
@@ -76,6 +89,7 @@
             }
 
             if (!subject) {
+                teacherName = data.teacher;
                 heading.textContent = `${data.teacher} · ${slot.day}, ${slot.start}–${slot.end}`;
                 subjects.replaceChildren(new Option('Choose a subject', ''),
                     ...data.subjects.map(name => new Option(name, name)));
@@ -106,7 +120,7 @@
                         button.type = 'button';
                         button.className = 'btn btn-sm btn-outline-primary mt-2';
                         button.textContent = 'Replace teacher';
-                        button.addEventListener('click', () => replace(match, subject, button));
+                        button.addEventListener('click', () => confirmReplacement(match, subject, button));
                         item.append(button);
                     }
                 } else {
@@ -134,4 +148,13 @@
     grid.addEventListener('click', event => open(event.target.closest('[data-teacher-slot]')));
     subjects.addEventListener('change', () => load(subjects.value));
     dialog.addEventListener('close', () => pending?.abort());
+    confirmation.querySelector('form').addEventListener('submit', event => {
+        if (event.submitter?.value !== 'replace') return;
+        event.preventDefault();
+        confirmation.close();
+        replace(proposedReplacement);
+    });
+    confirmation.addEventListener('close', () => {
+        proposedReplacement = null;
+    });
 })();

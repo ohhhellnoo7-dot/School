@@ -38,6 +38,28 @@
         <p class="small text-secondary mt-3" data-slot-status role="status"></p>
         <ul class="list-group" data-slot-results></ul>
     </dialog>
+    <dialog id="teacher-replacement-dialog" class="teacher-replacement-dialog" aria-labelledby="teacher-replacement-title" aria-describedby="teacher-replacement-description">
+        <form method="dialog">
+            <header class="teacher-replacement-header">
+                <span class="teacher-replacement-icon"><i class="bi bi-person-check" aria-hidden="true"></i></span>
+                <div>
+                    <h2 id="teacher-replacement-title">{{ __('Replace teacher') }}</h2>
+                    <p id="teacher-replacement-description">{{ __('Review the new assignment before updating the timetable.') }}</p>
+                </div>
+            </header>
+            <dl class="teacher-replacement-details">
+                <div><dt>{{ __('New teacher') }}</dt><dd data-replacement-teacher></dd></div>
+                <div><dt>{{ __('Class') }}</dt><dd data-replacement-class></dd></div>
+                <div><dt>{{ __('Subject') }}</dt><dd data-replacement-subject></dd></div>
+                <div><dt>{{ __('Academic year') }}</dt><dd data-replacement-year></dd></div>
+                <div><dt>{{ __('Weekday lessons to update') }}</dt><dd data-replacement-count></dd></div>
+            </dl>
+            <footer class="teacher-replacement-actions">
+                <button type="submit" value="cancel" class="btn btn-outline-secondary" autofocus>{{ __('Cancel') }}</button>
+                <button type="submit" value="replace" class="btn btn-primary">{{ __('Confirm replacement') }}</button>
+            </footer>
+        </form>
+    </dialog>
 @endif
 </div>
 @endsection
