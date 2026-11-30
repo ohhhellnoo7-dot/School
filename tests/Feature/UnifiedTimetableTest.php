@@ -25,7 +25,9 @@ class UnifiedTimetableTest extends TestCase
         $url = fn (array $extra = []) => route('timetables.teacher-slot-options', $extra + $slot);
         $this->actingAs($f['admin'])->get(route('timetables.index', [
             'view' => 'teachers', 'teacher' => $slot['teacher'], 'academic_year' => $slot['academic_year'],
-        ]))->assertOk()->assertSee('data-teacher-slot="'.$slot['teacher'].'"', false);
+        ]))->assertOk()->assertSee('data-teacher-slot="'.$slot['teacher'].'"', false)
+            ->assertSee($f['primary']->name.' · Mathematics')
+            ->assertSee($f['substitute']->name.' · No subject assigned');
         $this->getJson($url())->assertOk()->assertJsonPath('subjects', ['English', 'Mathematics']);
         $this->getJson($url(['subject' => 'Mathematics']))->assertOk()->assertJsonCount(2, 'classes')
             ->assertJsonPath('classes.0.scheduled', true)->assertJsonPath('classes.0.teachers', [$f['primary']->name])

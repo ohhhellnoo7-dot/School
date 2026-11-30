@@ -124,6 +124,7 @@ class UnifiedTimetableController extends Controller
             ? ($teachers->firstWhere('id', $selected)?->program ?? $teacherProgram)
             : $timetableProgram;
         $weeklyTeachingMinutes = null;
+        $khmerTeacherSubjects = collect();
         if ($scheduleProgram) {
             $configuredSessions = \App\Support\ProgramSessions::for($scheduleProgram);
             $periods = array_values(array_filter($periods, function ($period) use ($configuredSessions) {
@@ -132,6 +133,22 @@ class UnifiedTimetableController extends Controller
             }));
         }
         if ($view === 'teachers') {
+            $khmerTeacherIds = $teachers->where('program', 'Khmer')->modelKeys();
+            if ($khmerTeacherIds) {
+                $khmerTeacherSubjects = Schedule::forAcademicYear($academicYear)
+                    ->whereIn('teacher_id', $khmerTeacherIds)
+                    ->whereNotNull('subject_id')
+                    ->with('subject:id,name')
+                    ->get(['teacher_id', 'subject_id'])
+                    ->groupBy('teacher_id')
+                    ->map(fn ($entries) => $entries->pluck('subject.name')->filter()->unique()->sort()->join(', '))
+                    ->filter();
+                $unlistedTeacherIds = array_diff($khmerTeacherIds, $khmerTeacherSubjects->keys()->all());
+                $khmerTeacherSubjects = $khmerTeacherSubjects->union(
+                    Subject::forTeaching()->whereIn('teacher_id', $unlistedTeacherIds)->get(['teacher_id', 'name'])
+                        ->groupBy('teacher_id')->map(fn ($subjects) => $subjects->pluck('name')->unique()->sort()->join(', '))
+                );
+            }
             $selectedTeacher = $teachers->firstWhere('id', $selected);
             if ($selectedTeacher) {
                 $weeklyTeachingMinutes = Schedule::forAcademicYear($academicYear)
@@ -210,7 +227,7 @@ class UnifiedTimetableController extends Controller
             ];
         }
 
-        return compact('subjectSearch', 'subjectChoices', 'programs', 'timetableProgram', 'view', 'classes', 'teachers', 'rooms', 'selected', 'lessons', 'periods', 'breaks','roomIssues','curriculum','academicYear','studentClasses','teacherProgram','teacherSession','availableTeacherSessions','teacherId', 'parentSchedule', 'weeklyTeachingMinutes') + $grid;
+        return compact('subjectSearch', 'subjectChoices', 'programs', 'timetableProgram', 'view', 'classes', 'teachers', 'rooms', 'selected', 'lessons', 'periods', 'breaks','roomIssues','curriculum','academicYear','studentClasses','teacherProgram','teacherSession','availableTeacherSessions','teacherId', 'parentSchedule', 'weeklyTeachingMinutes', 'khmerTeacherSubjects') + $grid;
     }
 
     public function index(Request $request)
