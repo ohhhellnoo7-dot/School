@@ -11,9 +11,12 @@
     const progress = confirmation.querySelector('[data-replacement-progress]');
     const progressTitle = confirmation.querySelector('[data-replacement-progress-title]');
     const progressMessage = confirmation.querySelector('[data-replacement-progress-message]');
-    const replacementError = confirmation.querySelector('[data-replacement-error]');
     const confirmationDetails = confirmation.querySelector('.teacher-replacement-details');
     const confirmationActions = confirmation.querySelector('.teacher-replacement-actions');
+    const confirmButton = confirmationActions.querySelector('[value="replace"]');
+    const closeReplacement = confirmation.querySelector('[data-replacement-close]');
+    const recovery = confirmation.querySelector('[data-replacement-recovery]');
+    const progressTrack = confirmation.querySelector('[data-replacement-track]');
     let slot;
     let pending;
     let replacing = false;
@@ -53,7 +56,12 @@
 
     function confirmReplacement(match, subject, button) {
         if (replacing) return;
-        replacementError.hidden = true;
+        progress.hidden = true;
+        recovery.hidden = true;
+        confirmationDetails.hidden = false;
+        confirmationActions.hidden = false;
+        confirmButton.hidden = false;
+        closeReplacement.disabled = false;
         proposedReplacement = { match, button };
         const currentTeacher = confirmation.querySelector('[data-replacement-current]');
         currentTeacher.replaceChildren();
@@ -76,16 +84,55 @@
         confirmation.showModal();
     }
 
+    function showProgress(state, title, message) {
+        progress.dataset.state = state;
+        progressTitle.textContent = title;
+        progressMessage.textContent = message;
+        progressTrack.hidden = state === 'error';
+        if (state === 'saved') {
+            progressTrack.setAttribute('aria-valuenow', '100');
+        } else {
+            progressTrack.removeAttribute('aria-valuenow');
+        }
+        progressTrack.setAttribute('aria-busy', String(replacing));
+        confirmationDetails.hidden = true;
+        confirmationActions.hidden = true;
+        recovery.hidden = true;
+        progress.hidden = false;
+        closeReplacement.disabled = replacing;
+        progressTitle.focus();
+    }
+
+    async function refreshTimetable() {
+        replacing = true;
+        showProgress('refreshing', 'Refreshing Timetable…', 'The replacement was saved. Loading the updated schedule.');
+        const refreshed = await new Promise(resolve => grid.dispatchEvent(new CustomEvent('teacher-replacement-refresh', {
+            detail: { resolve },
+        })));
+        if (refreshed) {
+            showProgress('saved', 'Replacement Saved Successfully!', 'The teacher assignment and timetable have been updated successfully.');
+            window.setTimeout(() => {
+                replacing = false;
+                confirmation.close();
+                dialog.close();
+                grid.querySelector('.timetable-filters select[name="teacher"]')?.focus();
+            }, 1250);
+            return;
+        }
+        replacing = false;
+        showProgress('error', 'Timetable Refresh Failed', 'The replacement was saved. Retry to load the updated timetable.');
+        recovery.hidden = false;
+        recovery.querySelector('[value="refresh"]').focus();
+    }
+
     async function replace({ match, button }) {
         const request = new AbortController();
         const timeout = window.setTimeout(() => request.abort(), 5 * 60 * 1000);
         replacing = true;
         button.disabled = true;
-        replacementError.hidden = true;
-        confirmationDetails.hidden = true;
-        confirmationActions.hidden = true;
-        progress.hidden = false;
-        progressTitle.focus();
+        showProgress('saving', 'Updating Timetable…', 'Checking the schedule and saving the new assignment.');
+        let errorMessage;
+        let safeToRetry = false;
         try {
             const response = await fetch(match.replacement.url, {
                 method: 'PUT',
@@ -100,16 +147,14 @@
                 }),
             });
             const data = await response.json();
-            if (response.ok) {
-                progress.classList.add('is-saved');
-                progressTitle.textContent = 'Replacement saved';
-                progressMessage.textContent = 'Refreshing the timetable…';
-                window.setTimeout(() => window.location.reload(), 850);
+            if (response.ok && Number.isInteger(data.updated)) {
+                refreshTimetable();
                 return;
             }
-            replacementError.textContent = Object.values(data.errors ?? {}).flat()[0] || data.message || 'Could not replace the teacher.';
+            safeToRetry = response.status === 422;
+            errorMessage = Object.values(data.errors ?? {}).flat()[0] || data.message || 'Could not replace the teacher.';
         } catch {
-            replacementError.textContent = request.signal.aborted
+            errorMessage = request.signal.aborted
                 ? 'The server took more than five minutes to respond. Reload the timetable to check whether the change was saved.'
                 : 'Could not confirm the replacement. Reload the timetable to check the assignment.';
         } finally {
@@ -117,10 +162,9 @@
         }
         replacing = false;
         button.disabled = false;
-        progress.hidden = true;
-        confirmationDetails.hidden = false;
+        showProgress('error', 'Replacement Could Not Be Confirmed', errorMessage);
         confirmationActions.hidden = false;
-        replacementError.hidden = false;
+        confirmButton.hidden = !safeToRetry;
         confirmationActions.querySelector('[value="cancel"]').focus();
     }
 
@@ -214,6 +258,11 @@
             event.preventDefault();
             return;
         }
+        if (event.submitter?.value === 'refresh') {
+            event.preventDefault();
+            refreshTimetable();
+            return;
+        }
         if (event.submitter?.value !== 'replace') return;
         event.preventDefault();
         replace(proposedReplacement);
@@ -222,6 +271,7 @@
         if (replacing) event.preventDefault();
     });
     confirmation.addEventListener('close', () => {
+        if (!recovery.hidden) dialog.close();
         proposedReplacement = null;
     });
 })();

@@ -41,11 +41,16 @@
     <dialog id="teacher-replacement-dialog" class="teacher-replacement-dialog" aria-labelledby="teacher-replacement-title" aria-describedby="teacher-replacement-description">
         <form method="dialog">
             <header class="teacher-replacement-header">
-                <span class="teacher-replacement-icon"><i class="bi bi-person-check" aria-hidden="true"></i></span>
+                <span class="teacher-replacement-icon">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="7" r="3"/><path d="M2 20v-2a4 4 0 0 1 4-4h4m5-8h7m-3-3 3 3-3 3m3 7h-7m3-3-3 3 3 3"/></svg>
+                </span>
                 <div>
-                    <h2 id="teacher-replacement-title">{{ __('Replace teacher') }}</h2>
+                    <h2 id="teacher-replacement-title">{{ __('Replace Teacher') }}</h2>
                     <p id="teacher-replacement-description">{{ __('Review the new assignment before updating the timetable.') }}</p>
                 </div>
+                <button type="submit" value="cancel" class="teacher-replacement-close" data-replacement-close aria-label="{{ __('Close') }}">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m18 6-12 12M6 6l12 12"/></svg>
+                </button>
             </header>
             <dl class="teacher-replacement-details">
                 <div><dt>{{ __('Current teacher(s)') }}</dt><dd data-replacement-current data-unassigned="{{ __('No teacher assigned') }}"></dd></div>
@@ -56,14 +61,39 @@
                 <div><dt>{{ __('Weekday lessons to update') }}</dt><dd data-replacement-count></dd></div>
             </dl>
             <section class="teacher-replacement-progress" data-replacement-progress hidden>
-                <div class="teacher-replacement-orbit" aria-hidden="true"><i class="bi bi-calendar-check"></i></div>
-                <h3 data-replacement-progress-title tabindex="-1">{{ __('Saving replacement') }}</h3>
-                <p role="status" data-replacement-progress-message>{{ __('Checking the schedule and saving the new assignment.') }}</p>
+                <div class="teacher-replacement-scene" aria-hidden="true">
+                    <img src="{{ asset('images/teacher-replacement-desk.webp') }}" width="1200" height="800" decoding="async" alt="">
+                    <div class="teacher-replacement-scene-motion"><span></span><span></span><span></span></div>
+                    <div class="teacher-replacement-platform">
+                        <svg class="teacher-replacement-ring" viewBox="0 0 260 260">
+                            <defs><linearGradient id="teacher-replacement-ring-gradient"><stop offset="0"/><stop offset="1"/></linearGradient></defs>
+                            <circle cx="130" cy="130" r="122"/>
+                            <circle cx="130" cy="130" r="122" pathLength="100"/>
+                        </svg>
+                    </div>
+                    <div class="teacher-replacement-swap">
+                        <svg viewBox="0 0 180 104" fill="none" aria-hidden="true">
+                            <path class="swap-arrow swap-from" d="M59 24c14-17 48-21 65-4m-4-13 4 13-14 1"/>
+                            <path class="swap-arrow swap-to" d="M121 80c-14 17-48 21-65 4m4 13-4-13 14-1"/>
+                            <g class="swap-from"><circle class="swap-disc" cx="38" cy="52" r="31"/><circle cx="38" cy="44" r="8"/><path d="M23 66c0-8 6-13 15-13s15 5 15 13v4H23Z"/></g>
+                            <g class="swap-to"><circle class="swap-disc" cx="142" cy="52" r="31"/><circle cx="142" cy="44" r="8"/><path d="M127 66c0-8 6-13 15-13s15 5 15 13v4h-30Z"/></g>
+                        </svg>
+                    </div>
+                    <div class="teacher-replacement-feedback"><i class="bi bi-check-lg"></i><i class="bi bi-exclamation-triangle"></i></div>
+                </div>
+                <div class="teacher-replacement-progress-copy">
+                    <h3 data-replacement-progress-title tabindex="-1">{{ __('Updating Timetable…') }}</h3>
+                    <p role="status" data-replacement-progress-message></p>
+                    <div class="teacher-replacement-track" data-replacement-track role="progressbar" aria-label="{{ __('Updating timetable') }}"><span></span></div>
+                </div>
             </section>
-            <p class="teacher-replacement-error" data-replacement-error role="alert" hidden></p>
             <footer class="teacher-replacement-actions">
                 <button type="submit" value="cancel" class="btn btn-outline-secondary" autofocus>{{ __('Cancel') }}</button>
                 <button type="submit" value="replace" class="btn btn-primary">{{ __('Confirm replacement') }}</button>
+            </footer>
+            <footer class="teacher-replacement-actions" data-replacement-recovery hidden>
+                <button type="submit" value="cancel" class="btn btn-outline-secondary">{{ __('Close') }}</button>
+                <button type="submit" value="refresh" class="btn btn-primary">{{ __('Retry refresh') }}</button>
             </footer>
         </form>
     </dialog>
@@ -83,10 +113,11 @@
     let pending;
     let refresh;
 
-    async function loadSchedule(url, field) {
+    async function loadSchedule(url, field, timeoutMs) {
         pending?.abort();
         refresh?.abort();
         const request = new AbortController();
+        const timeout = timeoutMs && window.setTimeout(() => request.abort(), timeoutMs);
         pending = request;
         schedule.setAttribute('aria-busy', 'true');
         status.textContent = '';
@@ -101,7 +132,7 @@
             });
             if (!response.ok) throw new Error();
             const { html } = await response.json();
-            if (request.signal.aborted) return;
+            if (request.signal.aborted) return false;
 
             const restoreFocus = field && document.activeElement === field;
             const filterSelector = field?.form?.matches('[data-parent-cohort]') ? '[data-parent-cohort]' : '.timetable-filters';
@@ -109,17 +140,24 @@
             history.replaceState(history.state, '', url);
             if (restoreFocus) schedule.querySelector(filterSelector)?.elements.namedItem(field.name)?.focus();
             syncDisplay();
+            return true;
         } catch (error) {
             if (!request.signal.aborted) {
                 status.textContent = @json(__('Could not load the schedule. Change a filter to try again.'));
             }
+            return false;
         } finally {
+            window.clearTimeout(timeout);
             if (pending === request) {
                 pending = null;
                 schedule.removeAttribute('aria-busy');
             }
         }
     }
+
+    schedule.addEventListener('teacher-replacement-refresh', event => {
+        event.detail.resolve(loadSchedule(new URL(window.location.href), null, 30000));
+    });
 
     function applyFilters(form, field) {
         if (!form.reportValidity()) return;
