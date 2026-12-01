@@ -315,13 +315,17 @@
 .payroll-register .salary-table { margin-bottom: 0; font-variant-numeric: tabular-nums; }
 .payroll-register .salary-table td { font-size: .875rem; }
 .payroll-register .salary-table td:first-child { min-width: 0; }
-.payroll-register .salary-table td:nth-child(2) { min-width: 11rem; }
+.payroll-register .salary-table td:nth-child(2) { min-width: 8rem; }
+.payroll-register .payroll-person > div { min-width: 0; overflow-wrap: anywhere; }
+.payroll-register .payroll-avatar { flex-shrink: 0; }
+.payroll-register .payroll-net { display: inline-block; }
+.payroll-register .payroll-full-salary { display: block; margin-top: .2rem; }
 .payroll-register .salary-table td > .payroll-net { color: var(--payroll-accent); font-size: inherit; }
 .payroll-register .salary-table td small { color: var(--payroll-muted); font-size: .8125rem; }
 .payroll-count-grid {
     display: grid;
     grid-template-columns: repeat(2, max-content);
-    gap: .2rem .65rem;
+    gap: .2rem .45rem;
     font-size: .8125rem;
     white-space: nowrap;
 }
@@ -330,7 +334,7 @@
 .payroll-register .salary-table .text-secondary { color: var(--payroll-muted) !important; }
 .payroll-register .salary-table .status-badge.paid { background: var(--success-soft); color: var(--success); }
 .payroll-register .salary-table .status-badge.pending { background: var(--warning-soft); color: var(--warning); }
-.payroll-register .salary-table td:last-child { white-space: nowrap; }
+.payroll-register .salary-table td:last-child .btn { white-space: normal; }
 .payroll-register .table-responsive:focus-visible { outline-offset: -2px; }
 .payroll-person { display: flex; align-items: center; gap: .6rem; }
 .payroll-person small { display: block; }
@@ -466,8 +470,8 @@
 .payroll-page .payroll-register-heading .form-control { min-height: 2.1rem; border-radius: 999px; }
 .payroll-register-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem; margin-inline-start: auto; }
 .payroll-register .table-responsive { margin-inline: .55rem; }
-.payroll-register .salary-table th { background: color-mix(in srgb, var(--payroll-accent) 16%, var(--surface)); color: var(--payroll-ink); }
-.payroll-register .salary-table td { padding: .7rem .65rem !important; border-bottom-color: var(--payroll-border); }
+.payroll-register .salary-table th { padding: .55rem .4rem; white-space: normal; line-height: 1.25; background: color-mix(in srgb, var(--payroll-accent) 16%, var(--surface)); color: var(--payroll-ink); }
+.payroll-register .salary-table td { padding: .65rem .4rem !important; border-bottom-color: var(--payroll-border); }
 .payroll-register .salary-table :is(.payroll-increase, .payroll-deduction) { white-space: nowrap; }
 .payroll-register .salary-table .payroll-increase { color: var(--success); }
 .payroll-register .salary-table .payroll-deduction { color: var(--danger); }

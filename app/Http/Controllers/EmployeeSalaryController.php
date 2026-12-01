@@ -98,16 +98,29 @@ class EmployeeSalaryController extends Controller
         $withdrawal = $request->boolean('withdrawal');
         abort_if($withdrawal && !$payday, 403);
         $request->validate(['search' => 'nullable|string|max:255', 'export' => 'nullable|in:csv']);
+        $search = mb_strtolower(trim((string) $request->input('search')));
+        $exporting = $request->input('export') === 'csv';
+        $earlyPayments = app(EmployeeSalaryAdvances::class)->earlyPaymentsForPayroll($month);
         $teacherPopulation = User::where('role', 'teacher');
         $teacherQuery = (clone $teacherPopulation)
-            ->when(!$withdrawal && $request->filled('search'), fn ($q) => $q->where(fn ($q) => $q
-                ->whereRaw('LOWER(name) LIKE ?', [mb_strtolower($request->search).'%'])
-                ->orWhere('profile_number', 'like', '%'.$request->search.'%')))
-            ->orderBy('name')->orderBy('id');
-        $exporting = $request->input('export') === 'csv';
+            ->when($search !== '', fn ($q) => $q->where(fn ($q) => $q
+                ->whereRaw('LOWER(name) LIKE ?', ['%'.$search.'%'])
+                ->orWhereRaw('LOWER(profile_number) LIKE ?', ['%'.$search.'%'])));
+
+        if (!$exporting) {
+            $recordedPayment = EmployeeSalaryPayment::selectRaw('1')
+                ->whereColumn('teacher_id', 'users.id')->whereDate('salary_month', $month);
+            $earlyIds = $earlyPayments->keys()->all();
+            $earlyMatch = $earlyIds ? ' OR users.id IN ('.implode(', ', array_fill(0, count($earlyIds), '?')).')' : '';
+            $teacherQuery->orderByRaw(
+                'CASE WHEN EXISTS ('.$recordedPayment->toSql().')'.$earlyMatch.' THEN 1 ELSE 0 END',
+                [...$recordedPayment->getBindings(), ...$earlyIds],
+            );
+        }
+
+        $teacherQuery->orderBy('name')->orderBy('id');
         $teachers = $exporting ? $teacherQuery->get() : $teacherQuery
             ->paginate($withdrawal ? max(1, $teacherPopulation->count()) : 20, page: $withdrawal ? 1 : null)->withQueryString();
-        $earlyPayments = app(EmployeeSalaryAdvances::class)->earlyPaymentsForPayroll($month);
         $rows = $this->payrollRows($exporting ? $teachers : $teachers->getCollection(), $month, $calculator, $teaching, $earlyPayments);
 
         if ($exporting) {
@@ -163,7 +176,7 @@ class EmployeeSalaryController extends Controller
         ]);
     }
 
-    public function paydaySalaryTotal(): ?int
+    public function paydaySalaryTotals(): ?array
     {
         $month = today();
         if ($month->day !== 1 || $month->lt(EmployeeSalaryDeductions::FIRST_CARRY_FORWARD_MONTH)) {
@@ -176,9 +189,10 @@ class EmployeeSalaryController extends Controller
             app(TeacherManagementService::class), $earlyPayments,
         );
 
-        return $rows->reject('paid_early')->whereNull('payment')->sum('salary.total_cents')
-            + $rows->sum('payment.total_cents')
-            + $earlyPayments->sum();
+        $remaining = $rows->reject('paid_early')->whereNull('payment')->sum('salary.total_cents');
+        $paid = $rows->sum('payment.total_cents') + $earlyPayments->sum();
+
+        return ['total' => $remaining + $paid, 'paid' => $paid, 'remaining' => $remaining];
     }
 
     private function payrollRows(\Illuminate\Database\Eloquent\Collection $teachers, Carbon $month, EmployeeSalaryCalculator $calculator, TeacherManagementService $teaching, \Illuminate\Support\Collection $earlyPayments): \Illuminate\Support\Collection
@@ -260,6 +274,8 @@ class EmployeeSalaryController extends Controller
         $year = [$month->copy()->startOfYear()->toDateString(), $month->copy()->endOfYear()->toDateString()];
         $teacherOptions = User::where('role', 'teacher')->orderBy('name')->orderBy('id')->get(['id', 'name', 'profile_number']);
         $search = mb_strtolower(trim($filters['search'] ?? ''));
+        $latestPayment = EmployeeSalaryPayment::select('id')->whereColumn('teacher_id', 'users.id')
+            ->whereDate('salary_month', $month)->orderByDesc('id')->limit(1);
         $teachers = AttendanceSession::teachers(User::where('role', 'teacher'), $filters['session'])
             ->when($filters['report'] === 'weekend', function ($query) use ($month, $calculator) {
                 $query->where(function ($teachers) use ($month, $calculator) {
@@ -285,6 +301,10 @@ class EmployeeSalaryController extends Controller
             ->when($filters['teacher'] ?? null, fn ($query, $teacherId) => $query->whereKey($teacherId))
             ->when($filters['program'] ?? null, fn ($query, $program) => $query->where('program', $program))
             ->when($search !== '', fn ($query) => $query->whereRaw('LOWER(name) LIKE ?', ['%'.$search.'%']))
+            ->when($filters['report'] !== 'leave', fn ($query) => $query->orderByRaw(
+                'COALESCE(('.$latestPayment->toSql().'), 0) DESC',
+                $latestPayment->getBindings(),
+            ))
             ->orderBy('name')->orderBy('id')->paginate(25)->withQueryString();
         $ids = $teachers->modelKeys();
         $profiles = EmployeeSalaryProfile::whereIn('teacher_id', $ids)->get()->keyBy('teacher_id');
@@ -605,6 +625,10 @@ class EmployeeSalaryController extends Controller
             \App\Models\TemporaryClassStudy::whereKey($coverage->modelKeys())->update(['salary_payment_id' => $payment->id]);
             $advanceService->recover($advances, $salary['advance_cents']);
         });
+
+        if ($payday && $request->expectsJson()) {
+            return response()->json(['status' => __('Paid'), 'message' => __('Salary payment recorded.')]);
+        }
 
         return back()->with('success', 'Salary payment recorded.');
     }

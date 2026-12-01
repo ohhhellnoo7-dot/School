@@ -1,15 +1,25 @@
 document.querySelectorAll('[data-salary-search]').forEach((form) => {
     let timer;
     let controller;
-    const update = async () => {
+    const paymentsInProgress = new Set();
+    const results = document.getElementById('salary-search-results');
+    const update = async (afterPayment = false) => {
         clearTimeout(timer);
         controller?.abort();
         controller = new AbortController();
         const signal = controller.signal;
         const url = new URL(form.action || window.location.href);
         url.search = new URLSearchParams(new FormData(form)).toString();
-        const results = document.getElementById('salary-search-results');
-        results.setAttribute('aria-busy', 'true');
+        if (afterPayment) {
+            const current = new URL(window.location.href);
+            if (current.searchParams.has('page') && ['month', 'search', 'withdrawal'].every(
+                key => (current.searchParams.get(key) ?? form.elements.namedItem(key)?.defaultValue ?? '') === (url.searchParams.get(key) ?? ''),
+            )) {
+                url.searchParams.set('page', current.searchParams.get('page'));
+            }
+        } else {
+            results.setAttribute('aria-busy', 'true');
+        }
         try {
             const response = await fetch(url, { signal, headers: { 'X-Requested-With': 'XMLHttpRequest' } });
             if (!response.ok) throw new Error('Search failed');
@@ -17,8 +27,14 @@ document.querySelectorAll('[data-salary-search]').forEach((form) => {
             const replacement = documentResult.getElementById('salary-search-results');
             if (!replacement) throw new Error('Search results unavailable');
             if (signal.aborted) return;
+            const scrollLeft = results.querySelector('.table-responsive')?.scrollLeft ?? 0;
+            const scrollY = window.scrollY;
             results.innerHTML = replacement.innerHTML;
-            document.getElementById('payday-withdrawal')?.remove();
+            results.querySelectorAll('form[data-payroll-pay]').forEach(paymentForm => {
+                if (paymentsInProgress.has(paymentForm.action)) {
+                    paymentForm.querySelector('button[type="submit"]').disabled = true;
+                }
+            });
             for (const id of ['salary-teacher-count', 'salary-payroll-month', 'salary-payroll-metrics', 'salary-payroll-overview', 'salary-monthly-attendance', 'salary-export', 'salary-weekend-calendar']) {
                 const current = document.getElementById(id);
                 const updated = documentResult.getElementById(id);
@@ -33,19 +49,84 @@ document.querySelectorAll('[data-salary-search]').forEach((form) => {
                 automaticDays.parentElement.dispatchEvent(new Event('input'));
             }
             window.history.replaceState({}, '', url);
+            if (afterPayment) {
+                results.querySelector('.table-responsive').scrollLeft = scrollLeft;
+                window.scrollTo({top: scrollY, behavior: 'instant'});
+            }
         } catch (error) {
-            if (error.name !== 'AbortError') window.location.assign(url);
+            if (error.name !== 'AbortError' && !afterPayment) window.location.assign(url);
         } finally {
             if (!signal.aborted) results.removeAttribute('aria-busy');
         }
     };
+    results.addEventListener('submit', async event => {
+        const paymentForm = event.target.closest('form[data-payroll-pay]');
+        if (!paymentForm || event.defaultPrevented) return;
+        event.preventDefault();
+        const action = paymentForm.action;
+        if (paymentsInProgress.has(action)) return;
+
+        paymentsInProgress.add(action);
+        paymentForm.querySelector('button[type="submit"]').disabled = true;
+        paymentForm.querySelector('[role="alert"]')?.remove();
+        const currentPaymentForm = () => [...results.querySelectorAll('form[data-payroll-pay]')].find(
+            candidate => candidate.action === action && candidate.elements.month.value === paymentForm.elements.month.value,
+        );
+        try {
+            const response = await fetch(action, {
+                method: 'POST',
+                body: new FormData(paymentForm),
+                headers: {Accept: 'application/json'},
+            });
+            const data = await response.json().catch(() => ({}));
+            if (!response.ok || !data.status) {
+                throw new Error(Object.values(data.errors ?? {}).flat()[0] ?? data.message ?? '');
+            }
+            const current = currentPaymentForm();
+            if (current) {
+                const badge = current.parentElement.querySelector('.status-badge');
+                badge.textContent = data.status;
+                badge.classList.replace('pending', 'paid');
+                const row = current.closest('tr');
+                const body = row.parentElement;
+                const firstNumber = Number(body.querySelector('.payroll-row-number').textContent);
+                current.remove();
+                body.append(row);
+                body.querySelectorAll('.payroll-row-number').forEach((number, index) => {
+                    number.textContent = firstNumber + index;
+                });
+            }
+            if ('BroadcastChannel' in window) {
+                const channel = new BroadcastChannel('teacher-payroll-payments');
+                channel.postMessage(paymentForm.elements.month.value);
+                channel.close();
+            }
+            await update(true);
+        } catch (error) {
+            const current = currentPaymentForm();
+            if (current) {
+                const message = document.createElement('small');
+                message.className = 'd-block text-danger mt-1';
+                message.setAttribute('role', 'alert');
+                message.textContent = error.message || 'Could not record payment. Check the payment status before trying again.';
+                current.append(message);
+            }
+        } finally {
+            paymentsInProgress.delete(action);
+            const button = currentPaymentForm()?.querySelector('button[type="submit"]');
+            if (button) button.disabled = false;
+        }
+    });
     form.addEventListener('submit', (event) => { event.preventDefault(); update(); });
     form.querySelector('[name="search"]').addEventListener('input', () => {
         clearTimeout(timer);
         controller?.abort();
         timer = setTimeout(update, 300);
     });
-    form.querySelectorAll('input[type="month"], input[type="date"]').forEach((input) => input.addEventListener('change', update));
+    form.querySelectorAll('input[type="month"], input[type="date"]').forEach((input) => input.addEventListener('change', () => {
+        form.querySelector('[name="withdrawal"]')?.remove();
+        update();
+    }));
 });
 
 document.querySelectorAll('#salary-rates-dialog').forEach((dialog) => {

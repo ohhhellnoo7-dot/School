@@ -71,6 +71,9 @@
             </div>
         </div>
         <form class="payroll-filters" method="get" role="search" aria-label="Search teacher payroll" data-salary-search>
+            @if(request()->boolean('withdrawal'))
+                <input type="hidden" name="withdrawal" value="1">
+            @endif
             <div>
                 <label class="form-label" for="salary-month">Salary month</label>
                 <input class="form-control" id="salary-month" name="month" type="month" value="{{ $month->format('Y-m') }}">
@@ -93,7 +96,7 @@
     @forelse($rows as $row)
         <tr><td><span class="payroll-row-number">{{ $teachers->firstItem() + $loop->index }}</span></td><td><div class="payroll-person">
             @include('school.partials.avatar', ['person' => $row['teacher'], 'avatarClass' => 'payroll-avatar', 'teacherIcon' => true])
-            <div><strong>{{ $row['teacher']->name }}</strong><small>{{ $row['teacher']->profile_number ?: $row['teacher']->email }}</small></div>
+            <div><strong>{{ $row['teacher']->name }}</strong></div>
         </div></td><td>
             @if($row['profile'])
                 <div class="payroll-count-grid">
@@ -121,10 +124,10 @@
         <td class="text-nowrap">
             <strong class="payroll-net">{{ $row['salary'] ? '$'.\App\Support\Money::decimal($row['salary']['total_cents']) : '—' }}</strong>
             @if($row['salary'] && $row['full_salary_cents'] !== null)
-                <span class="text-secondary" title="Full monthly salary before raises and deductions">/ ${{ \App\Support\Money::decimal($row['full_salary_cents']) }}</span>
+                <span class="payroll-full-salary text-secondary" title="Full monthly salary before raises and deductions">/ ${{ \App\Support\Money::decimal($row['full_salary_cents']) }}</span>
             @endif
             @if($row['salary']['combined_class_cents'] ?? 0)
-                <small class="d-block text-secondary">{{ __('Combined-class pay') }} +${{ \App\Support\Money::decimal($row['salary']['combined_class_cents']) }}</small>
+                <small class="d-block text-secondary text-wrap">{{ __('Combined-class pay') }} +${{ \App\Support\Money::decimal($row['salary']['combined_class_cents']) }}</small>
             @endif
         </td>
         @php($weekendNet = \App\Services\EmployeeSalaryDeductions::weekendNet(
@@ -136,10 +139,12 @@
         <td>
             @if($row['payment'] || $row['paid_early'])
                 <span class="status-badge paid">{{ $row['paid_early'] ? __('Paid early') : __('Paid') }}</span>
+            @elseif($row['profile'] && ($row['salary']['gross_cents'] ?? 0) === 0)
+                <span class="status-badge pending">{{ __('No pay due') }}</span>
             @else
                 <span class="status-badge pending">{{ $row['profile'] ? __('Not recorded') : __('Setup needed') }}</span>
-                @if($payday && ($row['salary']['gross_cents'] ?? 0) > 0)
-                    <form method="post" action="{{ route('employee-salaries.payday', $row['teacher']) }}" class="mt-2">
+                @if($payday && $row['profile'])
+                    <form method="post" action="{{ route('employee-salaries.payday', $row['teacher']) }}" class="mt-2" data-payroll-pay>
                         @csrf
                         <input type="hidden" name="month" value="{{ $month->format('Y-m') }}">
                         <input type="hidden" name="paid_on" value="{{ $month->toDateString() }}">

@@ -486,7 +486,7 @@ class DashboardController extends Controller
         $cashService = app(\App\Services\SchoolCashReport::class);
         $cashMonth = Carbon::parse($date)->startOfMonth();
         $salaryPaid = $cashService->salaryPaidForMonth($cashMonth);
-        $paydaySalaryTotal = $request->boolean('withdrawal') ? app(EmployeeSalaryController::class)->paydaySalaryTotal() : null;
+        $paydaySalaryTotals = $request->boolean('withdrawal') ? app(EmployeeSalaryController::class)->paydaySalaryTotals() : null;
         $pendingAdvanceCount = \App\Models\TeacherAdvanceRequest::pending()->count();
 
         if ($request->header('X-Expense-Live') === '1') {
@@ -495,7 +495,7 @@ class DashboardController extends Controller
                 'cashReport' => ['month' => $cashMonth, 'totals' => [$currency => $cashService->currencyTotals($cashMonth, $currency)]],
                 'pendingAdvanceCount' => $pendingAdvanceCount,
                 'salaryPaid' => $salaryPaid,
-                'paydaySalaryTotal' => $paydaySalaryTotal,
+                'paydaySalaryTotals' => $paydaySalaryTotals,
             ])->render().view('school.partials.reports-available-balance', [
                 'currency' => $currency,
                 'availableBalance' => $cashService->availableBalance($currency),
@@ -525,6 +525,6 @@ class DashboardController extends Controller
         $availableBalances = collect(['USD', 'KHR'])->mapWithKeys(fn ($currency) => [$currency => $cashService->availableBalance($currency)]);
         $cashReport = $cashService->month($date);
         $dailyExpenses = \App\Models\SchoolExpense::with('recorder')->whereDate('spent_on', $date)->latest('id')->get();
-        return view('school.reports', compact('classes', 'date', 'attendance', 'summary', 'studentsByProgram', 'reportDetails', 'reportYears', 'cashReport', 'dailyExpenses', 'pendingAdvanceCount', 'availableBalances', 'salaryPaid', 'paydaySalaryTotal'));
+        return view('school.reports', compact('classes', 'date', 'attendance', 'summary', 'studentsByProgram', 'reportDetails', 'reportYears', 'cashReport', 'dailyExpenses', 'pendingAdvanceCount', 'availableBalances', 'salaryPaid', 'paydaySalaryTotals'));
     }
 }

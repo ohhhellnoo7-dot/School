@@ -1,6 +1,7 @@
 (() => {
     const form = document.querySelector('[data-teacher-report-search]');
     if (!form) return;
+    const payments = 'BroadcastChannel' in window ? new BroadcastChannel('teacher-payroll-payments') : null;
 
     const status = document.querySelector('[data-teacher-report-status]');
     const refreshButton = document.querySelector('[data-refresh-teacher-reports]');
@@ -21,7 +22,6 @@
     bonusDialog.querySelector('[data-cancel-bonus-edit]').addEventListener('click', () => bonusDialog.close());
     let pending;
     let timer;
-    let lastRefresh = Date.now();
     const refreshInterval = 30000 + Math.random() * 5000;
 
     function selectReport(type) {
@@ -71,7 +71,6 @@
                 advanceBody.replaceWith(updatedAdvances);
                 updatedAdvances.scrollTop = scrollTop;
             }
-            lastRefresh = Date.now();
             if (background) {
                 const changed = current.innerHTML !== updated.innerHTML;
                 const canReplace = !current.contains(document.activeElement) && !bonusDialog.open;
@@ -149,11 +148,17 @@
     });
 
     refreshButton.addEventListener('click', () => update(true, true));
+    payments?.addEventListener('message', event => {
+        if (!document.hidden && event.data === form.elements.month.value) update(true);
+    });
     advancesModal?.addEventListener('shown.bs.modal', () => update(true));
     setInterval(() => {
         if (!document.hidden) update(true);
     }, refreshInterval);
     document.addEventListener('visibilitychange', () => {
-        if (!document.hidden && Date.now() - lastRefresh >= refreshInterval) update(true);
+        if (!document.hidden) update(true);
+    });
+    window.addEventListener('pageshow', event => {
+        if (event.persisted) update(true);
     });
 })();

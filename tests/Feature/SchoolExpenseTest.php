@@ -28,12 +28,13 @@ class SchoolExpenseTest extends TestCase {
   $this->assertDatabaseHas('school_expenses',['note'=>'New student chair']);
   $this->get(route('reports'))->assertOk()->assertDontSee('Daily money report')
    ->assertDontSee('Net receipts before expenses')
-   ->assertSeeInOrder(['Money taken out', '$20.00', 'Money remaining', '$80.00']);
+   ->assertSeeInOrder(['Money taken out', '$20.00', 'Salary paid to employees', '$0.00']);
   $this->assertDatabaseCount('finance_audits',2);
   $this->get(route('reports'))->assertOk()->assertSeeInOrder(['Money Available', '$80.00', 'All academic years']);
   FeePayment::where('fee_id', $fee->id)->update(['paid_on' => today()->startOfMonth()->subDay()]);
   $html = $this->getJson(route('reports'), ['X-Expense-Live' => '1'])->assertOk()->json('html');
   $this->assertMatchesRegularExpression('/Money Available<\/h3>\s*<strong>\$80\.00<\/strong>/', $html);
+  $this->assertMatchesRegularExpression('/Salary paid to employees<\/h3>\s*<strong>\$0\.00<\/strong>/', $html);
  }
  public function test_expense_creation_page_is_available_only_to_administrators(): void {
   [$admin]=$this->funds();

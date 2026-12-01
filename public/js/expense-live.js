@@ -63,7 +63,8 @@
                     .find(control => (control.form && control.form.action === focused.form?.action)
                         || (control.matches('a[href]') && control.href === focused.href)
                         || (control.matches('.reports-expense-view') && focused.matches('.reports-expense-view'))
-                        || (control.hasAttribute('data-expense-live-open-payroll') && focused.hasAttribute('data-expense-live-withdrawal')));
+                        || (control.hasAttribute('data-expense-live-open-payroll') && focused.hasAttribute('data-expense-live-withdrawal'))
+                        || (control.hasAttribute('data-expense-live-withdrawal') && focused.hasAttribute('data-expense-live-hide-withdrawal')));
                 const scrollLeft = current.querySelector('.table-responsive')?.scrollLeft ?? 0;
                 current.replaceWith(next);
                 const table = next.querySelector('.table-responsive');
@@ -73,8 +74,7 @@
             for (const badge of document.querySelectorAll('[data-expense-live-count]')) {
                 updateCount(badge, pendingCount, pendingLabel);
             }
-            if (regions.includes('cash-USD') && document.querySelector('[data-expense-live-open-payroll]')
-                && requestUrl !== window.location.href) {
+            if (regions.includes('cash-USD') && requestUrl !== window.location.href) {
                 window.history.replaceState(window.history.state, '', requestUrl);
             }
             failures = 0;
@@ -89,7 +89,7 @@
     }
 
     document.addEventListener('click', event => {
-        const link = event.target.closest('a[data-expense-live-withdrawal]');
+        const link = event.target.closest('a[data-expense-live-withdrawal], a[data-expense-live-hide-withdrawal]');
         if (!link || stopped || event.defaultPrevented || event.button !== 0
             || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
 

@@ -57,7 +57,7 @@
                         <th scope="col">ថ្ងៃអាទិត្យ</th>
                     @endempty
                     <th scope="col" title="Total working days (Monday–Friday)">ថ្ងៃធ្វើការ</th>
-                    <th scope="col" title="Present">វត្តមាន</th>
+                    <th scope="col" title="{{ __('Sessions marked present') }}">វត្តមាន<br>តាមវេន</th>
                     <th scope="col" title="Late">មកយឺត</th>
                     <th scope="col" class="payroll-strip-wrap-heading" title="{{ __('Full-day absence') }}">អវត្តមាន<br>ពេញថ្ងៃ</th>
                     <th scope="col" class="payroll-strip-wrap-heading" title="{{ __('Partial absence') }}">អវត្តមាន<br>តាមវេន</th>

@@ -61,9 +61,15 @@ class EmployeeSalaryDeductions
             }
         }
 
-        return $this->attendanceStatuses($daily, $scans, $overrides)
-            ->map(fn (Collection $statuses) => $this->slipStatus($statuses->only($assigned)))
+        $sessionsByDay = $this->attendanceStatuses($daily, $scans, $overrides)
+            ->map(fn (Collection $statuses) => $statuses->only($assigned));
+        $counts = $sessionsByDay
+            ->map(fn (Collection $statuses) => $this->slipStatus($statuses))
             ->filter()->countBy();
+
+        return $counts->put('present', $sessionsByDay->sum(
+            fn (Collection $statuses) => $statuses->filter(fn ($status) => $status === 'present')->count(),
+        ));
     }
 
     private function slipStatus(Collection $statuses): ?string

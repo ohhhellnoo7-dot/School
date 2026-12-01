@@ -21,25 +21,39 @@ class SchoolCashReport {
   return compact('receipts', 'refunds', 'expenses', 'remaining');
  }
 
- public function salaryPaidForMonth(Carbon $month): int
+ public function salaryPaidForMonth(Carbon $month): array
  {
-  return (int) EmployeeSalaryPayment::whereDate('paid_on', '>=', $month->copy()->startOfMonth())
+  $payments = EmployeeSalaryPayment::whereDate('paid_on', '>=', $month->copy()->startOfMonth())
    ->whereDate('paid_on', '<=', $month->copy()->endOfMonth())
-   ->sum('total_cents');
+   ->get(['total_cents', 'weekend_cents', 'deduction_details']);
+
+  $earlySalary = (int) SchoolExpense::where('currency', 'USD')->whereNotNull('employee_id')
+   ->whereNotNull('recover_from_month')
+   ->whereDate('spent_on', '>=', $month->copy()->startOfMonth())
+   ->whereDate('spent_on', '<=', $month->copy()->endOfMonth())
+   ->selectRaw('SUM(ROUND(amount * 100)) AS cents')->value('cents');
+
+  return [
+   'total' => $payments->sum('total_cents'),
+   'early' => $earlySalary,
+   'weekend' => $payments->sum(fn (EmployeeSalaryPayment $payment) => EmployeeSalaryDeductions::weekendNet(
+    $payment->weekend_cents, $payment->total_cents, collect($payment->deduction_details),
+   ) ?? 0),
+  ];
  }
 
  public function availableBalance(string $currency): int
  {
-  $today = today();
-  $receipts = (int) FeePayment::where('currency', $currency)->whereDate('paid_on', '<=', $today->toDateString())
+  $through = today();
+  $receipts = (int) FeePayment::where('currency', $currency)->whereDate('paid_on', '<=', $through->toDateString())
    ->selectRaw('SUM(ROUND(amount * 100)) AS cents')->value('cents');
   $refunds = (int) FinancialAdjustment::join('fees', 'fees.id', '=', 'financial_adjustments.fee_id')
-   ->where('fees.currency', $currency)->where('kind', 'refund')->where('financial_adjustments.created_at', '<', $today->copy()->addDay())
+   ->where('fees.currency', $currency)->where('kind', 'refund')->where('financial_adjustments.created_at', '<', $through->copy()->startOfDay()->addDay())
    ->selectRaw('SUM(ROUND(financial_adjustments.amount * 100)) AS cents')->value('cents');
-  $expenses = (int) SchoolExpense::where('currency', $currency)->whereDate('spent_on', '<=', $today->toDateString())
+  $expenses = (int) SchoolExpense::where('currency', $currency)->whereDate('spent_on', '<=', $through->toDateString())
    ->selectRaw('SUM(ROUND(amount * 100)) AS cents')->value('cents');
   $payroll = $currency === 'USD'
-   ? (int) EmployeeSalaryPayment::where('paid_on', '<=', $today->toDateString())->sum('total_cents')
+   ? (int) EmployeeSalaryPayment::whereDate('paid_on', '<=', $through->toDateString())->sum('total_cents')
    : 0;
 
   return $receipts - $refunds - $expenses - $payroll;
