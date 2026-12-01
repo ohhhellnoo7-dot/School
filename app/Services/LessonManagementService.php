@@ -4,6 +4,8 @@ namespace App\Services;
 
 use App\Models\{Classroom, ClassroomBooking, ClassSession, Schedule, SchoolClass, Subject, User};
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Illuminate\Support\Collection;
 
 class LessonManagementService
@@ -20,11 +22,46 @@ class LessonManagementService
         return hash('sha256', $lessons->sortBy('id')->map(fn (Schedule $lesson) => $this->version($lesson))->implode(''));
     }
 
-    public function replaceWeekdayTeacher(Subject $subject, string $year, int $teacherId, string $version): int
+    private function subjectLessons(Subject $subject, string $year, string $days): Collection
     {
-        return $this->rules->locked(function () use ($subject, $year, $teacherId, $version) {
-            $lessons = Schedule::forAcademicYear($year)->whereIn('day', TeacherManagementService::DAYS)
-                ->where('subject_id', $subject->id)->where('entry_type', Schedule::TYPE_ACADEMIC)->get();
+        return Schedule::forAcademicYear($year)
+            ->whereIn('day', $days === 'weekend' ? TeacherManagementService::WEEKEND_DAYS : TeacherManagementService::DAYS)
+            ->where('subject_id', $subject->id)->where('entry_type', Schedule::TYPE_ACADEMIC)->get();
+    }
+
+    public function replacementCandidates(Subject $subject, string $year, string $days): array
+    {
+        $lessons = $this->subjectLessons($subject, $year, $days);
+        $version = $this->assignmentVersion($lessons);
+        $teachers = User::where('role', 'teacher')->where('status', 'active')
+            ->whereIn('id', DB::table('teacher_qualifications')->where('subject_name', $subject->name)->select('teacher_id'))
+            ->orderBy('name')->get();
+
+        $candidates = $teachers->map(function (User $teacher) use ($subject, $year, $days, $lessons, $version) {
+            $status = 'Matches';
+            if ($lessons->isNotEmpty() && $lessons->every(fn ($lesson) => $lesson->teacher_id === $teacher->id)) {
+                $status = 'Current teacher';
+            } else {
+                // Run the same checks against the entire proposed assignment, then discard the changes.
+                DB::beginTransaction();
+                try {
+                    $this->replaceSubjectTeacher($subject, $year, $teacher->id, $version, $days);
+                } catch (ValidationException $exception) {
+                    $status = $exception->validator->errors()->first();
+                } finally {
+                    DB::rollBack();
+                }
+            }
+            return ['id' => $teacher->id, 'name' => $teacher->name, 'matches' => $status === 'Matches', 'status' => $status];
+        });
+
+        return ['version' => $version, 'candidates' => $candidates];
+    }
+
+    public function replaceSubjectTeacher(Subject $subject, string $year, int $teacherId, string $version, string $days = 'weekday'): int
+    {
+        return $this->rules->locked(function () use ($subject, $year, $teacherId, $version, $days) {
+            $lessons = $this->subjectLessons($subject, $year, $days);
 
             if ($lessons->isEmpty() || !hash_equals($this->assignmentVersion($lessons), $version)) {
                 $this->rules->fail('The subject schedule changed. Reload before replacing its teacher.');

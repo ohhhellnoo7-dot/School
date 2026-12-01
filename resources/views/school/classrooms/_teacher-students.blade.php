@@ -1,9 +1,28 @@
-<details>
+@php
+    $switchOptions = auth()->user()->role === 'administrator'
+        ? $lessons->where('teacher_id', $assignment['id'])
+            ->filter(fn ($lesson) => $lesson->subject && $lesson->schoolClass)
+            ->map(function ($lesson) use ($academicYear) {
+                $days = in_array($lesson->day, ['Saturday', 'Sunday'], true) ? 'weekend' : 'weekday';
+                return [
+                    'label' => $lesson->subject->name.' · '.$lesson->schoolClass->label.' · '.ucfirst($days),
+                    'preview' => route('timetables.teacher-slot-candidates', ['subject' => $lesson->subject_id]),
+                    'replace' => route('timetables.teacher-slot-replace', ['subject' => $lesson->subject_id]),
+                    'class_days' => $days,
+                    'academic_year' => $academicYear,
+                ];
+            })->unique(fn ($option) => $option['preview'].$option['class_days'])->values()
+        : collect();
+@endphp
+<details @if($switchOptions->isNotEmpty()) data-room-teacher-switch="{{ $switchOptions->toJson() }}" @endif>
     <summary class="btn btn-sm btn-outline-primary text-start">
         <img class="rounded-circle object-fit-cover me-1" src="{{ $assignment['photo_url'] }}" width="28" height="28" alt="" loading="lazy">
         @include('school.classrooms._teacher-attendance-badge', ['teacherAttendanceStatus' => $assignment['attendance_status'] ?? null]) {{ $assignment['name'] }}
     </summary>
     <div class="mt-3">
+        @if($switchOptions->isNotEmpty())
+            <button type="button" class="btn btn-sm btn-outline-primary mb-2" data-open-teacher-switch>Switch teacher</button>
+        @endif
         @php($teacherLessons = $lessons->where('teacher_id', $assignment['id'])->filter(fn ($lesson) => $lesson->subject_id)->groupBy('subject_id'))
         @forelse($teacherLessons as $subjectLessons)
             @php($subjectLesson = $subjectLessons->first())

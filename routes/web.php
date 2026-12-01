@@ -64,6 +64,7 @@ Route::middleware(['auth', 'role:administrator,teacher,student,parent', \App\Htt
         Route::get('/lessons/create', [\App\Http\Controllers\UnifiedTimetableController::class, 'form'])->name('timetables.lessons.create');
         Route::get('/lessons/options', [\App\Http\Controllers\UnifiedTimetableController::class, 'options'])->name('timetables.lessons.options');
         Route::get('/teacher-slot-options', [\App\Http\Controllers\UnifiedTimetableController::class, 'teacherSlotOptions'])->name('timetables.teacher-slot-options');
+        Route::get('/teacher-slot-options/{subject}/candidates', [\App\Http\Controllers\UnifiedTimetableController::class, 'replacementCandidates'])->name('timetables.teacher-slot-candidates');
         Route::put('/teacher-slot-options/{subject}/teacher', [\App\Http\Controllers\UnifiedTimetableController::class, 'replaceTeacherForSubject'])->name('timetables.teacher-slot-replace');
         Route::post('/lessons/auto-fill', [\App\Http\Controllers\UnifiedTimetableController::class, 'autoFill'])->name('timetables.lessons.auto-fill');
         Route::post('/lessons', [\App\Http\Controllers\UnifiedTimetableController::class, 'store'])->name('timetables.lessons.store');

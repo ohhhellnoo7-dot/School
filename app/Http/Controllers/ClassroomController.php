@@ -186,6 +186,7 @@ class ClassroomController extends Controller
             'snapshot' => $snapshot,
             'roomStudents' => $roomStudents,
             'moment' => $moment,
+            'academicYear' => $academicYear,
             'weekly' => $weekly,
             'days' => $detailDays,
             'classDays' => $classDays,

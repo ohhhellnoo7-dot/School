@@ -375,16 +375,28 @@ class UnifiedTimetableController extends Controller
         return response()->json($result)->header('Cache-Control', 'private, no-store');
     }
 
+    public function replacementCandidates(Request $request, Subject $subject, LessonManagementService $service)
+    {
+        $data = $request->validate([
+            'academic_year' => ['required', 'regex:/^\d{4}-\d{4}$/'],
+            'class_days' => 'required|in:weekday,weekend',
+        ]);
+
+        return response()->json($service->replacementCandidates($subject, $data['academic_year'], $data['class_days']))
+            ->header('Cache-Control', 'private, no-store');
+    }
+
     public function replaceTeacherForSubject(Request $request, Subject $subject, LessonManagementService $service)
     {
         $data = $request->validate([
             'teacher' => 'required|integer|exists:users,id',
             'academic_year' => ['required', 'regex:/^\d{4}-\d{4}$/'],
             'version' => 'required|string|size:64',
+            'class_days' => 'sometimes|required|in:weekday,weekend',
         ]);
 
         return response()->json([
-            'updated' => $service->replaceWeekdayTeacher($subject, $data['academic_year'], (int) $data['teacher'], $data['version']),
+            'updated' => $service->replaceSubjectTeacher($subject, $data['academic_year'], (int) $data['teacher'], $data['version'], $data['class_days'] ?? 'weekday'),
         ])->header('Cache-Control', 'private, no-store');
     }
 

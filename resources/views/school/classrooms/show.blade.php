@@ -147,9 +147,23 @@
 </section>
 
 @if(auth()->user()->role === 'administrator')
+<dialog id="room-teacher-switch" class="panel p-4 border" aria-labelledby="room-teacher-switch-title" data-csrf="{{ csrf_token() }}">
+    <div class="d-flex justify-content-between align-items-start gap-3 mb-3">
+        <h2 id="room-teacher-switch-title" class="h5">Switch teacher</h2>
+        <form method="dialog"><button class="btn btn-sm btn-outline-secondary">Close</button></form>
+    </div>
+    <label for="room-teacher-subject" class="form-label">Class and subject</label>
+    <select id="room-teacher-subject" class="form-select"></select>
+    <p class="small mt-2" role="status"></p>
+    <ul class="list-group"></ul>
+</dialog>
 <div class="danger-zone"><div><strong>Delete physical classroom</strong><span>Rooms with timetable bookings are protected.</span></div><form method="post" action="{{ route('classrooms.destroy', $classroom) }}" data-confirm="Delete this physical classroom?">@csrf @method('DELETE')<button class="btn btn-outline-danger">Delete room</button></form></div>
 @endif
 </div>
 @endsection
+
+@if(auth()->user()->role === 'administrator')
+    @push('scripts')<script src="{{ asset('js/room-teacher-switch.js') }}?v={{ filemtime(public_path('js/room-teacher-switch.js')) }}" defer></script>@endpush
+@endif
 
 @push('scripts')<script src="{{ asset('js/room-lesson-status.js') }}" defer></script><script>function showReservationLessons(){ document.querySelectorAll('.room-section-nav a').forEach(function(link){ if(link.hash === (location.hash || '#room-programs')) link.setAttribute('aria-current', 'location'); else link.removeAttribute('aria-current'); }); const target = document.getElementById(location.hash.slice(1)); if(target && target.matches('details.reservation-lessons')) target.open = true; } showReservationLessons(); addEventListener('hashchange', showReservationLessons);</script>@endpush

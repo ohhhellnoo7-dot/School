@@ -704,6 +704,12 @@ class ClassroomSetupTest extends TestCase
         $this->assertSame(2, $details['students']);
         $this->assertCount(1, $details['classes']);
         $this->get(route('classrooms.index'))->assertOk()->assertSee('data-room-program="Khmer"', false)->assertSee('data-enrolled-count="2"', false);
+        $this->get(route('classrooms.show', [
+            'classroom' => $lesson->classroom_id,
+            'academic_year' => $lesson->academic_year,
+            'program' => 'Khmer',
+            'session' => 'Morning',
+        ]))->assertOk()->assertSee('data-room-teacher-switch=', false);
     }
 
     public function test_teacher_options_include_busy_and_free_teachers_with_real_schedule_data(): void
