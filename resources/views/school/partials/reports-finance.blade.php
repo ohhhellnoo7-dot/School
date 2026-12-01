@@ -14,6 +14,7 @@ $statusTotal = array_sum($statuses);
 @foreach(['billed'=>['Total Net Billed','file-earmark-text','violet'],'paid'=>['Payments Collected','wallet2','mint'],'balance'=>['Outstanding Balance','hourglass-split','amber'],'overdue'=>['Overdue Balance','exclamation-triangle','rose'],'month'=>['Net Receipts This Month','receipt','sky']] as $key=>$metric)
 <section class="reports-metric {{ $metric[2] }}"><span class="reports-metric-icon"><i class="bi bi-{{ $metric[1] }}"></i></span><div><h3>{{ $metric[0] }}</h3><strong>{{ $currency === 'USD' ? '$' : '' }}{{ \App\Support\Money::display($s[$key]) }}</strong><small>{{ $currency }} &middot; {{ $key === 'month' ? today()->format('F Y') : 'Current invoice totals' }}</small></div></section>
 @endforeach
+@include('school.partials.reports-available-balance', ['availableBalance' => $availableBalances[$currency] ?? 0])
 </div>
 @include('school.partials.reports-cash')
 <div class="reports-chart-grid">
@@ -49,5 +50,8 @@ $barMax = max(1, ...$programs->map(fn ($name) => max(0, $s['programs'][$name] ??
 <section class="panel p-4 mb-4">No invoices for this academic year. <a href="{{ route('finance.index') }}">View invoices &amp; payments</a></section>
 @endforelse
 @if(!isset($summary['USD']) && auth()->user()->role === 'administrator')
+    <div class="reports-metrics">
+        @include('school.partials.reports-available-balance', ['currency' => 'USD', 'availableBalance' => $availableBalances['USD']])
+    </div>
     @include('school.partials.reports-cash', ['currency' => 'USD'])
 @endif

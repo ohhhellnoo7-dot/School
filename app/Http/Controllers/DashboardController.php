@@ -492,6 +492,9 @@ class DashboardController extends Controller
                 'currency' => $currency,
                 'cashReport' => ['month' => $cashMonth, 'totals' => [$currency => $cashService->currencyTotals($cashMonth, $currency)]],
                 'pendingAdvanceCount' => $pendingAdvanceCount,
+            ])->render().view('school.partials.reports-available-balance', [
+                'currency' => $currency,
+                'availableBalance' => $cashService->availableBalance($currency),
             ])->render())->implode('');
 
             return response()->json([
@@ -515,8 +518,9 @@ class DashboardController extends Controller
 
         $studentsByProgram = collect(['Khmer', 'Chinese', 'English', 'Japan'])->merge(\App\Models\Program::names())->unique()->mapWithKeys(fn ($program) => [$program => Student::where('status', 'active')->whereDate('enrollment_date', '<=', today())->whereHas('studyClasses', fn ($q) => $q->where('program', $program))->count()]);
 
+        $availableBalances = collect(['USD', 'KHR'])->mapWithKeys(fn ($currency) => [$currency => $cashService->availableBalance($currency)]);
         $cashReport = $cashService->month($date);
         $dailyExpenses = \App\Models\SchoolExpense::with('recorder')->whereDate('spent_on', $date)->latest('id')->get();
-        return view('school.reports', compact('classes', 'date', 'attendance', 'summary', 'studentsByProgram', 'reportDetails', 'reportYears', 'cashReport', 'dailyExpenses', 'pendingAdvanceCount'));
+        return view('school.reports', compact('classes', 'date', 'attendance', 'summary', 'studentsByProgram', 'reportDetails', 'reportYears', 'cashReport', 'dailyExpenses', 'pendingAdvanceCount', 'availableBalances'));
     }
 }
