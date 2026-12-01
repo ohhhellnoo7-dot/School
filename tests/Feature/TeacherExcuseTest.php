@@ -17,6 +17,33 @@ class TeacherExcuseTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_json_submission_can_be_retried_without_recording_another_request(): void
+    {
+        $this->travelTo(Carbon::parse('2026-11-26 10:00'));
+        $teacher = User::factory()->create(['role' => 'teacher']);
+        $url = route('teacher-excuses.store');
+        $payload = [
+            'starts_on' => '2026-11-26',
+            'days' => 2,
+            'reason' => 'Family appointment',
+            'submission_key' => (string) \Illuminate\Support\Str::uuid(),
+        ];
+
+        $this->actingAs($teacher)->postJson($url, array_replace($payload, ['reason' => '']))
+            ->assertUnprocessable()->assertJsonValidationErrors('reason');
+
+        $original = $this->postJson($url, $payload)->assertCreated()
+            ->assertJsonPath('starts_on', '2026-11-26')->assertJsonPath('days', 2)
+            ->assertJsonPath('status', 'pending')->json();
+
+        $this->travelTo(Carbon::parse('2026-11-27 10:00'));
+        $this->postJson($url, $payload)->assertOk()->assertJsonPath('id', $original['id']);
+        $this->postJson($url, array_replace($payload, ['reason' => 'Different reason']))
+            ->assertUnprocessable()->assertJsonValidationErrors('submission_key');
+        $this->assertDatabaseCount('teacher_excuses', 1);
+        $this->assertDatabaseCount('teacher_attendances', 0);
+    }
+
     public function test_teacher_excuse_workflow_updates_the_notification_and_attendance_report(): void
     {
         $this->travelTo(Carbon::parse('2026-11-26 10:00'));
@@ -47,6 +74,9 @@ class TeacherExcuseTest extends TestCase
         $daily->fill(['status' => 'present', 'recorded_by' => $admin->id])->save();
         $sessionCount = \App\Models\TeacherSessionAttendance::count();
         $this->patch(route('teacher-excuses.review', $excuse), ['status' => 'approved'])->assertRedirect(route('teacher-excuses.index'));
+        $this->get(route('teacher-excuses.index'))->assertOk()
+            ->assertSee('Request Approved Successfully!')->assertSee('excuse-review-approved.webp')
+            ->assertSee('5 Days')->assertSee('Family appointment')->assertDontSee('Request Rejected!');
         $this->patchJson(route('teacher-excuses.review', $excuse), ['status' => 'rejected'])->assertUnprocessable();
         $this->getJson(route('teacher-excuses.count'))->assertExactJson(['count' => 0]);
         $this->post(route('dashboard.teacher-attendance.bulk', 'all-present'))->assertRedirect();
@@ -86,8 +116,31 @@ class TeacherExcuseTest extends TestCase
         ])->assertRedirect();
         $this->actingAs($admin)->patch(route('teacher-excuses.review', TeacherExcuse::sole()), ['status' => 'rejected'])
             ->assertRedirect(route('teacher-excuses.index'));
+        $this->get(route('teacher-excuses.index'))->assertOk()
+            ->assertSee('Request Rejected!')->assertSee('excuse-review-rejected.webp')
+            ->assertSee('Personal matter')->assertDontSee('Rejection Reason')->assertDontSee('Request Approved Successfully!');
         $this->getJson(route('teacher-excuses.count'))->assertExactJson(['count' => 0]);
         $this->assertDatabaseCount('teacher_attendances', 0);
         $this->actingAs($teacher)->get(route('teacher-excuses.index'))->assertOk()->assertSee('Rejected');
+        $feed = $this->getJson(route('teacher-excuses.index'))->assertOk();
+        $this->assertStringContainsString('text-bg-danger', $feed->json('table'));
+        $this->assertStringContainsString('Personal matter', $feed->json('table'));
+        $this->assertStringContainsString('Your excuse request has been rejected.', $feed->json('html'));
+
+        $notification = route('teacher-excuses.notification');
+        $seen = route('teacher-excuses.notification.seen', TeacherExcuse::sole());
+        $otherTeacher = User::factory()->create(['role' => 'teacher']);
+        $this->actingAs($otherTeacher)->getJson($notification)->assertOk()->assertExactJson(['html' => null]);
+        $otherFeed = $this->getJson(route('teacher-excuses.index'))->assertOk()->assertJsonPath('html', null);
+        $this->assertStringNotContainsString('Personal matter', $otherFeed->json('table'));
+        $this->postJson($seen)->assertNotFound();
+
+        $html = $this->actingAs($teacher)->getJson($notification)->assertOk()->json('html');
+        $this->assertStringContainsString('Your excuse request has been rejected.', $html);
+        $this->assertStringContainsString($teacher->profile_photo_url, $html);
+        $this->assertStringContainsString($seen, $html);
+        $this->postJson($seen)->assertNoContent();
+        $this->postJson($seen)->assertNoContent();
+        $this->getJson($notification)->assertOk()->assertExactJson(['html' => null]);
     }
 }

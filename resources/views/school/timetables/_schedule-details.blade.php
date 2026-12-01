@@ -5,6 +5,16 @@
         : $lessons->pluck('classroom')->filter()->unique('id');
     $detailRooms->each(fn ($room) => $room->loadMissing('buildingRecord'));
     $detailBuildings = $detailRooms->map(fn ($room) => $room->buildingRecord?->name ?: $room->building)->filter()->unique();
+    $roomsBySession = $view === 'teachers'
+        ? $lessons->filter(fn ($lesson) => $lesson->classroom)
+            ->groupBy(fn ($lesson) => $lesson->schoolClass?->session
+                ?: match (true) {
+                    $lesson->starts_at < '12:00' => 'Morning',
+                    $lesson->starts_at < '17:00' => 'Afternoon',
+                    default => 'Evening',
+                })
+            ->map(fn ($sessionLessons) => $sessionLessons->pluck('classroom.room_number')->filter()->unique()->join(', '))
+        : collect();
 @endphp
 <dl class="timetable-schedule-details" aria-label="{{ __('Schedule details') }}">
     @if($detailClass)
@@ -30,7 +40,20 @@
     @elseif($view === 'teachers' && ($detailTeacher = $teachers->firstWhere('id', $selected)))
         <div><dt>{{ __('Teacher') }}</dt><dd>{{ $detailTeacher->name }}</dd></div>
     @endif
-    <div><dt>{{ __('Classroom') }}</dt><dd>{{ $detailRooms->pluck('room_number')->join(', ') ?: __('Not assigned') }}</dd></div>
+    <div>
+        <dt>{{ __('Classroom') }}</dt>
+        <dd>
+            @if($roomsBySession->isNotEmpty())
+                @foreach(['Morning', 'Afternoon', 'Evening'] as $session)
+                    @if($roomNumbers = $roomsBySession->get($session))
+                        <span class="d-block"><span class="text-secondary">{{ __($session) }}</span> &middot; {{ $roomNumbers }}</span>
+                    @endif
+                @endforeach
+            @else
+                {{ $detailRooms->pluck('room_number')->join(', ') ?: __('Not assigned') }}
+            @endif
+        </dd>
+    </div>
     <div><dt>{{ __('Building') }}</dt><dd>{{ $detailBuildings->join(', ') ?: __('Not assigned') }}</dd></div>
     @if($weeklyTeachingMinutes !== null)
         <div>

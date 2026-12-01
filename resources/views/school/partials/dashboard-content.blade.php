@@ -31,8 +31,7 @@
         @if($staffChildCount > 0)
             <a class="btn btn-outline-secondary mt-2" href="{{ route('students.index', ['my_children' => 1]) }}"><i class="bi bi-person-heart me-2" aria-hidden="true"></i>{{ __('My children') }}</a>
         @endif
-        @include('school.partials.request-money-button', ['buttonClass' => 'btn-outline-secondary mt-2'])
-        @include('school.partials.teacher-excuse-button', ['buttonClass' => 'btn-outline-secondary mt-2'])
+        @include('school.partials.teacher-requests-button', ['buttonClass' => 'btn-outline-secondary mt-2'])
     </div>
 </x-scholar-hero>
 <section class="student-attendance-hero teacher-dashboard-hero windy-only" aria-labelledby="teacher-dashboard-heading">
@@ -53,8 +52,7 @@
         @if($staffChildCount > 0)
             <a class="btn btn-light" href="{{ route('students.index', ['my_children' => 1]) }}"><i class="bi bi-person-heart me-2" aria-hidden="true"></i>{{ __('My children') }}</a>
         @endif
-        @include('school.partials.request-money-button', ['buttonClass' => 'btn-light'])
-        @include('school.partials.teacher-excuse-button', ['buttonClass' => 'btn-light'])
+        @include('school.partials.teacher-requests-button', ['buttonClass' => 'btn-light'])
     </div>
 </section>
 @else
@@ -274,15 +272,16 @@
 @if(!$isParent || $studentCount > 0)
 @unless($isParent)
 <section class="attendance-toolbar" aria-label="Daily attendance report filters">
+    @php($dailyQuery = array_filter(['attendance_class' => $attendanceClass?->id]) + $weeklyQuery)
     <div class="attendance-toolbar-title">
         <span class="attendance-toolbar-icon"><i class="bi bi-calendar2-week" aria-hidden="true"></i></span>
         <div><h2>Daily attendance</h2><p>{{ $reportDate->format('l, F j, Y') }} <span class="attendance-date-badge">{{ $reportDate->isToday() ? 'Today' : ($reportDate->isYesterday() ? 'Yesterday' : 'History') }}</span></p></div>
     </div>
     <form method="get" action="{{ route('dashboard') }}" class="attendance-filters">
-        @foreach($weeklyQuery as $key => $value)<input type="hidden" name="{{ $key }}" value="{{ $value }}">@endforeach
+        @foreach($dailyQuery as $key => $value)<input type="hidden" name="{{ $key }}" value="{{ $value }}">@endforeach
         <div class="attendance-shortcuts" aria-label="Quick report dates">
-            <a class="{{ $reportDate->isYesterday() ? 'is-selected' : '' }}" href="{{ route('dashboard', ['date' => today()->subDay()->toDateString(), 'session' => $attendanceSession] + $weeklyQuery) }}" @if($reportDate->isYesterday()) aria-current="date" @endif>Yesterday</a>
-            <a class="{{ $reportDate->isToday() ? 'is-selected' : '' }}" href="{{ route('dashboard', array_filter(['session' => $attendanceSession]) + $weeklyQuery) }}" @if($reportDate->isToday()) aria-current="date" @endif>Today</a>
+            <a class="{{ $reportDate->isYesterday() ? 'is-selected' : '' }}" href="{{ route('dashboard', ['date' => today()->subDay()->toDateString(), 'session' => $attendanceSession] + $dailyQuery) }}" @if($reportDate->isYesterday()) aria-current="date" @endif>Yesterday</a>
+            <a class="{{ $reportDate->isToday() ? 'is-selected' : '' }}" href="{{ route('dashboard', array_filter(['session' => $attendanceSession]) + $dailyQuery) }}" @if($reportDate->isToday()) aria-current="date" @endif>Today</a>
         </div>
         <div class="attendance-session-field">
             <label for="attendance-report-session">Session</label>
@@ -310,7 +309,7 @@
         <div class="col-12 col-lg-6">@include('school.partials.family-announcements')</div>
     @else
     <div class="{{ $isTeacher ? 'col-12 col-lg-6' : 'col-lg-4' }}">
-        <section @class(['panel', 'h-100', 'teacher-attendance-report' => $isTeacher])>
+        <section id="student-attendance-report" @class(['panel', 'h-100', 'teacher-attendance-report' => $isTeacher])>
             <div class="panel-header">
                 @if($isTeacher)
                     <span class="teacher-report-emblem" aria-hidden="true"><i class="bi bi-people-fill"></i></span>
@@ -321,6 +320,26 @@
                 </div>
                 <span class="stat-icon tint-green"><i class="bi {{ $isTeacher ? 'bi-calendar-check' : 'bi-check2-circle' }}" aria-hidden="true"></i></span>
             </div>
+            @if($attendanceClasses->isNotEmpty())
+                <form method="get" action="{{ route('dashboard') }}" class="px-3 pb-2" data-dashboard-fragment="student-attendance-report">
+                    @foreach(array_filter(['date' => request('date'), 'session' => $attendanceSession]) + $weeklyQuery as $key => $value)
+                        <input type="hidden" name="{{ $key }}" value="{{ $value }}">
+                    @endforeach
+                    <label for="attendance-report-class" class="form-label">{{ __('Class') }}</label>
+                    <div class="d-flex flex-wrap align-items-center gap-2">
+                        <select id="attendance-report-class" name="attendance_class" class="form-select w-auto mw-100">
+                            <option value="">{{ __('All classes') }}</option>
+                            @foreach($attendanceClasses as $class)
+                                <option value="{{ $class->id }}" @selected($attendanceClass?->id === $class->id)>{{ $class->label }}</option>
+                            @endforeach
+                        </select>
+                        <noscript><button type="submit" class="btn btn-outline-primary">{{ __('View report') }}</button></noscript>
+                        <span class="small text-secondary" role="status" data-fragment-status
+                            data-loading="{{ __('Loading attendance…') }}"
+                            data-error="{{ __('Could not load attendance. Change the class selection to try again.') }}"></span>
+                    </div>
+                </form>
+            @endif
             <div @class(['teacher-attendance-overview' => $isTeacher])>
             <div @class(['chart-wrap', 'attendance-donut', 'small' => !$isTeacher])>
                 <div class="donut-label">
@@ -334,7 +353,7 @@
                 @foreach(['present' => ['Present', 'check-circle'], 'absent' => ['Absent', 'x-circle'], 'late' => ['Late', 'clock'], 'excused' => ['Excused', 'shield-check']] as $status => [$label, $icon])
                     @php($count = $charts['attendance'][$loop->index])
                     @php($share = $attendanceCount ? round($count / $attendanceCount * 100) : 0)
-                    <a class="{{ $isTeacher ? 'teacher-attendance-summary-row' : 'text-reset' }}" data-status="{{ $status }}" href="{{ route('attendance.people', array_filter(['kind' => 'students', 'status' => $status, 'date' => $reportDate->toDateString(), 'session' => $attendanceSession])) }}">
+                    <a class="{{ $isTeacher ? 'teacher-attendance-summary-row' : 'text-reset' }}" data-status="{{ $status }}" href="{{ route('attendance.people', array_filter(['kind' => 'students', 'status' => $status, 'date' => $reportDate->toDateString(), 'session' => $attendanceSession, 'attendance_class' => $attendanceClass?->id])) }}">
                         @if($isTeacher)
                             <span><i class="bi bi-{{ $icon }}" aria-hidden="true"></i>{{ __($label) }}</span>
                             <strong>{{ $count }}</strong>

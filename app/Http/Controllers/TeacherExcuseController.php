@@ -9,6 +9,7 @@ use App\Services\SchoolHolidayClosure;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class TeacherExcuseController extends Controller
@@ -16,10 +17,17 @@ class TeacherExcuseController extends Controller
     public function index(Request $request)
     {
         $isAdmin = $request->user()->role === 'administrator';
-        $excuses = TeacherExcuse::with('teacher:id,name')
+        $excuses = TeacherExcuse::with('teacher:id,name,role,gender,profile_photo_path')
             ->when(! $isAdmin, fn ($query) => $query->where('teacher_id', $request->user()->id))
             ->orderByRaw("CASE WHEN status = 'pending' THEN 0 ELSE 1 END")
             ->latest('id')->paginate(25);
+
+        if (! $isAdmin && $request->expectsJson()) {
+            return response()->json([
+                'table' => view('school.attendance.teacher-excuse-table', compact('excuses', 'isAdmin'))->render(),
+                'html' => $this->pendingReviewHtml($request->user()),
+            ])->header('Cache-Control', 'private, no-store');
+        }
 
         return view('school.attendance.teacher-excuses', compact('excuses', 'isAdmin'));
     }
@@ -33,17 +41,29 @@ class TeacherExcuseController extends Controller
     public function store(Request $request, SchoolHolidayClosure $holidays)
     {
         $data = $request->validateWithBag('teacherExcuse', [
-            'starts_on' => 'required|date_format:Y-m-d|after_or_equal:today',
+            'starts_on' => 'required|date_format:Y-m-d',
             'days' => 'required|integer|between:1,365',
             'reason' => 'required|string|max:1000',
+            'submission_key' => 'nullable|uuid',
         ]);
         $start = CarbonImmutable::parse($data['starts_on']);
         $end = $start->addDays($data['days'] - 1);
         $teacherId = $request->user()->id;
-        $this->attendanceDates($start, $end, $holidays);
-
-        DB::transaction(function () use ($teacherId, $start, $end, $data) {
+        $excuse = DB::transaction(function () use ($teacherId, $start, $end, $data, $request, $holidays) {
             User::whereKey($teacherId)->lockForUpdate()->firstOrFail();
+            $key = $data['submission_key'] ?? null;
+            $existing = $key ? TeacherExcuse::where('teacher_id', $teacherId)->where('submission_key', $key)->first() : null;
+            if ($existing) {
+                if (!$existing->starts_on->isSameDay($start) || !$existing->ends_on->isSameDay($end) || $existing->reason !== $data['reason']) {
+                    throw ValidationException::withMessages([
+                        'submission_key' => __('This submission was already recorded with different details. View My Requests to check it.'),
+                    ])->errorBag('teacherExcuse');
+                }
+                return $existing;
+            }
+
+            $request->validateWithBag('teacherExcuse', ['starts_on' => 'after_or_equal:today']);
+            $this->attendanceDates($start, $end, $holidays);
             if (TeacherExcuse::where('teacher_id', $teacherId)->whereIn('status', ['pending', 'approved'])
                 ->overlapping($start->toDateString(), $end->toDateString())->exists()) {
                 throw ValidationException::withMessages([
@@ -51,13 +71,26 @@ class TeacherExcuseController extends Controller
                 ])->errorBag('teacherExcuse');
             }
 
-            TeacherExcuse::create([
+            return TeacherExcuse::create([
                 'teacher_id' => $teacherId,
                 'starts_on' => $start->toDateString(),
                 'ends_on' => $end->toDateString(),
                 'reason' => $data['reason'],
+                'status' => 'pending',
+                'submission_key' => $key,
             ]);
         }, 3);
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'id' => $excuse->id,
+                'starts_on' => $excuse->starts_on->toDateString(),
+                'days' => (int) $data['days'],
+                'reason' => $excuse->reason,
+                'status' => $excuse->status,
+                'next_key' => (string) Str::uuid(),
+            ], $excuse->wasRecentlyCreated ? 201 : 200);
+        }
 
         return redirect()->route('dashboard')->with('success', __('Excuse request submitted for review.'));
     }
@@ -66,7 +99,7 @@ class TeacherExcuseController extends Controller
     {
         $status = $request->validate(['status' => 'required|in:approved,rejected'])['status'];
 
-        DB::transaction(function () use ($request, $excuse, $status, $holidays) {
+        $reviewed = DB::transaction(function () use ($request, $excuse, $status, $holidays) {
             $teacher = User::whereKey($excuse->teacher_id)->lockForUpdate()->firstOrFail();
             $excuse = TeacherExcuse::lockForUpdate()->findOrFail($excuse->id);
             if ($excuse->status !== 'pending') {
@@ -87,9 +120,51 @@ class TeacherExcuseController extends Controller
             }
 
             $excuse->update(['status' => $status, 'reviewed_by' => $request->user()->id, 'reviewed_at' => now()]);
+
+            return $excuse->setRelation('teacher', $teacher);
         }, 3);
 
-        return redirect()->route('teacher-excuses.index')->with('success', __('Excuse request reviewed.'));
+        return redirect()->route('teacher-excuses.index')->with('teacherExcuseReview', $this->reviewDetails($reviewed));
+    }
+
+    public function reviewNotification(Request $request)
+    {
+        return response()->json(['html' => $this->pendingReviewHtml($request->user())])
+            ->header('Cache-Control', 'private, no-store');
+    }
+
+    private function pendingReviewHtml(User $teacher): ?string
+    {
+        $excuse = TeacherExcuse::where('teacher_id', $teacher->id)
+            ->whereIn('status', ['approved', 'rejected'])
+            ->whereNotNull('reviewed_at')->whereNull('review_seen_at')
+            ->orderBy('reviewed_at')->orderBy('id')->first();
+
+        return $excuse ? view('school.attendance.teacher-excuse-review-completion', [
+                'review' => $this->reviewDetails($excuse->setRelation('teacher', $teacher)),
+                'seenUrl' => route('teacher-excuses.notification.seen', $excuse),
+            ])->render() : null;
+    }
+
+    public function markReviewSeen(Request $request, TeacherExcuse $excuse)
+    {
+        abort_unless((int) $excuse->teacher_id === (int) $request->user()->id && $excuse->reviewed_at, 404);
+        TeacherExcuse::whereKey($excuse->id)->whereNull('review_seen_at')->update(['review_seen_at' => now()]);
+
+        return response()->noContent();
+    }
+
+    private function reviewDetails(TeacherExcuse $reviewed): array
+    {
+        return [
+            'status' => $reviewed->status,
+            'teacher' => $reviewed->teacher->name,
+            'photo' => $reviewed->teacher->profile_photo_url,
+            'date' => $reviewed->starts_on->translatedFormat('M j, Y'),
+            'reviewed_at' => $reviewed->reviewed_at->translatedFormat('M j, Y H:i'),
+            'days' => (int) $reviewed->starts_on->diffInDays($reviewed->ends_on) + 1,
+            'reason' => $reviewed->reason,
+        ];
     }
 
     private function attendanceDates(CarbonImmutable $start, CarbonImmutable $end, SchoolHolidayClosure $holidays): array

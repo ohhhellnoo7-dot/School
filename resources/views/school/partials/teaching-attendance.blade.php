@@ -31,7 +31,7 @@
         </nav>
     </div>
     @if($classAttendancePeriods->isNotEmpty())
-        <form class="d-flex flex-wrap gap-2 align-items-end px-3 pb-3" method="get" action="{{ route('dashboard') }}#class-attendance-roster">
+        <form class="d-flex flex-wrap gap-2 align-items-end px-3 pb-3" method="get" action="{{ route('dashboard') }}#class-attendance-roster" data-dashboard-fragment="class-attendance-roster">
             <input type="hidden" name="class_attendance_date" value="{{ $classAttendanceDate }}">
             <div>
                 <select class="form-select" id="class-attendance-period" name="class_attendance_period" required>
@@ -45,6 +45,9 @@
                 </select>
             </div>
             <button class="btn btn-outline-primary">{{ __('Open roster') }}</button>
+            <span class="small text-secondary" role="status" data-fragment-status
+                data-loading="{{ __('Loading roster…') }}"
+                data-error="{{ __('Could not load the roster. Try again.') }}"></span>
         </form>
     @endif
     @if($errors->has('status'))

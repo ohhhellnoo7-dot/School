@@ -194,6 +194,7 @@ class DashboardController extends Controller
 
         $data = $this->dashboardData($request);
         if ($request->user()->role === 'teacher') {
+            $data['excuseChildren'] = $request->user()->children()->with(['studyClasses', 'user'])->orderBy('students.name')->get();
             $data['earlySalaryMonth'] = today()->startOfMonth()->addMonth();
             $data['earlySalaryCents'] = app(EmployeeSalaryAdvances::class)->availableEarlySalary($request->user()->id, $data['earlySalaryMonth']);
         }
@@ -272,7 +273,15 @@ class DashboardController extends Controller
         $attendanceSession = AttendanceSession::selected($request);
         $monthlyAttendance = app(MonthlyStudentAttendance::class)->dashboard($request);
         $attendanceStudents = AttendanceSession::studentsForDate(Student::visibleForAttendance($user), $reportDate, $attendanceSession);
-        $attendance = $this->studentAttendanceRecords($attendanceStudents, $reportDate, $attendanceSession, viewer: $user);
+        $attendanceClasses = $user->role === 'teacher'
+            ? SchoolClass::scheduledForTeacher($user)->with('classGroup')->orderBy('name')->orderBy('section')->orderBy('session')->get()
+            : collect();
+        $attendanceClassId = $this->attendanceClassId($request);
+        $attendanceClass = $attendanceClassId === null ? null : $attendanceClasses->firstWhere('id', $attendanceClassId);
+        abort_if($attendanceClassId !== null && $attendanceClass === null, 404);
+        $attendanceStudents->when($attendanceClassId, fn ($students, $id) => $students
+            ->whereHas('studyClasses', fn ($classes) => AttendanceSession::classesForDate($classes, $reportDate, $attendanceSession)->whereKey($id)));
+        $attendance = $this->studentAttendanceRecords($attendanceStudents, $reportDate, $attendanceSession, viewer: $user, classId: $attendanceClassId);
         $attendanceCounts = $attendance->countBy('status');
         $fees = Fee::whereIn('student_id', (clone $students)->select('id'))->where('currency', 'USD');
         $canViewFees = in_array($user->role, ['administrator', 'parent'], true);
@@ -322,6 +331,8 @@ class DashboardController extends Controller
 
         return [
             'attendanceSession' => $attendanceSession,
+            'attendanceClasses' => $attendanceClasses,
+            'attendanceClass' => $attendanceClass,
             'attendanceWeekStart' => $attendanceWeekStart,
             'attendanceScope' => $attendanceScope,
             'hasLinkedChildren' => $hasLinkedChildren,
@@ -389,11 +400,23 @@ class DashboardController extends Controller
                 ->whereColumn('student_class_enrollments.school_class_id', 'class_attendances.school_class_id'));
     }
 
-    private function studentAttendanceRecords(Builder $students, Carbon $date, ?string $session, ?string $program = null, ?User $viewer = null): \Illuminate\Support\Collection
+    private function attendanceClassId(Request $request): ?int
+    {
+        if ($request->user()->role !== 'teacher') {
+            return null;
+        }
+
+        $request->validate(['attendance_class' => 'nullable|integer|min:1']);
+
+        return $request->filled('attendance_class') ? $request->integer('attendance_class') : null;
+    }
+
+    private function studentAttendanceRecords(Builder $students, Carbon $date, ?string $session, ?string $program = null, ?User $viewer = null, ?int $classId = null): \Illuminate\Support\Collection
     {
         $ids = (clone $students)->select('students.id');
         $daily = Attendance::whereIn('student_id', clone $ids)->whereDate('date', $date)->orderBy('id')->get()->toBase()->keyBy('student_id');
         $classMarks = $this->classAttendanceForDate($date, $session, $program, $viewer)->whereIn('student_id', $ids)
+            ->when($classId, fn ($marks, $id) => $marks->where('school_class_id', $id))
             ->orderBy('updated_at')->orderBy('id')->get()->keyBy('student_id');
 
         return $daily->replace($classMarks);
@@ -420,6 +443,7 @@ class DashboardController extends Controller
             }
             : 'LTRIM(name)';
         $nameMatch = fn ($query, $search) => $query->whereRaw('LOWER('.$nameExpression.') LIKE ?', [mb_strtolower(trim($search)).'%']);
+        $attendanceClass = null;
         if ($kind === 'teachers') {
             abort_unless(in_array($user->role, ['administrator', 'teacher'], true), 403);
             $teachers = AttendanceSession::teachersForDate(User::where('role', 'teacher'), $reportDay, $session)
@@ -429,19 +453,25 @@ class DashboardController extends Controller
                 ->when($filters['search'] ?? null, fn ($q, $search) => $q->whereHas('teacher', fn ($teacher) => $nameMatch($teacher, $search)));
             $records = $records->whereDate('date', $date)->where('status', $status)->orderBy('id')->paginate(50)->withQueryString();
         } else {
+            $classId = $this->attendanceClassId($request);
+            if ($classId !== null) {
+                $attendanceClass = SchoolClass::scheduledForTeacher($user)->with('classGroup')->findOrFail($classId);
+            }
             $students = AttendanceSession::studentsForDate(Student::visibleForAttendance($user), $reportDay, $session)
+                ->when($classId, fn ($q, $id) => $q->whereHas('studyClasses',
+                    fn ($classes) => AttendanceSession::classesForDate($classes, $reportDay, $session)->whereKey($id)))
                 ->when($filters['program'] ?? null, fn ($q, $program) => $q->whereHas('studyClasses',
                     fn ($classes) => AttendanceSession::classesForDate($classes, $reportDay, $session)->where('program', $program)))
                 ->when($filters['search'] ?? null, $nameMatch)
                 ->when($filters['letter'] ?? null, fn ($q, $letter) => $q->whereRaw('UPPER(LTRIM(name)) LIKE ?', [$letter.'%']));
-            $marks = $this->studentAttendanceRecords($students, $reportDay, $session, $filters['program'] ?? null, $user)->where('status', $status);
+            $marks = $this->studentAttendanceRecords($students, $reportDay, $session, $filters['program'] ?? null, $user, $classId)->where('status', $status);
             $page = \Illuminate\Pagination\Paginator::resolveCurrentPage();
             $items = new \Illuminate\Database\Eloquent\Collection($marks->forPage($page, 50)->values()->all());
             $items->load('student.schoolClass.classGroup');
             $items->filter(fn ($mark) => $mark instanceof ClassAttendance)->load('schoolClass.classGroup');
             $records = (new \Illuminate\Pagination\LengthAwarePaginator($items, $marks->count(), 50, $page, ['path' => $request->url()]))->withQueryString();
         }
-        return view('school.attendance.people', compact('records', 'kind', 'status', 'date', 'session'));
+        return view('school.attendance.people', compact('records', 'kind', 'status', 'date', 'session', 'attendanceClass'));
     }
 
     public function reports(Request $request)

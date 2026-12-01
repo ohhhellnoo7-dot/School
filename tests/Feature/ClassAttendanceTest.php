@@ -100,12 +100,42 @@ class ClassAttendanceTest extends TestCase
         $this->getJson('/dashboard/data')->assertOk()
             ->assertJsonPath('html', fn ($html) => str_contains($html, 'Mathematics Afternoon · 13:00–14:00'));
         $this->travelTo(\Illuminate\Support\Carbon::parse('2026-11-17 13:30'));
+        $this->getJson(route('dashboard.data', [
+            'class_attendance_date' => '2026-11-16',
+            'class_attendance_period' => $morning,
+        ]))->assertOk()->assertJsonPath('html', fn ($html) => str_contains($html, $url)
+            && str_contains($html, $student->student_number));
         $this->putJson($url, [...$payload, 'status' => 'late'])->assertNoContent();
         $this->assertDatabaseCount('class_attendances', 1);
         $this->assertSame('late', ClassAttendance::firstOrFail()->status);
 
         $this->actingAs(User::factory()->create(['role' => 'teacher']))
             ->putJson($url, $payload)->assertNotFound();
+    }
+
+    public function test_teacher_can_filter_the_daily_report_and_its_details_by_class(): void
+    {
+        [, $teacher, , $classes, $student] = $this->fixture();
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-11-16 13:30'));
+        $otherStudent = Student::factory()->create(['school_class_id' => $classes['Afternoon']->id]);
+        \App\Models\Attendance::create(['student_id' => $otherStudent->id, 'date' => '2026-11-16', 'status' => 'present']);
+        $this->actingAs($teacher);
+
+        foreach (['Morning' => 'present', 'Afternoon' => 'absent'] as $session => $status) {
+            $period = DB::table('schedules')->where('school_class_id', $classes[$session]->id)->value('id');
+            $this->putJson(route('dashboard.class-attendance.update', [$period, $student]), [
+                'attendance_date' => '2026-11-16', 'status' => $status,
+            ])->assertNoContent();
+        }
+
+        $filter = ['date' => '2026-11-16', 'attendance_class' => $classes['Morning']->id];
+        $this->getJson(route('dashboard.data', $filter))->assertOk()
+            ->assertJsonPath('charts.attendance', [1, 0, 0, 0])
+            ->assertJsonPath('summary.attendanceCount', 1);
+        $this->get(route('attendance.people', ['kind' => 'students', 'status' => 'present'] + $filter))
+            ->assertOk()->assertSee($student->name)->assertDontSee($otherStudent->name);
+        $this->getJson(route('dashboard.data', ['attendance_class' => max($classes['Morning']->id, $classes['Afternoon']->id) + 1]))
+            ->assertNotFound();
     }
 
     public function test_dashboard_attendance_automatically_populates_sheets_and_class_marks_take_priority(): void

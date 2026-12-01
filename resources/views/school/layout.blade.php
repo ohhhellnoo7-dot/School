@@ -28,6 +28,9 @@
         <link rel="stylesheet" href="{{ asset('css/student-excuses.css') }}?v={{ filemtime(public_path('css/student-excuses.css')) }}">
     @endif
     @stack('styles')
+    @if(auth()->user()->role === 'teacher')
+        <link rel="stylesheet" href="{{ asset('css/teacher-excuse-review.css') }}?v={{ filemtime(public_path('css/teacher-excuse-review.css')) }}">
+    @endif
     @if(request()->routeIs('classrooms.show'))<link href="{{ asset('css/room-detail-refresh.css') }}?v={{ filemtime(public_path('css/room-detail-refresh.css')) }}" rel="stylesheet">@endif
     @if(request()->routeIs('classrooms.index'))<link href="{{ asset('css/classroom-refresh.css') }}?v={{ filemtime(public_path('css/classroom-refresh.css')) }}" rel="stylesheet">@endif
 @if(request()->routeIs('dashboard', 'teacher-attendance.*') || request()->route('module') === 'teachers')
@@ -210,7 +213,10 @@ a.attendance-status-tile:hover, a.attendance-status-tile:focus-visible { outline
 @if(auth()->user()->role === 'administrator' || request()->routeIs('students.index'))
     <script src="{{ asset('js/student-excuses.js') }}?v={{ filemtime(public_path('js/student-excuses.js')) }}" defer></script>
 @endif
-@if(auth()->user()->role === 'administrator' || (auth()->user()->role === 'teacher' && request()->routeIs('dashboard')))
+@if(auth()->user()->role === 'teacher')
+    <div data-excuse-review-notifications="{{ route('teacher-excuses.notification') }}"></div>
+@endif
+@if(in_array(auth()->user()->role, ['administrator', 'teacher'], true))
     <script src="{{ asset('js/teacher-excuses.js') }}?v={{ filemtime(public_path('js/teacher-excuses.js')) }}" defer></script>
 @endif
 @if(auth()->user()->role === 'administrator')

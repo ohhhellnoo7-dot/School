@@ -670,3 +670,21 @@
 @media (max-width: 520px) {
     .salary-report-filters { grid-template-columns: 1fr; }
 }
+#outstanding-advances-modal {
+    --bs-modal-width: min(50rem, calc(100vw - 2rem));
+}
+#outstanding-advances-modal .modal-content {
+    max-height: min(32rem, 75dvh);
+}
+#outstanding-advances-modal :is(.modal-header, .modal-body) {
+    padding: .75rem 1rem;
+}
+#outstanding-advances-modal :is(p, table) {
+    font-size: .875rem;
+}
+#outstanding-advances-modal .table {
+    min-width: 37rem;
+}
+#outstanding-advances-modal .table > :not(caption) > * > * {
+    padding: .45rem .55rem;
+}

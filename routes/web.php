@@ -105,6 +105,8 @@ Route::middleware(['auth', 'role:administrator,teacher,student,parent', \App\Htt
     Route::get('/teacher-attendance', [\App\Http\Controllers\TeacherAttendanceController::class, 'index'])->name('teacher-attendance.index');
     Route::get('/teacher-excuses', [\App\Http\Controllers\TeacherExcuseController::class, 'index'])->middleware('role:administrator,teacher')->name('teacher-excuses.index');
     Route::get('/teacher-excuses/count', [\App\Http\Controllers\TeacherExcuseController::class, 'count'])->middleware('role:administrator')->name('teacher-excuses.count');
+    Route::get('/teacher-excuses/review-notification', [\App\Http\Controllers\TeacherExcuseController::class, 'reviewNotification'])->middleware('role:teacher')->name('teacher-excuses.notification');
+    Route::post('/teacher-excuses/{excuse}/review-seen', [\App\Http\Controllers\TeacherExcuseController::class, 'markReviewSeen'])->middleware('role:teacher')->name('teacher-excuses.notification.seen');
     Route::post('/teacher-excuses', [\App\Http\Controllers\TeacherExcuseController::class, 'store'])->middleware('role:teacher')->name('teacher-excuses.store');
     Route::patch('/teacher-excuses/{excuse}', [\App\Http\Controllers\TeacherExcuseController::class, 'review'])->middleware('role:administrator')->name('teacher-excuses.review');
     Route::post('/teacher-attendance', [\App\Http\Controllers\TeacherAttendanceController::class, 'store'])->middleware('role:administrator')->name('teacher-attendance.store');

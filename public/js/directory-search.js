@@ -69,6 +69,18 @@
     };
     search.addEventListener('input', () => refresh(300));
     if (liveFilters) {
+        const accountProgramFilter = form.querySelector('[data-account-program-filter]');
+        if (accountProgramFilter) {
+            const role = form.elements.namedItem('filter');
+            const program = form.elements.namedItem('program');
+            const syncProgramFilter = () => {
+                const showProgram = role.value === 'teacher';
+                accountProgramFilter.hidden = program.disabled = !showProgram;
+                if (!showProgram) program.value = '';
+            };
+            syncProgramFilter();
+            role.addEventListener('change', syncProgramFilter);
+        }
         form.addEventListener('change', event => {
             if (event.target.matches('select, input[type="date"], input[type="radio"]')) refresh();
         });

@@ -5,6 +5,16 @@
     @include('school.partials.dashboard-content')
 </div>
 @if(auth()->user()->role === 'teacher')
+    @include('school.attendance.teacher-request-options')
+    @if($excuseChildren->isNotEmpty())
+        @include('school.family.excuse-dialog')
+        @push('styles')
+            <link rel="stylesheet" href="{{ asset('css/student-excuses.css') }}?v={{ filemtime(public_path('css/student-excuses.css')) }}">
+        @endpush
+        @push('scripts')
+            <script src="{{ asset('js/student-excuses.js') }}?v={{ filemtime(public_path('js/student-excuses.js')) }}" defer></script>
+        @endpush
+    @endif
     @include('school.attendance.teacher-excuse-form')
     <div class="modal fade" id="request-money-modal" tabindex="-1" aria-labelledby="request-money-title" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable request-money-dialog">

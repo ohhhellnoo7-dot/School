@@ -1,0 +1,145 @@
+#teacher-requests-modal {
+    --bs-modal-width: 28rem;
+    color-scheme: light;
+}
+
+#teacher-requests-modal .modal-content {
+    border: 1px solid #edf6ee;
+    border-radius: 1.35rem;
+    color: #102b20;
+    background: #fff;
+    box-shadow: 0 1rem 3rem #15292740;
+}
+
+#teacher-requests-modal .modal-header {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: .7rem;
+    padding: .9rem 1rem;
+    border: 0;
+    background:
+        url('../images/excuse-foliage.svg') right 2.65rem top -1.25rem / 7.5rem auto no-repeat,
+        radial-gradient(ellipse 64% 78% at 97% 145%, #80d66f80 98%, transparent),
+        radial-gradient(ellipse 90% 74% at 75% 150%, #a6e8ae70 98%, transparent),
+        linear-gradient(110deg, #fff 35%, #e0f7dc);
+}
+
+#teacher-requests-modal .modal-title {
+    color: inherit;
+    font-size: 1.35rem;
+    font-weight: 800;
+    line-height: 1.15;
+}
+
+#teacher-requests-description {
+    margin: .15rem 0 0;
+    color: #47566b;
+    font-size: .82rem;
+    line-height: 1.35;
+}
+
+.request-options-emblem,
+.request-options-close,
+.request-option-arrow {
+    display: grid;
+    place-items: center;
+    aspect-ratio: 1;
+}
+
+.request-options-emblem {
+    width: 2.6rem;
+    border-radius: .8rem;
+    background: linear-gradient(155deg, #78c92e, #128826 75%);
+    box-shadow: 0 .2rem .45rem #238b3840, inset 0 1px 1px #ffffff96;
+    color: #fff;
+    font-size: 1.15rem;
+}
+
+.request-options-close {
+    width: 2.6rem;
+    padding: 0;
+    border: 0;
+    border-radius: .72rem;
+    background: #fff;
+    color: #123325;
+}
+
+#teacher-requests-modal .modal-body {
+    display: grid;
+    align-content: start;
+    gap: .55rem;
+    padding: .8rem 1rem 1.3rem;
+    background:
+        url('../images/excuse-foliage.svg') left -1.5rem bottom -2.5rem / 6rem auto no-repeat,
+        radial-gradient(ellipse 55% 19% at 90% 114%, #a0e87d 98%, transparent),
+        radial-gradient(ellipse 92% 17% at 50% 113%, #d7f5ce 98%, transparent),
+        #fff;
+}
+
+.request-option {
+    --option-ink: #103525;
+    --option-line: #bddfc8;
+    --option-tint: #edf9ee;
+    --option-wave: #b4e7be80;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: .65rem;
+    width: 100%;
+    min-height: 4rem;
+    padding: .32rem .65rem;
+    border: 1px solid var(--option-line);
+    border-radius: .95rem;
+    background:
+        radial-gradient(ellipse 69% 47% at 96% 136%, var(--option-wave) 98%, transparent),
+        radial-gradient(ellipse 70% 41% at 0 135%, var(--option-wave) 98%, transparent),
+        linear-gradient(155deg, #fff, var(--option-tint));
+    color: var(--option-ink);
+    line-height: 1.25;
+    text-align: start;
+    cursor: pointer;
+}
+
+.request-option--excuse {
+    --option-ink: #102955;
+    --option-line: #b2d3fa;
+    --option-tint: #eaf5ff;
+    --option-wave: #b6dafb90;
+}
+
+.request-option--children {
+    --option-ink: #614015;
+    --option-line: #f0d597;
+    --option-tint: #fff7e7;
+    --option-wave: #fae3a486;
+}
+
+.request-option::-webkit-details-marker { display: none; }
+.request-option::marker { content: ""; }
+.request-option:hover,
+.request-options-close:hover { box-shadow: inset 0 0 0 1px currentColor; }
+.request-option:focus-visible,
+.request-options-close:focus-visible { outline: 2px solid #2360b3; outline-offset: 2px; }
+
+.request-option-art {
+    display: grid;
+    place-items: center;
+    width: clamp(2.55rem, 13vw, 3.65rem);
+    padding-inline-end: .35rem;
+    border-inline-end: 1px solid var(--option-line);
+}
+
+.request-option-art img { display: block; width: 100%; height: 2.95rem; object-fit: contain; }
+.request-option strong { display: block; font-size: .98rem; font-weight: 800; }
+.request-option small { display: block; margin-top: .13rem; color: #47566b; font-size: .76rem; }
+
+.request-option-arrow {
+    width: 1.65rem;
+    border: 1px solid var(--option-line);
+    border-radius: 50%;
+    background: var(--option-tint);
+    font-size: .76rem;
+}
+
+#teacher-requests-modal details[open] .request-option-arrow { transform: rotate(180deg); }

@@ -10,6 +10,7 @@
     let latestPayload;
     let pending = false;
     let sessionExpired = false;
+    const fragmentRequests = new Map();
     const weeklyFiltersAreEditing = () => content.querySelector('[data-weekly-filters]:focus-within, [data-weekly-filters][data-dirty]');
     const rosterIsEditing = () => content.querySelector('#class-attendance-roster form:focus-within, #class-attendance-roster form[data-dirty], [data-attendance-edit][aria-busy="true"]');
 
@@ -202,7 +203,7 @@
     }
 
     async function refresh() {
-        if (pending || document.hidden || sessionExpired || weeklyFiltersAreEditing() || rosterIsEditing() || content.querySelector('.attendance-actions[open]')) return;
+        if (pending || fragmentRequests.size || document.hidden || sessionExpired || weeklyFiltersAreEditing() || rosterIsEditing() || content.querySelector('.attendance-actions[open]')) return;
         pending = true;
         button.disabled = true;
         content.setAttribute('aria-busy', 'true');
@@ -211,8 +212,9 @@
         const timeout = setTimeout(() => controller.abort(), 15000);
         try {
             const url = new URL(content.dataset.url, window.location.origin);
-            const selected = new URLSearchParams(window.location.search);
-            for (const key of ['date', 'session', 'weekly_program', 'weekly_grade', 'weekly_class', 'weekly_session', 'attendance_scope', 'class_attendance_date', 'class_attendance_period']) {
+            const currentSearch = window.location.search;
+            const selected = new URLSearchParams(currentSearch);
+            for (const key of ['date', 'session', 'weekly_program', 'weekly_grade', 'weekly_class', 'weekly_session', 'attendance_scope', 'class_attendance_date', 'class_attendance_period', 'attendance_class']) {
                 if (selected.get(key)) url.searchParams.set(key, selected.get(key));
             }
             const response = await fetch(url, {
@@ -227,7 +229,7 @@
             if (!response.ok) throw new Error('Dashboard request failed');
             const payload = await response.json();
             if (typeof payload.html !== 'string' || !payload.charts) throw new Error('Invalid dashboard response');
-            if (weeklyFiltersAreEditing() || rosterIsEditing()) {
+            if (fragmentRequests.size || currentSearch !== window.location.search || weeklyFiltersAreEditing() || rosterIsEditing()) {
                 status.textContent = 'Dashboard refresh paused while editing attendance.';
                 return;
             }
@@ -306,6 +308,10 @@
         }
     });
     content.addEventListener('change', event => {
+        if ((event.target.id === 'class-attendance-period' && event.target.value) || event.target.id === 'attendance-report-class') {
+            event.target.form.requestSubmit();
+            return;
+        }
         const attendanceForm = event.target.closest('[data-attendance-edit]');
         if (attendanceForm) {
             const select = attendanceForm.elements.status;
@@ -322,6 +328,65 @@
         }
     });
     content.addEventListener('submit', async event => {
+        const fragmentId = event.target.dataset.dashboardFragment;
+        if (fragmentId) {
+            event.preventDefault();
+            const form = event.target;
+            const fragment = content.querySelector('#' + fragmentId);
+            const feedback = form.querySelector('[data-fragment-status]');
+            fragmentRequests.get(fragmentId)?.abort();
+            const controller = new AbortController();
+            fragmentRequests.set(fragmentId, controller);
+            const timeout = setTimeout(() => controller.abort(), 15000);
+            feedback.textContent = feedback.dataset.loading;
+            const filters = [...new FormData(form)].filter(([key]) => form.elements.namedItem(key).type !== 'hidden' || key === 'class_attendance_date');
+            const applyFilters = url => {
+                for (const [key, value] of filters) {
+                    if (value) url.searchParams.set(key, value);
+                    else url.searchParams.delete(key);
+                }
+            };
+            const dataUrl = new URL(content.dataset.url, window.location.origin);
+            dataUrl.search = window.location.search;
+            applyFilters(dataUrl);
+            try {
+                const response = await fetch(dataUrl, {
+                    headers: {'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest'},
+                    cache: 'no-store', signal: controller.signal
+                });
+                if (!response.ok || response.redirected) throw new Error('Dashboard request failed');
+                const {html, charts: nextCharts} = await response.json();
+                if (fragmentRequests.get(fragmentId) !== controller) return;
+                const next = new DOMParser().parseFromString(html, 'text/html');
+                const replacement = next.getElementById(fragmentId);
+                if (!replacement) throw new Error('Missing dashboard section');
+                const restoreFocus = form.contains(document.activeElement);
+                const attendanceCanvas = fragment.querySelector('#attendanceChart');
+                if (attendanceCanvas) {
+                    replacement.querySelector('#attendanceChart').replaceWith(attendanceCanvas);
+                    content.querySelector('.attendance-toolbar').replaceWith(next.querySelector('.attendance-toolbar'));
+                }
+                fragment.replaceWith(replacement);
+                if (attendanceCanvas && latestPayload) {
+                    latestPayload.charts.attendance = nextCharts.attendance;
+                    const chart = Chart.getChart(attendanceCanvas);
+                    if (chart) {
+                        chart.data.datasets[0].data = nextCharts.attendance;
+                        chart.update();
+                    }
+                }
+                const pageUrl = new URL(window.location.href);
+                applyFilters(pageUrl);
+                history.replaceState(history.state, '', pageUrl);
+                if (restoreFocus) replacement.querySelector('[data-dashboard-fragment] select')?.focus({preventScroll: true});
+            } catch (_) {
+                if (fragmentRequests.get(fragmentId) === controller) feedback.textContent = feedback.dataset.error;
+            } finally {
+                clearTimeout(timeout);
+                if (fragmentRequests.get(fragmentId) === controller) fragmentRequests.delete(fragmentId);
+            }
+            return;
+        }
         const form = event.target.closest('[data-attendance-edit]');
         if (!form) return;
         event.preventDefault();

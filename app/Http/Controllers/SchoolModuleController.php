@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Attendance;
 use App\Models\Examination;
 use App\Models\Grade;
+use App\Models\Program;
 use App\Models\Schedule;
 use App\Models\SchoolClass;
 use App\Models\Student;
@@ -191,6 +192,18 @@ class SchoolModuleController extends Controller
                 break;
             }
         }
+        $accountPrograms = $module === 'users' ? Program::names() : [];
+        if ($module === 'users' && $request->input('filter') === 'teacher') {
+            $program = $request->validate(['program' => ['nullable', Rule::in($accountPrograms)]])['program'] ?? null;
+            if ($program !== null) {
+                $query->where(function ($teachers) use ($program) {
+                    $teachers->where('program', $program);
+                    if ($program === 'Khmer') {
+                        $teachers->orWhereNull('program')->orWhere('program', '');
+                    }
+                });
+            }
+        }
         if ($module === 'attendance' && $request->filled('date')) {
             $query->whereDate('date', $request->date);
         }
@@ -257,7 +270,7 @@ class SchoolModuleController extends Controller
 
         $uniqueClassCount = $module === 'classes' ? (clone $query)->select('name', 'section')->distinct()->get()->count() : null;
 
-        return view('school.modules.index', ['module' => $module, 'meta' => $meta,
+        return view('school.modules.index', ['module' => $module, 'meta' => $meta, 'accountPrograms' => $accountPrograms,
             'attendanceClasses' => $attendanceClasses,
             'attendanceSummary' => $attendanceSummary,
             'uniqueClassCount' => $uniqueClassCount,

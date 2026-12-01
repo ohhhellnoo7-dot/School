@@ -22,7 +22,20 @@
             if (session.selectedIndex === -1) session.selectedIndex = 0;
         };
         document.querySelectorAll('[data-open-excuse]').forEach(button => {
-            button.addEventListener('click', () => family.showModal());
+            button.addEventListener('click', () => {
+                const open = () => {
+                    if (button.dataset.openExcuse) choose(button.dataset.openExcuse);
+                    family.showModal();
+                    if (button.dataset.openExcuse) session.focus();
+                };
+                const parentModal = button.closest('.modal.show');
+                if (parentModal) {
+                    parentModal.addEventListener('hidden.bs.modal', open, { once: true });
+                    bootstrap.Modal.getInstance(parentModal).hide();
+                } else {
+                    open();
+                }
+            });
         });
         family.querySelectorAll('[data-excuse-child]').forEach(button => {
             button.addEventListener('click', () => {

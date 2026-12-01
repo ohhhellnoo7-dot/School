@@ -95,7 +95,7 @@
 @else
 <div class="panel-header"><h2>@if($module === 'parents')<i class="bi bi-people-fill" aria-hidden="true"></i> {{ __('Parents & guardians') }}@else{{ $meta['title'] }}@endif <span class="badge text-bg-light">{{ $module === 'classes' ? $uniqueClassCount : number_format($records->total()) }}</span></h2>@if($module === 'classes')<span class="small text-secondary">{{ $records->total() }} program / session entries · Classes counted by grade and section</span>@endif</div>
 @endif
-<form class="{{ $module === 'parents' ? 'parent-filter-toolbar' : 'filter-grid d-flex flex-wrap gap-2 px-4 pb-3' }}" method="get" @if($module === 'parents') id="parent-filters" aria-label="{{ __('Filter parents and guardians') }}" @elseif(isset($attendanceClasses)) id="attendance-filters" @endif>
+<form class="{{ $module === 'parents' ? 'parent-filter-toolbar' : 'filter-grid d-flex flex-wrap gap-2 px-4 pb-3' }}" method="get" @if($module === 'parents') id="parent-filters" aria-label="{{ __('Filter parents and guardians') }}" @elseif(isset($attendanceClasses)) id="attendance-filters" @elseif($module === 'users') data-live-filters @endif>
     @if($module === 'parents')
         <div class="parent-filter-search">
             <label for="search" class="form-label"><i class="bi bi-people" aria-hidden="true"></i>{{ __('Search') }}</label>
@@ -124,6 +124,17 @@
     @if($module === 'parents')<div><label for="parent-gender" class="form-label"><i class="bi bi-people-fill" aria-hidden="true"></i>{{ __('Gender') }}</label><select id="parent-gender" name="gender" class="form-select"><option value="">All genders</option>@foreach(['male' => 'Male', 'female' => 'Female', 'unspecified' => 'Other / not provided'] as $key => $label)<option value="{{ $key }}" @selected(request('gender') === $key)>{{ $label }}</option>@endforeach</select></div>@endif
     @if($module === 'classes')<div><label for="class-session" class="form-label">{{ __('Session') }}</label><select id="class-session" name="session" class="form-select"><option value="">{{ __('All sessions') }}</option>@foreach(['Morning', 'Afternoon', 'Evening'] as $session)<option value="{{ $session }}" @selected(request('session') === $session)>{{ $session }}</option>@endforeach</select></div>@endif
     @if($filters && !isset($attendanceClasses))<div><label for="filter" class="form-label">@if($module === 'parents')<i class="bi bi-funnel" aria-hidden="true"></i>@endif{{ $module === 'classes' ? __('Program') : __('Filter') }}</label><select class="form-select" id="filter" name="filter"><option value="">{{ $module === 'classes' ? 'All programs' : 'All' }}</option>@foreach($filters as $filter)<option value="{{ $filter }}" @selected(request('filter') === $filter)>{{ \Illuminate\Support\Str::headline($filter) }}</option>@endforeach</select></div>@endif
+    @if($module === 'users')
+        <div data-account-program-filter @if(request('filter') !== 'teacher') hidden @endif>
+            <label for="account-program" class="form-label">{{ __('Program') }}</label>
+            <select id="account-program" name="program" class="form-select" @disabled(request('filter') !== 'teacher')>
+                <option value="">{{ __('All programs') }}</option>
+                @foreach($accountPrograms as $program)
+                    <option value="{{ $program }}" @selected(request('filter') === 'teacher' && request('program') === $program)>{{ __($program === 'Japan' ? 'Japanese' : $program) }}</option>
+                @endforeach
+            </select>
+        </div>
+    @endif
     @if($module === 'subjects')<div><label for="subject-class" class="form-label">{{ __('School class') }}</label><select id="subject-class" class="form-select" name="class"><option value="">{{ __('All grades / classes') }}</option>@foreach($options['class'] as $id => $label)<option value="{{ $id }}" @selected(request('class') == $id)>{{ $label }}</option>@endforeach</select></div>@endif
     @if(in_array($module, ['classes', 'subjects']))<div><label for="teacher" class="form-label">{{ __('Teacher') }}</label><select class="form-select" id="teacher" name="teacher"><option value="">All teachers</option>@foreach($options['teacher'] as $id => $name)<option value="{{ $id }}" @selected(request('teacher') == $id)>{{ $name }}</option>@endforeach</select></div>@endif
     @if($module === 'attendance' && !isset($attendanceClasses))<div><label class="form-label" for="date">Date</label><input class="form-control" type="date" name="date" id="date" value="{{ request('date') }}"></div>@endif
