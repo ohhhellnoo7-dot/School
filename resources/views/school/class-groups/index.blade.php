@@ -111,7 +111,7 @@
                 @php($rooms = $classGroup->bookings->pluck('classroom')->filter()->unique('id')->sortBy('room_number'))
                 <tr>
                     <td><span class="class-avatar">{{ $classGroups->firstItem() + $loop->index }}</span></td>
-                    <td><a class="class-name-link" href="{{ route('class-groups.show', $classGroup) }}"><i class="bi bi-mortarboard class-row-icon" aria-hidden="true"></i><strong>{{ $classGroup->display_name }}</strong></a>@if($classGroup->class_days)<small class="d-block text-secondary">{{ ucfirst($classGroup->class_days) }}</small>@endif</td>
+                    <td><a class="class-name-link" href="{{ route('class-groups.show', ['classGroup' => $classGroup] + request()->only('class_days')) }}"><i class="bi bi-mortarboard class-row-icon" aria-hidden="true"></i><strong>{{ $classGroup->display_name }}</strong></a>@if($classGroup->class_days)<small class="d-block text-secondary">{{ ucfirst($classGroup->class_days) }}</small>@endif</td>
                     <td>Grade {{ $classGroup->grade }}</td>
                     <td>{{ $classGroup->section ?: '—' }}</td>
                     <td><span class="program-badge program-{{ strtolower($classGroup->program) }}">{{ $classGroup->program }}</span></td>
@@ -122,7 +122,7 @@
                     <td><i class="bi bi-layers class-row-icon me-2" aria-hidden="true"></i>{{ $classGroup->capacity }}</td>
                     <td><span class="record-status {{ $classGroup->status }}"><i class="bi bi-{{ $classGroup->status === 'active' ? 'check-circle-fill' : 'pause-circle-fill' }}" aria-hidden="true"></i> {{ ucfirst($classGroup->status) }}</span></td>
                     <td><div class="table-actions">
-                        <a class="btn btn-sm btn-light" href="{{ route('class-groups.show', $classGroup) }}" aria-label="View {{ $classGroup->display_name }}"><i class="bi bi-eye" aria-hidden="true"></i></a>
+                        <a class="btn btn-sm btn-light" href="{{ route('class-groups.show', ['classGroup' => $classGroup] + request()->only('class_days')) }}" aria-label="View {{ $classGroup->display_name }}"><i class="bi bi-eye" aria-hidden="true"></i></a>
                         @if(auth()->user()->role === 'administrator')
                             <a class="btn btn-sm btn-light" href="{{ route('class-groups.edit', $classGroup) }}" aria-label="Edit {{ $classGroup->display_name }}"><i class="bi bi-pencil" aria-hidden="true"></i></a>
                             <form method="post" action="{{ route('class-groups.destroy', $classGroup) }}" data-confirm="Delete this class group? Linked records are protected.">@csrf @method('DELETE')<button class="btn btn-sm btn-light text-danger" aria-label="Delete {{ $classGroup->display_name }}"><i class="bi bi-trash" aria-hidden="true"></i></button></form>

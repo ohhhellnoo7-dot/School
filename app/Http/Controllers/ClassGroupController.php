@@ -59,7 +59,7 @@ class ClassGroupController extends Controller
                 'sessions' => fn ($query) => $query->orderBy('starts_at'),
                 'bookings.classroom:id,room_number,name',
             ])
-            ->withCount('students')
+            ->withCount($this->studentCountRelations(($filters['class_days'] ?? null) === 'weekend'))
             ->when($filters['search'] ?? null, function ($query, string $search) {
                 $needle = '%'.str_replace(['%', '_'], ['\\%', '\\_'], $search).'%';
                 $query->where(function ($nested) use ($needle) {
@@ -110,17 +110,48 @@ class ClassGroupController extends Controller
     {
         abort_unless($this->visibleClassGroups($request->user())->whereKey($classGroup)->exists(), 403);
 
+        $classDays = $classGroup->class_days ?? $request->validate([
+            'class_days' => ['nullable', Rule::in(['weekday', 'weekend'])],
+        ])['class_days'] ?? null;
+        $days = match ($classDays) {
+            'weekend' => TeacherManagementService::WEEKEND_DAYS,
+            'weekday' => TeacherManagementService::DAYS,
+            default => [],
+        };
+        $weekend = $classDays === 'weekend';
+
         $classGroup->load([
             'teacher:id,name,email',
             'sessions' => fn ($query) => $query->orderBy('starts_at'),
             'bookings' => fn ($query) => $query
                 ->with(['classroom:id,room_number,name', 'teacher:id,name', 'classSession'])
+                ->when($days, fn ($bookings) => $bookings->whereIn('day_of_week', $days))
                 ->orderBy('day_of_week')
                 ->orderBy('starts_at'),
             'schoolClasses',
-        ])->loadCount('students');
+        ])->loadCount($this->studentCountRelations($weekend));
 
-        return view('school.class-groups.show', compact('classGroup'));
+        $weekendLessons = collect();
+        if ($weekend) {
+            $weekendLessons = Schedule::query()
+                ->whereIn('school_class_id', $classGroup->schoolClasses->modelKeys())
+                ->forAcademicYear(AcademicYear::current())
+                ->whereIn('day', $days)
+                ->where(fn ($entries) => $entries->whereNull('entry_type')
+                    ->orWhere('entry_type', Schedule::TYPE_ACADEMIC))
+                ->with(['schoolClass', 'subject', 'teacher', 'classroom'])
+                ->orderBy('day')->orderBy('starts_at')->get();
+        }
+
+        return view('school.class-groups.show', compact('classGroup', 'classDays', 'weekend', 'weekendLessons'));
+    }
+
+    private function studentCountRelations(bool $weekend): array
+    {
+        // Unlabeled groups can have weekend lessons, but their enrollments belong to the weekday group.
+        return $weekend
+            ? ['students' => fn ($students) => $students->where('class_groups.class_days', 'weekend')]
+            : ['students'];
     }
 
     public function create(): View
