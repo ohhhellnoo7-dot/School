@@ -1,5 +1,6 @@
 <details>
     <summary class="btn btn-sm btn-outline-primary text-start">
+        <img class="rounded-circle object-fit-cover me-1" src="{{ $assignment['photo_url'] }}" width="28" height="28" alt="" loading="lazy">
         @include('school.classrooms._teacher-attendance-badge', ['teacherAttendanceStatus' => $assignment['attendance_status'] ?? null]) {{ $assignment['name'] }}
     </summary>
     <div class="mt-3">

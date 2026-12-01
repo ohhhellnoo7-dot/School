@@ -125,6 +125,7 @@ class ClassroomAvailabilityService
                         ->map(fn ($teacher) => [
                             'id' => $teacher->id,
                             'name' => $teacher->name,
+                            'photo_url' => $teacher->profile_photo_url,
                             'attendance_status' => $teacherAttendance->get($teacher->id),
                             'subjects' => $teacherLessons->where('teacher_id', $teacher->id)
                                 ->pluck('subject.name')->merge($assignedSubjects->where('teacher_id', $teacher->id)->pluck('name'))->filter()->unique()->values(),
