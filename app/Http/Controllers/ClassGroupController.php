@@ -4,7 +4,10 @@ namespace App\Http\Controllers;
 
 use App\Models\ClassGroup;
 use App\Models\Classroom;
+use App\Models\Schedule;
 use App\Models\User;
+use App\Services\TeacherManagementService;
+use App\Support\AcademicYear;
 use App\Support\SchoolModules;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -67,7 +70,21 @@ class ClassGroupController extends Controller
             })
             ->when($filters['program'] ?? null, fn ($query, string $program) => $query->where('program', $program))
             ->when($filters['grade'] ?? null, fn ($query, int|string $grade) => $query->where('grade', (int) $grade))
-            ->when($filters['class_days'] ?? null, fn ($query, string $days) => $query->whereRaw("COALESCE(class_days, 'weekday') = ?", [$days]))
+            ->when(($filters['class_days'] ?? null) === 'weekday', fn ($query) => $query
+                ->where(fn ($groups) => $groups->where('class_days', 'weekday')->orWhereNull('class_days')))
+            ->when(($filters['class_days'] ?? null) === 'weekend', function ($query) {
+                $query->where(function ($groups) {
+                    $groups->where('class_days', 'weekend')
+                        ->orWhere(function ($legacy) {
+                            $legacy->whereNull('class_days')
+                                ->whereHas('schoolClasses.schedules', fn ($lessons) => $lessons
+                                    ->forAcademicYear(AcademicYear::current())
+                                    ->whereIn('day', TeacherManagementService::WEEKEND_DAYS)
+                                    ->where(fn ($entries) => $entries->whereNull('entry_type')
+                                        ->orWhere('entry_type', Schedule::TYPE_ACADEMIC)));
+                        });
+                });
+            })
             ->when($filters['session'] ?? null, fn ($query, string $session) => $query->whereHas('sessions', fn ($sessions) => $sessions->where('session', $session)))
             ->when($filters['status'] ?? null, fn ($query, string $status) => $query->where('status', $status))
             ->orderByRaw("CASE program WHEN 'Khmer' THEN 1 WHEN 'English' THEN 2 WHEN 'Chinese' THEN 3 ELSE 4 END")
