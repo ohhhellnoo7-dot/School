@@ -61,19 +61,7 @@
     @endforeach
 </dl>
 @include('school.salaries._overview')
-@if($withdrawalTotals)
-    <section class="payroll-surface p-4 mb-3" id="payday-withdrawal" aria-labelledby="payday-withdrawal-title">
-        <h2 class="h4" id="payday-withdrawal-title">{{ __('Withdraw money for employees') }}</h2>
-        <p class="mb-1">{{ __('Payday :payday · Attendance through :end', [
-            'payday' => $month->translatedFormat('j F Y'),
-            'end' => $month->copy()->subDay()->translatedFormat('j F Y'),
-        ]) }}</p>
-        <p class="mb-0"><strong>{{ __('Total still to pay') }} ${{ \App\Support\Money::decimal($withdrawalTotals['remaining']) }} USD</strong></p>
-        <p class="mb-0">{{ __('Paid to employees') }} ${{ \App\Support\Money::decimal($withdrawalTotals['paid']) }} USD</p>
-        <small class="text-secondary">{{ __('Recorded salaries and early payouts are excluded.') }}</small>
-    </section>
-@endif
-<section class="payroll-surface payroll-register" aria-labelledby="payroll-register-heading">
+<section id="payday-withdrawal" class="payroll-surface payroll-register" aria-labelledby="payroll-register-heading">
     <div class="payroll-register-heading">
         <div class="payroll-heading-group">
             <i class="bi bi-people-fill payroll-icon" aria-hidden="true"></i>

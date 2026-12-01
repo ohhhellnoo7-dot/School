@@ -485,6 +485,8 @@ class DashboardController extends Controller
         $reportFilters = $request->validate(['academic_year' => ['nullable', 'regex:/^\d{4}-\d{4}$/']]);
         $cashService = app(\App\Services\SchoolCashReport::class);
         $cashMonth = Carbon::parse($date)->startOfMonth();
+        $salaryPaid = $cashService->salaryPaidForMonth($cashMonth);
+        $paydaySalaryTotal = $request->boolean('withdrawal') ? app(EmployeeSalaryController::class)->paydaySalaryTotal() : null;
         $pendingAdvanceCount = \App\Models\TeacherAdvanceRequest::pending()->count();
 
         if ($request->header('X-Expense-Live') === '1') {
@@ -492,6 +494,8 @@ class DashboardController extends Controller
                 'currency' => $currency,
                 'cashReport' => ['month' => $cashMonth, 'totals' => [$currency => $cashService->currencyTotals($cashMonth, $currency)]],
                 'pendingAdvanceCount' => $pendingAdvanceCount,
+                'salaryPaid' => $salaryPaid,
+                'paydaySalaryTotal' => $paydaySalaryTotal,
             ])->render().view('school.partials.reports-available-balance', [
                 'currency' => $currency,
                 'availableBalance' => $cashService->availableBalance($currency),
@@ -521,6 +525,6 @@ class DashboardController extends Controller
         $availableBalances = collect(['USD', 'KHR'])->mapWithKeys(fn ($currency) => [$currency => $cashService->availableBalance($currency)]);
         $cashReport = $cashService->month($date);
         $dailyExpenses = \App\Models\SchoolExpense::with('recorder')->whereDate('spent_on', $date)->latest('id')->get();
-        return view('school.reports', compact('classes', 'date', 'attendance', 'summary', 'studentsByProgram', 'reportDetails', 'reportYears', 'cashReport', 'dailyExpenses', 'pendingAdvanceCount', 'availableBalances'));
+        return view('school.reports', compact('classes', 'date', 'attendance', 'summary', 'studentsByProgram', 'reportDetails', 'reportYears', 'cashReport', 'dailyExpenses', 'pendingAdvanceCount', 'availableBalances', 'salaryPaid', 'paydaySalaryTotal'));
     }
 }

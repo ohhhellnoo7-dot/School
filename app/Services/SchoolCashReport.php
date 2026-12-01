@@ -21,6 +21,13 @@ class SchoolCashReport {
   return compact('receipts', 'refunds', 'expenses', 'remaining');
  }
 
+ public function salaryPaidForMonth(Carbon $month): int
+ {
+  return (int) EmployeeSalaryPayment::whereDate('paid_on', '>=', $month->copy()->startOfMonth())
+   ->whereDate('paid_on', '<=', $month->copy()->endOfMonth())
+   ->sum('total_cents');
+ }
+
  public function availableBalance(string $currency): int
  {
   $today = today();

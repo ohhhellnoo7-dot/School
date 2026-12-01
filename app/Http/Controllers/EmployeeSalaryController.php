@@ -141,7 +141,6 @@ class EmployeeSalaryController extends Controller
             ->whereDate('salary_month', $month)->pluck('teacher_id')->all());
         $recorded->paid_count += $earlyOnly->count();
         $recorded->paid_cents += $earlyPayments->sum();
-        $withdrawalTotals = $withdrawal ? $this->withdrawalTotals($month, $rows) : null;
         $weekendPeriods = $calculator->weekendWorkPeriods();
         $weekendTeachers = (clone $teacherPopulation)->whereIn('id', $weekendPeriods->keys())->orderBy('name')->get(['id', 'name']);
         $weekendSettings = app(\App\Services\TeacherWeekendSalary::class)->settingsFor($weekendTeachers->modelKeys(), today());
@@ -158,28 +157,28 @@ class EmployeeSalaryController extends Controller
             ];
         });
 
-        return view('school.salaries.index', compact('month', 'teachers', 'rows', 'asOf', 'teacherCount', 'recorded', 'payday', 'withdrawalTotals') + [
+        return view('school.salaries.index', compact('month', 'teachers', 'rows', 'asOf', 'teacherCount', 'recorded', 'payday') + [
             'weekendOptions' => $weekendOptions,
             'salaryRates' => collect([5, 10, 20, 40, 50])->mapWithKeys(fn ($hours) => [$hours => $calculator->baseCents($hours * 60)]),
         ]);
     }
 
-    public function withdrawalTotals(Carbon $month, ?\Illuminate\Support\Collection $rows = null): array
+    public function paydaySalaryTotal(): ?int
     {
-        if ($month->gt(today()) || $month->lt(EmployeeSalaryDeductions::FIRST_CARRY_FORWARD_MONTH)) {
-            return ['remaining' => 0, 'paid' => 0];
+        $month = today();
+        if ($month->day !== 1 || $month->lt(EmployeeSalaryDeductions::FIRST_CARRY_FORWARD_MONTH)) {
+            return null;
         }
 
-        $rows ??= $this->payrollRows(
+        $earlyPayments = app(EmployeeSalaryAdvances::class)->earlyPaymentsForPayroll($month);
+        $rows = $this->payrollRows(
             User::where('role', 'teacher')->get(), $month, app(EmployeeSalaryCalculator::class),
-            app(TeacherManagementService::class), app(EmployeeSalaryAdvances::class)->earlyPaymentsForPayroll($month),
+            app(TeacherManagementService::class), $earlyPayments,
         );
-        $regular = $rows->reject('paid_early');
 
-        return [
-            'remaining' => $regular->whereNull('payment')->sum('salary.total_cents'),
-            'paid' => $regular->sum('payment.total_cents'),
-        ];
+        return $rows->reject('paid_early')->whereNull('payment')->sum('salary.total_cents')
+            + $rows->sum('payment.total_cents')
+            + $earlyPayments->sum();
     }
 
     private function payrollRows(\Illuminate\Database\Eloquent\Collection $teachers, Carbon $month, EmployeeSalaryCalculator $calculator, TeacherManagementService $teaching, \Illuminate\Support\Collection $earlyPayments): \Illuminate\Support\Collection

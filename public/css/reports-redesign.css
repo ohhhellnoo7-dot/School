@@ -64,3 +64,16 @@
 .reports-expense-view:hover{background:var(--primary);color:var(--on-action,#fff)}
 .reports-expense-view:focus-visible{outline:3px solid var(--primary);outline-offset:3px}
 .reports-expense-count{position:absolute;top:-7px;right:-7px;font-size:.65rem}
+
+.reports-overview-metrics .reports-metric > div {
+    flex: 1;
+    min-width: 0;
+    container-type: inline-size;
+}
+.reports-overview-metrics .reports-metric h3 {
+    min-block-size: 2.8em;
+}
+.reports-overview-metrics .reports-metric strong {
+    font-size: clamp(1rem, 18cqi, 1.8125rem);
+    overflow-wrap: anywhere;
+}

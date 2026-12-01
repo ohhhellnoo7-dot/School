@@ -1,7 +1,7 @@
 (() => {
     const regions = Array.from(document.querySelectorAll('[data-expense-live]'), region => region.dataset.expenseLive);
     const sidebar = document.querySelector('[data-expense-live-count="sidebar"]');
-    const liveUrl = regions.length ? window.location.href : sidebar?.dataset.expenseLiveUrl;
+    let liveUrl = regions.length ? window.location.href : sidebar?.dataset.expenseLiveUrl;
     if (!liveUrl) return;
     let timer;
     let pending = false;
@@ -34,10 +34,11 @@
         if (pending || stopped || document.hidden) return;
         clearTimeout(timer);
         pending = true;
+        const requestUrl = liveUrl;
         const request = new AbortController();
         const timeout = setTimeout(() => request.abort(), 12000);
         try {
-            const response = await fetch(liveUrl, {
+            const response = await fetch(requestUrl, {
                 signal: request.signal,
                 cache: 'no-store',
                 headers: {Accept: 'application/json', 'X-Expense-Live': regions.length ? '1' : 'count'},
@@ -49,6 +50,7 @@
             if (!response.ok) throw new Error('Could not update expenses.');
 
             const {html, pendingCount, pendingLabel} = await response.json();
+            if (requestUrl !== liveUrl) return;
             const documentUpdate = html ? new DOMParser().parseFromString(html, 'text/html') : null;
             for (const region of regions) {
                 const selector = `[data-expense-live="${region}"]`;
@@ -60,7 +62,8 @@
                 const nextFocus = focused && Array.from(next.querySelectorAll('a[href], form[action] button:not(:disabled)'))
                     .find(control => (control.form && control.form.action === focused.form?.action)
                         || (control.matches('a[href]') && control.href === focused.href)
-                        || (control.matches('.reports-expense-view') && focused.matches('.reports-expense-view')));
+                        || (control.matches('.reports-expense-view') && focused.matches('.reports-expense-view'))
+                        || (control.hasAttribute('data-expense-live-open-payroll') && focused.hasAttribute('data-expense-live-withdrawal')));
                 const scrollLeft = current.querySelector('.table-responsive')?.scrollLeft ?? 0;
                 current.replaceWith(next);
                 const table = next.querySelector('.table-responsive');
@@ -70,15 +73,30 @@
             for (const badge of document.querySelectorAll('[data-expense-live-count]')) {
                 updateCount(badge, pendingCount, pendingLabel);
             }
+            if (regions.includes('cash-USD') && document.querySelector('[data-expense-live-open-payroll]')
+                && requestUrl !== window.location.href) {
+                window.history.replaceState(window.history.state, '', requestUrl);
+            }
             failures = 0;
         } catch {
             failures = Math.min(failures + 1, 3);
         } finally {
             clearTimeout(timeout);
             pending = false;
-            schedule();
+            if (requestUrl !== liveUrl && !stopped && !document.hidden) refresh();
+            else schedule();
         }
     }
+
+    document.addEventListener('click', event => {
+        const link = event.target.closest('a[data-expense-live-withdrawal]');
+        if (!link || stopped || event.defaultPrevented || event.button !== 0
+            || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+
+        event.preventDefault();
+        liveUrl = link.href;
+        refresh();
+    });
 
     document.addEventListener('visibilitychange', () => {
         if (document.hidden) clearTimeout(timer);
