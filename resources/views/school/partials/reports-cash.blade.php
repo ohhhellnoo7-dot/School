@@ -7,14 +7,7 @@ $cash = $cashReport['totals'][$currency] ?? ['receipts' => 0, 'refunds' => 0, 'e
     <section class="reports-metric rose">
         <span class="reports-metric-icon"><i class="bi bi-box-arrow-up-right" aria-hidden="true"></i></span>
         <div class="flex-grow-1">
-            <div class="d-flex flex-wrap align-items-start gap-3">
-                <div>
-                    <h3>Money taken out</h3><strong>{{ $currency === 'USD' ? '$' : '' }}{{ \App\Support\Money::display($cash['expenses']) }}</strong><small>Recorded expenses this month</small>
-                </div>
-                @if($currency === 'USD' && auth()->user()->role === 'administrator')
-                    @include('school.salaries._withdrawal-totals')
-                @endif
-            </div>
+            <h3>Money taken out</h3><strong>{{ $currency === 'USD' ? '$' : '' }}{{ \App\Support\Money::display($cash['expenses']) }}</strong><small>Recorded expenses this month</small>
             <div class="d-flex flex-wrap gap-2 mt-2 pe-4">
                 <a class="btn btn-sm btn-outline-primary" href="{{ route('reports.expenses.create', ['currency' => $currency]) }}">Add expense &amp; reason</a>
                 @if($currency === 'USD' && auth()->user()->role === 'administrator')

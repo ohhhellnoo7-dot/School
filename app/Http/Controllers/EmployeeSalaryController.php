@@ -229,7 +229,7 @@ class EmployeeSalaryController extends Controller
                 'weekend_work_hours' => $weekendHours,
                 'full_salary_cents' => $payment ? $calculator->fullSalaryCents($payment) : ($calculation['full_salary_cents'] ?? null),
                 'weekly_limit' => $weeklyHours ?? ($weeklyLimits->get($teacher->id) ?? $teaching->defaultLimit($teacher->program)) / 60,
-                'salary' => $payment ? $payment->only(['base_cents', 'raise_cents', 'total_cents', 'deduction_cents', 'combined_class_cents']) : ($profile ? $advanceService->apply($deductions->payroll(
+                'salary' => $payment ? $payment->only(['base_cents', 'raise_cents', 'total_cents', 'deduction_cents', 'combined_class_cents', 'weekend_cents']) : ($profile ? $advanceService->apply($deductions->payroll(
                     $calculation, $attendanceProfile, $attendance->get($teacher->id, collect()),
                     $scans->get($teacher->id, collect()), $overrides->get($teacher->id, collect()), $month, $asOf, isset($legacy[$teacher->id]),
                     $coverage->get($teacher->id, 0),

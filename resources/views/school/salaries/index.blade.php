@@ -101,7 +101,7 @@
             <a class="payroll-action payroll-action-primary" id="salary-export" href="{{ route('employee-salaries.index', ['month' => $month->format('Y-m'), 'search' => request('search'), 'export' => 'csv']) }}"><i class="bi bi-download" aria-hidden="true"></i> Export <span class="visually-hidden">CSV</span></a>
         </div>
     </div>
-    <div id="salary-search-results" aria-live="polite"><div class="table-responsive" role="region" aria-labelledby="payroll-register-heading" tabindex="0"><table class="table salary-table"><thead><tr><th scope="col">#</th><th scope="col">Employee</th><th scope="col">Work sessions</th><th scope="col">Attendance days</th><th scope="col">Base salary</th><th scope="col">Salary increase</th><th scope="col">Deductions</th><th scope="col">Net monthly salary</th><th scope="col">Status</th><th scope="col">Action</th></tr></thead><tbody>
+    <div id="salary-search-results" aria-live="polite"><div class="table-responsive" role="region" aria-labelledby="payroll-register-heading" tabindex="0"><table class="table salary-table"><thead><tr><th scope="col">#</th><th scope="col">Employee</th><th scope="col">Work sessions</th><th scope="col">Attendance days</th><th scope="col">Base salary</th><th scope="col">Salary increase</th><th scope="col">Deductions</th><th scope="col">Net monthly salary</th><th scope="col" class="text-center">{{ __('Net weekend salary') }}</th><th scope="col">Status</th><th scope="col">Action</th></tr></thead><tbody>
     @forelse($rows as $row)
         <tr><td><span class="payroll-row-number">{{ $teachers->firstItem() + $loop->index }}</span></td><td><div class="payroll-person">
             @include('school.partials.avatar', ['person' => $row['teacher'], 'avatarClass' => 'payroll-avatar', 'teacherIcon' => true])
@@ -139,6 +139,12 @@
                 <small class="d-block text-secondary">{{ __('Combined-class pay') }} +${{ \App\Support\Money::decimal($row['salary']['combined_class_cents']) }}</small>
             @endif
         </td>
+        @php($weekendNet = \App\Services\EmployeeSalaryDeductions::weekendNet(
+            $row['salary']['weekend_cents'] ?? null,
+            $row['salary']['total_cents'] ?? null,
+            collect($row['payment']?->deduction_details ?? $row['salary']['deduction_details'] ?? []),
+        ))
+        <td class="text-center text-nowrap">{{ $weekendNet === null ? '?' : '$'.\App\Support\Money::decimal($weekendNet) }}</td>
         <td>
             @if($row['payment'] || $row['paid_early'])
                 <span class="status-badge paid">{{ $row['paid_early'] ? __('Paid early') : __('Paid') }}</span>
@@ -157,7 +163,7 @@
                 @endif
             @endif
         </td><td><a class="btn btn-sm btn-outline-primary" href="{{ route('employee-salaries.show', ['teacher' => $row['teacher'], 'month' => $month->format('Y-m')]) }}"><i class="bi bi-eye me-1" aria-hidden="true"></i>{{ $row['profile'] ? 'View details' : 'Set up salary' }}</a></td></tr>
-    @empty<tr><td colspan="10" class="p-4 text-center">No teachers found.</td></tr>@endforelse
+    @empty<tr><td colspan="11" class="p-4 text-center">No teachers found.</td></tr>@endforelse
     </tbody></table></div><div class="p-3">{{ $teachers->links() }}</div></div>
 </section>
 </div>

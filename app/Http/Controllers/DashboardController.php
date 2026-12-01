@@ -485,14 +485,12 @@ class DashboardController extends Controller
         $reportFilters = $request->validate(['academic_year' => ['nullable', 'regex:/^\d{4}-\d{4}$/']]);
         $cashService = app(\App\Services\SchoolCashReport::class);
         $cashMonth = Carbon::parse($date)->startOfMonth();
-        $withdrawalTotals = app(EmployeeSalaryController::class)->withdrawalTotals(today()->startOfMonth());
         $pendingAdvanceCount = \App\Models\TeacherAdvanceRequest::pending()->count();
 
         if ($request->header('X-Expense-Live') === '1') {
             $html = collect(['USD', 'KHR'])->map(fn ($currency) => view('school.partials.reports-cash', [
                 'currency' => $currency,
                 'cashReport' => ['month' => $cashMonth, 'totals' => [$currency => $cashService->currencyTotals($cashMonth, $currency)]],
-                'withdrawalTotals' => $withdrawalTotals,
                 'pendingAdvanceCount' => $pendingAdvanceCount,
             ])->render())->implode('');
 
@@ -519,6 +517,6 @@ class DashboardController extends Controller
 
         $cashReport = $cashService->month($date);
         $dailyExpenses = \App\Models\SchoolExpense::with('recorder')->whereDate('spent_on', $date)->latest('id')->get();
-        return view('school.reports', compact('classes', 'date', 'attendance', 'summary', 'studentsByProgram', 'reportDetails', 'reportYears', 'cashReport', 'dailyExpenses', 'withdrawalTotals', 'pendingAdvanceCount'));
+        return view('school.reports', compact('classes', 'date', 'attendance', 'summary', 'studentsByProgram', 'reportDetails', 'reportYears', 'cashReport', 'dailyExpenses', 'pendingAdvanceCount'));
     }
 }
