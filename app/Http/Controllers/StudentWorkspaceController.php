@@ -60,14 +60,16 @@ class StudentWorkspaceController extends Controller
             $published = $query('announcements');
         }
 
-        $holiday = $section === 'overview' ? app(\App\Services\SchoolHolidayClosure::class)->holiday(today()) : null;
+        $lessonDate = isset($data['date']) ? CarbonImmutable::parse($data['date']) : CarbonImmutable::today();
+        $holiday = $section === 'overview' ? app(\App\Services\SchoolHolidayClosure::class)->holiday($lessonDate) : null;
         $records = match ($section) {
             'overview' => [
                 'studentSessions' => $query('classes')->with('classGroup')->orderBy('name')->get(),
                 'attendanceRate' => $attendance->sum() ? round(100 * ($attendance->get('present', 0) + $attendance->get('late', 0)) / $attendance->sum()) : null,
                 'holiday' => $holiday,
+                'lessonDate' => $lessonDate,
                 'lessonGroups' => $holiday ? collect() : $query('schedules')->with(['subject', 'teacher', 'classroom', 'schoolClass'])->forAcademicYear(AcademicYear::current())
-                    ->where('day', today()->format('l'))->orderBy('starts_at')->get()->groupBy([
+                    ->where('day', $lessonDate->format('l'))->orderBy('starts_at')->get()->groupBy([
                         fn ($lesson) => $lesson->schoolClass?->program ?? '',
                         fn ($lesson) => $lesson->schoolClass?->session ?? '',
                     ]),

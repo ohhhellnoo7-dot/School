@@ -182,6 +182,12 @@ class StudentWorkspaceTest extends TestCase
             $subject = $ownClass->subjects()->create(['name' => $name, 'code' => $day]);
             Schedule::create(['subject_id' => $subject->id, 'day' => $day, 'starts_at' => '08:00', 'ends_at' => '09:00', 'room' => '101']);
         }
+        $overview = $this->getJson(route('dashboard.data', ['date' => '2026-11-27']))->assertOk()->json('html');
+        $this->assertStringContainsString('data-date="2026-11-27"', $overview);
+        $this->assertStringContainsString('My Friday lesson', $overview);
+        $this->assertStringContainsString('data-lesson-start="08:00" data-lesson-end="09:00"', $overview);
+        $this->assertStringNotContainsString('My cohort lesson', $overview);
+        $this->assertStringNotContainsString('Private cohort lesson', $overview);
         $this->get(route('dashboard', ['section' => 'timetable', 'date' => '2026-11-23']))
             ->assertOk()->assertSee(['Monday, Nov 23, 2026', 'View Weekly Timetable', 'My cohort lesson'])
             ->assertSee('view=weekly')->assertDontSee('My Friday lesson');

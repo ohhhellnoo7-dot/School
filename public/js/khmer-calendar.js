@@ -14,6 +14,7 @@
     const fullDateLabel = new Intl.DateTimeFormat(locale, {timeZone: 'UTC', dateStyle: 'full'});
     const cambodiaDate = new Intl.DateTimeFormat('en-CA', {
         timeZone: 'Asia/Phnom_Penh', year: 'numeric', month: 'numeric', day: 'numeric',
+        hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
     });
     const monthLabel = new Intl.DateTimeFormat(locale, {
         timeZone: 'UTC', month: 'long', year: 'numeric',
@@ -24,13 +25,73 @@
 
     const holidaySchedules = JSON.parse(calendar.dataset.holidaySchedules);
 
-    function today() {
-        const parts = Object.fromEntries(cambodiaDate.formatToParts().map(({type, value}) => [type, value]));
+    function clockParts() {
+        return Object.fromEntries(cambodiaDate.formatToParts().map(({type, value}) => [type, value]));
+    }
+
+    function today(parts = clockParts()) {
         return new Date(Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day)));
     }
 
-    let selected = today();
+    const studentDashboard = calendar.closest('.student-dashboard');
+    const initialLessonDate = studentDashboard?.querySelector('[data-student-lessons]')?.dataset.date;
+    let selected = initialLessonDate ? new Date(initialLessonDate + 'T00:00:00Z') : today();
     let scheduleRequest;
+    let lessonRequest;
+
+    function updateCurrentLesson() {
+        const panel = studentDashboard?.querySelector('[data-student-lessons]');
+        if (!panel) return;
+        const parts = clockParts();
+        const isToday = panel.dataset.date === today(parts).toISOString().slice(0, 10);
+        const time = parts.hour + ':' + parts.minute;
+        for (const row of panel.querySelectorAll('[data-lesson-start]')) {
+            const current = isToday && row.dataset.lessonStart <= time && time < row.dataset.lessonEnd;
+            row.querySelector('[data-current-lesson]').hidden = !current;
+            row.classList.toggle('sd-lesson-current', current);
+        }
+    }
+
+    async function loadStudentLessons(date) {
+        const panel = studentDashboard?.querySelector('[data-student-lessons]');
+        if (!panel) return;
+        lessonRequest?.abort();
+        const content = panel.querySelector('[data-lesson-content]');
+        const status = panel.querySelector('[data-lesson-status]');
+        if (panel.dataset.date === date) {
+            content.hidden = false;
+            status.hidden = true;
+            panel.removeAttribute('aria-busy');
+            updateCurrentLesson();
+            return;
+        }
+
+        const request = new AbortController();
+        lessonRequest = request;
+        const url = new URL(panel.dataset.scheduleUrl);
+        url.searchParams.set('date', date);
+        panel.setAttribute('aria-busy', 'true');
+        content.hidden = true;
+        status.textContent = panel.dataset.loading;
+        status.hidden = false;
+        try {
+            const response = await fetch(url, {signal: request.signal, headers: {Accept: 'application/json'}});
+            if (!response.ok || response.redirected) throw new Error('Lesson request failed');
+            const {html} = await response.json();
+            if (request.signal.aborted || !panel.isConnected) return;
+            const template = document.createElement('template');
+            template.innerHTML = html;
+            const lessons = template.content.querySelector('[data-student-lessons]');
+            if (!lessons) throw new Error('Lesson panel missing');
+            panel.replaceWith(lessons);
+            updateCurrentLesson();
+        } catch {
+            if (!request.signal.aborted) {
+                panel.removeAttribute('aria-busy');
+                status.textContent = panel.dataset.error;
+            }
+        }
+    }
 
     async function loadTeachingSchedule(template, preview, dateKey) {
         const request = new AbortController();
@@ -115,6 +176,7 @@
         selectedHoliday.hidden = !holiday;
         selectedWeekend.hidden = Boolean(holiday) || !weekend;
         renderDayPreview(key, holiday, date);
+        loadStudentLessons(date.toISOString().slice(0, 10));
         for (const button of body.querySelectorAll('button')) {
             button.setAttribute('aria-pressed', Number(button.dataset.calendarDay) === day);
         }
@@ -197,6 +259,10 @@
 
     calendar.addEventListener('dashboard:refreshed', () => selectDay(selected));
     renderMonth();
+    if (studentDashboard) {
+        window.setInterval(updateCurrentLesson, 1000);
+        document.addEventListener('visibilitychange', updateCurrentLesson);
+    }
     calendar.querySelector('[data-calendar-layout]').hidden = false;
     calendar.querySelector('[data-calendar-controls]').hidden = false;
     calendar.querySelector('[data-calendar-fallback]').hidden = true;
