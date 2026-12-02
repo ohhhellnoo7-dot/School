@@ -65,7 +65,13 @@
                         @forelse($lessons as $lesson)
                             <li>
                                 <time>{{ \Illuminate\Support\Carbon::parse($lesson->starts_at)->format('g:i A') }} – {{ \Illuminate\Support\Carbon::parse($lesson->ends_at)->format('g:i A') }}</time>
-                                <i class="bi bi-book sd-icon" aria-hidden="true"></i>
+                                <span class="sd-icon" aria-hidden="true">
+                                    @if($lesson->subject)
+                                        @include('school.partials.subject-icon', ['name' => $lesson->subject->name])
+                                    @else
+                                        <i class="bi bi-book" aria-hidden="true"></i>
+                                    @endif
+                                </span>
                                 <span><strong>{{ $lesson->subject?->name ?? __('Study break') }}</strong>
                                     @if($room = $lesson->classroom?->room_number ?? $lesson->room)<small>{{ __('Room :number', ['number' => $room]) }}</small>@endif
                                 </span>

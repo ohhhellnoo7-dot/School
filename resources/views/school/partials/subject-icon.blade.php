@@ -12,6 +12,7 @@
         'activity' => ['physical education', 'sport', 'fitness', 'កីឡា'],
         'palette' => ['art', 'drawing', 'សិល្បៈ'],
         'music-note-beamed' => ['music', 'តន្ត្រី'],
+        'journal-text' => ['literature', 'អក្សរសាស្ត្រ'],
         'translate' => ['english', 'khmer', 'chinese', 'french', 'language', 'អង់គ្លេស', 'ភាសា'],
         'beaker' => ['science', 'វិទ្យាសាស្ត្រ'],
     ];
