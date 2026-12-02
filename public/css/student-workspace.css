@@ -146,8 +146,31 @@
 .sd-rows time { font-weight: 650; }
 .sd-lesson-group + .sd-lesson-group { margin-top: .9rem; }
 .sd-lesson-group .sd-lesson-group-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .35rem .75rem; margin: 0 0 .35rem; padding: .5rem .7rem; border: 1px solid var(--sd-border); border-radius: .6rem; font-size: .95rem; }
-.sd-lesson-session { color: var(--text-secondary); font-size: .85em; }
+.sd-lesson-session { display: inline-flex; align-items: center; gap: .4rem; color: var(--text-secondary); font-size: .85em; }
 .sd-lesson-session .bi { color: var(--primary); }
+.sd-session-icon {
+    flex: none;
+    width: 1.25rem;
+    height: 1.25rem;
+    border-radius: 50%;
+}
+.sd-session-icon--sun,
+.sd-session-icon--sunrise {
+    background: radial-gradient(circle at 34% 28%, #fffbbb 4%, #ffd85d 36%, #ff9c23 70%, #c94f09);
+    box-shadow: 0 0 .36rem #ffad37aa, inset 0 -.1rem .14rem #b7462d55;
+}
+.sd-session-icon--sunrise {
+    clip-path: inset(0 0 24%);
+}
+.sd-session-icon--moon {
+    background:
+        radial-gradient(circle at 62% 63%, #b3bad0 0 8%, transparent 11%),
+        radial-gradient(circle at 75% 36%, #c6cddd 0 5%, transparent 8%),
+        radial-gradient(circle at 60% 28%, #fffef0 10%, #f3f1da 42%, #becbe6 82%);
+    clip-path: inset(0 0 0 50%);
+    outline: 1px solid #a7b6d0;
+    outline-offset: -1px;
+}
 .sd-timeline { position: relative; padding-inline-start: 1.65rem; }
 .sd-timeline::before { content: ''; position: absolute; inset: .55rem auto .55rem .37rem; width: 2px; background: linear-gradient(var(--primary), var(--accent)); }
 .sd-timeline li::before { content: ''; position: absolute; inset-inline-start: 0; width: .8rem; aspect-ratio: 1; border: 3px solid var(--primary); background: var(--surface); border-radius: 50%; }

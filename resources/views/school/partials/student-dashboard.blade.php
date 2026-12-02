@@ -63,14 +63,21 @@
                                 $sessionIcon = match ($session) {
                                     'Morning' => 'sunrise',
                                     'Afternoon' => 'sun',
-                                    'Evening' => 'moon-stars',
-                                    default => 'clock',
+                                    'Evening' => 'moon',
+                                    default => null,
                                 };
                             @endphp
                             <section class="sd-lesson-group">
                                 <h3 class="sd-lesson-group-heading">
                                     <span>{{ $program !== '' ? __($program === 'Japan' ? 'Japanese' : $program) : __('Other lessons') }}</span>
-                                    <span class="sd-lesson-session"><i class="bi bi-{{ $sessionIcon }}" aria-hidden="true"></i> {{ $session !== '' ? __($session) : __('Session not listed') }}</span>
+                                    <span class="sd-lesson-session">
+                                        @if($sessionIcon)
+                                            <span class="sd-session-icon sd-session-icon--{{ $sessionIcon }}" aria-hidden="true"></span>
+                                        @else
+                                            <i class="bi bi-clock" aria-hidden="true"></i>
+                                        @endif
+                                        {{ $session !== '' ? __($session) : __('Session not listed') }}
+                                    </span>
                                 </h3>
                                 <ul class="sd-rows sd-timeline">
                                     @foreach($lessons as $lesson)
