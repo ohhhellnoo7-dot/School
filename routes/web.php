@@ -232,7 +232,7 @@ Route::middleware(['auth', 'role:administrator,teacher,student,parent', \App\Htt
         Route::get('/invoices/{fee}', [\App\Http\Controllers\SchoolFinanceController::class, 'invoice'])->whereNumber('fee')->name('invoice');
         Route::get('/receipts/{payment}', [\App\Http\Controllers\SchoolFinanceController::class, 'receipt'])->whereNumber('payment')->name('receipt');
         Route::get('/programs/{program:name}/banner', [\App\Http\Controllers\TuitionBannerController::class, 'show'])->name('programs.banner');
-        Route::middleware('role:parent')->group(function () {
+        Route::middleware('role:parent,teacher')->group(function () {
             Route::get('/family-payment', [\App\Http\Controllers\StudentTuitionPaymentController::class, 'index'])->name('family-payment');
             Route::post('/family-payment/{student}/bakong', [\App\Http\Controllers\StudentTuitionPaymentController::class, 'bakong'])->whereNumber('student')->block(12, 12)->name('family-payment.bakong');
         });

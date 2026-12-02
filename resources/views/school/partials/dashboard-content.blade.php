@@ -32,6 +32,9 @@
             <a class="btn btn-outline-secondary mt-2" href="{{ route('students.index', ['my_children' => 1]) }}"><i class="bi bi-person-heart me-2" aria-hidden="true"></i>{{ __('My children') }}</a>
         @endif
         @include('school.partials.teacher-requests-button', ['buttonClass' => 'btn-outline-secondary mt-2'])
+        @if($staffChildCount > 0)
+            <a class="btn btn-outline-secondary mt-2" href="{{ route('finance.family-payment') }}"><i class="bi bi-person-vcard me-2" aria-hidden="true"></i>{{ __('Student payment') }}</a>
+        @endif
     </div>
 </x-scholar-hero>
 <section class="student-attendance-hero teacher-dashboard-hero windy-only" aria-labelledby="teacher-dashboard-heading">
@@ -53,6 +56,9 @@
             <a class="btn btn-light" href="{{ route('students.index', ['my_children' => 1]) }}"><i class="bi bi-person-heart me-2" aria-hidden="true"></i>{{ __('My children') }}</a>
         @endif
         @include('school.partials.teacher-requests-button', ['buttonClass' => 'btn-light'])
+        @if($staffChildCount > 0)
+            <a class="btn btn-light" href="{{ route('finance.family-payment') }}"><i class="bi bi-person-vcard me-2" aria-hidden="true"></i>{{ __('Student payment') }}</a>
+        @endif
     </div>
 </section>
 @else

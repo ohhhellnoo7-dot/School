@@ -97,12 +97,13 @@ class StudentTuitionPaymentController extends Controller
     public function bakong(Request $request, Student $student, StudentTuitionPayment $tuition, BakongTuitionCheckout $bakong)
     {
         $actor = $request->user();
-        if ($request->routeIs('finance.family-payment.bakong')) {
-            abort_unless($actor->role === 'parent' && (int) $student->parent_id === (int) $actor->id && $student->status === 'active', 404);
+        $isParentCheckout = $request->routeIs('finance.family-payment.bakong');
+        if ($isParentCheckout) {
+            abort_unless((int) $student->parent_id === (int) $actor->id && $student->status === 'active', 404);
         } else {
             abort_unless($actor->role === 'administrator', 403);
         }
-        if (! $bakong->available() || ($actor->role === 'parent' && config('services.bakong.sandbox'))) {
+        if (! $bakong->available() || ($isParentCheckout && config('services.bakong.sandbox'))) {
             $bakong->fail('Automatic KHQR verification has not been configured.');
         }
 
@@ -224,7 +225,8 @@ class StudentTuitionPaymentController extends Controller
         $request->session()->flash('student_tuition_receipts', $payment['receipts']);
         $request->session()->flash('student_tuition_invoices', $payment['invoices']);
         $request->session()->flash('success', $payment['receipts'] ? 'Student tuition payment recorded.' : 'Tuition coverage recorded. No amount was due.');
-        $next = route($request->user()->role === 'parent' ? 'finance.family-payment' : 'finance.student-payment', ['student' => $student->id]);
+        $isParentCheckout = $request->routeIs('finance.family-payment.bakong');
+        $next = route($isParentCheckout ? 'finance.family-payment' : 'finance.student-payment', ['student' => $student->id]);
 
         if (! $request->expectsJson()) {
             return redirect()->to($next);
@@ -239,7 +241,7 @@ class StudentTuitionPaymentController extends Controller
         return response()->json([
             'next' => $next.'#student-payment-invoice',
             'amounts' => $amounts,
-            'receipt' => $receipts->isNotEmpty() ? route('finance.receipt', $receipts->first()) : null,
+            'receipt' => $receipts->isNotEmpty() ? route('finance.receipt', ['payment' => $receipts->first()] + ($isParentCheckout ? ['family' => 1] : [])) : null,
             'transactionReference' => $receipts->first()?->reference,
             'recordedAt' => $receipts->first()?->created_at?->translatedFormat('M j, Y · g:i A'),
         ]);

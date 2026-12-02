@@ -227,6 +227,20 @@ class SchoolFinanceTest extends TestCase
         $this->assertDatabaseCount('fee_payments', 0);
     }
 
+    public function test_teacher_dashboard_payment_shortcut_only_opens_checkout_for_linked_children(): void
+    {
+        $teacher = User::factory()->create(['role' => 'teacher']);
+        $child = Student::factory()->create(['parent_id' => $teacher->id, 'status' => 'active']);
+        $outsider = Student::factory()->create(['status' => 'active']);
+
+        $this->actingAs($teacher)->get(route('dashboard'))->assertOk()
+            ->assertSee(route('finance.family-payment'));
+        $this->get(route('finance.family-payment'))->assertOk()->assertSee($child->name);
+        $this->get(route('finance.family-payment', ['student' => $outsider->id]))->assertNotFound();
+        $this->postJson(route('finance.family-payment.bakong', $outsider))->assertNotFound();
+        $this->postJson(route('finance.student-payment.store', $child))->assertForbidden();
+    }
+
     public function test_parent_can_pick_a_linked_child_and_pay_six_months_through_verified_bakong(): void
     {
         $this->travelTo(\Illuminate\Support\Carbon::parse('2026-01-12 20:17:00'));

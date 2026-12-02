@@ -39,12 +39,12 @@
                     <div class="student-payment-invoice-balance" @if($settled) data-settled @endif><dt><i class="bi bi-database" aria-hidden="true"></i> {{ __('Balance') }}</dt><dd>{{ $money($invoice->balanceCents()) }} {{ $invoice->currency }}</dd></div>
                 </dl>
                 <footer>
-                    <a class="btn btn-primary" href="{{ route('finance.invoice', $invoice) }}"><i class="bi bi-file-earmark-text me-1" aria-hidden="true"></i>{{ __('Open invoice') }}</a>
+                    <a class="btn btn-primary" href="{{ route('finance.invoice', ['fee' => $invoice] + ($isParentCheckout ? ['family' => 1] : [])) }}"><i class="bi bi-file-earmark-text me-1" aria-hidden="true"></i>{{ __('Open invoice') }}</a>
                 </footer>
             </article>
         @endforeach
     </div>
     @if($receipts->isNotEmpty())
-        <a class="btn btn-primary mt-3" href="{{ route('finance.receipt', $receipts->sortBy('id')->first()) }}"><i class="bi bi-receipt me-1" aria-hidden="true"></i>{{ __('View receipt') }}</a>
+        <a class="btn btn-primary mt-3" href="{{ route('finance.receipt', ['payment' => $receipts->sortBy('id')->first()] + ($isParentCheckout ? ['family' => 1] : [])) }}"><i class="bi bi-receipt me-1" aria-hidden="true"></i>{{ __('View receipt') }}</a>
     @endif
 </section>

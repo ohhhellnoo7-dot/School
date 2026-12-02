@@ -152,7 +152,7 @@ class StudentTuitionPayment
     {
         return $this->finance->locked(function () use ($student, $data, $actor) {
             $student->refresh();
-            abort_unless($actor->role === 'administrator' || ($actor->role === 'parent'
+            abort_unless($actor->role === 'administrator' || (in_array($actor->role, User::GUARDIAN_ROLES, true)
                 && (int) $student->parent_id === (int) $actor->id && $student->status === 'active'), 403);
             $receiptGroup = $data['request_key'] ?? (string) Str::uuid();
             if (isset($data['request_key'])) {
