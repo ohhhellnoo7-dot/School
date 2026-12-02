@@ -66,6 +66,9 @@
                             @endforelse
                         </ul>
                         <a class="family-pill family-action-link family-edit-link" href="{{ route('students.family.edit', $child) }}"><i class="bi bi-pencil" aria-hidden="true"></i> {{ __('Edit Profile') }}</a>
+                        @if($email = $child->email ?: $child->user?->email)
+                            <p class="mt-2 mb-0 text-break"><i class="bi bi-envelope me-1" aria-hidden="true"></i><span class="visually-hidden">{{ __('Email address') }} </span>{{ $email }}</p>
+                        @endif
                     </div>
                     <div class="family-today">
                         <i class="bi bi-calendar2-check family-symbol" aria-hidden="true"></i>

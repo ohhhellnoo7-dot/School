@@ -9,7 +9,7 @@
     const toggle = controls.querySelector('[data-family-rotation-toggle]');
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
     let selected = 0;
-    let paused = reducedMotion.matches;
+    let paused = true;
     let timer;
 
     function showChild(index) {
@@ -37,17 +37,19 @@
         scheduleNext();
     }
 
-    selectors.forEach((button, index) => button.addEventListener('click', () => {
-        showChild(index);
-        setPaused(true);
-    }));
-    showAll.addEventListener('click', () => {
+    function showAllChildren() {
         setPaused(true);
         rotation.removeAttribute('data-family-rotating');
         showAll.setAttribute('aria-pressed', 'true');
         children.forEach(child => { child.hidden = false; });
         selectors.forEach(button => button.setAttribute('aria-pressed', 'false'));
+    }
+
+    selectors.forEach((button, index) => button.addEventListener('click', () => {
+        showChild(index);
+        setPaused(true);
     });
+    showAll.addEventListener('click', showAllChildren);
     toggle.addEventListener('click', () => {
         if (paused) showChild(selected);
         setPaused(!paused);
@@ -61,9 +63,8 @@
         if (event.matches) setPaused(true);
     });
 
+    showAllChildren();
     controls.hidden = false;
-    showChild(0);
-    setPaused(paused);
 })();
 
 (() => {
