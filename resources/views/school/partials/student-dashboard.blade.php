@@ -102,24 +102,7 @@
                         <p class="sd-empty">{{ $holiday ? __('School holiday. No class.') : __('No lessons scheduled for this day.') }}</p>
                     @endforelse
                 </section>
-                <section class="sd-card" aria-labelledby="student-assignments-title">
-                    <header class="sd-heading">
-                        <h2 id="student-assignments-title"><i class="bi bi-file-earmark-text" aria-hidden="true"></i>{{ __('Upcoming assignments') }}</h2>
-                        <a class="sd-view" href="{{ route('dashboard', ['section' => 'coursework']) }}">{{ __('View all') }} <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
-                    </header>
-                    <ul class="sd-rows">
-                        @forelse($assignments as $assignment)
-                            @php($days = (int) today()->diffInDays($assignment->due_date))
-                            <li>
-                                <i class="bi bi-journal-text sd-icon" aria-hidden="true"></i>
-                                <span><strong>{{ $assignment->title }}</strong><small>{{ $assignment->due_date->translatedFormat('M j, Y') }}</small></span>
-                                <span class="sd-due">{{ $days === 0 ? __('Due today') : trans_choice('{1} :count day left|[2,*] :count days left', $days) }}</span>
-                            </li>
-                        @empty
-                            <li class="sd-empty">{{ __('No assignments to show.') }}</li>
-                        @endforelse
-                    </ul>
-                </section>
+                @include('school.partials.khmer-calendar', ['calendarClass' => 'sd-card khmer-calendar-stacked'])
             </div>
         </div>
     </div>
@@ -154,5 +137,22 @@
             </div>
         </section>
     </div>
-    @include('school.partials.khmer-calendar', ['calendarClass' => 'sd-card'])
+    <section class="sd-card" aria-labelledby="student-assignments-title">
+        <header class="sd-heading">
+            <h2 id="student-assignments-title"><i class="bi bi-file-earmark-text" aria-hidden="true"></i>{{ __('Upcoming assignments') }}</h2>
+            <a class="sd-view" href="{{ route('dashboard', ['section' => 'coursework']) }}">{{ __('View all') }} <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
+        </header>
+        <ul class="sd-rows">
+            @forelse($assignments as $assignment)
+                @php($days = (int) today()->diffInDays($assignment->due_date))
+                <li>
+                    <i class="bi bi-journal-text sd-icon" aria-hidden="true"></i>
+                    <span><strong>{{ $assignment->title }}</strong><small>{{ $assignment->due_date->translatedFormat('M j, Y') }}</small></span>
+                    <span class="sd-due">{{ $days === 0 ? __('Due today') : trans_choice('{1} :count day left|[2,*] :count days left', $days) }}</span>
+                </li>
+            @empty
+                <li class="sd-empty">{{ __('No assignments to show.') }}</li>
+            @endforelse
+        </ul>
+    </section>
 </div>
