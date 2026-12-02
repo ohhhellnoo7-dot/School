@@ -39,8 +39,9 @@
 .family-hero {
     overflow: hidden;
     display: flex;
-    min-height: clamp(13.5rem, 20vw, 17.5rem);
-    padding: clamp(1.25rem, 3vw, 3.25rem);
+    min-height: clamp(11rem, 15vw, 14rem);
+    padding: clamp(.85rem, 1.4vw, 1.4rem) clamp(1.25rem, 3vw, 3.25rem);
+    --family-hero-mobile-image-height: 8rem;
     border-color: color-mix(in srgb, var(--family-primary) 42%, var(--family-border));
 }
 .family-hero-image {
@@ -66,7 +67,8 @@
     background: linear-gradient(90deg, var(--family-surface) 12%, color-mix(in srgb, var(--family-surface) 90%, transparent) 40%, color-mix(in srgb, var(--family-surface) 34%, transparent) 72%);
 }
 .family-hero-copy { z-index: 1; max-width: min(56%, 41rem); }
-.family-hero-copy > p:not(.family-eyebrow) { margin: .55rem 0 1.15rem; font-size: clamp(.95rem, 1.5vw, 1.12rem); }
+.family-page .family-hero h1 { font-size: clamp(2rem, 3.5vw, 3rem); }
+.family-hero-copy > p:not(.family-eyebrow) { margin: .35rem 0 .75rem; font-size: clamp(.95rem, 1.5vw, 1.12rem); }
 .family-page .family-eyebrow {
     display: inline-block;
     padding: .35rem .85rem;
@@ -683,9 +685,9 @@
 }
 @media (max-width: 767px) {
     .family-child-grid, .family-bottom-grid, .family-fee-grid, .family-attendance-grid { grid-template-columns: minmax(0, 1fr); }
-    .family-hero { padding-bottom: 11rem; }
-    .family-hero-image { top: auto; height: 11rem; }
-    :root[data-theme] .family-page .family-hero::before { inset: auto 0 0; height: 11rem; background: linear-gradient(var(--family-mist), transparent 25%); }
+    .family-hero { padding-bottom: var(--family-hero-mobile-image-height); }
+    .family-hero-image { top: auto; height: var(--family-hero-mobile-image-height); }
+    :root[data-theme] .family-page .family-hero::before { inset: auto 0 0; height: var(--family-hero-mobile-image-height); background: linear-gradient(var(--family-mist), transparent 25%); }
     .family-hero-copy { max-width: 100%; }
     .family-profile-header { grid-template-columns: auto minmax(0, 1fr); }
     .family-switch { grid-column: 1 / -1; }
