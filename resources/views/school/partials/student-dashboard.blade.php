@@ -57,25 +57,43 @@
                         <h2 id="student-lessons-title"><i class="bi bi-calendar3" aria-hidden="true"></i>{{ __('Today’s lessons') }}</h2>
                         <a class="sd-view" href="{{ route('dashboard', ['section' => 'timetable']) }}">{{ __('View all') }} <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
                     </header>
-                    <ul class="sd-rows sd-timeline">
-                        @forelse($lessons as $lesson)
-                            <li>
-                                <time>{{ \Illuminate\Support\Carbon::parse($lesson->starts_at)->format('g:i A') }} – {{ \Illuminate\Support\Carbon::parse($lesson->ends_at)->format('g:i A') }}</time>
-                                <span class="sd-icon" aria-hidden="true">
-                                    @if($lesson->subject)
-                                        @include('school.partials.subject-icon', ['name' => $lesson->subject->name])
-                                    @else
-                                        <i class="bi bi-book" aria-hidden="true"></i>
-                                    @endif
-                                </span>
-                                <span><strong>{{ $lesson->subject?->name ?? __('Study break') }}</strong>
-                                    @if($room = $lesson->classroom?->room_number ?? $lesson->room)<small>{{ __('Room :number', ['number' => $room]) }}</small>@endif
-                                </span>
-                            </li>
-                        @empty
-                            <li class="sd-empty">{{ $holiday ? __('School holiday. No class.') : __('No lessons scheduled for this day.') }}</li>
-                        @endforelse
-                    </ul>
+                    @forelse($lessonGroups as $program => $sessions)
+                        @foreach($sessions as $session => $lessons)
+                            @php
+                                $sessionIcon = match ($session) {
+                                    'Morning' => 'sunrise',
+                                    'Afternoon' => 'sun',
+                                    'Evening' => 'moon-stars',
+                                    default => 'clock',
+                                };
+                            @endphp
+                            <section class="sd-lesson-group">
+                                <h3 class="sd-lesson-group-heading">
+                                    <span>{{ $program !== '' ? __($program === 'Japan' ? 'Japanese' : $program) : __('Other lessons') }}</span>
+                                    <span class="sd-lesson-session"><i class="bi bi-{{ $sessionIcon }}" aria-hidden="true"></i> {{ $session !== '' ? __($session) : __('Session not listed') }}</span>
+                                </h3>
+                                <ul class="sd-rows sd-timeline">
+                                    @foreach($lessons as $lesson)
+                                        <li>
+                                            <time>{{ \Illuminate\Support\Carbon::parse($lesson->starts_at)->format('g:i A') }} – {{ \Illuminate\Support\Carbon::parse($lesson->ends_at)->format('g:i A') }}</time>
+                                            <span class="sd-icon" aria-hidden="true">
+                                                @if($lesson->subject)
+                                                    @include('school.partials.subject-icon', ['name' => $lesson->subject->name])
+                                                @else
+                                                    <i class="bi bi-book" aria-hidden="true"></i>
+                                                @endif
+                                            </span>
+                                            <span><strong>{{ $lesson->subject?->name ?? __('Study break') }}</strong>
+                                                @if($room = $lesson->classroom?->room_number ?? $lesson->room)<small>{{ __('Room :number', ['number' => $room]) }}</small>@endif
+                                            </span>
+                                        </li>
+                                    @endforeach
+                                </ul>
+                            </section>
+                        @endforeach
+                    @empty
+                        <p class="sd-empty">{{ $holiday ? __('School holiday. No class.') : __('No lessons scheduled for this day.') }}</p>
+                    @endforelse
                 </section>
                 <section class="sd-card" aria-labelledby="student-assignments-title">
                     <header class="sd-heading">

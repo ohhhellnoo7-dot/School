@@ -66,8 +66,11 @@ class StudentWorkspaceController extends Controller
                 'studentSessions' => $query('classes')->with('classGroup')->orderBy('name')->get(),
                 'attendanceRate' => $attendance->sum() ? round(100 * ($attendance->get('present', 0) + $attendance->get('late', 0)) / $attendance->sum()) : null,
                 'holiday' => $holiday,
-                'lessons' => $holiday ? collect() : $query('schedules')->with(['subject', 'teacher', 'classroom'])->forAcademicYear(AcademicYear::current())
-                    ->where('day', today()->format('l'))->orderBy('starts_at')->get(),
+                'lessonGroups' => $holiday ? collect() : $query('schedules')->with(['subject', 'teacher', 'classroom', 'schoolClass'])->forAcademicYear(AcademicYear::current())
+                    ->where('day', today()->format('l'))->orderBy('starts_at')->get()->groupBy([
+                        fn ($lesson) => $lesson->schoolClass?->program ?? '',
+                        fn ($lesson) => $lesson->schoolClass?->session ?? '',
+                    ]),
                 'assignmentCount' => (clone $upcoming)->count(),
                 'assignments' => $upcoming->with('subject')->orderBy('due_date')->orderBy('id')->limit(3)->get(),
                 'announcementCount' => (clone $published)->whereDate('published_at', '>=', today()->subDays(6))->count(),
