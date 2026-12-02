@@ -149,7 +149,9 @@ class EmployeeSalaryCalculator
         $eligible = $weekdayEligible || $weekendMinutes > 0;
         $base = ($weekdayEligible ? $base : 0) + $weekendCents;
 
-        return ['base_cents' => $eligible ? $base : 0, 'weekend_cents' => $weekendCents, 'full_salary_cents' => $fullSalary + $weekendCents, 'raise_cents' => $eligible ? $quarters * 500 : 0,
+        $homeroomCents = $started->lte($asOf) ? app(KhmerHomerooms::class)->allowance($profile->teacher_id, $asOf) : 0;
+
+        return ['base_cents' => $eligible ? $base : 0, 'weekend_cents' => $weekendCents, 'homeroom_cents' => $homeroomCents, 'full_salary_cents' => $fullSalary + $weekendCents, 'raise_cents' => $eligible ? $quarters * 500 : 0,
             'total_cents' => $eligible ? $base + $quarters * 500 : 0, 'completed_quarters' => $quarters,
             'next_raise_on' => $started->copy()->addMonthsNoOverflow(($quarters + 1) * 3), 'eligible' => $eligible];
     }

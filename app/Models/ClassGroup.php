@@ -54,6 +54,11 @@ class ClassGroup extends Model
         return $this->belongsTo(User::class, 'teacher_id');
     }
 
+    public function homeroomTeacher(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'homeroom_teacher_id');
+    }
+
     public function sessions(): HasMany
     {
         return $this->hasMany(ClassSession::class)->orderBy('starts_at');

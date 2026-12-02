@@ -4,6 +4,14 @@ use App\Support\SampleSchoolVerifier;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 
+Artisan::command('school:assign-khmer-homerooms', function () {
+    $result = app(\App\Services\KhmerHomerooms::class)->assignMissing();
+    $this->info("Assigned {$result['assigned']} Khmer homerooms.");
+    foreach ($result['missing'] as $class) {
+        $this->warn("No eligible subject teacher for {$class}.");
+    }
+})->purpose('Fill vacant Khmer homerooms using eligible subject teachers in the class or grade and stream');
+
 Artisan::command('attendance:refresh-teachers', function () {
     app(\App\Services\TeacherScanAttendance::class)->refreshDate(today()->toDateString());
 })->purpose('Mark unscanned scheduled teacher sessions absent after the ten-minute grace period');

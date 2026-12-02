@@ -75,9 +75,6 @@
 
 <div id="room-classes">
 @include('school.classrooms._class-levels')
-@include('school.classrooms._khmer-curriculum')
-@include('school.classrooms._attendance')
-</div>
 <section class="panel p-4 my-4" aria-label="Room program details">
     <h2 class="h5">Programs and classes</h2>
     @forelse(collect(data_get($snapshot, 'programDetails', [])) as $programName => $details)
@@ -91,7 +88,12 @@
                     @forelse($details['teacher_assignments'] as $assignment)
                         <li>
                             @include('school.classrooms._teacher-students')
-                            <span>{{ $assignment['subjects']->join(', ') ?: 'No subject assigned' }}</span>
+                            @if($assignment['subjects']->isNotEmpty() || $assignment['homerooms']->isEmpty())
+                                <span>{{ $assignment['subjects']->join(', ') ?: 'No subject assigned' }}</span>
+                            @endif
+                            @if($assignment['homerooms']->isNotEmpty())
+                                <small>{{ $assignment['homerooms']->join(', ') }} · Morning and Afternoon</small>
+                            @endif
                             @if($assignment['supervisor'])<small>Booking supervisor</small>@endif
                         </li>
                     @empty
@@ -109,6 +111,8 @@
     @endforelse
     @if($classroom->notes)<div class="mt-3"><h3 class="h6">Room notes</h3><p>{{ $classroom->notes }}</p></div>@endif
 </section>
+@include('school.classrooms._attendance')
+</div>
 
 <section id="room-lessons" class="panel p-4 my-4" data-room-live data-class-days="{{ $classDays }}" data-evening-period="{{ $selectedEveningPeriod }}" data-program="{{ $selectedProgram }}" data-session="{{ $selectedSession }}" data-academic-year="{{ request('academic_year', $moment->year.'-'.($moment->year+1)) }}" data-endpoint="{{ route('classrooms.lesson-status', $classroom) }}" data-live="{{ (!request()->filled('date') && !request()->filled('time')) || request()->boolean('live') ? '1' : '0' }}" data-date="{{ $moment->format('Y-m-d') }}" data-time="{{ $moment->format('H:i') }}">
 <div class="d-flex justify-content-between gap-3"><h2 class="h5">Current and next lesson</h2><a class="btn btn-outline-secondary" href="{{ route('classrooms.show', ['classroom' => $classroom, 'live' => 1, 'class_days' => $classDays, 'evening_period' => $selectedEveningPeriod, 'program' => $selectedProgram, 'session' => $selectedSession, 'academic_year' => request('academic_year')]) }}">Follow current time</a></div>
@@ -145,6 +149,8 @@
         @empty<tr><td colspan="7"><div class="empty-state py-4">No classroom bookings have been added.</div></td></tr>@endforelse
     </tbody></table></div>
 </section>
+
+@include('school.classrooms._khmer-curriculum')
 
 @if(auth()->user()->role === 'administrator')
 <dialog id="room-teacher-switch" class="panel p-4 border" aria-labelledby="room-teacher-switch-title" data-csrf="{{ csrf_token() }}">

@@ -13,6 +13,7 @@ use App\Services\SchoolFinanceService;
 use App\Support\Money;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -108,6 +109,169 @@ class SchoolFinanceTest extends TestCase
             ->assertRedirect($url)->assertSessionHasNoErrors();
         $this->assertDatabaseCount('invoice_periods', 15);
         $this->assertDatabaseCount('fee_payments', 5);
+    }
+
+    public function test_khqr_checkout_hides_the_old_code_and_prevents_reference_reuse(): void
+    {
+        config(['services.bakong.token' => null]);
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-01-12'));
+        ['student' => $student, 'actor' => $admin] = $this->setupEnrollment();
+        $storage = \Illuminate\Support\Facades\Storage::fake('local');
+        $storage->put('payments/school-qr.png', 'school QR');
+        $url = route('finance.student-payment', ['student' => $student->id]);
+        $store = route('finance.student-payment.store', $student);
+        $quote = $this->actingAs($admin)->get($url)->assertOk()
+            ->assertSee('Bakong KHQR')->assertSee('Automatic Bakong checkout is unavailable')
+            ->assertDontSee(route('fees.qr'))->viewData('quote');
+
+        $submission = [
+            'months' => 1, 'fingerprint' => $quote['fingerprint'], 'method' => 'qr',
+            'confirmed' => 1, 'request_key' => (string) Str::uuid(),
+        ];
+        $this->postJson($store, $submission)->assertUnprocessable()->assertJsonValidationErrors('reference');
+        $submission['reference'] = 'KHQR-123';
+        $this->postJson($store, $submission)->assertOk();
+        $this->postJson($store, $submission)->assertOk();
+
+        $submission['request_key'] = (string) Str::uuid();
+        $submission['fingerprint'] = $this->get($url)->assertOk()->viewData('quote')['fingerprint'];
+        $this->postJson($store, $submission)->assertUnprocessable()->assertJsonValidationErrors('reference');
+        $this->assertDatabaseCount('fee_payments', 1);
+    }
+
+    public function test_bakong_checkout_records_only_a_matching_payment_and_reuses_the_receipt(): void
+    {
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-01-12 20:17:00'));
+        ['student' => $student, 'actor' => $admin, 'parent' => $parent] = $this->setupEnrollment();
+        config(['services.bakong' => [
+            'token' => 'test-token', 'account' => 'school@devb', 'name' => 'Test school',
+            'city' => 'Phnom Penh', 'sandbox' => true,
+        ]]);
+        $gateway = 'https://sit-api-bakong.nbc.gov.kh/v1/check_transaction_by_md5';
+        $transaction = [
+            'hash' => str_repeat('a', 64), 'toAccountId' => 'school@devb',
+            'currency' => 'USD', 'amount' => 25.0,
+        ];
+        Http::preventStrayRequests();
+        Http::fake([$gateway => Http::sequence()
+            ->push(['responseCode' => 1, 'responseMessage' => 'Transaction could not be found.', 'data' => null])
+            ->push(['responseCode' => 1, 'responseMessage' => 'Transaction could not be found.', 'data' => null])
+            ->push(['responseCode' => 0, 'data' => array_replace($transaction, ['amount' => 24.0])])
+            ->push(['responseCode' => 1, 'errorCode' => 1, 'data' => null])
+            ->push(['responseCode' => 0, 'data' => array_replace($transaction, ['amount' => 24.0])])
+            ->push(['responseCode' => 0, 'data' => $transaction])]);
+
+        $url = route('finance.student-payment', ['student' => $student->id]);
+        $checkout = route('finance.student-payment.bakong', $student);
+        $this->actingAs($parent)->postJson($checkout)->assertForbidden();
+        $quote = $this->actingAs($admin)->get($url)->assertOk()
+            ->assertSee('Generate payment QR')->assertSee('Download Receipt')->assertSee($checkout)->viewData('quote');
+        $started = $this->postJson($checkout, ['months' => 1, 'fingerprint' => $quote['fingerprint']])
+            ->assertOk()->assertJsonPath('amount', '25.00 USD')->assertJsonPath('expiresIn', 60)->json();
+        $this->assertStringStartsWith('data:image/svg+xml;base64,', $started['qr']);
+        $this->assertStringContainsString('<svg', base64_decode(explode(',', $started['qr'], 2)[1]));
+        $updated = $this->get($url.'&months=6')->assertOk()->viewData('quote');
+        $this->postJson($checkout, ['months' => 6, 'fingerprint' => $updated['fingerprint']])
+            ->assertOk()->assertJsonPath('attempt', $started['attempt'])->assertJsonMissingPath('qr')
+            ->assertJsonPath('amount', '25.00 USD')->assertJsonPath('previousSelection', true);
+        $check = ['attempt' => $started['attempt']];
+        $this->postJson($checkout, $check)->assertOk()->assertJsonPath('status', 'pending');
+        $this->travel(10)->seconds();
+        $this->postJson($checkout, ['months' => 1, 'fingerprint' => $quote['fingerprint']])
+            ->assertOk()->assertJsonPath('expiresIn', 50)->assertJsonMissingPath('qr')
+            ->assertJsonPath('verificationMessage', 'Bakong did not return a matching payment. Check the transaction before collecting again.');
+        $this->travel(50)->seconds();
+        $this->postJson($checkout, $check)->assertOk()->assertJsonPath('status', 'expired');
+        $this->postJson($checkout, $check)->assertUnprocessable()->assertJsonValidationErrors('bakong');
+        $this->assertDatabaseCount('fee_payments', 0);
+        $confirmed = $this->postJson($checkout, $check)->assertOk()->assertJsonPath('amounts.0.amount', '25.00')
+            ->assertJsonPath('transactionReference', $transaction['hash'])->json();
+        $this->postJson($checkout, $check)->assertOk()->assertExactJson($confirmed);
+        $this->assertDatabaseCount('fee_payments', 1);
+        $this->assertDatabaseHas('fee_payments', ['method' => 'qr', 'reference' => $transaction['hash']]);
+        $this->get(route('finance.index'))->assertOk()
+            ->assertSee('Paid date & time')->assertSee('12 Jan 2026, 8:18 PM')->assertSee($transaction['hash']);
+        Http::assertSent(fn ($request) => $request->url() === $gateway
+            && $request->hasHeader('Authorization', 'Bearer test-token')
+            && preg_match('/^[a-f0-9]{32}$/', $request['md5']) === 1);
+    }
+
+    public function test_bakong_daily_limit_is_reported_and_repeated_checks_are_throttled(): void
+    {
+        ['student' => $student, 'actor' => $actor] = $this->setupEnrollment();
+        config(['services.bakong' => [
+            'token' => 'test-token', 'account' => 'school@bkrt', 'name' => 'Test school',
+            'city' => 'Phnom Penh', 'sandbox' => false,
+        ]]);
+        Http::preventStrayRequests();
+        Http::fake(['https://api-bakong.nbc.gov.kh/v1/check_transaction_by_md5' => Http::sequence()
+            ->push(['responseCode' => 1, 'errorCode' => 17, 'data' => null])
+            ->push(['responseCode' => 1, 'errorCode' => 1, 'data' => null])]);
+
+        $url = route('finance.student-payment', ['student' => $student->id]);
+        $quote = $this->actingAs($actor)->get($url)->assertOk()->viewData('quote');
+        $checkout = route('finance.student-payment.bakong', $student);
+        $payload = ['months' => 1, 'fingerprint' => $quote['fingerprint']];
+        $attempt = $this->postJson($checkout, $payload)->assertOk()->json('attempt');
+        $this->postJson($checkout, ['attempt' => $attempt])->assertUnprocessable()
+            ->assertJsonValidationErrors('bakong_limit')->assertSee('daily verification limit');
+        $this->get($url)->assertOk()->assertSee('Bakong verification is temporarily unavailable')
+            ->assertSee('data-bakong-start  hidden', false);
+        $this->travel(61)->seconds();
+        $this->postJson($checkout, $payload)->assertUnprocessable()->assertSee('daily verification limit');
+        $this->postJson($checkout, ['check_availability' => 1])->assertUnprocessable();
+        Http::assertSentCount(1);
+        $this->travel(15)->minutes();
+        $this->postJson($checkout, ['check_availability' => 1])->assertOk()->assertJsonPath('available', true);
+        Http::assertSentCount(2);
+        $this->assertDatabaseCount('fee_payments', 0);
+    }
+
+    public function test_parent_can_pick_a_linked_child_and_pay_six_months_through_verified_bakong(): void
+    {
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-01-12 20:17:00'));
+        ['student' => $student, 'actor' => $admin, 'parent' => $parent] = $this->setupEnrollment();
+        $sibling = Student::factory()->create(['name' => 'Linked sibling', 'parent_id' => $parent->id]);
+        $outsider = Student::factory()->create(['name' => 'Unlinked student']);
+        config(['services.bakong' => [
+            'token' => 'test-token', 'account' => 'school@bkrt', 'name' => 'Test school',
+            'city' => 'Phnom Penh', 'sandbox' => false,
+        ]]);
+        $gateway = 'https://api-bakong.nbc.gov.kh/v1/check_transaction_by_md5';
+        Http::preventStrayRequests();
+        Http::fake([$gateway => Http::sequence()
+            ->push(['responseCode' => 1, 'responseMessage' => 'Transaction could not be found.', 'data' => null])
+            ->push(['responseCode' => 0, 'data' => [
+                'hash' => str_repeat('b', 64), 'toAccountId' => 'school@bkrt',
+                'currency' => 'USD', 'amount' => 150,
+            ]])]);
+
+        $this->actingAs($parent)->get(route('dashboard'))->assertOk()->assertSee(route('finance.family-payment'))
+            ->assertSee('data-open-excuse="'.$student->id.'"', false)
+            ->assertSee('id="family-excuse-dialog"', false)
+            ->assertSee('id="dashboard-khmer-calendar"', false)
+            ->assertSee('js/student-excuses.js');
+        $this->get(route('finance.family-payment'))->assertOk()
+            ->assertSee('Choose a child')->assertSee($sibling->name)->assertSee($student->name)->assertDontSee($outsider->name);
+        $this->get(route('finance.family-payment', ['student' => $outsider->id]))->assertNotFound();
+        $this->postJson(route('finance.family-payment.bakong', $outsider))->assertNotFound();
+        $this->postJson(route('finance.student-payment.store', $student))->assertForbidden();
+
+        $url = route('finance.family-payment', ['student' => $student->id, 'months' => 6]);
+        $quote = $this->get($url)->assertOk()->assertSee(['1 month', '6 months', '12 months', 'Generate payment QR'])
+            ->assertDontSee('Collect Payment')->viewData('quote');
+        $payload = ['months' => 6, 'fingerprint' => $quote['fingerprint']];
+        $checkout = route('finance.family-payment.bakong', $student);
+        $attempt = $this->postJson($checkout, $payload)->assertOk()->assertJsonPath('amount', '150.00 USD')->json('attempt');
+        $this->actingAs($admin)->postJson(route('finance.student-payment.bakong', $student), $payload)
+            ->assertUnprocessable()->assertJsonValidationErrors('bakong');
+        $this->actingAs($parent)->postJson($checkout, ['attempt' => $attempt])->assertOk()->assertJsonPath('status', 'pending');
+        $this->assertDatabaseCount('fee_payments', 0);
+        $receipt = $this->postJson($checkout, ['attempt' => $attempt])->assertOk()
+            ->assertJsonPath('amounts.0.amount', '150.00')->json('receipt');
+        $this->assertDatabaseHas('fee_payments', ['recorded_by' => $parent->id, 'amount' => '150.00', 'method' => 'qr']);
+        $this->get($receipt)->assertOk()->assertSee('150.00');
+        $this->assertDatabaseCount('fee_payments', 1);
     }
 
     public function test_fee_report_separates_monthly_receipts_from_the_current_balance(): void

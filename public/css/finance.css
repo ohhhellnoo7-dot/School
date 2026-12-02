@@ -1188,6 +1188,7 @@ html.pd-drawer-open {
 .tuition-banner-dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .45rem; }
 
 #invoice-list { scroll-margin-top: 6.5rem; }
+.invoice-transaction-reference { display: block; width: 17ch; max-width: 100%; overflow-wrap: anywhere; color: inherit; font-size: .8em; }
 .invoice-filters { align-items: end; }
 .invoice-filters > div { min-width: 0; }
 .invoice-filters :is(.form-control, .form-select, .invoice-filter-reset) { min-height: 2.8rem; }
@@ -1451,6 +1452,247 @@ html.pd-drawer-open {
 .student-payment-collection-total img { position: absolute; z-index: -1; right: 8px; bottom: 0; width: clamp(120px, 16vw, 220px); height: 88px; object-fit: contain; object-position: right bottom; }
 .student-payment-record-form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) minmax(150px, .55fr); align-items: end; gap: .75rem 1rem; }
 .student-payment-record-form .form-label { font-weight: 700; }
+@supports (appearance: base-select) and selector(::picker(select)) {
+    .tuition-method-select, .tuition-method-select::picker(select) { appearance: base-select; }
+    .tuition-method-select { background-image: none; padding-inline-end: .75rem; }
+    .tuition-method-select::picker(select) {
+        border: 1px solid var(--border-color);
+        border-radius: .75rem;
+        background: var(--surface);
+        color: var(--text-primary);
+    }
+    .tuition-method-select option { padding: .55rem .75rem; gap: .6rem; }
+    .tuition-method-select selectedcontent { display: flex; align-items: center; gap: .6rem; }
+    .tuition-method-select .tuition-method-mark { flex: none; }
+    .tuition-method-select .tuition-method-mark-fallback { display: none; }
+}
+.student-payment-khqr { display: none; grid-column: 1 / -1; }
+.student-payment-record-form:has(#tuition-method option[value="qr"]:checked) .student-payment-khqr { display: block; }
+.student-payment-record-form:has(input[type="hidden"][name="method"][value="qr"]) .student-payment-khqr { display: block; }
+.student-payment-record-form:has(#tuition-method option[value="qr"]:checked) > :is(button[type="submit"], .student-payment-record-confirm, :has(> #tuition-reference)) { display: none; }
+[data-bakong-qr]:not([hidden]) { display: block; }
+.student-payment-scan-heading { display: none; }
+.student-payment-scan-timer:not([hidden]) {
+    display: inline-flex;
+    align-items: center;
+    gap: .5rem;
+    margin-top: .85rem;
+    padding: .35rem .7rem;
+    border: 1px solid var(--border-color);
+    border-radius: 2rem;
+    background: var(--surface);
+    color: var(--text-secondary);
+}
+.student-payment-scan-timer strong { min-width: 3ch; color: var(--text-primary); font-variant-numeric: tabular-nums; }
+[data-bakong-error] [data-bakong-status] {
+    border-inline-start: .2rem solid var(--danger, #b3344f);
+    padding: .65rem .8rem;
+    border-radius: .4rem;
+    background: color-mix(in srgb, var(--danger, #b3344f) 9%, var(--surface));
+}
+.student-payment-scan:has([data-bakong-qr]:not([hidden])) {
+    display: grid;
+    grid-template-columns: minmax(160px, 260px) minmax(0, 1fr);
+    align-items: center;
+    gap: clamp(1rem, 3vw, 2.5rem);
+    padding: clamp(.75rem, 2vw, 1.5rem);
+    border-radius: 1rem;
+    background: linear-gradient(115deg, var(--surface), color-mix(in srgb, var(--action) 8%, var(--surface)));
+}
+.student-payment-scan [data-bakong-qr] { border-radius: .75rem; border: 1px solid var(--border-color); }
+.student-payment-scan:has([data-bakong-qr]:not([hidden])) .student-payment-scan-heading {
+    display: flex;
+    align-items: center;
+    gap: .75rem;
+}
+.student-payment-scan-heading span {
+    position: relative;
+    display: grid;
+    place-items: center;
+    flex: 0 0 2.75rem;
+    height: 2.75rem;
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--action) 13%, var(--surface));
+    color: var(--action);
+}
+.student-payment-scan-heading span::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border: 1px solid currentColor;
+    border-radius: inherit;
+}
+.student-payment-scan-heading h3 { margin: 0; font-size: clamp(1.2rem, 2vw, 1.6rem); font-weight: 800; }
+@media (prefers-reduced-motion: no-preference) {
+    .student-payment-scan-heading span::after { animation: student-payment-scan-pulse 2s ease-out infinite; }
+}
+@keyframes student-payment-scan-pulse {
+    from { opacity: .55; transform: scale(1); }
+    to { opacity: 0; transform: scale(1.25); }
+}
+@media (max-width: 600px) {
+    .student-payment-scan:has([data-bakong-qr]:not([hidden])) { grid-template-columns: minmax(0, 1fr); justify-items: center; text-align: center; }
+    .student-payment-scan-heading { justify-content: center; }
+}
+[data-payment-preview]:has([data-bakong-success]:not([hidden])) > :is(.student-payment-collection-total, .student-payment-record-form) { display: none; }
+.student-payment-success:not([hidden]) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: 1rem 1.5rem;
+    margin-top: 1.25rem;
+    padding: clamp(1rem, 2.2vw, 2rem);
+    border: 1px solid color-mix(in srgb, var(--success, #236A49) 28%, var(--border-color));
+    border-radius: 1.25rem;
+    background: linear-gradient(115deg, color-mix(in srgb, var(--success, #236A49) 12%, var(--surface)), var(--surface) 72%);
+    box-shadow: 0 .5rem 1.5rem color-mix(in srgb, var(--success, #236A49) 9%, transparent);
+}
+.student-payment-success-mark {
+    display: grid;
+    place-items: center;
+    width: 3.75rem;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    color: var(--surface);
+    background: var(--success, #236A49);
+    font-size: 1.65rem;
+}
+.student-payment-success-copy h3 { margin: 0 0 .25rem; font-size: clamp(1.2rem, 2vw, 1.65rem); font-weight: 800; }
+.student-payment-success-copy p,
+.student-payment-success-total span { margin: 0; color: var(--text-secondary); font-size: .875rem; }
+.student-payment-success-total {
+    padding-inline-start: 1.5rem;
+    border-inline-start: 1px solid var(--border-color);
+}
+.student-payment-success-total strong { display: block; font-size: 1.4rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.student-payment-success-receipt { display: inline-flex; align-items: center; justify-content: center; gap: .55rem; }
+.bakong-confirmation {
+    --confirmation-green: #067536;
+    position: fixed;
+    inset: 50% auto auto 50%;
+    transform: translate(-50%, -50%);
+    margin: 0;
+    padding: 0;
+    width: min(600px, calc(100% - 2rem));
+    height: fit-content;
+    max-height: calc(100dvh - 2rem);
+    border: 1px solid #d5e5df;
+    border-radius: 1.5rem;
+    overflow: auto;
+    overscroll-behavior: contain;
+    box-shadow: 0 1.5rem 4rem #0b262f55;
+    color: #102739;
+    background: linear-gradient(120deg, #edf8f6, #e5f6e7);
+}
+.bakong-confirmation::backdrop { background: #10273988; }
+.bakong-confirmation-bar {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+    padding: .65rem clamp(1rem, 3vw, 3rem);
+    background: #fff;
+}
+.bakong-confirmation-bar-actions { display: flex; align-items: center; gap: .65rem; }
+.bakong-confirmation-motion { border: 1px solid #d5e5df; border-radius: 2rem; padding: .45rem .75rem; background: #fff; color: #102739; font-size: .875rem; }
+.bakong-confirmation-brand { display: flex; align-items: center; gap: .65rem; font-size: clamp(1rem, 2vw, 1.45rem); font-weight: 800; }
+.bakong-confirmation-brand i { color: var(--confirmation-green); font-size: 1.65rem; }
+.bakong-confirmation-close {
+    display: grid;
+    place-items: center;
+    flex: 0 0 2.75rem;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    border: 1px solid #d5e5df;
+    background: #fff;
+    color: #102739;
+}
+.bakong-confirmation-close:hover { background: #e6f6eb; }
+.bakong-confirmation-hero {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    display: grid;
+    justify-items: center;
+    gap: .65rem;
+    padding: 1.15rem 1rem 1.2rem;
+    text-align: center;
+    background: linear-gradient(90deg, #e6f8fc55, #edfaff 38%, #edfaff 60%, #e6f8fc33),
+        url("../images/family-fees-campus.png") center 55% / cover;
+}
+.bakong-confirmation-hero h2 { margin: .4rem 0 0; color: #062c17; font-size: clamp(1.55rem, 5vw, 2rem); font-weight: 850; }
+.bakong-confirmation-hero p { margin: 0; color: #365368; font-size: .95rem; }
+.bakong-confirmation-check {
+    position: relative;
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 3.65rem;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    color: #fff;
+    background: linear-gradient(155deg, #69d800, #169b05 57%, #006b0c);
+    box-shadow: 0 0 0 .75rem #bded9a80, 0 0 0 1.35rem #d6f5c477;
+    font-size: 2rem;
+}
+.bakong-confirmation-leaves { position: absolute; inset: 0; pointer-events: none; z-index: -1; }
+.bakong-confirmation-leaves i { position: absolute; left: var(--leaf-x, 9%); top: var(--leaf-y, 17%); width: var(--leaf-size, 2rem); height: .8rem; border-radius: 100% 0; background: linear-gradient(30deg, #68aa24, #c1eb3f); opacity: .75; transform: rotate(34deg); }
+.bakong-confirmation-leaves i:nth-child(2) { --leaf-x: 26%; --leaf-y: 48%; --leaf-size: 2.4rem; --leaf-delay: -3s; }
+.bakong-confirmation-leaves i:nth-child(3) { --leaf-x: 67%; --leaf-y: 32%; --leaf-size: 1.4rem; --leaf-delay: -6s; }
+.bakong-confirmation-leaves i:nth-child(4) { --leaf-x: 77%; --leaf-y: 17%; --leaf-size: 3rem; --leaf-delay: -2s; }
+.bakong-confirmation-leaves i:nth-child(5) { --leaf-x: 89%; --leaf-y: 59%; --leaf-delay: -5s; }
+/* An explicit play action can override the site's global reduced-motion styles. */
+.bakong-confirmation[open][data-motion="playing"] .bakong-confirmation-hero .bakong-confirmation-check { animation: bakong-confirmation-pulse 2.4s ease-in-out infinite !important; }
+.bakong-confirmation[open][data-motion="playing"] .bakong-confirmation-leaves i { animation: bakong-confirmation-drift 5s var(--leaf-delay, 0s) ease-in-out infinite alternate !important; }
+.bakong-confirmation[open][data-motion="playing"] .bakong-confirmation-primary i { display: inline-block; animation: bakong-confirmation-tick 2.4s ease-in-out infinite !important; }
+@keyframes bakong-confirmation-pulse {
+    50% { transform: translateY(-.4rem) scale(1.085); box-shadow: 0 0 0 1.4rem #a9ef7580, 0 0 0 2.15rem #d6f5c455; }
+}
+@keyframes bakong-confirmation-tick { 35%, 50% { transform: translateY(-.2rem) scale(1.14); } }
+@keyframes bakong-confirmation-drift { to { transform: translate(4rem, 2.75rem) rotate(118deg); } }
+.bakong-confirmation-paper {
+    position: relative;
+    padding: 1rem;
+    background: linear-gradient(176deg, #fff 83%, #edf9e8);
+    box-shadow: 0 1rem 2rem #204a2812;
+}
+.bakong-confirmation-details {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: .85rem;
+    align-items: center;
+    padding: .85rem;
+    border: 1px solid #bbe3cc;
+    border-radius: 1.2rem;
+    background: linear-gradient(110deg, #e6f5ee, #f5fbf4);
+}
+.bakong-confirmation-paid { display: flex; gap: .85rem; align-items: center; }
+.bakong-confirmation-paid > div { min-width: 0; overflow-wrap: anywhere; }
+.bakong-confirmation-paid h3 { margin: 0; font-size: 1.2rem; font-weight: 800; }
+.bakong-confirmation-paid p { margin: .2rem 0 0; color: #385366; }
+.bakong-confirmation-details dl { min-width: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem; margin: 0; }
+.bakong-confirmation-details dl > div { min-width: 0; padding-inline-start: .85rem; border-inline-start: 1px solid #c6ded5; }
+.bakong-confirmation-details dt { color: #385366; font-size: .85rem; font-weight: 500; }
+.bakong-confirmation-details dd { margin: .35rem 0 0; font-weight: 700; overflow-wrap: anywhere; }
+.bakong-confirmation-details code { color: inherit; }
+.bakong-confirmation-amount { font-size: 1.35rem; }
+.bakong-confirmation-actions { display: flex; justify-content: center; flex-wrap: wrap; gap: .5rem; margin-top: .85rem; }
+.bakong-confirmation-actions .btn { padding: .5rem .75rem; border: 1px solid #d5e5df; border-radius: 1.25rem; color: #102739; background: #fff; font-weight: 700; }
+.bakong-confirmation-actions .btn:hover { background: #edf8ef; }
+.bakong-confirmation .bakong-confirmation-actions a.bakong-confirmation-primary { color: #fff !important; background: var(--confirmation-green); }
+.bakong-confirmation-actions .bakong-confirmation-primary:hover { background: #055c2b; }
+@media (max-width: 480px) {
+    .bakong-confirmation { width: calc(100% - 1rem); max-height: calc(100dvh - 1rem); border-radius: 1rem; }
+    .bakong-confirmation-actions .btn { width: 100%; }
+}
+@media (max-width: 950px) {
+    .student-payment-success:not([hidden]) { grid-template-columns: auto minmax(0, 1fr); }
+    .student-payment-success-total { padding-inline-start: 0; border: 0; grid-column: 2; }
+    .student-payment-success-receipt { grid-column: 1 / -1; }
+}
 .student-payment-record-confirm, .student-payment-record-form [data-payment-record-error] { grid-column: 1 / -1; }
 @media (max-width: 930px) {
     .student-payment-workspace-head { grid-template-columns: 1fr; }

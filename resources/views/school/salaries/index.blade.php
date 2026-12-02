@@ -129,6 +129,9 @@
             @if($row['salary']['combined_class_cents'] ?? 0)
                 <small class="d-block text-secondary text-wrap">{{ __('Combined-class pay') }} +${{ \App\Support\Money::decimal($row['salary']['combined_class_cents']) }}</small>
             @endif
+            @if($row['salary']['homeroom_cents'] ?? 0)
+                <small class="d-block text-secondary text-wrap">Homeroom allowance +${{ \App\Support\Money::decimal($row['salary']['homeroom_cents']) }}</small>
+            @endif
         </td>
         @php($weekendNet = \App\Services\EmployeeSalaryDeductions::weekendNet(
             $row['salary']['weekend_cents'] ?? null,

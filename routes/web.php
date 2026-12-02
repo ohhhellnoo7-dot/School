@@ -232,6 +232,10 @@ Route::middleware(['auth', 'role:administrator,teacher,student,parent', \App\Htt
         Route::get('/invoices/{fee}', [\App\Http\Controllers\SchoolFinanceController::class, 'invoice'])->whereNumber('fee')->name('invoice');
         Route::get('/receipts/{payment}', [\App\Http\Controllers\SchoolFinanceController::class, 'receipt'])->whereNumber('payment')->name('receipt');
         Route::get('/programs/{program:name}/banner', [\App\Http\Controllers\TuitionBannerController::class, 'show'])->name('programs.banner');
+        Route::middleware('role:parent')->group(function () {
+            Route::get('/family-payment', [\App\Http\Controllers\StudentTuitionPaymentController::class, 'index'])->name('family-payment');
+            Route::post('/family-payment/{student}/bakong', [\App\Http\Controllers\StudentTuitionPaymentController::class, 'bakong'])->whereNumber('student')->block(12, 12)->name('family-payment.bakong');
+        });
         Route::middleware('role:administrator')->group(function () {
             Route::post('/parents/{parent}/next-payment', [\App\Http\Controllers\SchoolFinanceController::class, 'parentReminder'])->name('parents.next-payment');
             Route::get('/parents/{parent}/details', [\App\Http\Controllers\SchoolFinanceController::class, 'parentDetails'])->name('parents.details');
@@ -245,6 +249,7 @@ Route::middleware(['auth', 'role:administrator,teacher,student,parent', \App\Htt
             Route::get('/parents', [\App\Http\Controllers\SchoolFinanceController::class, 'parents'])->name('parents');
             Route::get('/student-payment', [\App\Http\Controllers\StudentTuitionPaymentController::class, 'index'])->name('student-payment');
             Route::post('/student-payment/{student}', [\App\Http\Controllers\StudentTuitionPaymentController::class, 'store'])->whereNumber('student')->name('student-payment.store');
+            Route::post('/student-payment/{student}/bakong', [\App\Http\Controllers\StudentTuitionPaymentController::class, 'bakong'])->whereNumber('student')->block(12, 12)->name('student-payment.bakong');
             Route::get('/settings', [\App\Http\Controllers\SchoolFinanceController::class, 'settings'])->name('settings');
             Route::post('/settings', [\App\Http\Controllers\SchoolFinanceController::class, 'saveStructure'])->name('settings.save');
             Route::post('/settings/proposals', [\App\Http\Controllers\SchoolFinanceController::class, 'proposals'])->name('proposals');

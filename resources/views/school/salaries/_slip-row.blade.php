@@ -1,5 +1,12 @@
 @php
-    $displaySalary = $payment ? $payment->only(['base_cents', 'raise_cents', 'deduction_cents', 'total_cents', 'combined_class_cents']) : $salary;
+    $displaySalary = $payment ? $payment->only(['base_cents', 'raise_cents', 'deduction_cents', 'total_cents', 'combined_class_cents', 'homeroom_cents']) : $salary;
+    $homeroomCents = $displaySalary['homeroom_cents'] ?? 0;
+    $homeroomSessions = $homeroomCents > 0
+        ? intdiv($homeroomCents, \App\Services\KhmerHomerooms::CENTS_PER_SESSION)
+        : ($work['homeroomSessions'] ?? 0);
+    $outstandingHomeroomCents = $payment && !$homeroomCents
+        ? $homeroomSessions * \App\Services\KhmerHomerooms::CENTS_PER_SESSION
+        : 0;
     $deductions = collect($payment ? $payment->deduction_details : ($salary['deduction_details'] ?? []));
     $earlyPayout ??= null;
     $earlySalary = $earlyPayout || ($earlyPayoutAwaiting ?? false);
@@ -52,6 +59,14 @@
         <td class="payroll-strip-amount">{{ $money($baseSalary) }}</td>
         <td class="payroll-strip-amount">{{ $money($displaySalary['raise_cents'] ?? null) }}</td>
         <td class="payroll-strip-amount">{{ $money($displaySalary['combined_class_cents'] ?? null) }}</td>
+        <td class="payroll-strip-amount payroll-strip-homeroom">
+            @if($homeroomSessions)
+                <span class="d-block">{{ $homeroomSessions }} {{ \Illuminate\Support\Str::plural('session', $homeroomSessions) }}</span>
+                {{ $money($homeroomCents + $outstandingHomeroomCents) }}
+            @else
+                —
+            @endif
+        </td>
         @foreach(['absence_cents', 'late_cents', 'excused_cents'] as $field)
             <td class="payroll-strip-deduction">@unless($earlySalary){{ $money($displaySalary && ($deductions->isNotEmpty() || !($displaySalary['deduction_cents'] ?? 0)) ? $deductions->sum($field) : null) }}@endunless</td>
         @endforeach
@@ -62,7 +77,7 @@
                 {{ $money($baseSalary ?? (empty($weekdayOnly) && $earlyPayout ? \App\Support\Money::cents($earlyPayout->amount) : null)) }}
                 <small class="d-block">{{ $earlyPayout ? __('Paid early') : __('Early salary awaiting payout') }}</small>
             @else
-                {{ $money($netSalary) }}
+                {{ $money($netSalary === null ? null : $netSalary + $outstandingHomeroomCents) }}
             @endif
         </td>
     @else

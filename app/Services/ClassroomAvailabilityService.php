@@ -80,7 +80,7 @@ class ClassroomAvailabilityService
             ->when($scheduleDays !== null, fn ($query) => $query->whereIn('day_of_week', $scheduleDays))
             ->get()->filter(fn ($booking) => (! $scopeProgram || $booking->classGroup?->program === $scopeProgram) && (! $scopeSession || $booking->classSession?->session === $scopeSession) && ChineseEveningPeriod::matches($booking, $period))->groupBy('classroom_id');
         $programsByRoom = $weeklyLessons->groupBy('classroom_id')->map(fn ($entries) => $entries->pluck('schoolClass.program')->filter());
-        $cohorts = \App\Models\SchoolClass::with(['classGroup', 'subjects.teacher'])->withCount(['students as enrolled_count' => fn ($query) => $query->where('status', 'active')])->get();
+        $cohorts = \App\Models\SchoolClass::with(['classGroup.homeroomTeacher', 'subjects.teacher'])->withCount(['students as enrolled_count' => fn ($query) => $query->where('status', 'active')])->get();
         $lessonsByRoom = $weeklyLessons->groupBy('classroom_id');
         $visibleStudyClasses = auth()->check() && in_array(auth()->user()->role, ['student', 'parent'], true)
             ? \App\Models\SchoolClass::enrolledFor(auth()->user())->get() : null;
@@ -120,17 +120,21 @@ class ClassroomAvailabilityService
                         ->filter(fn ($subject) => $subject->teacher
                             && ($subject->required_weekly_minutes === null || $subject->required_weekly_minutes > 0)
                             && !$scheduledSubjectIds->has($subject->id)) : collect();
+                    $homerooms = $classes->pluck('classGroup')->filter(fn ($group) => $group?->homeroomTeacher)
+                        ->unique('id')->groupBy('homeroom_teacher_id');
                     $teacherAssignments = $teacherLessons->pluck('teacher')
-                        ->merge($teacherBookings->pluck('teacher'))->merge($assignedSubjects->pluck('teacher'))->filter()->unique('id')
+                        ->merge($teacherBookings->pluck('teacher'))->merge($assignedSubjects->pluck('teacher'))
+                        ->merge($homerooms->map(fn ($groups) => $groups->first()->homeroomTeacher))->filter()->unique('id')
                         ->map(fn ($teacher) => [
                             'id' => $teacher->id,
                             'name' => $teacher->name,
                             'photo_url' => $teacher->profile_photo_url,
+                            'homerooms' => $homerooms->get($teacher->id, collect())->pluck('display_name')->values(),
                             'attendance_status' => $teacherAttendance->get($teacher->id),
                             'subjects' => $teacherLessons->where('teacher_id', $teacher->id)
                                 ->pluck('subject.name')->merge($assignedSubjects->where('teacher_id', $teacher->id)->pluck('name'))->filter()->unique()->values(),
                             'supervisor' => $teacherBookings->contains('teacher_id', $teacher->id),
-                        ])->values();
+                        ])->sortByDesc(fn ($assignment) => $assignment['homerooms']->count())->values();
                     $enrolledClasses = ($filters['detail_days'] ?? $filters['class_days'] ?? null) === 'weekend'
                         ? $classes->filter(fn ($class) => $class->classGroup?->class_days === 'weekend')
                         : $classes;

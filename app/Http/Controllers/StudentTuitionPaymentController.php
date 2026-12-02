@@ -6,15 +6,20 @@ use App\Exceptions\StudentTuitionRateException;
 use App\Models\Fee;
 use App\Models\FeePayment;
 use App\Models\Student;
+use App\Services\BakongTuitionCheckout;
 use App\Services\StudentTuitionPayment;
 use App\Support\Money;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 class StudentTuitionPaymentController extends Controller
 {
     public function index(Request $request, StudentTuitionPayment $tuition)
     {
+        $isParentCheckout = $request->routeIs('finance.family-payment');
+        $checkoutRoute = $isParentCheckout ? 'finance.family-payment' : 'finance.student-payment';
         $filters = $request->validate([
             'search' => 'nullable|string|max:100',
             'student' => 'nullable|integer',
@@ -23,16 +28,21 @@ class StudentTuitionPaymentController extends Controller
             'enrollments' => 'nullable|array',
             'enrollments.*' => ['required', 'string', 'distinct', 'regex:/^(group|class):[0-9]+$/'],
         ]);
-        $search = trim($filters['search'] ?? '');
+        $search = $isParentCheckout ? '' : trim($filters['search'] ?? '');
+        $children = $isParentCheckout ? $request->user()->children()->where('status', 'active')->orderBy('name')->orderBy('id')->get() : collect();
+        $studentId = $filters['student'] ?? ($children->count() === 1 ? $children->first()->id : null);
+        if ($isParentCheckout && $studentId !== null) {
+            abort_unless($children->contains('id', (int) $studentId), 404);
+        }
         $students = $search === '' ? collect() : Student::where('status', 'active')->search($search)
             ->with(['studyClasses.classGroup', 'user'])->orderBy('name')->orderBy('id')->limit(31)->get();
-        if ($request->ajax() && ! isset($filters['student'])) {
+        if (! $isParentCheckout && $request->ajax() && $studentId === null) {
             return response()->view('school.finance._student-payment-results', compact('students', 'search'))
                 ->header('Cache-Control', 'private, no-store');
         }
 
-        $student = isset($filters['student'])
-            ? Student::with(['schoolClass.classGroup', 'studyClasses.classGroup', 'user'])->findOrFail($filters['student']) : null;
+        $student = $studentId !== null
+            ? Student::with(['schoolClass.classGroup', 'studyClasses.classGroup', 'user'])->findOrFail($studentId) : null;
         $months = (int) ($filters['months'] ?? 1);
         $quote = null;
         $problem = null;
@@ -58,7 +68,11 @@ class StudentTuitionPaymentController extends Controller
         $invoices = Fee::with(['items', 'adjustments'])->where('student_id', $student?->id)
             ->whereIn('id', $request->session()->get('student_tuition_invoices', []))->orderBy('id')->get();
 
-        $view = view('school.finance.student-payment', compact('students', 'search', 'student', 'months', 'quote', 'problem', 'rateIssue', 'receipts', 'invoices', 'choices', 'selection'));
+        $bakong = app(BakongTuitionCheckout::class);
+        $hasBakong = $quote && $bakong->available()
+            && (! $isParentCheckout || ! config('services.bakong.sandbox'));
+        $bakongLimited = $hasBakong && $bakong->isLimited();
+        $view = view('school.finance.student-payment', compact('students', 'search', 'student', 'months', 'quote', 'problem', 'rateIssue', 'receipts', 'invoices', 'choices', 'selection', 'hasBakong', 'bakongLimited', 'isParentCheckout', 'checkoutRoute', 'children'));
 
         return $request->ajax()
             ? response($view->fragment('student-payment-preview'))->header('Cache-Control', 'private, no-store')
@@ -72,16 +86,145 @@ class StudentTuitionPaymentController extends Controller
             'fingerprint' => 'required|string|size:64',
             'request_key' => 'nullable|uuid',
             'method' => 'required|in:cash,bank_transfer,qr,other',
-            'reference' => 'nullable|string|max:120',
+            'reference' => [Rule::requiredIf($request->input('method') === 'qr'), 'nullable', 'string', 'max:120'],
             'confirmed' => 'accepted',
             'enrollments' => 'sometimes|required|array|min:1',
             'enrollments.*' => ['required', 'string', 'distinct', 'regex:/^(group|class):[0-9]+$/'],
         ]);
-        $payment = $tuition->record($student, $data, $request->user());
+        return $this->record($request, $student, $tuition, $data);
+    }
+
+    public function bakong(Request $request, Student $student, StudentTuitionPayment $tuition, BakongTuitionCheckout $bakong)
+    {
+        $actor = $request->user();
+        if ($request->routeIs('finance.family-payment.bakong')) {
+            abort_unless($actor->role === 'parent' && (int) $student->parent_id === (int) $actor->id && $student->status === 'active', 404);
+        } else {
+            abort_unless($actor->role === 'administrator', 403);
+        }
+        if (! $bakong->available() || ($actor->role === 'parent' && config('services.bakong.sandbox'))) {
+            $bakong->fail('Automatic KHQR verification has not been configured.');
+        }
+
+        if ($request->boolean('check_availability')) {
+            $bakong->transaction($bakong->create(['USD' => 100]));
+
+            return response()->json(['available' => true])->header('Cache-Control', 'private, no-store');
+        }
+
+        $reservation = 'tuition-bakong:'.$student->id;
+
+        return Cache::lock($reservation.':lock', 20)->block(10, fn () =>
+            $this->handleBakong($request, $student, $tuition, $bakong, $reservation));
+    }
+
+    private function handleBakong(Request $request, Student $student, StudentTuitionPayment $tuition, BakongTuitionCheckout $bakong, string $reservation)
+    {
+        $actor = $request->user();
+        $key = 'tuition_bakong.'.$request->user()->id.'.'.$student->id;
+        $attempt = $request->session()->get($key);
+        $reserved = Cache::get($reservation);
+        if ($reserved && (int) $reserved['actor'] === (int) $actor->id) {
+            $attempt = $reserved['attempt'];
+        }
+        if ($request->filled('attempt')) {
+            abort_unless($attempt && $request->input('attempt') === $attempt['id'], 404);
+            $hash = FeePayment::where('receipt_group', $attempt['id'])->value('reference')
+                ?? $bakong->transaction($attempt);
+            if ($hash === null) {
+                return response()->json(['status' => now()->timestamp >= $attempt['expiration'] ? 'expired' : 'pending']);
+            }
+
+            $payment = $tuition->recordVerifiedBakong($student, $attempt['checkout'], $actor, $attempt['id'], $hash);
+
+            return $this->paymentResponse($request, $student, $payment);
+        }
+
+        if ($reserved && (int) $reserved['actor'] !== (int) $actor->id) {
+            $other = $reserved['attempt'];
+            if (FeePayment::where('receipt_group', $other['id'])->doesntExist()
+                && (now()->timestamp < $other['expiration'] || $bakong->transaction($other) !== null)) {
+                $bakong->fail('A payment is already open for this student. Check the original checkout before paying again.');
+            }
+        }
+
+        $checkout = $request->validate([
+            'months' => 'required|integer|in:1,6,12',
+            'fingerprint' => 'required|string|size:64',
+            'enrollments' => 'sometimes|required|array|min:1',
+            'enrollments.*' => ['required', 'string', 'distinct', 'regex:/^(group|class):[0-9]+$/'],
+        ]);
+        if ($attempt && FeePayment::where('receipt_group', $attempt['id'])->doesntExist()) {
+            $remaining = max(0, $attempt['expiration'] - now()->timestamp);
+            try {
+                $transaction = $bakong->transaction($attempt);
+            } catch (ValidationException $exception) {
+                if ($remaining === 0) {
+                    throw $exception;
+                }
+
+                return response()->json([
+                    'attempt' => $attempt['id'], 'expiresIn' => $remaining,
+                    'verificationMessage' => $exception->getMessage(),
+                    'requestLimited' => isset($exception->errors()['bakong_limit']),
+                ])->header('Cache-Control', 'private, no-store');
+            }
+            if ($transaction !== null) {
+                return response()->json(['attempt' => $attempt['id'], 'status' => 'check']);
+            }
+            if (now()->timestamp < $attempt['expiration']) {
+                $original = $attempt['checkout'];
+                if (! hash_equals($original['fingerprint'], $checkout['fingerprint'])) {
+                    return response()->json([
+                        'attempt' => $attempt['id'],
+                        'previousSelection' => true,
+                        'amount' => Money::display($attempt['amount']).' '.$attempt['currency'],
+                        'expiresIn' => $remaining,
+                    ])->header('Cache-Control', 'private, no-store');
+                }
+                $quote = $tuition->quote($student, (int) $original['months'], $original['enrollments'] ?? null);
+                if (! hash_equals($original['fingerprint'], $quote['fingerprint'])) {
+                    $bakong->fail('The fees for the open KHQR have changed. If you already paid, check your bank receipt before trying again.');
+                }
+
+                return $this->bakongQr($attempt, $bakong);
+            }
+        }
+
+        $bakong->ensureCanStart();
+        $quote = $tuition->quote($student, (int) $checkout['months'], $checkout['enrollments'] ?? null);
+        if (! hash_equals($quote['fingerprint'], $checkout['fingerprint'])) {
+            $bakong->fail('The payment preview changed. Refresh it before generating a QR.');
+        }
+        $attempt = $bakong->create($quote['totals']) + ['checkout' => $checkout];
+        $result = $this->bakongQr($attempt, $bakong);
+        Cache::put($reservation, ['actor' => $actor->id, 'attempt' => $attempt], now()->addDay());
+        $request->session()->put($key, $attempt);
+
+        return $result;
+    }
+
+    private function bakongQr(array $attempt, BakongTuitionCheckout $bakong)
+    {
+        return response()->json([
+            'attempt' => $attempt['id'],
+            'qr' => $bakong->image($attempt['payload']),
+            'amount' => Money::display($attempt['amount']).' '.$attempt['currency'],
+            'expiresIn' => max(0, $attempt['expiration'] - now()->timestamp),
+        ])->header('Cache-Control', 'private, no-store');
+    }
+
+    private function record(Request $request, Student $student, StudentTuitionPayment $tuition, array $data)
+    {
+        return $this->paymentResponse($request, $student, $tuition->record($student, $data, $request->user()));
+    }
+
+    private function paymentResponse(Request $request, Student $student, array $payment)
+    {
         $request->session()->flash('student_tuition_receipts', $payment['receipts']);
         $request->session()->flash('student_tuition_invoices', $payment['invoices']);
         $request->session()->flash('success', $payment['receipts'] ? 'Student tuition payment recorded.' : 'Tuition coverage recorded. No amount was due.');
-        $next = route('finance.student-payment', ['student' => $student->id]);
+        $next = route($request->user()->role === 'parent' ? 'finance.family-payment' : 'finance.student-payment', ['student' => $student->id]);
 
         if (! $request->expectsJson()) {
             return redirect()->to($next);
@@ -97,6 +240,8 @@ class StudentTuitionPaymentController extends Controller
             'next' => $next.'#student-payment-invoice',
             'amounts' => $amounts,
             'receipt' => $receipts->isNotEmpty() ? route('finance.receipt', $receipts->first()) : null,
+            'transactionReference' => $receipts->first()?->reference,
+            'recordedAt' => $receipts->first()?->created_at?->translatedFormat('M j, Y · g:i A'),
         ]);
     }
 }

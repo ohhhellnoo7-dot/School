@@ -242,7 +242,7 @@ class EmployeeSalaryController extends Controller
                 'weekend_work_hours' => $weekendHours,
                 'full_salary_cents' => $payment ? $calculator->fullSalaryCents($payment) : ($calculation['full_salary_cents'] ?? null),
                 'weekly_limit' => $weeklyHours ?? ($weeklyLimits->get($teacher->id) ?? $teaching->defaultLimit($teacher->program)) / 60,
-                'salary' => $payment ? $payment->only(['base_cents', 'raise_cents', 'total_cents', 'deduction_cents', 'combined_class_cents', 'weekend_cents']) : ($profile ? $advanceService->apply($deductions->payroll(
+                'salary' => $payment ? $payment->only(['base_cents', 'raise_cents', 'total_cents', 'deduction_cents', 'combined_class_cents', 'weekend_cents', 'homeroom_cents']) : ($profile ? $advanceService->apply($deductions->payroll(
                     $calculation, $attendanceProfile, $attendance->get($teacher->id, collect()),
                     $scans->get($teacher->id, collect()), $overrides->get($teacher->id, collect()), $month, $asOf, isset($legacy[$teacher->id]),
                     $coverage->get($teacher->id, 0),
@@ -497,6 +497,10 @@ class EmployeeSalaryController extends Controller
 
         return [
             'sessions' => $settings ? $settings->day_sessions + $settings->evening_sessions : null,
+            'homeroomSessions' => intdiv(
+                app(\App\Services\KhmerHomerooms::class)->allowance($settings?->teacher_id, $asOf),
+                \App\Services\KhmerHomerooms::CENTS_PER_SESSION,
+            ),
             'scheduledHours' => round($assignedMinutes / 60, 2),
             'weeklyHours' => $weeklyHours,
             'fullSalaryCents' => $settings ? $calculator->fullSalaryCents($settings) : null,
@@ -618,6 +622,7 @@ class EmployeeSalaryController extends Controller
                 'service_started_on' => $profile->service_started_on,
                 'base_cents' => $salary['base_cents'], 'full_salary_cents' => $salary['full_salary_cents'],
                 'weekend_cents' => $salary['weekend_cents'],
+                'homeroom_cents' => $salary['homeroom_cents'],
                 'raise_cents' => $salary['raise_cents'], 'total_cents' => $salary['total_cents'],
                 'combined_class_cents' => $salary['combined_class_cents'],
                 'deduction_cents' => $salary['deduction_cents'], 'deduction_details' => $salary['deduction_details'], 'advance_cents' => $salary['advance_cents'],

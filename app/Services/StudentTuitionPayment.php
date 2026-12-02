@@ -138,7 +138,22 @@ class StudentTuitionPayment
     {
         abort_unless($actor->role === 'administrator', 403);
 
+        return $this->recordPayment($student, $data, $actor);
+    }
+
+    public function recordVerifiedBakong(Student $student, array $checkout, User $actor, string $attempt, string $hash): array
+    {
+        return $this->recordPayment($student, [
+            'request_key' => $attempt, 'method' => 'qr', 'reference' => $hash,
+        ] + $checkout, $actor);
+    }
+
+    private function recordPayment(Student $student, array $data, User $actor): array
+    {
         return $this->finance->locked(function () use ($student, $data, $actor) {
+            $student->refresh();
+            abort_unless($actor->role === 'administrator' || ($actor->role === 'parent'
+                && (int) $student->parent_id === (int) $actor->id && $student->status === 'active'), 403);
             $receiptGroup = $data['request_key'] ?? (string) Str::uuid();
             if (isset($data['request_key'])) {
                 $previous = FeePayment::with('fee')->where('receipt_group', $receiptGroup)->orderBy('id')->get();
@@ -149,9 +164,20 @@ class StudentTuitionPayment
                     return ['receipts' => $previous->modelKeys(), 'invoices' => $previous->pluck('fee_id')->unique()->values()->all()];
                 }
             }
-            $quote = $this->quote($student->refresh(), (int) $data['months'], $data['enrollments'] ?? null);
+            $quote = $this->quote($student, (int) $data['months'], $data['enrollments'] ?? null);
             if (! hash_equals($quote['fingerprint'], $data['fingerprint'])) {
                 $this->finance->fail('The payment preview has changed. Review the new amounts before recording the payment.');
+            }
+
+            if ($data['method'] === 'qr') {
+                if (count(array_filter($quote['totals'])) > 1) {
+                    $this->finance->fail('Collect one currency at a time when using KHQR.');
+                }
+                if (FeePayment::where('method', 'qr')->where('reference', $data['reference'])->exists()) {
+                    throw \Illuminate\Validation\ValidationException::withMessages([
+                        'reference' => __('This QR transaction reference has already been recorded.'),
+                    ]);
+                }
             }
 
             $fees = collect($quote['existing'])->values();

@@ -64,22 +64,33 @@
 <button type="submit" hidden>{{ __('Search invoices') }}</button>
 </form><p class="form-text mb-0">Summary cards follow the search, program, grade and academic year. Status and paid period filter the invoice list.</p><p class="form-text mb-0" data-invoice-search-status role="status"></p></div>
 @endif
-<div data-invoice-rows><div class="table-responsive"><table class="table"><thead><tr><th>Invoice / student</th><th>Program / year</th><th>Net billed</th><th>Paid</th><th>Balance</th><th class="text-nowrap">{{ __("Date Paid") }}</th><th>Due date</th><th>Status</th><th>View</th></tr></thead><tbody>@forelse($fees as $fee)
+<div data-invoice-rows><div class="table-responsive"><table class="table"><thead><tr><th>{{ __("Invoice") }}</th><th>{{ __("Student") }}</th><th>{{ __("Transaction ID") }}</th><th>Program / year</th><th>Net billed</th><th>Paid</th><th>Balance</th><th class="text-nowrap">{{ __("Paid date & time") }}</th><th>Due date</th><th>Status</th><th>View</th></tr></thead><tbody>@forelse($fees as $fee)
 @php
     $receipt = $fee->payments->sortBy([['paid_on', 'desc'], ['id', 'desc']])->first();
     $datePaid = $receipt?->paid_on ?? $fee->paid_at;
+    $recordedAt = $receipt?->created_at;
+    $showPaidTime = $datePaid && $recordedAt?->isSameDay($datePaid);
 @endphp
-<tr><td><a href="{{ route('finance.invoice', $fee) }}">{{ $fee->display_number }}</a><br>{{ $fee->student->name }} <small>{{ $fee->student->student_number }}</small>
+<tr><td><a href="{{ route('finance.invoice', $fee) }}">{{ $fee->display_number }}</a></td><td><strong>{{ $fee->student->name }}</strong><small class="d-block text-secondary">{{ $fee->student->student_number }}</small>
 @if(auth()->user()->role === 'administrator' && $fee->student->parent?->role === 'parent')
     <small class="d-block text-secondary">{{ __('Parent: :name', ['name' => $fee->student->parent->name]) }}</small>
 @endif
-</td><td>{{ $fee->program === 'Japan' ? 'Japanese' : ($fee->program ?: 'Legacy / unclassified') }} {{ $fee->grade ? 'Grade '.$fee->grade : '' }}<br><small>{{ $fee->academic_year ?: 'Historical record' }}</small></td><td>{{ \App\Support\Money::display($fee->netCents()) }} {{ $fee->currency }}</td><td>{{ $fee->paid }} {{ $fee->currency }}</td><td><strong>{{ $fee->balance }} {{ $fee->currency }}</strong></td><td class="text-nowrap">@if($datePaid)<time datetime="{{ $datePaid->toDateString() }}">{{ $datePaid->translatedFormat('d M Y') }}</time>@else &mdash; @endif</td><td>{{ $fee->due_date->format('d M Y') }}</td><td><span class="status-badge {{ $fee->payment_status }}">{{ ucwords(str_replace('_',' ', $fee->payment_status)) }}</span></td><td>
+</td><td><code class="invoice-transaction-reference">{{ $receipt?->reference ?: "—" }}</code></td><td>{{ $fee->program === 'Japan' ? 'Japanese' : ($fee->program ?: 'Legacy / unclassified') }} {{ $fee->grade ? 'Grade '.$fee->grade : '' }}<br><small>{{ $fee->academic_year ?: 'Historical record' }}</small></td><td>{{ \App\Support\Money::display($fee->netCents()) }} {{ $fee->currency }}</td><td>{{ $fee->paid }} {{ $fee->currency }}</td><td><strong>{{ $fee->balance }} {{ $fee->currency }}</strong></td><td class="text-nowrap">
+    @if($datePaid)
+        <time datetime="{{ $showPaidTime ? $recordedAt->toIso8601String() : $datePaid->toDateString() }}">{{ ($showPaidTime ? $recordedAt : $datePaid)->translatedFormat($showPaidTime ? 'd M Y, g:i A' : 'd M Y') }}</time>
+        @if($recordedAt && ! $showPaidTime)
+            <small class="d-block text-secondary">{{ __('Recorded :date', ['date' => $recordedAt->translatedFormat('d M Y, g:i A')]) }}</small>
+        @endif
+    @else
+        &mdash;
+    @endif
+</td><td>{{ $fee->due_date->format('d M Y') }}</td><td><span class="status-badge {{ $fee->payment_status }}">{{ ucwords(str_replace('_',' ', $fee->payment_status)) }}</span></td><td>
     @if($receipt)
         <a class="btn btn-sm btn-outline-primary" href="{{ route('finance.receipt', $receipt) }}" aria-label="{{ __('View receipt for :invoice', ['invoice' => $fee->display_number]) }}" title="{{ __('View payment receipt') }}"><i class="bi bi-eye" aria-hidden="true"></i></a>
     @else
         <span class="text-secondary" title="{{ __('No payment receipt') }}"><span aria-hidden="true">&mdash;</span><span class="visually-hidden">{{ __('No payment receipt') }}</span></span>
     @endif
-</td></tr>@empty<tr><td colspan="9" class="p-4 text-center">@if(request()->attributes->get('finance_archive'))
+</td></tr>@empty<tr><td colspan="11" class="p-4 text-center">@if(request()->attributes->get('finance_archive'))
 No archived invoices match these filters. Newly paid invoices are in the current invoice list.
 <a class="d-block mt-2" href="{{ route('finance.index') }}#invoice-list">View current invoices &amp; payments</a>
 @else

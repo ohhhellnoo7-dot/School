@@ -306,7 +306,10 @@
     @endif
     @if($isParent)
         <div class="col-12 col-lg-6">@include('school.partials.dashboard-payment-coverage')</div>
-        <div class="col-12 col-lg-6">@include('school.partials.family-announcements')</div>
+        <div class="col-12 col-lg-6">
+            @include('school.partials.khmer-calendar', ['calendarLocale' => 'km', 'calendarClass' => 'panel h-100 khmer-calendar-stacked p-3'])
+        </div>
+        <div class="col-12">@include('school.partials.family-announcements')</div>
     @else
     <div class="{{ $isTeacher ? 'col-12 col-lg-6' : 'col-lg-4' }}">
         <section id="student-attendance-report" @class(['panel', 'h-100', 'teacher-attendance-report' => $isTeacher])>

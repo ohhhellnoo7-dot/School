@@ -16,6 +16,14 @@ return [
 
     'school_map' => ['location' => env('SCHOOL_MAP_LOCATION', '')],
 
+    'bakong' => [
+        'token' => env('BAKONG_API_TOKEN'),
+        'account' => env('BAKONG_ACCOUNT_ID'),
+        'name' => env('BAKONG_MERCHANT_NAME'),
+        'city' => env('BAKONG_MERCHANT_CITY'),
+        'sandbox' => env('BAKONG_SANDBOX', true),
+    ],
+
     'postmark' => [
         'key' => env('POSTMARK_API_KEY'),
     ],

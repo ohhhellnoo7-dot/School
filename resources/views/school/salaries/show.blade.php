@@ -7,7 +7,7 @@
     @include('school.salaries._slip-link', ['reportTeacher' => $teacher, 'reportType' => 'leave'])
 </div>
 <form class="panel salary-month-select" method="get"><label for="detail-month" class="form-label">Salary month</label><input id="detail-month" class="form-control" type="month" name="month" value="{{ $month->format('Y-m') }}"><button class="btn btn-primary">View month</button></form>
-@php($displaySalary = $payment ? $payment->only(['base_cents', 'raise_cents', 'total_cents', 'deduction_cents', 'combined_class_cents']) : $salary)
+@php($displaySalary = $payment ? $payment->only(['base_cents', 'raise_cents', 'total_cents', 'deduction_cents', 'combined_class_cents', 'homeroom_cents']) : $salary)
 @if($month->gte(\App\Services\EmployeeSalaryDeductions::FIRST_CARRY_FORWARD_MONTH))
     <p class="small text-secondary mt-3">{{ __('Scheduled payday is :date. Attendance charges are from :previous and approved early salary already paid is credited against this payment.', [
         'date' => $month->translatedFormat('j F Y'), 'previous' => $month->copy()->subMonthNoOverflow()->translatedFormat('F Y'),
@@ -17,6 +17,9 @@
     <div class="panel salary-metric"><span>Base monthly salary</span><strong>{{ $displaySalary ? '$'.\App\Support\Money::decimal($displaySalary['base_cents']) : 'Not set' }}</strong></div>
     <div class="panel salary-metric"><span>Salary increase</span><strong>{{ $displaySalary ? '+$'.\App\Support\Money::decimal($displaySalary['raise_cents']) : '—' }}</strong><small>$5 every 3 completed months</small></div>
     <div class="panel salary-metric"><span>{{ __('Combined-class pay') }}</span><strong>{{ $displaySalary ? '+$'.\App\Support\Money::decimal($displaySalary['combined_class_cents']) : '—' }}</strong></div>
+    @if($displaySalary['homeroom_cents'] ?? 0)
+        <div class="panel salary-metric"><span>Homeroom allowance</span><strong>+${{ \App\Support\Money::decimal($displaySalary['homeroom_cents']) }}</strong></div>
+    @endif
     <div class="panel salary-metric"><span>Total deductions</span><strong>{{ $displaySalary ? '-$'.\App\Support\Money::decimal($displaySalary['deduction_cents'] ?? 0) : '—' }}</strong><small>Employee advance: ${{ \App\Support\Money::decimal($payment?->advance_cents ?? $salary['advance_cents'] ?? 0) }}</small></div>
     <div class="panel salary-metric salary-metric-total"><span>{{ $month->format('F Y') }} net salary</span><strong>{{ $displaySalary ? '$'.\App\Support\Money::decimal($displaySalary['total_cents']) : 'Not set' }}</strong><small>{{ $payment ? 'Paid on '.$payment->paid_on->format('d M Y') : 'Payment not recorded' }}</small></div>
 </div>

@@ -4,6 +4,15 @@
 <div id="dashboard-content" data-url="{{ route('dashboard.data') }}" aria-busy="false">
     @include('school.partials.dashboard-content')
 </div>
+@if(auth()->user()->role === 'parent' && $dashboardChildren->isNotEmpty())
+    @include('school.family.excuse-dialog', ['excuseChildren' => $dashboardChildren])
+    @push('styles')
+        <link rel="stylesheet" href="{{ asset('css/student-excuses.css') }}?v={{ filemtime(public_path('css/student-excuses.css')) }}">
+    @endpush
+    @push('scripts')
+        <script src="{{ asset('js/student-excuses.js') }}?v={{ filemtime(public_path('js/student-excuses.js')) }}" defer></script>
+    @endpush
+@endif
 @if(auth()->user()->role === 'teacher')
     @include('school.attendance.teacher-request-options')
     @if($excuseChildren->isNotEmpty())

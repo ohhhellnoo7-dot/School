@@ -782,6 +782,15 @@ a.class-summary-card:hover {
 .room-teacher-assignments small { color: var(--muted); }
 .room-teacher-assignments li:has(details[open]) { grid-column: 1 / -1; }
 .room-teacher-assignments details > summary { white-space: normal; }
+.room-teacher-avatar { position: relative; display: inline-block; vertical-align: middle; }
+.room-teacher-crown {
+    position: absolute;
+    inset-block-start: -5px;
+    inset-inline-start: 50%;
+    transform: translateX(-50%);
+    font-size: 13px;
+    line-height: 1;
+}
 .classroom-card .room-empty-message { min-height: 64px; padding: 12px; }
 .classroom-card .room-session-tags { margin: 10px 0 0; }
 

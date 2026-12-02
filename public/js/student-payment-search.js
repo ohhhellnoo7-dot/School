@@ -56,8 +56,8 @@
         const preview = section.querySelector('[data-payment-preview]');
         const record = preview.querySelector('[data-payment-record]');
         const method = record?.elements.method.value;
-        const reference = record?.elements.reference.value;
-        if (record) {
+        const reference = record?.elements.reference?.value;
+        if (record?.elements.confirmed) {
             record.querySelector('button[type="submit"], button:not([type])').disabled = true;
             record.elements.confirmed.checked = false;
         }
@@ -75,7 +75,7 @@
             const updatedRecord = updated.querySelector('[data-payment-record]');
             if (updatedRecord && method !== undefined) {
                 updatedRecord.elements.method.value = method;
-                updatedRecord.elements.reference.value = reference;
+                if (updatedRecord.elements.reference) updatedRecord.elements.reference.value = reference;
             }
             const restoreFocus = document.activeElement === focused;
             preview.replaceWith(updated);
@@ -122,7 +122,7 @@
         if (event.target.matches('[data-payment-selection]')) {
             event.preventDefault();
             update(event.target);
-        } else if (event.target.matches('[data-payment-record]') && event.target.querySelector('button').disabled) {
+        } else if (event.target.matches('[data-payment-record]') && event.target.querySelector('button[type="submit"]')?.disabled) {
             event.preventDefault();
         }
     });
@@ -251,5 +251,216 @@
 
         submission = {url: form.action, fields: new FormData(form), button: form.querySelector('button[type="submit"]')};
         record();
+    });
+})();
+
+(() => {
+    const section = document.querySelector('#student-payment-quote');
+    if (!section) return;
+    const states = new WeakMap();
+
+    function showRequestLimit(panel) {
+        panel.querySelector('[data-bakong-start]').hidden = true;
+        panel.querySelector('[data-bakong-check]').hidden = true;
+        panel.querySelector('[data-bakong-qr]').hidden = true;
+        panel.querySelector('[data-bakong-status]').textContent = '';
+        panel.querySelector('[data-bakong-limit]').hidden = false;
+        delete panel.dataset.bakongError;
+    }
+
+    function startCountdown(panel, state, seconds) {
+        const timer = panel.querySelector('[data-bakong-timer]');
+        const time = panel.querySelector('[data-bakong-time]');
+        const deadline = Date.now() + seconds * 1000;
+        function tick() {
+            clearTimeout(state.expiryTimer);
+            if (!panel.isConnected) return;
+            const remaining = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+            time.textContent = Math.floor(remaining / 60) + ':' + String(remaining % 60).padStart(2, '0');
+            timer.hidden = remaining === 0;
+            if (remaining > 0) {
+                state.expiryTimer = setTimeout(tick, Math.min(250, deadline - Date.now()));
+                return;
+            }
+            panel.querySelector('[data-bakong-qr]').hidden = true;
+            panel.querySelector('[data-bakong-status]').textContent = 'QR expired. Checking for a payment…';
+            check(panel, state);
+        }
+        tick();
+    }
+
+    function openConfirmation(preview, data, amount, result) {
+        const dialog = preview.querySelector('[data-bakong-confirmation]');
+        if (typeof dialog?.showModal !== 'function') {
+            result.querySelector('h3').focus();
+            return;
+        }
+        dialog.querySelector('[data-bakong-confirmation-reference]').textContent = data.transactionReference;
+        dialog.querySelector('[data-bakong-confirmation-date]').textContent = data.recordedAt;
+        dialog.querySelector('[data-bakong-confirmation-amount]').textContent = amount;
+        dialog.querySelector('[data-bakong-confirmation-receipt]').href = data.receipt;
+        const download = new URL(data.receipt, location.href);
+        download.searchParams.set('print', '1');
+        dialog.querySelector('[data-bakong-confirmation-download]').href = download;
+        dialog.querySelector('[data-bakong-close]').onclick = () => dialog.close();
+        const motion = dialog.querySelector('[data-bakong-motion]');
+        function setMotion(enabled) {
+            dialog.dataset.motion = enabled ? 'playing' : 'paused';
+            motion.textContent = enabled ? motion.dataset.pauseLabel : motion.dataset.playLabel;
+        }
+        setMotion(!matchMedia('(prefers-reduced-motion: reduce)').matches);
+        motion.onclick = () => setMotion(dialog.dataset.motion !== 'playing');
+        dialog.addEventListener('close', () => result.querySelector('[data-bakong-receipt]').focus(), { once: true });
+        dialog.showModal();
+        dialog.scrollTop = 0;
+        dialog.querySelector('h2').focus({ preventScroll: true });
+    }
+
+    async function request(panel, attempt, checkAvailability = false) {
+        const form = panel.closest('form');
+        const fields = new FormData(form);
+        fields.delete('reference');
+        if (attempt) fields.set('attempt', attempt);
+        if (checkAvailability) fields.set('check_availability', '1');
+        const response = await fetch(panel.dataset.bakongUrl, {
+            method: 'POST',
+            body: fields,
+            headers: { Accept: 'application/json' },
+        });
+        const data = await response.json();
+        if (!response.ok) {
+            const error = new Error(data.errors ? Object.values(data.errors).flat().join(' ') : 'Bakong could not check this payment.');
+            error.requestLimited = Boolean(data.errors?.bakong_limit);
+            throw error;
+        }
+        return data;
+    }
+
+    async function check(panel, state) {
+        clearTimeout(state.timer);
+        if (!panel.isConnected || state.busy) return;
+        const status = panel.querySelector('[data-bakong-status]');
+        const image = panel.querySelector('[data-bakong-qr]');
+        const retry = panel.querySelector('[data-bakong-check]');
+        state.busy = true;
+        retry.hidden = true;
+        delete panel.dataset.bakongError;
+        try {
+            const data = await request(panel, state.attempt);
+            if (data.receipt) {
+                clearTimeout(state.expiryTimer);
+                panel.querySelector('[data-bakong-timer]').hidden = true;
+                const preview = panel.closest('[data-payment-preview]');
+                const result = preview.querySelector('[data-bakong-success]');
+                const amount = data.amounts
+                    .map(({ amount, currency }) => amount + ' ' + currency).join(' + ');
+                result.querySelector('[data-bakong-paid-amount]').textContent = amount;
+                result.querySelector('[data-bakong-receipt]').href = data.receipt;
+                result.hidden = false;
+                if (panel.isConnected) openConfirmation(preview, data, amount, result);
+            } else if (data.status === 'pending') {
+                status.textContent = state.previousSelection
+                    ? 'The earlier QR for ' + state.amount + ' is still active. Wait for it to expire before generating a QR for the current total.'
+                    : state.paymentLabel
+                    ? state.paymentLabel + ' Confirm the payment in your banking app after scanning.'
+                    : 'Waiting for payment confirmation from Bakong.';
+                state.timer = setTimeout(() => check(panel, state), 20000);
+            } else if (data.status === 'expired') {
+                image.hidden = true;
+                clearTimeout(state.expiryTimer);
+                panel.querySelector('[data-bakong-timer]').hidden = true;
+                status.textContent = 'QR expired. If you already paid, check this payment again before generating another QR.';
+                retry.hidden = false;
+                panel.querySelector('[data-bakong-start]').hidden = false;
+            }
+        } catch (error) {
+            if (error.requestLimited) {
+                clearTimeout(state.expiryTimer);
+                panel.querySelector('[data-bakong-timer]').hidden = true;
+                showRequestLimit(panel);
+                return;
+            }
+            panel.dataset.bakongError = '';
+            status.textContent = error.message;
+            retry.hidden = false;
+        } finally {
+            state.busy = false;
+        }
+    }
+
+    section.addEventListener('click', async event => {
+        const button = event.target.closest('[data-bakong-start], [data-bakong-check], [data-bakong-availability]');
+        if (!button) return;
+        const panel = button.closest('[data-bakong-url]');
+        const previous = states.get(panel);
+        if (button.matches('[data-bakong-availability]')) {
+            const notice = panel.querySelector('[data-bakong-availability-status]');
+            button.disabled = true;
+            notice.textContent = 'Checking Bakong…';
+            try {
+                const data = await request(panel, null, true);
+                if (data.available) {
+                    panel.querySelector('[data-bakong-limit]').hidden = true;
+                    const start = panel.querySelector('[data-bakong-start]');
+                    start.hidden = false;
+                    start.focus();
+                }
+            } catch (error) {
+                notice.textContent = error.requestLimited ? 'Bakong’s daily limit is still in effect.' : error.message;
+            } finally {
+                button.disabled = false;
+            }
+            return;
+        }
+        if (button.matches('[data-bakong-check]')) {
+            if (previous) check(panel, previous);
+            return;
+        }
+
+        const status = panel.querySelector('[data-bakong-status]');
+        const image = panel.querySelector('[data-bakong-qr]');
+        button.disabled = true;
+        delete panel.dataset.bakongError;
+        status.textContent = 'Preparing payment QR…';
+        try {
+            const data = await request(panel);
+            const state = { attempt: data.attempt, previousSelection: data.previousSelection, amount: data.amount };
+            if (previous) {
+                clearTimeout(previous.timer);
+                clearTimeout(previous.expiryTimer);
+            }
+            states.set(panel, state);
+            button.hidden = true;
+            image.hidden = true;
+            if (data.qr) {
+                image.src = data.qr;
+                image.hidden = false;
+                state.paymentLabel = 'Scan to pay ' + data.amount + '.';
+                status.textContent = state.paymentLabel;
+            }
+            if (data.requestLimited) {
+                showRequestLimit(panel);
+            } else if (data.verificationMessage) {
+                if (data.expiresIn > 0) startCountdown(panel, state, data.expiresIn);
+                panel.dataset.bakongError = '';
+                status.textContent = data.verificationMessage;
+                panel.querySelector('[data-bakong-check]').hidden = false;
+            } else if (data.qr) {
+                startCountdown(panel, state, data.expiresIn);
+                state.timer = setTimeout(() => check(panel, state), 20000);
+            } else {
+                if (data.expiresIn > 0) startCountdown(panel, state, data.expiresIn);
+                check(panel, state);
+            }
+        } catch (error) {
+            if (error.requestLimited) {
+                showRequestLimit(panel);
+                return;
+            }
+            panel.dataset.bakongError = '';
+            status.textContent = error.message;
+        } finally {
+            button.disabled = false;
+        }
     });
 })();

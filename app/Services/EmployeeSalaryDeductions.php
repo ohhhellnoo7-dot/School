@@ -23,20 +23,26 @@ class EmployeeSalaryDeductions
     public function payroll(array $salary, ?EmployeeSalaryProfile $profile, Collection $daily, Collection $scans, Collection $overrides, Carbon $salaryMonth, Carbon $asOf, bool $attendanceAlreadyCharged, int $combinedClassCents = 0): array
     {
         $coverage = app(CombinedClassPay::class);
+        $withAllowances = function (array $salary) use ($coverage, $combinedClassCents): array {
+            $homeroomCents = $salary['homeroom_cents'] ?? 0;
+            $salary['gross_cents'] += $homeroomCents;
+            $salary['total_cents'] += $homeroomCents;
+
+            return $coverage->addToSalary($salary, $combinedClassCents);
+        };
         if (!$profile) {
-            return $coverage->addToSalary($salary + ['gross_cents' => $salary['total_cents'], 'deduction_cents' => 0, 'deduction_details' => []], $combinedClassCents);
+            return $withAllowances($salary + ['gross_cents' => $salary['total_cents'], 'deduction_cents' => 0, 'deduction_details' => []]);
         }
         $month = $this->attendanceMonth($salaryMonth);
         $marks = fn (Collection $records) => ! $attendanceAlreadyCharged
             ? $records->filter(fn ($record) => $record->date->isSameMonth($month))
             : collect();
 
-        return $coverage->addToSalary(
+        return $withAllowances(
             $this->apply(
                 $salary, $profile, $marks($daily), $marks($scans), $marks($overrides),
                 $month->copy()->endOfMonth()->min($asOf), $attendanceAlreadyCharged ? null : $month,
             ),
-            $combinedClassCents,
         );
     }
 

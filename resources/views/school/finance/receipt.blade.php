@@ -1,5 +1,10 @@
 @extends('school.layout')
 @section('title', __('Payment Receipt'))
+@if(request()->boolean('print'))
+    @push('scripts')
+        <script>window.addEventListener('load', () => window.print(), { once: true });</script>
+    @endpush
+@endif
 @section('content')
 @include('school.finance._family-fees-back')
 @php

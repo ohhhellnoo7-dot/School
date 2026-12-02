@@ -16,7 +16,13 @@
 @endphp
 <details @if($switchOptions->isNotEmpty()) data-room-teacher-switch="{{ $switchOptions->toJson() }}" @endif>
     <summary class="btn btn-sm btn-outline-primary text-start">
-        <img class="rounded-circle object-fit-cover me-1" src="{{ $assignment['photo_url'] }}" width="28" height="28" alt="" loading="lazy">
+        <span class="room-teacher-avatar me-1">
+            <img class="rounded-circle object-fit-cover" src="{{ $assignment['photo_url'] }}" width="28" height="28" alt="" loading="lazy">
+            @if($assignment['homerooms']->isNotEmpty())
+                <span class="room-teacher-crown" title="Homeroom teacher" aria-hidden="true">👑</span>
+                <span class="visually-hidden">Homeroom teacher</span>
+            @endif
+        </span>
         @include('school.classrooms._teacher-attendance-badge', ['teacherAttendanceStatus' => $assignment['attendance_status'] ?? null]) {{ $assignment['name'] }}
     </summary>
     <div class="mt-3">

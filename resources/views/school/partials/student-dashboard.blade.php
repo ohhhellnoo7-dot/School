@@ -26,6 +26,17 @@
                 ] as [$icon, $value])
                     @if($value)<li><i class="bi bi-{{ $icon }}" aria-hidden="true"></i><span>{{ $value }}</span></li>@endif
                 @endforeach
+                @if($student?->parent?->role === 'parent')
+                    <li>
+                        <i class="bi bi-people" aria-hidden="true"></i>
+                        <span>
+                            {{ __('Parent: :name', ['name' => $student->parent->name]) }}
+                            @if($student->parent->email)
+                                <small class="d-block text-secondary">{{ $student->parent->email }}</small>
+                            @endif
+                        </span>
+                    </li>
+                @endif
             </ul>
         </section>
 
