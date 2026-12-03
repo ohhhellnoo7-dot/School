@@ -74,6 +74,13 @@ class SchoolFinanceTest extends TestCase
         $this->get($countdown)->assertOk()
             ->assertSeeInOrder(['Amara Student', '10 Feb 2026', '29 days', 'Amara Student', '29 days', 'Som Amara', 'No recorded coverage'])
             ->assertSee('text-bg-success');
+        foreach (['Amara Student', $student->student_number] as $search) {
+            $this->get(route('finance.payment-countdown', ['search' => $search, 'program' => 'English', 'session' => 'Morning']))
+                ->assertOk()->assertViewHas('programs', fn ($rows) => $rows->count() === 1
+                    && $rows->first()['student']->is($student) && $rows->first()['program'] === 'English');
+        }
+        $this->get(route('finance.payment-countdown', ['program' => 'English', 'session' => 'Evening']))
+            ->assertOk()->assertViewHas('programs', fn ($rows) => $rows->isEmpty());
         $this->travelTo(\Illuminate\Support\Carbon::parse('2026-01-31'));
         $this->get($countdown)->assertOk()->assertSee(['text-bg-warning', '10 days']);
         $this->travelTo(\Illuminate\Support\Carbon::parse('2026-02-05'));

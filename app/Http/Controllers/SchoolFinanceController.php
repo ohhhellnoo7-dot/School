@@ -22,23 +22,42 @@ use Illuminate\Validation\Rule;
 
 class SchoolFinanceController extends Controller
 {
-    public function paymentCountdown(TuitionPaymentCoverage $coverage)
+    public function paymentCountdown(Request $request, TuitionPaymentCoverage $coverage)
     {
+        $filters = $request->validate([
+            'search' => 'nullable|string|max:100',
+            'program' => 'nullable|string|max:100',
+            'session' => 'nullable|string|max:100',
+        ]);
+        $program = $filters['program'] ?? null;
+        $session = $filters['session'] ?? null;
+        $classes = SchoolClass::query()->distinct()->get(['program', 'session']);
+        $programOptions = $classes->pluck('program')->filter()->unique()->sort();
+        $sessionOptions = $classes->pluck('session')->filter()->unique()->sort();
+
         $today = today()->toImmutable();
         $students = Student::where('status', 'active')
             ->where(fn ($query) => $query->whereNull('enrollment_date')->orWhereDate('enrollment_date', '<=', $today))
-            ->whereHas('studyClasses')->with(['studyClasses', 'user'])->orderBy('name')->orderBy('id')->get();
+            ->search($filters['search'] ?? null)
+            ->whereHas('studyClasses', fn ($query) => $query
+                ->when($program, fn ($query) => $query->where('program', $program))
+                ->when($session, fn ($query) => $query->where('session', $session)))
+            ->with(['studyClasses', 'user'])->orderBy('name')->orderBy('id')->get();
         $windows = $coverage->forChildren($students, $today);
-        $programs = $students->toBase()->flatMap(fn (Student $student) => $student->studyClasses->pluck('program')
-            ->filter()->unique()->map(fn (string $program) => [
+        $programs = $students->toBase()->flatMap(fn (Student $student) => $student->studyClasses->toBase()
+            ->filter(fn (SchoolClass $class) => $class->program
+                && ($program === null || $class->program === $program)
+                && ($session === null || $class->session === $session))
+            ->groupBy('program')->map(fn ($enrollments, string $name) => [
                 'student' => $student,
-                'program' => $program,
-                'coverage' => $windows[$student->id]->get($program),
-            ]))
+                'program' => $name,
+                'sessions' => $enrollments->pluck('session')->filter()->unique()->sort(),
+                'coverage' => $windows[$student->id]->get($name),
+            ])->values())
             ->sortBy(fn (array $row) => $row['coverage']['daysLeft'] ?? PHP_INT_MAX)
             ->values();
 
-        return view('school.finance.payment-countdown', compact('programs'));
+        return view('school.finance.payment-countdown', compact('programs', 'filters', 'programOptions', 'sessionOptions'));
     }
 
     private function invoicePeriods(): \Illuminate\Support\Collection
