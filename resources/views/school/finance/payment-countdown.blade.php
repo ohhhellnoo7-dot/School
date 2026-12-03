@@ -7,7 +7,8 @@
 
 <section class="panel">
     <h2>{{ __('Payment countdown') }}</h2>
-    <form method="get" action="{{ route('finance.payment-countdown') }}" class="row g-3 align-items-end mb-3">
+    @unless(request()->ajax())
+    <form id="countdown-filters" method="get" action="{{ route('finance.payment-countdown') }}" class="row g-3 align-items-end mb-3">
         <div class="col-md">
             <label class="form-label" for="countdown-search">{{ __('Student name or ID') }}</label>
             <input class="form-control" id="countdown-search" name="search" type="search" maxlength="100" value="{{ $filters['search'] ?? '' }}">
@@ -24,11 +25,14 @@
             </div>
         @endforeach
         <div class="col-md-auto d-flex gap-2">
-            <button class="btn btn-primary" type="submit">{{ __('Search') }}</button>
-            <a class="btn btn-outline-primary" href="{{ route('finance.payment-countdown') }}">{{ __('Clear') }}</a>
+            <noscript><button class="btn btn-primary" type="submit">{{ __('Search') }}</button></noscript>
+            <a id="countdown-clear" class="btn btn-outline-primary" href="{{ route('finance.payment-countdown') }}">{{ __('Clear') }}</a>
         </div>
     </form>
-    <div class="table-responsive">
+    @endunless
+    <div id="countdown-status" class="small text-secondary" role="status"></div>
+    <div id="countdown-results" class="table-responsive">
+        @fragment('payment-countdown-results')
         <table class="table align-middle mb-0">
             <thead>
                 <tr>
@@ -76,6 +80,76 @@
                 @endforelse
             </tbody>
         </table>
+        @endfragment
     </div>
 </section>
 @endsection
+
+@push('scripts')
+<script>
+(() => {
+    const form = document.getElementById('countdown-filters');
+    const results = document.getElementById('countdown-results');
+    const status = document.getElementById('countdown-status');
+    const search = document.getElementById('countdown-search');
+    let timer;
+    let pending;
+
+    async function loadResults() {
+        const request = new AbortController();
+        pending = request;
+        const url = new URL(form.action);
+        for (const [field, value] of new FormData(form)) {
+            if (value.trim()) url.searchParams.set(field, value.trim());
+        }
+
+        results.setAttribute('aria-busy', 'true');
+        status.textContent = @json(__('Updating results…'));
+        try {
+            const response = await fetch(url, {
+                headers: {'X-Requested-With': 'XMLHttpRequest'},
+                signal: request.signal,
+                cache: 'no-store',
+            });
+            if (!response.ok || response.redirected) throw new Error();
+            const html = await response.text();
+            if (request.signal.aborted) return;
+            results.innerHTML = html;
+            history.replaceState(history.state, '', url);
+            status.textContent = @json(__('Results updated.'));
+        } catch {
+            if (!request.signal.aborted) {
+                status.textContent = @json(__('Could not update results. Try again.'));
+            }
+        } finally {
+            if (pending === request) results.removeAttribute('aria-busy');
+        }
+    }
+
+    function scheduleResults(delay = 0) {
+        clearTimeout(timer);
+        pending?.abort();
+        timer = setTimeout(loadResults, delay);
+    }
+
+    search.addEventListener('input', event => {
+        if (!event.isComposing) scheduleResults(250);
+    });
+    search.addEventListener('compositionend', () => scheduleResults(250));
+    form.querySelectorAll('select').forEach(select => {
+        select.addEventListener('change', () => scheduleResults());
+    });
+    form.addEventListener('submit', event => {
+        event.preventDefault();
+        scheduleResults();
+    });
+    document.getElementById('countdown-clear').addEventListener('click', event => {
+        if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        search.value = '';
+        form.querySelectorAll('select').forEach(select => { select.value = ''; });
+        scheduleResults();
+    });
+})();
+</script>
+@endpush

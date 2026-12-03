@@ -31,10 +31,6 @@ class SchoolFinanceController extends Controller
         ]);
         $program = $filters['program'] ?? null;
         $session = $filters['session'] ?? null;
-        $classes = SchoolClass::query()->distinct()->get(['program', 'session']);
-        $programOptions = $classes->pluck('program')->filter()->unique()->sort();
-        $sessionOptions = $classes->pluck('session')->filter()->unique()->sort();
-
         $today = today()->toImmutable();
         $students = Student::where('status', 'active')
             ->where(fn ($query) => $query->whereNull('enrollment_date')->orWhereDate('enrollment_date', '<=', $today))
@@ -57,7 +53,17 @@ class SchoolFinanceController extends Controller
             ->sortBy(fn (array $row) => $row['coverage']['daysLeft'] ?? PHP_INT_MAX)
             ->values();
 
-        return view('school.finance.payment-countdown', compact('programs', 'filters', 'programOptions', 'sessionOptions'));
+        $view = view('school.finance.payment-countdown', compact('programs', 'filters'));
+        if ($request->ajax()) {
+            return response($view->fragment('payment-countdown-results'))->header('Cache-Control', 'private, no-store');
+        }
+
+        $classes = SchoolClass::query()->distinct()->get(['program', 'session']);
+
+        return $view->with([
+            'programOptions' => $classes->pluck('program')->filter()->unique()->sort(),
+            'sessionOptions' => $classes->pluck('session')->filter()->unique()->sort(),
+        ]);
     }
 
     private function invoicePeriods(): \Illuminate\Support\Collection

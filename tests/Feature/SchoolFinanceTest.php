@@ -81,6 +81,10 @@ class SchoolFinanceTest extends TestCase
         }
         $this->get(route('finance.payment-countdown', ['program' => 'English', 'session' => 'Evening']))
             ->assertOk()->assertViewHas('programs', fn ($rows) => $rows->isEmpty());
+        $this->get(route('finance.payment-countdown', ['search' => $student->student_number, 'program' => 'English', 'session' => 'Morning']),
+            ['X-Requested-With' => 'XMLHttpRequest'])
+            ->assertOk()->assertSee(['Amara Student', 'English', 'Morning', '29 days'])
+            ->assertDontSee('Som Amara')->assertDontSee('<form', false);
         $this->travelTo(\Illuminate\Support\Carbon::parse('2026-01-31'));
         $this->get($countdown)->assertOk()->assertSee(['text-bg-warning', '10 days']);
         $this->travelTo(\Illuminate\Support\Carbon::parse('2026-02-05'));
