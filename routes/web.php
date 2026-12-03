@@ -251,6 +251,7 @@ Route::middleware(['auth', 'role:administrator,teacher,student,parent', \App\Htt
             Route::get('/archive', [\App\Http\Controllers\SchoolFinanceController::class, 'archive'])->name('archive');
             Route::get('/parents', [\App\Http\Controllers\SchoolFinanceController::class, 'parents'])->name('parents');
             Route::get('/student-payment', [\App\Http\Controllers\StudentTuitionPaymentController::class, 'index'])->name('student-payment');
+            Route::get('/payment-countdown', [\App\Http\Controllers\SchoolFinanceController::class, 'paymentCountdown'])->name('payment-countdown');
             Route::post('/student-payment/{student}', [\App\Http\Controllers\StudentTuitionPaymentController::class, 'store'])->whereNumber('student')->name('student-payment.store');
             Route::post('/student-payment/{student}/bakong', [\App\Http\Controllers\StudentTuitionPaymentController::class, 'bakong'])->whereNumber('student')->block(12, 12)->name('student-payment.bakong');
             Route::get('/settings', [\App\Http\Controllers\SchoolFinanceController::class, 'settings'])->name('settings');

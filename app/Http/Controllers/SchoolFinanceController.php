@@ -11,6 +11,7 @@ use App\Models\Student;
 use App\Models\User;
 use App\Services\ParentPaymentSchedule;
 use App\Services\SchoolFinanceService;
+use App\Services\TuitionPaymentCoverage;
 use App\Support\Money;
 use App\Support\SchoolModules;
 use Illuminate\Database\Eloquent\Collection;
@@ -21,6 +22,25 @@ use Illuminate\Validation\Rule;
 
 class SchoolFinanceController extends Controller
 {
+    public function paymentCountdown(TuitionPaymentCoverage $coverage)
+    {
+        $today = today()->toImmutable();
+        $students = Student::where('status', 'active')
+            ->where(fn ($query) => $query->whereNull('enrollment_date')->orWhereDate('enrollment_date', '<=', $today))
+            ->whereHas('studyClasses')->with('studyClasses')->orderBy('name')->orderBy('id')->get();
+        $windows = $coverage->forChildren($students, $today);
+        $programs = $students->toBase()->flatMap(fn (Student $student) => $student->studyClasses->pluck('program')
+            ->filter()->unique()->map(fn (string $program) => [
+                'student' => $student,
+                'program' => $program,
+                'coverage' => $windows[$student->id]->get($program),
+            ]))
+            ->sortBy(fn (array $row) => $row['coverage']['daysLeft'] ?? PHP_INT_MAX)
+            ->values();
+
+        return view('school.finance.payment-countdown', compact('programs'));
+    }
+
     private function invoicePeriods(): \Illuminate\Support\Collection
     {
         $coverage = DB::table('invoice_periods')->selectRaw('fee_id, count(*) as months')

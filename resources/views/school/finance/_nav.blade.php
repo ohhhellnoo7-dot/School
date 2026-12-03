@@ -5,6 +5,7 @@
         'finance.parents' => ['Parent payment status', 'person-check', 'Review each family’s balances and next payment dates.'],
     ];
     $tabs['finance.student-payment'] = ['Student payment', 'person-vcard', 'Find a student and record tuition for all their enrolled programs.'];
+    $tabs['finance.payment-countdown'] = ['Payment countdown', 'calendar-check', 'See when each student’s program payment is due.'];
     $currentTab = match (true) {
         request()->routeIs('finance.bulk.*') => 'pay',
         request()->routeIs('finance.tuition.*') => 'finance.settings',

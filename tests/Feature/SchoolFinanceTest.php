@@ -50,7 +50,9 @@ class SchoolFinanceTest extends TestCase
         $english['student']->update(['name' => 'Som Amara']);
 
         $url = route('finance.student-payment', ['student' => $student->id]);
-        $this->actingAs($khmer['parent'])->get($url)->assertForbidden();
+        $countdown = route('finance.payment-countdown');
+        $this->actingAs($khmer['parent'])->get($countdown)->assertForbidden();
+        $this->get($url)->assertForbidden();
         $this->actingAs($khmer['actor'])->get(route('finance.student-payment', ['search' => 'A']), ['X-Requested-With' => 'XMLHttpRequest'])
             ->assertOk()->assertSee(['Amara Student', 'Khmer', 'English', 'Morning'])->assertDontSee('Som Amara');
         $this->get($url.'&months=12')->assertOk()
@@ -69,6 +71,14 @@ class SchoolFinanceTest extends TestCase
         $this->postJson($store, $submission)->assertOk()->assertExactJson($confirmation);
         $this->assertDatabaseCount('fee_payments', 2);
         $this->get($url)->assertOk()->assertSee(['Payment Recorded', 'Paid in Full', 'Open invoice', 'View receipt', '65.00']);
+        $this->get($countdown)->assertOk()
+            ->assertSeeInOrder(['Amara Student', '10 Feb 2026', '29 days', 'Amara Student', '29 days', 'Som Amara', 'No recorded coverage'])
+            ->assertSee('text-bg-success');
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-01-31'));
+        $this->get($countdown)->assertOk()->assertSee(['text-bg-warning', '10 days']);
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-02-05'));
+        $this->get($countdown)->assertOk()->assertSee(['text-bg-danger', '5 days']);
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-01-12'));
         $recorded = FeePayment::orderBy('id')->get();
         $this->assertSame($requestKey, $recorded->first()->receipt_group);
         $this->assertSame($recorded->first()->receipt_group, $recorded->last()->receipt_group);
