@@ -49,10 +49,12 @@
 
     const picker = document.querySelector('[data-payment-child-picker]');
     const childStatus = document.querySelector('[data-payment-child-status]');
-    picker?.addEventListener('click', async event => {
-        const link = event.target.closest('a');
-        if (!link || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-        event.preventDefault();
+    let selectedChild = picker?.querySelector('option[selected]')?.value ?? '';
+    if (picker) picker.value = selectedChild;
+    picker?.addEventListener('change', async () => {
+        const child = picker.value;
+        const url = new URL(picker.form.action);
+        url.searchParams.set(picker.name, child);
         childRequest?.abort();
         const request = new AbortController();
         childRequest = request;
@@ -60,7 +62,7 @@
         childStatus.textContent = 'Loading payment details…';
 
         try {
-            const response = await fetch(link.href, { signal: request.signal, cache: 'no-store' });
+            const response = await fetch(url, { signal: request.signal, cache: 'no-store' });
             if (!response.ok || response.redirected) throw new Error('Payment details unavailable');
             const html = new DOMParser().parseFromString(await response.text(), 'text/html');
             const updated = html.querySelector('#student-payment-quote');
@@ -71,17 +73,14 @@
             section.replaceChildren(...updated.childNodes);
             section.hidden = false;
             syncSelectAll(section);
-            picker.querySelectorAll('a').forEach(option => {
-                const selected = option === link;
-                option.classList.toggle('btn-primary', selected);
-                option.classList.toggle('btn-outline-primary', !selected);
-                if (selected) option.setAttribute('aria-current', 'page');
-                else option.removeAttribute('aria-current');
-            });
-            history.replaceState(null, '', link.href);
+            selectedChild = child;
+            history.replaceState(null, '', url);
             childStatus.textContent = 'Payment details loaded.';
         } catch {
-            if (!request.signal.aborted) childStatus.textContent = 'Could not load payment details. Select the child again to retry.';
+            if (!request.signal.aborted) {
+                picker.value = selectedChild;
+                childStatus.textContent = 'Could not load payment details. Select the child again to retry.';
+            }
         } finally {
             if (childRequest === request) section.inert = false;
         }

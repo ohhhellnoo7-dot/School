@@ -259,6 +259,9 @@ class DashboardController extends Controller
         $isParent = $user->role === 'parent';
         $validated = $request->validate(['date' => 'nullable|date_format:Y-m-d', 'attendance_scope' => 'nullable|in:students,children']);
         $staffChildCount = in_array($user->role, User::STAFF_ROLES, true) ? $user->children()->count() : 0;
+        $paymentChildren = $user->role === 'teacher' && $staffChildCount > 0
+            ? $user->children()->where('status', 'active')->orderBy('name')->orderBy('students.id')->get()
+            : collect();
         $hasLinkedChildren = $staffChildCount > 0;
         $attendanceScope = $hasLinkedChildren ? ($validated['attendance_scope'] ?? 'students') : 'students';
         $today = today();
@@ -342,6 +345,7 @@ class DashboardController extends Controller
             'teacherRecordedCount' => $teacherAttendanceCounts->sum(),
             'parentChildNames' => $user->role === 'parent' ? (clone $students)->limit(2)->pluck('name') : collect(),
             'staffChildCount' => $staffChildCount,
+            'paymentChildren' => $paymentChildren,
             'reportDate' => $reportDate,
             'programBreakdowns' => $programBreakdowns,
             'todayClasses' => $user->role === 'student' && ! app(SchoolHolidayClosure::class)->holiday(today()) ? SchoolModules::query('schedules', $user)->with('subject')->where('day', today()->format('l'))->orderBy('starts_at')->get() : collect(),

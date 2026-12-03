@@ -6,21 +6,16 @@
 <section class="panel student-payment-search-panel">
     <h2><i class="bi bi-person-vcard" aria-hidden="true"></i> {{ __('Student payment') }}</h2>
     @if($children->count() > 1)
-        <p class="mb-2">{{ __('Choose a child') }}</p>
-        <nav class="d-flex flex-wrap gap-2" aria-label="{{ __('Choose a child') }}" data-payment-child-picker>
-            @foreach($children as $child)
-                <div class="border rounded-3 p-3">
-                    <div class="d-flex align-items-center gap-2 mb-2">
-                        <span aria-hidden="true">@include('school.partials.avatar', ['person' => $child, 'size' => 48])</span>
-                        <strong>{{ $child->name }}</strong>
-                    </div>
-                    <a class="btn btn-sm {{ $student?->is($child) ? 'btn-primary' : 'btn-outline-primary' }}"
-                        href="{{ route($checkoutRoute, ['student' => $child->id]) }}"
-                        aria-label="{{ __('Select :name for payment', ['name' => $child->name]) }}"
-                        @if($student?->is($child)) aria-current="page" @endif>{{ __('Select for payment') }}</a>
-                </div>
-            @endforeach
-        </nav>
+        <form action="{{ route($checkoutRoute) }}" method="get">
+            <label class="form-label" for="payment-child">{{ __('Choose a child') }}</label>
+            <select class="form-select w-auto" id="payment-child" name="student" data-payment-child-picker required>
+                <option value="" disabled @selected(!$student)>{{ __('Select a student') }}</option>
+                @foreach($children as $child)
+                    <option value="{{ $child->id }}" @selected($student?->is($child))>{{ $child->name }}</option>
+                @endforeach
+            </select>
+            <noscript><button class="btn btn-primary mt-2">{{ __('Select for payment') }}</button></noscript>
+        </form>
         <p class="small text-secondary mt-2 mb-0" data-payment-child-status role="status"></p>
     @elseif($children->isEmpty())
         <p class="mb-0">{{ __('No active students are linked to your account.') }}</p>

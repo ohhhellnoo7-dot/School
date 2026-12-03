@@ -32,9 +32,7 @@
             <a class="btn btn-outline-secondary mt-2" href="{{ route('students.index', ['my_children' => 1]) }}"><i class="bi bi-person-heart me-2" aria-hidden="true"></i>{{ __('My children') }}</a>
         @endif
         @include('school.partials.teacher-requests-button', ['buttonClass' => 'btn-outline-secondary mt-2'])
-        @if($staffChildCount > 0)
-            <a class="btn btn-outline-secondary mt-2" href="{{ route('finance.family-payment') }}"><i class="bi bi-person-vcard me-2" aria-hidden="true"></i>{{ __('Student payment') }}</a>
-        @endif
+        @include('school.partials.dashboard-student-payment', ['buttonClass' => 'btn-outline-secondary', 'wrapperClass' => 'mt-2'])
         <a class="btn btn-outline-secondary mt-2" href="{{ route('class-announcements.create') }}"><i class="bi bi-megaphone me-2" aria-hidden="true"></i>{{ __('Class announcement') }}</a>
     </div>
 </x-scholar-hero>
@@ -57,9 +55,7 @@
             <a class="btn btn-light" href="{{ route('students.index', ['my_children' => 1]) }}"><i class="bi bi-person-heart me-2" aria-hidden="true"></i>{{ __('My children') }}</a>
         @endif
         @include('school.partials.teacher-requests-button', ['buttonClass' => 'btn-light'])
-        @if($staffChildCount > 0)
-            <a class="btn btn-light" href="{{ route('finance.family-payment') }}"><i class="bi bi-person-vcard me-2" aria-hidden="true"></i>{{ __('Student payment') }}</a>
-        @endif
+        @include('school.partials.dashboard-student-payment', ['buttonClass' => 'btn-light'])
         <a class="btn btn-light" href="{{ route('class-announcements.create') }}"><i class="bi bi-megaphone me-2" aria-hidden="true"></i>{{ __('Class announcement') }}</a>
     </div>
 </section>
