@@ -322,6 +322,7 @@
             if (!panel.isConnected) return;
             const remaining = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
             time.textContent = Math.floor(remaining / 60) + ':' + String(remaining % 60).padStart(2, '0');
+            timer.style.setProperty('--qr-time-remaining', Math.max(0, deadline - Date.now()) / (seconds * 1000) || 0);
             timer.hidden = remaining === 0;
             if (remaining > 0) {
                 state.expiryTimer = setTimeout(tick, Math.min(250, deadline - Date.now()));

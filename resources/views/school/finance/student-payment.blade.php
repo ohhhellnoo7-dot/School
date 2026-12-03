@@ -115,9 +115,8 @@
         </ul>
         @endif
         <div class="student-payment-collection-total">
-            <span><i class="bi bi-database-fill" aria-hidden="true"></i></span>
-            <div>{{ __('Total to Collect') }}<strong>{{ collect($quote['totals'])->map(fn ($amount, $currency) => \App\Support\Money::display($amount).' '.$currency)->join(' + ') }}</strong></div>
-            <img src="{{ asset('images/student-fees-banner.png') }}" alt="">
+            <span aria-hidden="true"><i class="bi bi-receipt"></i></span>
+            <div>{{ $isParentCheckout ? __('Amount due') : __('Total to Collect') }}<strong>{{ collect($quote['totals'])->map(fn ($amount, $currency) => \App\Support\Money::display($amount).' '.$currency)->join(' + ') }}</strong></div>
         </div>
         <form method="post" action="{{ route($isParentCheckout ? 'finance.family-payment.bakong' : 'finance.student-payment.store', $student) }}" class="student-payment-record-form" data-payment-record>
             @csrf
@@ -151,17 +150,26 @@
             <div><label class="form-label" for="tuition-reference"><i class="bi bi-tag me-1" aria-hidden="true"></i>{{ __('Reference') }}</label><input class="form-control" id="tuition-reference" name="reference" maxlength="120" value="{{ old('reference') }}" placeholder="{{ __('Bank transaction reference for KHQR') }}"></div>
             <button type="submit" class="btn btn-primary"><i class="bi bi-check-circle me-1" aria-hidden="true"></i>{{ __('Collect Payment') }}</button>
             @endif
-            <div class="student-payment-khqr border rounded p-3">
+            <div class="student-payment-khqr">
                 @if(count(array_filter($quote['totals'])) > 1)
                     <p class="mb-0">{{ __('Collect one currency at a time when using KHQR.') }}</p>
                 @elseif($hasBakong && count(array_filter($quote['totals'])) === 1)
                     <div data-bakong-url="{{ route($checkoutRoute.'.bakong', $student) }}">
+                        <div class="student-payment-khqr-header">
+                            <div class="d-flex align-items-center gap-2">
+                                <img src="{{ asset('images/bakong-mark.svg') }}" alt="" width="24" height="24">
+                                <h3>{{ __('Bakong KHQR') }}</h3>
+                            </div>
+                            <span>{{ __('QR payment') }}</span>
+                        </div>
                         @if(config('services.bakong.sandbox'))
                             <p>{{ __('Bakong test mode') }}</p>
                         @endif
                         <button type="button" class="btn btn-primary" data-bakong-start @if($bakongLimited) hidden @endif><i class="bi bi-qr-code me-1" aria-hidden="true"></i>{{ __('Generate payment QR') }}</button>
                         <div class="student-payment-scan">
-                            <img width="260" class="img-fluid" alt="{{ __('Scan to pay with KHQR') }}" data-bakong-qr hidden>
+                            <div class="student-payment-qr-frame">
+                                <img width="260" class="img-fluid" alt="{{ __('Scan to pay with KHQR') }}" data-bakong-qr hidden>
+                            </div>
                             <div class="student-payment-scan-copy">
                                 <div class="student-payment-scan-heading">
                                     <span aria-hidden="true"><i class="bi bi-phone"></i></span>
@@ -169,6 +177,7 @@
                                 </div>
                                 <div class="student-payment-scan-timer" data-bakong-timer hidden>
                                     <i class="bi bi-clock" aria-hidden="true"></i> {{ __('QR expires in') }} <strong data-bakong-time role="timer"></strong>
+                                    <span class="student-payment-qr-progress" aria-hidden="true"></span>
                                 </div>
                                 <p class="mt-2 mb-0" data-bakong-status role="status"></p>
                                 <button type="button" class="btn btn-outline-primary mt-2" data-bakong-check hidden>{{ __('Check payment again') }}</button>

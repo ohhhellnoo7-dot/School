@@ -545,6 +545,18 @@ body:has(#request-money-modal.show) > .modal-backdrop.show {
 
 }
 
+.dashboard-heading:has(.dashboard-student-payment .dropdown-menu.show),
+.teacher-dashboard-hero:has(.dashboard-student-payment .dropdown-menu.show) {
+    position: relative;
+    z-index: 20;
+    overflow: visible;
+}
+
+.dashboard-student-payment .dropdown-menu {
+    max-height: min(18rem, 50vh);
+    overflow-y: auto;
+}
+
 /* The overview cards have their own layout. Program menus share the existing interaction. */
 .dashboard-metrics { margin-bottom: 14px; }
 .dashboard-metrics > :nth-child(1) { --metric-tint: var(--theme-tile-1, var(--primary)); }

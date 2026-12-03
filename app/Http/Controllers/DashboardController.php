@@ -260,7 +260,7 @@ class DashboardController extends Controller
         $validated = $request->validate(['date' => 'nullable|date_format:Y-m-d', 'attendance_scope' => 'nullable|in:students,children']);
         $staffChildCount = in_array($user->role, User::STAFF_ROLES, true) ? $user->children()->count() : 0;
         $paymentChildren = $user->role === 'teacher' && $staffChildCount > 0
-            ? $user->children()->where('status', 'active')->orderBy('name')->orderBy('students.id')->get()
+            ? $user->children()->with('user')->where('status', 'active')->orderBy('name')->orderBy('students.id')->get()
             : collect();
         $hasLinkedChildren = $staffChildCount > 0;
         $attendanceScope = $hasLinkedChildren ? ($validated['attendance_scope'] ?? 'students') : 'students';

@@ -1445,11 +1445,6 @@ html.pd-drawer-open {
 .student-payment-session[data-session="morning"] { background: #fff0c9; color: #634200; }
 .student-payment-session[data-session="evening"] { background: #eae5fc; color: #493887; }
 .student-payment-row-amount { font-weight: 850; color: var(--action) !important; white-space: nowrap; }
-.student-payment-collection-total { position: relative; isolation: isolate; overflow: hidden; display: flex; align-items: center; gap: .9rem; margin: 1rem 0; padding: .8rem 1rem; border-radius: 17px; background: radial-gradient(ellipse at 72% 180%, #37baca38 0 50%, transparent 51%), linear-gradient(100deg, color-mix(in srgb, #64cbdf 28%, var(--surface)), color-mix(in srgb, #82dfbc 22%, var(--surface))); }
-.student-payment-collection-total > span { display: grid; place-items: center; flex: none; width: 50px; aspect-ratio: 1; color: #fff; background: linear-gradient(135deg, #008e8f, #005d73); font-size: 1.45rem; border-radius: 15px; }
-.student-payment-collection-total div { font-weight: 750; }
-.student-payment-collection-total strong { display: block; font-size: clamp(1.45rem, 2.7vw, 2.5rem); line-height: 1.16; }
-.student-payment-collection-total img { position: absolute; z-index: -1; right: 8px; bottom: 0; width: clamp(120px, 16vw, 220px); height: 88px; object-fit: contain; object-position: right bottom; }
 .student-payment-record-form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) minmax(150px, .55fr); align-items: end; gap: .75rem 1rem; }
 .student-payment-record-form .form-label { font-weight: 700; }
 @supports (appearance: base-select) and selector(::picker(select)) {
@@ -1538,6 +1533,119 @@ html.pd-drawer-open {
 @keyframes student-payment-scan-pulse {
     from { opacity: .55; transform: scale(1); }
     to { opacity: 0; transform: scale(1.25); }
+}
+.student-payment-collection-total {
+    display: flex;
+    align-items: center;
+    gap: .9rem;
+    margin: 1rem 0;
+    padding: clamp(1rem, 3vw, 1.65rem);
+    background: var(--surface);
+    border: 1px solid var(--border-color);
+    border-inline-start: .25rem solid var(--action);
+    border-radius: .85rem;
+    color: var(--text-secondary);
+}
+.student-payment-collection-total > span {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 3.125rem;
+    aspect-ratio: 1;
+    font-size: 1.45rem;
+    border-radius: .7rem;
+    background: color-mix(in srgb, var(--action) 10%, var(--surface));
+    color: var(--action);
+}
+.student-payment-collection-total div { min-width: 0; font-weight: 750; }
+.student-payment-collection-total strong {
+    display: block;
+    font-size: clamp(1.45rem, 2.7vw, 2.5rem);
+    line-height: 1.16;
+    margin-top: .25rem;
+    color: var(--text-primary);
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+}
+.student-payment-khqr {
+    padding: clamp(.9rem, 2.5vw, 1.5rem);
+    border: 1px solid var(--border-color);
+    border-radius: .85rem;
+    background: var(--surface);
+}
+.student-payment-khqr-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: .5rem 1rem;
+    padding-bottom: .85rem;
+    margin-bottom: 1rem;
+    border-bottom: 1px solid var(--border-color);
+}
+.student-payment-khqr-header h3 { margin: 0; font-size: 1rem; font-weight: 750; }
+.student-payment-khqr-header > span { color: var(--text-secondary); font-size: .85rem; }
+.student-payment-scan:has([data-bakong-qr]:not([hidden])) {
+    background: color-mix(in srgb, var(--action) 4%, var(--surface));
+    border: 1px solid var(--border-color);
+    border-radius: .65rem;
+}
+.student-payment-qr-frame { display: none; }
+.student-payment-qr-frame:has([data-bakong-qr]:not([hidden])) {
+    display: grid;
+    place-items: center;
+    padding: .75rem;
+    border: 1px solid var(--border-color);
+    border-radius: .65rem;
+    background: #fff;
+}
+.student-payment-qr-frame [data-bakong-qr] { border: 0; border-radius: 0; }
+.student-payment-scan-timer:not([hidden]) {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    width: min(100%, 18rem);
+    padding: .65rem .75rem;
+    border-radius: .55rem;
+    text-align: start;
+}
+.student-payment-qr-progress {
+    grid-column: 1 / -1;
+    height: .25rem;
+    overflow: hidden;
+    border-radius: 1rem;
+    background: color-mix(in srgb, var(--action) 15%, var(--surface));
+}
+.student-payment-qr-progress::after {
+    content: "";
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--action);
+    transform: scaleX(var(--qr-time-remaining, 1));
+    transform-origin: left center;
+}
+.student-payment-khqr [data-bakong-start]:disabled:not([hidden]) > i::before {
+    content: "";
+    width: .85em;
+    height: .85em;
+    border: .12em solid currentColor;
+    border-inline-end-color: transparent;
+    border-radius: 50%;
+}
+@media (prefers-reduced-motion: no-preference) {
+    .student-payment-scan:has([data-bakong-qr]:not([hidden])) { animation: student-payment-enter .38s ease-out both; }
+    .student-payment-success:not([hidden]) { animation: student-payment-enter .45s ease-out both; }
+    .student-payment-qr-progress::after { transition: transform .25s linear; }
+    .student-payment-khqr [data-bakong-start]:disabled:not([hidden]) > i::before {
+        animation: student-payment-spinner .75s linear infinite;
+    }
+}
+@keyframes student-payment-enter {
+    from { opacity: 0; transform: translateY(.45rem); }
+    to { opacity: 1; transform: translateY(0); }
+}
+@keyframes student-payment-spinner {
+    to { transform: rotate(1turn); }
 }
 @media (max-width: 600px) {
     .student-payment-scan:has([data-bakong-qr]:not([hidden])) { grid-template-columns: minmax(0, 1fr); justify-items: center; text-align: center; }
@@ -1711,7 +1819,6 @@ html.pd-drawer-open {
     .student-payment-search-form button { min-width: 0; }
     .student-payment-record-form { grid-template-columns: 1fr; }
     .student-payment-record-confirm { grid-row: 3; }
-    .student-payment-collection-total img { display: none; }
 }
 
 .student-payment-loading {
