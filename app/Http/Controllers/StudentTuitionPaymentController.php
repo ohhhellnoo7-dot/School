@@ -29,7 +29,9 @@ class StudentTuitionPaymentController extends Controller
             'enrollments.*' => ['required', 'string', 'distinct', 'regex:/^(group|class):[0-9]+$/'],
         ]);
         $search = $isParentCheckout ? '' : trim($filters['search'] ?? '');
-        $children = $isParentCheckout ? $request->user()->children()->where('status', 'active')->orderBy('name')->orderBy('id')->get() : collect();
+        $children = $isParentCheckout
+            ? $request->user()->children()->with(['schoolClass.classGroup', 'user'])->where('status', 'active')->orderBy('name')->orderBy('id')->get()
+            : collect();
         $studentId = $filters['student'] ?? ($children->count() === 1 ? $children->first()->id : null);
         if ($isParentCheckout && $studentId !== null) {
             abort_unless($children->contains('id', (int) $studentId), 404);

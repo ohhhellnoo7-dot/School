@@ -9,8 +9,25 @@
         <p class="mb-2">{{ __('Choose a child') }}</p>
         <nav class="d-flex flex-wrap gap-2" aria-label="{{ __('Choose a child') }}">
             @foreach($children as $child)
-                <a class="btn {{ $student?->is($child) ? 'btn-primary' : 'btn-outline-primary' }}"
-                    href="{{ route($checkoutRoute, ['student' => $child->id]) }}" @if($student?->is($child)) aria-current="page" @endif>{{ $child->name }}</a>
+                <div class="border rounded-3 p-3">
+                    <div class="d-flex align-items-center gap-2 mb-2">
+                        <span aria-hidden="true">@include('school.partials.avatar', ['person' => $child, 'size' => 48])</span>
+                        <div>
+                            <strong class="d-block">{{ $child->name }}</strong>
+                            @if($child->schoolClass)
+                                <small class="d-block text-secondary">{{ $child->schoolClass->label }}</small>
+                            @endif
+                        </div>
+                    </div>
+                    <div class="d-flex flex-wrap gap-2">
+                        <a class="btn btn-sm {{ $student?->is($child) ? 'btn-primary' : 'btn-outline-primary' }}"
+                            href="{{ route($checkoutRoute, ['student' => $child->id]) }}"
+                            aria-label="{{ __('Select :name for payment', ['name' => $child->name]) }}"
+                            @if($student?->is($child)) aria-current="page" @endif>{{ __('Select for payment') }}</a>
+                        <a class="btn btn-sm btn-outline-secondary" href="{{ route('students.family.show', $child) }}"
+                            aria-label="{{ __('View profile for :name', ['name' => $child->name]) }}">{{ __('View profile') }}</a>
+                    </div>
+                </div>
             @endforeach
         </nav>
     @elseif($children->isEmpty())
@@ -44,6 +61,9 @@
         @include('school.partials.avatar', ['person' => $student, 'size' => 68])
         <div><h2>{{ $student->name }} <small>{{ $student->student_number }}</small></h2>
         @if($student->schoolClass)<span class="student-payment-level"><i class="bi bi-mortarboard-fill" aria-hidden="true"></i> {{ $student->schoolClass->name }} {{ $student->schoolClass->section }} @if($level = \App\Services\StudentTuitionPayment::level($student->schoolClass)) · {{ __('Level') }} {{ $level }} @endif</span>@endif
+        @if($isParentCheckout && $children->count() === 1)
+            <a class="text-link d-block" href="{{ route('students.family.show', $student) }}">{{ __('View profile') }}</a>
+        @endif
         </div>
       </div>
       <div class="student-payment-periods">
