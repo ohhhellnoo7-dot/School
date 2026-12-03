@@ -30,7 +30,7 @@ class StudentTuitionPaymentController extends Controller
         ]);
         $search = $isParentCheckout ? '' : trim($filters['search'] ?? '');
         $children = $isParentCheckout
-            ? $request->user()->children()->with(['schoolClass.classGroup', 'user'])->where('status', 'active')->orderBy('name')->orderBy('id')->get()
+            ? $request->user()->children()->with('user')->where('status', 'active')->orderBy('name')->orderBy('id')->get()
             : collect();
         $studentId = $filters['student'] ?? ($children->count() === 1 ? $children->first()->id : null);
         if ($isParentCheckout && $studentId !== null) {

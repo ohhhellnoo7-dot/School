@@ -33,9 +33,9 @@
 
 (() => {
     const section = document.querySelector('#student-payment-quote');
-    const status = section?.querySelector('[data-payment-preview-status]');
-    if (!status) return;
+    if (!section) return;
     let pending;
+    let childRequest;
     const programChecks = root => [...root.querySelectorAll('input[type="checkbox"][name="enrollments[]"]')];
     const syncSelectAll = root => {
         const all = root.querySelector('[data-payment-select-all]');
@@ -47,7 +47,48 @@
     };
     syncSelectAll(section);
 
+    const picker = document.querySelector('[data-payment-child-picker]');
+    const childStatus = document.querySelector('[data-payment-child-status]');
+    picker?.addEventListener('click', async event => {
+        const link = event.target.closest('a');
+        if (!link || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        childRequest?.abort();
+        const request = new AbortController();
+        childRequest = request;
+        section.inert = true;
+        childStatus.textContent = 'Loading payment details…';
+
+        try {
+            const response = await fetch(link.href, { signal: request.signal, cache: 'no-store' });
+            if (!response.ok || response.redirected) throw new Error('Payment details unavailable');
+            const html = new DOMParser().parseFromString(await response.text(), 'text/html');
+            const updated = html.querySelector('#student-payment-quote');
+            if (!updated?.querySelector('[data-payment-preview]')) throw new Error('Payment details unavailable');
+            if (request.signal.aborted) return;
+
+            pending?.abort();
+            section.replaceChildren(...updated.childNodes);
+            section.hidden = false;
+            syncSelectAll(section);
+            picker.querySelectorAll('a').forEach(option => {
+                const selected = option === link;
+                option.classList.toggle('btn-primary', selected);
+                option.classList.toggle('btn-outline-primary', !selected);
+                if (selected) option.setAttribute('aria-current', 'page');
+                else option.removeAttribute('aria-current');
+            });
+            history.replaceState(null, '', link.href);
+            childStatus.textContent = 'Payment details loaded.';
+        } catch {
+            if (!request.signal.aborted) childStatus.textContent = 'Could not load payment details. Select the child again to retry.';
+        } finally {
+            if (childRequest === request) section.inert = false;
+        }
+    });
+
     const update = async (form, focused) => {
+        const status = section.querySelector('[data-payment-preview-status]');
         pending?.abort();
         const request = new AbortController();
         pending = request;

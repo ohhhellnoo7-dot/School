@@ -7,29 +7,21 @@
     <h2><i class="bi bi-person-vcard" aria-hidden="true"></i> {{ __('Student payment') }}</h2>
     @if($children->count() > 1)
         <p class="mb-2">{{ __('Choose a child') }}</p>
-        <nav class="d-flex flex-wrap gap-2" aria-label="{{ __('Choose a child') }}">
+        <nav class="d-flex flex-wrap gap-2" aria-label="{{ __('Choose a child') }}" data-payment-child-picker>
             @foreach($children as $child)
                 <div class="border rounded-3 p-3">
                     <div class="d-flex align-items-center gap-2 mb-2">
                         <span aria-hidden="true">@include('school.partials.avatar', ['person' => $child, 'size' => 48])</span>
-                        <div>
-                            <strong class="d-block">{{ $child->name }}</strong>
-                            @if($child->schoolClass)
-                                <small class="d-block text-secondary">{{ $child->schoolClass->label }}</small>
-                            @endif
-                        </div>
+                        <strong>{{ $child->name }}</strong>
                     </div>
-                    <div class="d-flex flex-wrap gap-2">
-                        <a class="btn btn-sm {{ $student?->is($child) ? 'btn-primary' : 'btn-outline-primary' }}"
-                            href="{{ route($checkoutRoute, ['student' => $child->id]) }}"
-                            aria-label="{{ __('Select :name for payment', ['name' => $child->name]) }}"
-                            @if($student?->is($child)) aria-current="page" @endif>{{ __('Select for payment') }}</a>
-                        <a class="btn btn-sm btn-outline-secondary" href="{{ route('students.family.show', $child) }}"
-                            aria-label="{{ __('View profile for :name', ['name' => $child->name]) }}">{{ __('View profile') }}</a>
-                    </div>
+                    <a class="btn btn-sm {{ $student?->is($child) ? 'btn-primary' : 'btn-outline-primary' }}"
+                        href="{{ route($checkoutRoute, ['student' => $child->id]) }}"
+                        aria-label="{{ __('Select :name for payment', ['name' => $child->name]) }}"
+                        @if($student?->is($child)) aria-current="page" @endif>{{ __('Select for payment') }}</a>
                 </div>
             @endforeach
         </nav>
+        <p class="small text-secondary mt-2 mb-0" data-payment-child-status role="status"></p>
     @elseif($children->isEmpty())
         <p class="mb-0">{{ __('No active students are linked to your account.') }}</p>
     @endif
@@ -48,8 +40,9 @@
 </section>
 @endif
 
-@if($student)
-<section class="panel student-payment-workspace" id="student-payment-quote">
+@if($student || $isParentCheckout)
+<section class="panel student-payment-workspace" id="student-payment-quote" @unless($student) hidden @endunless>
+    @if($student)
     @if($invoices->isNotEmpty())
         @include('school.finance._student-payment-invoices')
     @endif
@@ -61,9 +54,6 @@
         @include('school.partials.avatar', ['person' => $student, 'size' => 68])
         <div><h2>{{ $student->name }} <small>{{ $student->student_number }}</small></h2>
         @if($student->schoolClass)<span class="student-payment-level"><i class="bi bi-mortarboard-fill" aria-hidden="true"></i> {{ $student->schoolClass->name }} {{ $student->schoolClass->section }} @if($level = \App\Services\StudentTuitionPayment::level($student->schoolClass)) · {{ __('Level') }} {{ $level }} @endif</span>@endif
-        @if($isParentCheckout && $children->count() === 1)
-            <a class="text-link d-block" href="{{ route('students.family.show', $student) }}">{{ __('View profile') }}</a>
-        @endif
         </div>
       </div>
       <div class="student-payment-periods">
@@ -226,6 +216,7 @@
     @endif
     </div>
     @endfragment
+    @endif
 </section>
 @unless($isParentCheckout)
     @include('school.finance._student-payment-dialog')
