@@ -1421,6 +1421,18 @@ html.pd-drawer-open {
 .student-payment-search-form > div > i { position: absolute; inset-block-start: 50%; inset-inline-start: .85rem; transform: translateY(-50%); color: var(--action); pointer-events: none; }
 :root:root:root:root .student-payment-search-form .form-control { padding-inline-start: 2.4rem; }
 .student-payment-search-form button { min-width: 108px; }
+
+.payment-countdown { overflow: hidden; }
+.payment-countdown-header { padding: clamp(16px, 2vw, 24px); }
+.payment-countdown-header h2 { margin: 0 0 1rem; font-size: 1.25rem; font-weight: 800; }
+.payment-countdown-header h2 i { margin-inline-end: .35rem; color: var(--action); }
+.payment-countdown-header .form-label { margin-bottom: .35rem; font-weight: 600; }
+.payment-countdown-header .form-select { min-width: 9rem; }
+#countdown-clear { min-height: 46px; display: inline-flex; align-items: center; }
+#countdown-status:not(.visually-hidden) { margin-top: .75rem; }
+.payment-countdown .table { min-width: 640px; }
+.payment-countdown .table > :not(caption) > * > * { padding-block: .75rem; }
+.payment-countdown .table td:first-child a { font-weight: 600; }
 [data-student-payment-status]:empty, [data-payment-preview-status]:empty { display: none; }
 .student-payment-search-panel [data-student-payment-results]:not(:empty) { margin-top: .75rem; }
 .student-payment-result:hover, .student-payment-result:focus-visible {

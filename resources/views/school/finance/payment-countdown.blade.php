@@ -5,13 +5,19 @@
 @section('content')
 @include('school.finance._nav', ['compactStudentPayment' => true])
 
-<section class="panel">
-    <h2>{{ __('Payment countdown') }}</h2>
+<section class="panel payment-countdown">
+    <div class="payment-countdown-header">
+    <h2><i class="bi bi-calendar-check" aria-hidden="true"></i> {{ __('Payment countdown') }}</h2>
     @unless(request()->ajax())
-    <form id="countdown-filters" method="get" action="{{ route('finance.payment-countdown') }}" class="row g-3 align-items-end mb-3">
-        <div class="col-md">
+    <form id="countdown-filters" method="get" action="{{ route('finance.payment-countdown') }}" class="row g-3 align-items-end">
+        <div class="col-12 col-lg">
             <label class="form-label" for="countdown-search">{{ __('Student name or ID') }}</label>
-            <input class="form-control" id="countdown-search" name="search" type="search" maxlength="100" value="{{ $filters['search'] ?? '' }}">
+            <div class="student-payment-search-form">
+                <div>
+                    <i class="bi bi-search" aria-hidden="true"></i>
+                    <input class="form-control" id="countdown-search" name="search" type="search" maxlength="100" value="{{ $filters['search'] ?? '' }}" placeholder="{{ __('Search by name or ID') }}">
+                </div>
+            </div>
         </div>
         @foreach(['program' => [__('Program'), $programOptions], 'session' => [__('Session'), $sessionOptions]] as $field => [$label, $options])
             <div class="col-sm-6 col-md-auto">
@@ -24,13 +30,14 @@
                 </select>
             </div>
         @endforeach
-        <div class="col-md-auto d-flex gap-2">
+        <div class="col-md-auto d-flex align-items-center gap-2">
             <noscript><button class="btn btn-primary" type="submit">{{ __('Search') }}</button></noscript>
             <a id="countdown-clear" class="btn btn-outline-primary" href="{{ route('finance.payment-countdown') }}">{{ __('Clear') }}</a>
         </div>
     </form>
     @endunless
-    <div id="countdown-status" class="small text-secondary" role="status"></div>
+    <div id="countdown-status" class="visually-hidden small text-secondary" role="status"></div>
+    </div>
     <div id="countdown-results" class="table-responsive">
         @fragment('payment-countdown-results')
         <table class="table align-middle mb-0">
@@ -104,6 +111,7 @@
         }
 
         results.setAttribute('aria-busy', 'true');
+        status.classList.add('visually-hidden');
         status.textContent = @json(__('Updating results…'));
         try {
             const response = await fetch(url, {
@@ -119,6 +127,7 @@
             status.textContent = @json(__('Results updated.'));
         } catch {
             if (!request.signal.aborted) {
+                status.classList.remove('visually-hidden');
                 status.textContent = @json(__('Could not update results. Try again.'));
             }
         } finally {
