@@ -27,7 +27,7 @@ class SchoolFinanceController extends Controller
         $today = today()->toImmutable();
         $students = Student::where('status', 'active')
             ->where(fn ($query) => $query->whereNull('enrollment_date')->orWhereDate('enrollment_date', '<=', $today))
-            ->whereHas('studyClasses')->with('studyClasses')->orderBy('name')->orderBy('id')->get();
+            ->whereHas('studyClasses')->with(['studyClasses', 'user'])->orderBy('name')->orderBy('id')->get();
         $windows = $coverage->forChildren($students, $today);
         $programs = $students->toBase()->flatMap(fn (Student $student) => $student->studyClasses->pluck('program')
             ->filter()->unique()->map(fn (string $program) => [

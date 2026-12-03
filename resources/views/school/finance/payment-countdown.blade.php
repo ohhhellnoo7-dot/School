@@ -26,8 +26,15 @@
                     @endphp
                     <tr>
                         <td>
-                            <a href="{{ route('finance.student-payment', ['student' => $student->id]) }}">{{ $student->name }}</a>
-                            <small class="d-block text-secondary">{{ $student->student_number }}</small>
+                            <div class="d-flex align-items-center gap-2">
+                                <a href="{{ route('students.show', $student) }}" aria-label="{{ __('View profile for :name', ['name' => $student->name]) }}">
+                                    @include('school.partials.avatar', ['person' => $student, 'size' => 40])
+                                </a>
+                                <div>
+                                    <a href="{{ route('finance.student-payment', ['student' => $student->id]) }}">{{ $student->name }}</a>
+                                    <small class="d-block text-secondary">{{ $student->student_number }}</small>
+                                </div>
+                            </div>
                         </td>
                         <td>{{ $row['program'] }}</td>
                         <td>{{ $window ? $window['end']->translatedFormat('d M Y') : '—' }}</td>
