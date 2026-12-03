@@ -55,6 +55,17 @@ class SchoolClass extends Model
         return $this->belongsTo(User::class, 'teacher_id');
     }
 
+    public function getGradeSectionAttribute(): string
+    {
+        $name = trim($this->name);
+        $section = trim($this->section ?? '');
+        if ($section === '' || preg_match('/(?:\s|\d)'.preg_quote($section, '/').'$/i', $name)) {
+            return $name;
+        }
+
+        return $name.(preg_match('/\d$/', $name) ? '' : ' ').$section;
+    }
+
     public function classGroup()
     {
         return $this->belongsTo(ClassGroup::class);

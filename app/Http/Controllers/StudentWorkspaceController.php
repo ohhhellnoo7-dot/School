@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\ClassAttendance;
 use App\Models\FeePayment;
+use App\Models\Schedule;
 use App\Models\Student;
 use App\Services\KhmerCurriculumService;
 use App\Support\AcademicYear;
@@ -23,6 +24,7 @@ class StudentWorkspaceController extends Controller
 
     public const SECTIONS = [
         'classes' => ['My classes', 'book'],
+        'classmates' => ['Classmates', 'people'],
         'timetable' => ['My timetable', 'calendar-week'],
         'attendance' => ['My attendance', 'calendar-check'],
         'coursework' => ['Coursework & results', 'journal-check'],
@@ -47,6 +49,8 @@ class StudentWorkspaceController extends Controller
             'record_activity' => ['sometimes', Rule::in(['all'])],
             'search' => ['nullable', 'string', 'max:100'],
             'class_session' => ['nullable', Rule::in(['Morning', 'Afternoon', 'Evening'])],
+            'roster_program' => ['nullable', 'string', 'max:100'],
+            'roster_class' => ['nullable', 'integer', 'min:1'],
         ]);
         $section = $data['section'] ?? 'overview';
         $user = $request->user();
@@ -58,25 +62,38 @@ class StudentWorkspaceController extends Controller
                 ->selectRaw('status, COUNT(*) AS total')->groupBy('status')->pluck('total', 'status');
             $upcoming = $query('assignments')->whereDate('due_date', '>=', today());
             $published = $query('announcements');
+            $studentSessions = $query('classes')->with(['classGroup.bookings.classSession', 'classGroup.bookings.classroom.buildingRecord'])
+                ->orderBy('program')->orderBy('name')->orderBy('section')->orderBy('session')->get();
+            $classroomsByTimetable = Schedule::forAcademicYear(AcademicYear::current())
+                ->whereIn('school_class_id', $studentSessions->map->timetableOwnerId()->unique())
+                ->whereNotNull('classroom_id')->with('classroom.buildingRecord')->get()->groupBy('school_class_id');
+            $studentBuildings = $studentSessions->mapWithKeys(function ($class) use ($classroomsByTimetable) {
+                $scheduledRooms = $classroomsByTimetable->get($class->timetableOwnerId(), collect())->pluck('classroom');
+                $bookedRooms = $class->classGroup?->bookings
+                    ->filter(fn ($booking) => $booking->classSession?->session === $class->session)
+                    ->pluck('classroom') ?? collect();
+
+                return [$class->id => $scheduledRooms->concat($bookedRooms)->filter()
+                    ->map(fn ($room) => $room->buildingRecord?->name ?: (filled($room->building) ? __('Building :code', ['code' => $room->building]) : null))
+                    ->filter()->unique()->sort()->values()];
+            });
         }
 
         $lessonDate = isset($data['date']) ? CarbonImmutable::parse($data['date']) : CarbonImmutable::today();
         $holiday = $section === 'overview' ? app(\App\Services\SchoolHolidayClosure::class)->holiday($lessonDate) : null;
         $records = match ($section) {
             'overview' => [
-                'studentSessions' => $query('classes')->with('classGroup')->orderBy('name')->get(),
+                'studentSessions' => $studentSessions,
+                'studentBuildings' => $studentBuildings,
                 'attendanceRate' => $attendance->sum() ? round(100 * ($attendance->get('present', 0) + $attendance->get('late', 0)) / $attendance->sum()) : null,
                 'holiday' => $holiday,
                 'lessonDate' => $lessonDate,
-                'lessonGroups' => $holiday ? collect() : $query('schedules')->with(['subject', 'teacher', 'classroom', 'schoolClass'])->forAcademicYear(AcademicYear::current())
-                    ->where('day', $lessonDate->format('l'))->orderBy('starts_at')->get()->groupBy([
-                        fn ($lesson) => $lesson->schoolClass?->program ?? '',
-                        fn ($lesson) => $lesson->schoolClass?->session ?? '',
-                    ]),
+                'lessonGroups' => $holiday ? collect() : $query('schedules')->with(['subject', 'teacher', 'classroom.buildingRecord', 'schoolClass'])->forAcademicYear(AcademicYear::current())
+                    ->where('day', $lessonDate->format('l'))->orderBy('starts_at')->get()->groupBy('school_class_id'),
                 'assignmentCount' => (clone $upcoming)->count(),
                 'assignments' => $upcoming->with('subject')->orderBy('due_date')->orderBy('id')->limit(3)->get(),
                 'announcementCount' => (clone $published)->whereDate('published_at', '>=', today()->subDays(6))->count(),
-                'announcement' => $published->latest('published_at')->latest('id')->first(),
+                'announcement' => $published->with(['creator', 'schoolClass.classGroup'])->latest('published_at')->latest('id')->first(),
             ],
             'classes' => [
                 'classes' => $query('classes')->with([
@@ -98,6 +115,16 @@ class StudentWorkspaceController extends Controller
                         ])
                         ->unique($curriculumName)->values());
                 }),
+                'classSession' => $data['class_session'] ?? null,
+            ],
+            'classmates' => [
+                'classes' => $query('classes')
+                    ->when($data['class_session'] ?? null, fn ($classes, $session) => $classes->where('session', $session))
+                    ->with(['students' => fn ($students) => $students->select('students.id', 'students.name', 'students.user_id', 'students.photo', 'students.gender')
+                        ->with('user:id,profile_photo_path')
+                        ->where('students.status', 'active')->where('students.id', '!=', $student?->id)
+                        ->orderBy('students.name')])
+                    ->orderBy('name')->get(),
                 'classSession' => $data['class_session'] ?? null,
             ],
             'timetable' => $this->timetable($data, $query('schedules')),
@@ -240,7 +267,7 @@ class StudentWorkspaceController extends Controller
         $announcementCount = (clone $query)->whereDate('published_at', '>=', today()->subDays(6))->count();
         $search = trim($data['search'] ?? '');
         $showAllAnnouncements = isset($data['announcement_view']) || $search !== '';
-        $query->latest('published_at')->latest('id')
+        $query->with(['creator', 'schoolClass.classGroup'])->latest('published_at')->latest('id')
             ->when($search !== '', fn ($announcements) => $announcements->where(fn ($matches) => $matches
                 ->where('title', 'like', '%'.$search.'%')->orWhere('body', 'like', '%'.$search.'%')));
         $announcements = $showAllAnnouncements

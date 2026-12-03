@@ -18,6 +18,26 @@
             <div><span class="timetable-eyebrow">{{ __('Plan the school week') }}</span><h1>{{ __('School') }} <span>{{ __('Timetables') }}</span></h1></div>
         </div>
         <p>{{ __(auth()->user()->role === 'parent' ? 'View the weekly class schedules for your linked children.' : 'One lesson, three connected schedules.') }} <span class="timetable-timezone"><i class="bi bi-geo-alt" aria-hidden="true"></i> Asia/Phnom_Penh</span></p>
+        @if($selectedChild)
+            <div class="parent-timetable-child">
+                @include('school.partials.avatar', ['person' => $selectedChild, 'size' => 42])
+                @if($parentChildren->count() > 1)
+                    <form method="get" action="{{ route('timetables.index') }}">
+                        <input type="hidden" name="academic_year" value="{{ $academicYear }}">
+                        <label class="visually-hidden" for="timetable-child">{{ __('Choose a child') }}</label>
+                        <select id="timetable-child" name="child" class="form-select" onchange="this.form.requestSubmit()">
+                            @foreach($parentChildren as $child)
+                                <option value="{{ $child->id }}" @selected($selectedChild->is($child))>{{ $child->name }}</option>
+                            @endforeach
+                        </select>
+                        <noscript><button type="submit" class="btn btn-sm btn-outline-primary">{{ __('View schedule') }}</button></noscript>
+                    </form>
+                @else
+                    <strong>{{ $selectedChild->name }}</strong>
+                @endif
+                <a class="btn btn-outline-secondary" href="{{ route('students.show', $selectedChild) }}">{{ __('View student profile') }}</a>
+            </div>
+        @endif
         @if(auth()->user()->role === 'administrator')<div class="timetable-hero-actions d-flex gap-2 flex-wrap"><a class="btn btn-primary" href="{{ route('timetables.lessons.create') }}"><i class="bi bi-plus-lg" aria-hidden="true"></i> {{ __('Add lesson') }}</a><a class="btn btn-outline-secondary" href="{{ route('timetables.diagnostics') }}"><i class="bi bi-tools" aria-hidden="true"></i> {{ __('Diagnostics & Khmer replacement') }}</a><a class="btn btn-outline-secondary" href="{{ route('timetables.rooms.review') }}"><i class="bi bi-layers" aria-hidden="true"></i> {{ __('Review physical room assignments') }}</a></div>@endif
     </div>
 </x-scholar-hero>

@@ -81,6 +81,21 @@ class ProfileTest extends TestCase
         }
     }
 
+    public function test_user_accounts_show_photos_from_linked_student_records(): void
+    {
+        Storage::fake('public');
+        $admin = User::factory()->create(['role' => 'administrator']);
+        $account = User::factory()->create(['role' => 'student']);
+        $student = \App\Models\Student::factory()->create(['user_id' => $account->id, 'photo' => 'students/portrait.png']);
+        Storage::disk('public')->put($student->photo, 'photo');
+        $url = route('students.photo', $student);
+
+        $this->actingAs($admin)->get('/school/users')->assertOk()->assertSee($url, false);
+        $this->get('/school/users/'.$account->id)->assertOk()->assertSee($url, false);
+        $this->get($url)->assertOk();
+        $this->actingAs(User::factory()->create())->get($url)->assertForbidden();
+    }
+
     public function test_teacher_directory_uses_cartoon_portraits_for_teachers_without_photos(): void
     {
         $admin = User::factory()->create(['role' => 'administrator']);

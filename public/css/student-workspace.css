@@ -89,11 +89,14 @@
 }
 
 .sd-profile {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
     text-align: center;
     background: radial-gradient(ellipse 90% 24% at 18% 110%, color-mix(in srgb, var(--primary) 38%, transparent) 98%, transparent),
         radial-gradient(ellipse 95% 24% at 110% 112%, color-mix(in srgb, var(--accent) 56%, transparent) 98%, transparent),
         var(--sd-card);
-    padding-bottom: 2rem;
+    padding-block-end: clamp(2rem, 5vw, 5.5rem);
 }
 
 .sd-portrait {
@@ -111,9 +114,28 @@
 .sd-active { position: absolute; right: 5%; bottom: 3%; width: 1.4rem; height: 1.4rem; border: 3px solid var(--surface); border-radius: 50%; background: #24bf4a; }
 .sd-profile h2 { font-size: clamp(1.25rem, 1.8vw, 1.85rem); font-weight: 800; margin: .65rem 0 .15rem; overflow-wrap: anywhere; }
 .sd-profile p { margin: 0; color: var(--text-secondary); }
-.sd-profile ul { list-style: none; margin: .8rem 0 0; padding: .75rem 0 0; border-top: 1px solid var(--sd-border); text-align: start; display: grid; gap: .55rem; }
-.sd-profile li { display: grid; grid-template-columns: 1.55rem minmax(0, 1fr); gap: .65rem; line-height: 1.3; overflow-wrap: anywhere; }
+.sd-profile ul {
+    align-self: stretch;
+    flex: 1;
+    list-style: none;
+    margin: 1rem 0 0;
+    padding: 1rem 0 0;
+    border-top: 1px solid var(--sd-border);
+    text-align: start;
+    display: grid;
+    align-content: space-evenly;
+    gap: .85rem 1.25rem;
+}
+.sd-profile li {
+    display: grid;
+    grid-template-columns: 1.55rem minmax(0, 1fr);
+    align-items: start;
+    column-gap: .65rem;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+}
 .sd-profile li i, .sd-heading h2 i { color: var(--action); font-size: 1.25em; }
+.sd-profile li i { text-align: center; line-height: 1.12; }
 
 .sd-green { --sd-semantic: #28c74a; }
 .sd-purple { --sd-semantic: #9b50ef; }
@@ -144,6 +166,7 @@
 .sd-rows strong, .sd-rows small { display: block; }
 .sd-rows small, .sd-empty { color: var(--text-secondary); }
 .sd-rows .sd-live-lesson { color: var(--action); font-weight: 700; }
+.sd-rows .sd-live-lesson[data-status="completed"] { color: var(--success); }
 .sd-rows .sd-live-lesson[hidden] { display: none; }
 .sd-timeline .sd-lesson-current {
     background: color-mix(in srgb, var(--primary) 9%, transparent);
@@ -202,6 +225,8 @@
 .sd-announcement-art { aspect-ratio: 1.45; border-radius: .8rem; background: var(--sd-campus) 76% center / auto 125% no-repeat, var(--surface-tint); }
 .sd-announcement h3 { margin: .25rem 0; font-size: 1rem; font-weight: 750; }
 .sd-announcement p, .sd-announcement time { margin: 0; color: var(--text-secondary); font-size: .85rem; }
+.sd-announcement:has(.sd-announcement-avatar) { grid-template-columns: 3rem minmax(0, 1fr) auto; }
+.sd-announcement .sd-announcement-author { font-weight: 650; margin-bottom: .2rem; }
 .sd-actions { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .sd-actions a { display: grid; justify-items: center; align-content: center; min-height: 5.5rem; padding: .5rem; gap: .25rem; border: 1px solid var(--sd-border); border-radius: 1.45rem; font-size: .88rem; line-height: 1.1; font-weight: 750; text-align: center; overflow-wrap: anywhere; }
 .sd-actions i { font-size: 1.9rem; color: color-mix(in srgb, var(--sd-tile) 72%, var(--text-primary)); }
@@ -218,6 +243,7 @@
 
 @media (max-width: 790px) {
     .sd-main, .sd-footer { grid-template-columns: minmax(0, 1fr); }
+    .sd-profile { padding-block-end: 2rem; }
     .sd-profile ul { grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); }
 }
 
@@ -227,7 +253,7 @@
     .sd-metric { flex-direction: column; text-align: center; justify-content: start; border-width: 2px; border-radius: 1rem; }
     .sd-metric small { font-size: .76rem; }
     .sd-arrow { display: none; }
-    .sd-announcement { grid-template-columns: 3.2rem minmax(0, 1fr); gap: .5rem; }
+    .sd-announcement, .sd-announcement:has(.sd-announcement-avatar) { grid-template-columns: 3.2rem minmax(0, 1fr); gap: .5rem; }
     .sd-announcement time { grid-column: 2; }
     .sd-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .student-dashboard-hero {
@@ -324,6 +350,100 @@
 .sc-session > div { position: absolute; z-index: 2; inset-inline-end: 0; top: calc(100% + .35rem); min-width: 10rem; padding: .4rem; background: var(--surface); border: 1px solid var(--sc-edge); border-radius: .85rem; box-shadow: var(--sc-shadow); }
 .sc-session a { display: block; padding: .45rem .65rem; border-radius: .5rem; }
 .sc-session a[aria-current], .sc-session a:hover { background: var(--surface-tint); }
+a.sc-pill { color: var(--text-primary); text-decoration: none; }
+a.sc-pill:hover { border-color: var(--action); }
+.classmates-page {
+    --roster-green: #168149;
+    gap: clamp(.8rem, 1.2vw, 1.25rem);
+}
+.student-portal:has(.classmates-page) .sidebar {
+    background: linear-gradient(165deg, #094331, #0b593d 74%, #256448);
+}
+.student-portal:has(.classmates-page) .school-nav a.active {
+    background: linear-gradient(120deg, #f6fff4, #c1ecc7);
+    color: #103d26;
+}
+.classmates-hero {
+    padding: clamp(1rem, 2.35vw, 2.5rem);
+    border-radius: 1.55rem;
+    background: linear-gradient(0deg, var(--surface) 0%, transparent 44%),
+        linear-gradient(90deg, color-mix(in srgb, var(--surface) 90%, transparent), transparent 84%),
+        url('../images/student-dashboard-campus.png') center 42% / cover;
+}
+.classmates-heading { display: flex; align-items: center; gap: clamp(.75rem, 1.5vw, 1.5rem); margin-bottom: clamp(1rem, 1.75vw, 1.8rem); }
+.classmates-heading > i { color: var(--roster-green); font-size: clamp(2.8rem, 4vw, 4.5rem); line-height: 1; }
+.classmates-heading h1 { margin: 0; font-size: clamp(2rem, 3vw, 3.35rem); font-weight: 850; letter-spacing: -.04em; }
+.classmates-heading p { margin: .2rem 0 0; font-weight: 550; }
+.classmates-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .8rem; margin: 0; }
+.classmates-stats > div {
+    --stat-accent: #168149;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas: 'icon count' 'icon label';
+    align-items: center;
+    column-gap: clamp(.45rem, 1vw, 1rem);
+    padding: clamp(.6rem, 1vw, 1rem);
+    border: 2px solid var(--surface);
+    border-radius: 1.35rem;
+    background: linear-gradient(130deg, var(--surface), color-mix(in srgb, var(--stat-accent) 18%, var(--surface)));
+    box-shadow: 0 3px 9px #0c2c2020;
+}
+.classmates-stats > div:nth-child(2) { --stat-accent: #2185ca; }
+.classmates-stats > div:nth-child(3) { --stat-accent: #824ade; }
+.classmates-stats i { grid-area: icon; display: grid; place-items: center; width: clamp(2rem, 4vw, 4.25rem); aspect-ratio: 1; border-radius: 32%; background: color-mix(in srgb, var(--stat-accent) 19%, var(--surface)); color: var(--stat-accent); font-size: clamp(1.15rem, 2.3vw, 2.3rem); }
+.classmates-stats dt { grid-area: label; font-weight: 550; font-size: clamp(.75rem, 1.15vw, 1rem); }
+.classmates-stats dd { grid-area: count; margin: 0; font-size: clamp(1.3rem, 2.2vw, 2.5rem); font-weight: 800; line-height: 1.05; }
+.classmates-filters, .classmates-programs { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
+.classmates-filters .form-select { width: auto; max-width: 100%; border-radius: 2rem; }
+.classmates-search { display: flex; align-items: center; flex: 1 1 16rem; min-width: 0; border: 1px solid var(--border-color); border-radius: 2rem; background: var(--surface); }
+.classmates-search input { flex: 1; width: 100%; min-width: 0; padding: .65rem .8rem .65rem 0; border: 0; border-radius: 2rem; background: transparent; color: inherit; }
+.classmates-search button { padding: .55rem .8rem; border: 0; border-radius: 50%; background: transparent; color: var(--roster-green); }
+.classmates-programs a { padding: .6rem .9rem; border: 1px solid var(--border-color); border-radius: 2rem; background: var(--surface); color: var(--text-primary); text-decoration: none; font-weight: 650; }
+.classmates-programs a[aria-current="true"] { background: #08703a; border-color: #08703a; }
+.classmates-programs a[aria-current="true"],
+.classmates-programs a[aria-current="true"] i { color: #fff !important; }
+.sc-classmates-roster {
+    --roster-accent: #2b8e48;
+    --roster-tint: color-mix(in srgb, var(--roster-accent) 15%, var(--surface));
+    overflow: hidden;
+    border: 2px solid var(--surface);
+    border-radius: 1.45rem;
+    background: var(--surface);
+    box-shadow: 0 5px 13px #16332521;
+}
+.sc-classmates-roster[data-program="english"] { --roster-accent: #824ade; }
+.sc-classmates-roster > header { display: flex; align-items: center; gap: .85rem; padding: .7rem clamp(.7rem, 1.4vw, 1.4rem); background: var(--roster-tint); }
+.sc-classmates-roster > header > i { display: grid; place-items: center; width: 2.8rem; aspect-ratio: 1; flex: none; border-radius: 35%; background: var(--roster-accent); color: #fff; font-size: 1.35rem; }
+.sc-classmates-roster > header > span { margin-inline-start: auto; text-align: end; font-weight: 650; }
+.sc-classmates-roster h2 { margin: 0; font-size: clamp(1.05rem, 1.6vw, 1.6rem); font-weight: 800; }
+.sc-classmates-roster header p { margin: .15rem 0 0; }
+.sc-classmates-roster ul {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, max(8rem, calc((100% - 2.4rem) / 5))), 1fr));
+    gap: .6rem;
+    margin: 0;
+    padding: clamp(.65rem, 1.2vw, 1rem);
+    list-style: none;
+}
+.sc-classmates-roster li {
+    display: grid;
+    justify-items: center;
+    align-content: start;
+    gap: .35rem;
+    padding: .65rem .45rem;
+    border: 1px solid color-mix(in srgb, var(--roster-accent) 24%, var(--border-color));
+    border-radius: 1rem;
+    background: linear-gradient(var(--surface), color-mix(in srgb, var(--roster-tint) 55%, var(--surface)));
+    text-align: center;
+    overflow-wrap: anywhere;
+}
+.sc-classmates-roster .student-avatar { width: clamp(3.6rem, 5.4vw, 5.25rem); height: auto; aspect-ratio: 1; border-radius: 50%; object-fit: cover; background: var(--roster-tint); }
+.classmates-empty { margin: 0; padding: 1rem; }
+.classmates-back { justify-self: start; }
+@media (max-width: 575.98px) {
+    .classmates-stats { gap: .35rem; }
+    .classmates-stats > div { grid-template-columns: 1fr; grid-template-areas: 'icon' 'count' 'label'; justify-items: center; gap: .25rem; text-align: center; }
+}
 .sc-class {
     margin: 0 .9rem 1rem;
     border: 3px solid var(--surface-raised);
@@ -347,6 +467,7 @@
 :root:root:root .sc-class-head h3 { color: inherit; }
 .sc-class-head p { margin: .38rem 0 0; font-weight: 650; }
 .sc-class-icon { display: grid; place-items: center; width: clamp(3.2rem, 5vw, 5.4rem); height: clamp(3rem, 4vw, 4.5rem); border-radius: 1.35rem; font-size: clamp(1.55rem, 2.5vw, 2.75rem); background: color-mix(in srgb, var(--primary) 68%, #ffffff30); }
+.sc-counts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; }
 .sc-count { border-radius: 2rem; background: #00132942; padding: .65rem 1rem; white-space: nowrap; font-weight: 700; }
 .sc-count i { margin-inline-end: .35rem; }
 .sc-subjects {
@@ -366,6 +487,9 @@
 }
 .sc-subject summary { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: .8rem; padding: .3rem .8rem; min-height: 3.25rem; list-style: none; cursor: pointer; }
 .sc-subject strong { font-size: clamp(.9rem, 1.12vw, 1.2rem); overflow-wrap: anywhere; }
+.sc-subject-heading { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .65rem; min-width: 0; }
+.sc-subject-teacher { display: inline-flex; align-items: center; gap: .35rem; min-width: 0; max-width: 100%; color: var(--text-secondary); font-size: .82rem; overflow-wrap: anywhere; }
+.sc-subject-teacher .student-avatar { border-radius: 50%; }
 .sc-subject:hover, .sc-subject[open] { border-color: var(--action); }
 .sc-chevron { transition: transform .15s ease; }
 .sc-subject[open] .sc-chevron { transform: rotate(90deg); }
@@ -393,7 +517,8 @@
     .sc-toolbar, .sc-class { margin-inline: 0; }
     .sc-subjects { grid-template-columns: minmax(0, 1fr); padding-bottom: .8rem; }
     .sc-class-head { grid-template-columns: auto minmax(0, 1fr); }
-    .sc-count { grid-column: 2; justify-self: start; padding: .3rem .6rem; }
+    .sc-counts { grid-column: 2; justify-content: flex-start; }
+    .sc-count { padding: .3rem .6rem; }
 }
 
 .student-timetable {

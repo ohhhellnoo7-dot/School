@@ -681,6 +681,27 @@ class UnifiedTimetableTest extends TestCase
         $this->assertStringNotContainsString('data-lesson-id="'.$other->id.'"', $fragment);
     }
 
+    public function test_parent_can_switch_between_linked_children(): void
+    {
+        $f = $this->fixture();
+        $first = $f['parent']->children()->firstOrFail();
+        $second = Student::factory()->create(['parent_id' => $f['parent']->id, 'school_class_id' => $f['classes'][1]->id]);
+        $unlinked = Student::factory()->create(['school_class_id' => $f['classes'][1]->id]);
+        $manager = app(LessonManagementService::class);
+        $firstLesson = $manager->save($this->data($f));
+        $secondLesson = $manager->save(array_replace($this->data($f, 1), ['day' => 'Tuesday']));
+
+        $this->actingAs($f['parent'])->get(route('timetables.index', ['child' => $second->id]))
+            ->assertOk()->assertSee([$first->name, $second->name, route('students.show', $second)])
+            ->assertSee('data-lesson-id="'.$secondLesson->id.'"', false)
+            ->assertDontSee('data-lesson-id="'.$firstLesson->id.'"', false)
+            ->assertDontSee($unlinked->name);
+        $fragment = $this->getJson(route('timetables.data', ['child' => $second->id, 'fragment' => 1]))->assertOk()->json('html');
+        $this->assertStringContainsString('data-lesson-id="'.$secondLesson->id.'"', $fragment);
+        $this->assertStringNotContainsString('data-lesson-id="'.$firstLesson->id.'"', $fragment);
+        $this->get(route('timetables.index', ['child' => $unlinked->id]))->assertNotFound();
+    }
+
     public function test_conflicts_invalid_duration_and_unqualified_teacher_are_rejected_on_save(): void
     {
         $f = $this->fixture();

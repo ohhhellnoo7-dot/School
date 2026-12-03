@@ -374,6 +374,8 @@ class DashboardController extends Controller
             'pending' => $canViewFees ? \App\Support\Money::decimal($finance['balance'] ?? 0) : null,
             'recent' => $isParent ? collect() : (clone $students)->with(['schoolClass', 'user', 'parent'])->latest()->latest('id')->limit(5)->get(),
             'dashboardChildren' => $dashboardChildren,
+            'childAttendanceToday' => $dashboardChildren->isEmpty() ? collect()
+                : $this->studentAttendanceRecords($students, Carbon::today('Asia/Phnom_Penh'), null, viewer: $user),
             'familyFeeTotals' => $familyFeeTotals,
             'paymentToday' => $today,
             'familyHolidayNotices' => $familyNotices?->holidays($noticeDate) ?? [],
@@ -381,7 +383,7 @@ class DashboardController extends Controller
             'paymentCoverage' => $dashboardChildren->isNotEmpty()
                 ? app(TuitionPaymentCoverage::class)->forChildren($dashboardChildren, $today->toImmutable())
                 : collect(),
-            'announcements' => Announcement::whereIn('audience', ['all', $user->role])->whereDate('published_at', '<=', today())->latest('published_at')->limit(4)->get(),
+            'announcements' => Announcement::whereNull('school_class_id')->whereIn('audience', ['all', $user->role])->whereDate('published_at', '<=', today())->latest('published_at')->limit(4)->get(),
             'teacherAttendanceCounts' => $teacherAttendanceCounts,
             'teacherAttendanceTotal' => $teacherAttendanceTotal,
             'dashboardAttendance' => $dashboardAttendance,

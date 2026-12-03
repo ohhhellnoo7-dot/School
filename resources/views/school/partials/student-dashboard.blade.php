@@ -22,10 +22,36 @@
                     ['telephone', $student?->phone],
                     ['person', $student?->gender ? __(ucfirst($student->gender)) : null],
                     ['house-door', $student?->address],
-                    ['book', $student?->schoolClass?->name],
                 ] as [$icon, $value])
                     @if($value)<li><i class="bi bi-{{ $icon }}" aria-hidden="true"></i><span>{{ $value }}</span></li>@endif
                 @endforeach
+                @if($student)
+                    @php
+                        $programs = $studentSessions->groupBy(fn ($class) => $class->program === 'Japan' ? 'Japanese' : $class->program);
+                        $programCount = $programs->keys()->filter()->count();
+                    @endphp
+                    <li>
+                        <i class="bi bi-book" aria-hidden="true"></i>
+                        <div>
+                            <strong>{{ trans_choice('{1} :count program|[0,*] :count programs', $programCount) }}</strong>
+                            @forelse($programs as $program => $classes)
+                                <div class="mt-2">
+                                    <span class="fw-semibold">{{ $program !== '' ? __($program) : __('Program not listed') }}</span>
+                                    @foreach($classes as $class)
+                                        <small class="d-block text-secondary">
+                                            {{ $class->grade_section }} · {{ $class->session ? __($class->session) : __('Session not listed') }}
+                                        </small>
+                                        <small class="d-block text-secondary mb-1">
+                                            {{ $studentBuildings[$class->id]->join(', ') ?: __('Building not assigned') }}
+                                        </small>
+                                    @endforeach
+                                </div>
+                            @empty
+                                <small class="d-block text-secondary">{{ __('No classes enrolled') }}</small>
+                            @endforelse
+                        </div>
+                    </li>
+                @endif
                 <li>
                     <i class="bi bi-people" aria-hidden="true"></i>
                     <span>
@@ -61,9 +87,19 @@
                     </header>
                     <p class="sd-empty" data-lesson-status role="status" hidden></p>
                     <div data-lesson-content>
-                        @forelse($lessonGroups as $program => $sessions)
-                            @foreach($sessions as $session => $lessons)
+                        @forelse($lessonGroups as $classId => $lessons)
                                 @php
+                                    $enrolledClasses = $studentSessions->filter(fn ($class) => $class->timetableOwnerId() === (int) $classId);
+                                    $lessonClass = $enrolledClasses->first() ?? $lessons->first()->schoolClass;
+                                    $program = $lessonClass?->program;
+                                    $session = $lessonClass?->session;
+                                    $grades = $enrolledClasses->pluck('grade_section')->unique()->join(', ') ?: $lessonClass?->grade_section;
+                                    $buildings = $lessons->pluck('classroom')->filter()
+                                        ->map(fn ($room) => $room->buildingRecord?->name ?: (filled($room->building) ? __('Building :code', ['code' => $room->building]) : null))
+                                        ->filter()->unique();
+                                    if ($buildings->isEmpty()) {
+                                        $buildings = $enrolledClasses->flatMap(fn ($class) => $studentBuildings[$class->id])->unique();
+                                    }
                                     $sessionIcon = match ($session) {
                                         'Morning' => 'sunrise',
                                         'Afternoon' => 'sun',
@@ -73,14 +109,18 @@
                                 @endphp
                                 <section class="sd-lesson-group">
                                     <h3 class="sd-lesson-group-heading">
-                                        <span>{{ $program !== '' ? __($program === 'Japan' ? 'Japanese' : $program) : __('Other lessons') }}</span>
+                                        <span>
+                                            {{ $program ? __($program === 'Japan' ? 'Japanese' : $program) : __('Other lessons') }}
+                                            @if($grades) · {{ $grades }} @endif
+                                            · {{ $buildings->join(', ') ?: __('Building not assigned') }}
+                                        </span>
                                         <span class="sd-lesson-session">
                                             @if($sessionIcon)
                                                 <span class="sd-session-icon sd-session-icon--{{ $sessionIcon }}" aria-hidden="true"></span>
                                             @else
                                                 <i class="bi bi-clock" aria-hidden="true"></i>
                                             @endif
-                                            {{ $session !== '' ? __($session) : __('Session not listed') }}
+                                            {{ $session ? __($session) : __('Session not listed') }}
                                         </span>
                                     </h3>
                                     <ul class="sd-rows sd-timeline">
@@ -96,13 +136,15 @@
                                                 </span>
                                                 <span><strong>{{ $lesson->subject?->name ?? __('Study break') }}</strong>
                                                     @if($room = $lesson->classroom?->room_number ?? $lesson->room)<small>{{ __('Room :number', ['number' => $room]) }}</small>@endif
-                                                    <small class="sd-live-lesson" data-current-lesson hidden>{{ $lesson->subject ? __('Studying now') : __('Break in progress') }}</small>
+                                                    <small class="sd-live-lesson" data-lesson-label
+                                                        data-current="{{ $lesson->subject ? __('Studying now') : __('Break in progress') }}"
+                                                        @if($lesson->subject) data-next="{{ __('Up next') }}" data-completed="{{ __('Completed') }}" @endif
+                                                        hidden></small>
                                                 </span>
                                             </li>
                                         @endforeach
                                     </ul>
                                 </section>
-                            @endforeach
                         @empty
                             <p class="sd-empty">{{ $holiday ? __('School holiday. No class.') : __('No lessons scheduled for this day.') }}</p>
                         @endforelse
@@ -121,9 +163,18 @@
             </header>
             @if($announcement)
                 <article class="sd-announcement">
-                    <div class="sd-announcement-art" aria-hidden="true"></div>
-                    <div><h3>{{ $announcement->title }}</h3><p>{{ \Illuminate\Support\Str::limit($announcement->body, 145) }}</p></div>
-                    <time>{{ $announcement->published_at->translatedFormat('M j, Y') }}</time>
+                    @php($teacher = $announcement->school_class_id ? $announcement->creator : null)
+                    @if($teacher)
+                        @include('school.partials.avatar', ['person' => $teacher, 'size' => 48, 'avatarClass' => 'student-avatar sd-announcement-avatar', 'teacherIcon' => true])
+                    @else
+                        <div class="sd-announcement-art" aria-hidden="true"></div>
+                    @endif
+                    <div>
+                        <h3>{{ $announcement->title }}</h3>
+                        @if($teacher)<p class="sd-announcement-author">{{ $teacher->name }}</p>@endif
+                        <p>{{ \Illuminate\Support\Str::limit($announcement->body, 145) }}</p>
+                    </div>
+                    <time>{{ $announcement->school_class_id ? $announcement->created_at?->translatedFormat('M j, Y · H:i') : $announcement->published_at->translatedFormat('M j, Y') }}</time>
                 </article>
             @else
                 <p class="sd-empty">{{ __('No announcements yet.') }}</p>

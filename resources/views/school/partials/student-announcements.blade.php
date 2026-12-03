@@ -50,13 +50,16 @@
                             </span>
                             <span class="an-copy">
                                 <strong>{{ $announcement->title }}</strong>
+                                @if($announcement->schoolClass)
+                                    <span class="an-preview">{{ $announcement->schoolClass->label }} · {{ $announcement->creator?->name }}</span>
+                                @endif
                                 <span class="an-preview">{{ \Illuminate\Support\Str::limit(\Illuminate\Support\Str::squish($announcement->body ?? ''), 160) }}</span>
                             </span>
-                            <time class="an-date" datetime="{{ $announcement->published_at?->toDateString() }}"><i class="bi bi-calendar3" aria-hidden="true"></i>{{ $announcement->published_at?->translatedFormat('M j, Y') }}</time>
+                            <time class="an-date" datetime="{{ $announcement->school_class_id ? $announcement->created_at?->toIso8601String() : $announcement->published_at?->toDateString() }}"><i class="bi bi-calendar3" aria-hidden="true"></i>{{ $announcement->school_class_id ? $announcement->created_at?->translatedFormat('M j, Y · H:i') : $announcement->published_at?->translatedFormat('M j, Y') }}</time>
                             <span class="an-topic"><i class="bi bi-{{ $icon }}" aria-hidden="true"></i>{{ __($label) }}</span>
                             <span class="st-arrow an-chevron"><i class="bi bi-chevron-right" aria-hidden="true"></i></span>
                         </summary>
-                        <p class="an-body">{{ $announcement->body }}</p>
+                        <p class="an-body">{!! nl2br(e($announcement->body)) !!}</p>
                     </details>
                 </li>
             @empty

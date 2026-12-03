@@ -86,3 +86,36 @@
 #class-attendance-roster .roster-status-icons [data-roster-icon="late"] { color: #a66d13; }
 #class-attendance-roster .roster-status-icons [data-roster-icon="absent"] { color: #d74458; }
 #class-attendance-roster .roster-status-icons [data-roster-icon="excused"] { color: #327fc7; }
+
+.child-attendance-portrait {
+    --attendance-ring: #8995a4;
+    position: relative;
+    display: inline-grid;
+    flex: none;
+    place-items: center;
+    padding: 3px;
+    border: 2px solid var(--attendance-ring);
+    border-radius: 50%;
+    box-shadow: 0 0 9px color-mix(in srgb, var(--attendance-ring) 55%, transparent);
+}
+.child-attendance-portrait .student-avatar { border-radius: 50%; }
+.child-attendance-portrait[data-attendance="present"] { --attendance-ring: #1ab966; }
+.child-attendance-portrait[data-attendance="absent"] { --attendance-ring: #ed4b61; }
+.child-attendance-portrait[data-attendance="excused"] { --attendance-ring: #3a9cf5; }
+.child-attendance-portrait[data-attendance="late"] { --attendance-ring: #efbb27; }
+.child-attendance-portrait[data-attendance="unmarked"] { box-shadow: none; }
+@media (prefers-reduced-motion: no-preference) {
+    .child-attendance-portrait:is([data-attendance="present"], [data-attendance="absent"], [data-attendance="excused"], [data-attendance="late"])::after {
+        content: "";
+        position: absolute;
+        inset: -2px;
+        border: 2px solid var(--attendance-ring);
+        border-radius: inherit;
+        pointer-events: none;
+        animation: child-attendance-pulse 2.4s ease-out infinite;
+    }
+}
+@keyframes child-attendance-pulse {
+    from { transform: scale(1); opacity: .65; }
+    75%, to { transform: scale(1.28); opacity: 0; }
+}

@@ -85,7 +85,11 @@ class SchoolModules
         }
 
         return match ($module) {
-            'announcements' => $query->whereIn('audience', ['all', $user->role])->whereDate('published_at', '<=', today()),
+            'announcements' => $query->whereIn('audience', ['all', $user->role])
+                ->whereDate('published_at', '<=', today())
+                ->where(fn (Builder $announcements) => $announcements->whereNull('school_class_id')
+                    ->when($user->role === 'student', fn (Builder $visible) => $visible
+                        ->orWhereIn('school_class_id', SchoolClass::enrolledFor($user)->select('school_classes.id')))),
             'classes' => $query->whereIn('id', SchoolClass::enrolledFor($user)->select('school_classes.id'))->when($user->role === 'teacher', fn ($q) => $q->orWhere('teacher_id', $user->id)->orWhereIn('id', self::subjects($user)->select('school_class_id'))->orWhereIn('id', Schedule::where('teacher_id',$user->id)->select('school_class_id'))->orWhereIn('shared_timetable_class_id', Schedule::where('teacher_id',$user->id)->select('school_class_id'))),
             'subjects' => self::subjects($user),
             'attendance' => $query->whereIn('student_id', Student::visibleForAttendance($user)->select('id')),

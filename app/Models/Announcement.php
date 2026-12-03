@@ -20,6 +20,11 @@ class Announcement extends Model
         return $this->belongsTo(User::class, 'created_by');
     }
 
+    public function schoolClass()
+    {
+        return $this->belongsTo(SchoolClass::class);
+    }
+
     protected function casts(): array
     {
         return ['published_at' => 'date'];

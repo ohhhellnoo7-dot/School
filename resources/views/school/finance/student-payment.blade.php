@@ -125,7 +125,7 @@
             @if($isParentCheckout)
                 <input type="hidden" name="method" value="qr">
             @else
-            <div><label class="form-label" for="tuition-method"><i class="bi bi-credit-card me-1" aria-hidden="true"></i>{{ __('Payment Method') }}</label><select required class="form-select tuition-method-select" id="tuition-method" name="method">
+            <div class="tuition-method-field"><label class="form-label" for="tuition-method"><i class="bi bi-credit-card me-1" aria-hidden="true"></i>{{ __('Payment Method') }}</label><select required class="form-select tuition-method-select" id="tuition-method" name="method">
             <button type="button"><selectedcontent></selectedcontent></button>
             @foreach([
                 'cash' => ['💵', 'Cash'],

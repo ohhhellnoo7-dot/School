@@ -151,11 +151,11 @@
         grid-template-rows: minmax(min-content, 1fr) auto auto;
         transform: none;
     }
-    .family-child-grid[data-family-rotation]:not([data-family-rotating]) .family-child > .student-avatar {
+    .family-child-grid[data-family-rotation]:not([data-family-rotating]) .family-child > .child-attendance-portrait .student-avatar {
         width: 84px !important;
         height: 84px !important;
     }
-    .family-child-grid[data-family-rotation]:not([data-family-rotating]) .family-child > :is(.student-avatar, .family-child-identity) {
+    .family-child-grid[data-family-rotation]:not([data-family-rotating]) .family-child > :is(.child-attendance-portrait, .family-child-identity) {
         align-self: start;
     }
     .family-child-grid[data-family-rotation]:not([data-family-rotating]) :is(.family-today, .family-view-profile) {
@@ -217,6 +217,7 @@
     }
 }
 .family-child .student-avatar { max-width: 100%; }
+.family-child > .child-attendance-portrait { align-self: start; justify-self: start; }
 .family-child-name { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem .85rem; }
 .family-child-identity h3 { font-size: clamp(1.3rem, 3vw, 2rem); margin: 0; }
 .family-child-identity p, .family-profile-header p { margin: .25rem 0 0; }
@@ -675,7 +676,7 @@
 
 @container (max-width: 850px) {
     .family-child { grid-template-columns: auto minmax(0, 1fr); }
-    .family-child > .student-avatar { width: 84px !important; height: 84px !important; }
+    .family-child > .child-attendance-portrait .student-avatar { width: 84px !important; height: 84px !important; }
     .family-today { border-inline-start: 0; padding-inline-start: 0; grid-column: 1 / -1; }
     .family-child .family-view-profile { grid-column: 1 / -1; justify-self: start; }
     .family-shortcuts { grid-template-columns: repeat(2, minmax(0, 1fr)); }

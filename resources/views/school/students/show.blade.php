@@ -14,6 +14,9 @@
                 <a href="{{ route('students.index') }}"><i class="bi bi-arrow-left" aria-hidden="true"></i> {{ __('Students') }}</a>
                 @if(auth()->user()->role === 'administrator')
                     <a href="{{ route('students.enrollment-payment', $student) }}"><i class="bi bi-receipt" aria-hidden="true"></i> {{ __('Enrollment payment / Receipt') }}</a>
+                    @if($student->user)
+                        <a href="{{ route('modules.edit', ['module' => 'users', 'id' => $student->user->id]).'#password' }}"><i class="bi bi-key" aria-hidden="true"></i> {{ __('Reset student password') }}</a>
+                    @endif
                 @endif
             </nav>
             <h1>{{ __('Student profile') }}</h1>

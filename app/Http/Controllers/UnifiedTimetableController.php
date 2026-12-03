@@ -15,12 +15,27 @@ class UnifiedTimetableController extends Controller
     {
         $request->validate(['view' => 'nullable|in:teachers,students,classrooms', 'teacher' => 'nullable|integer', 'class' => 'nullable|integer', 'classroom' => 'nullable|integer', 'grade' => 'nullable|integer|between:1,12', 'session' => 'nullable|in:Morning,Afternoon,Evening','academic_year'=>['nullable','regex:/^\d{4}-\d{4}$/']]);
         $user = $request->user();
+        $parentChildren = collect();
+        $selectedChild = null;
+        if ($user->role === 'parent') {
+            $request->validate(['child' => 'nullable|integer|min:1']);
+            $parentChildren = Student::visibleTo($user)->with(['user', 'studyClasses'])->orderBy('name')->orderBy('id')->get();
+            $requestedChild = $request->integer('child');
+            $selectedChild = $parentChildren->firstWhere('id', $requestedChild);
+            abort_if($requestedChild && ! $selectedChild, 404);
+            $requestedClass = $request->integer('class');
+            $selectedChild ??= $parentChildren->first(fn ($child) => $child->studyClasses->contains('id', $requestedClass))
+                ?? $parentChildren->first(fn ($child) => $child->studyClasses->isNotEmpty())
+                ?? $parentChildren->first();
+        }
         $restricted = in_array($user->role, ['student', 'parent'], true);
         $teacherId = $user->role === 'teacher' ? $user->id : null;
         $academicYear = $request->input('academic_year') ?: AcademicYear::current();
         $query = Schedule::with(['subject', 'teacher', 'classroom', 'schoolClass.classGroup'])
             ->forAcademicYear($academicYear);
-        $classQuery = SchoolClass::query()->when($restricted, fn ($q) => $q->whereIn('id', SchoolClass::enrolledFor($user)->select('school_classes.id')));
+        $classQuery = SchoolClass::query()->when($restricted, fn ($q) => $q->whereIn('id',
+            $user->role === 'parent' ? ($selectedChild?->studyClasses->modelKeys() ?? []) : SchoolClass::enrolledFor($user)->select('school_classes.id')
+        ));
         if ($teacherId) {
             $query->forTeachingTimetable($user);
             $scheduledClasses = (clone $query)->select('school_class_id');
@@ -227,7 +242,7 @@ class UnifiedTimetableController extends Controller
             ];
         }
 
-        return compact('subjectSearch', 'subjectChoices', 'programs', 'timetableProgram', 'view', 'classes', 'teachers', 'rooms', 'selected', 'lessons', 'periods', 'breaks','roomIssues','curriculum','academicYear','studentClasses','teacherProgram','teacherSession','availableTeacherSessions','teacherId', 'parentSchedule', 'weeklyTeachingMinutes', 'khmerTeacherSubjects') + $grid;
+        return compact('subjectSearch', 'subjectChoices', 'programs', 'timetableProgram', 'view', 'classes', 'teachers', 'rooms', 'selected', 'lessons', 'periods', 'breaks','roomIssues','curriculum','academicYear','studentClasses','teacherProgram','teacherSession','availableTeacherSessions','teacherId', 'parentSchedule', 'parentChildren', 'selectedChild', 'weeklyTeachingMinutes', 'khmerTeacherSubjects') + $grid;
     }
 
     public function index(Request $request)

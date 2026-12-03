@@ -34,35 +34,49 @@
     }
 
     const studentDashboard = calendar.closest('.student-dashboard');
-    const initialLessonDate = studentDashboard?.querySelector('[data-student-lessons]')?.dataset.date;
+    const initialLessons = studentDashboard?.querySelector('[data-student-lessons]');
+    const initialLessonDate = initialLessons?.dataset.date;
+    let lessonMarkup = initialLessons?.outerHTML;
     let selected = initialLessonDate ? new Date(initialLessonDate + 'T00:00:00Z') : today();
     let scheduleRequest;
     let lessonRequest;
 
-    function updateCurrentLesson() {
+    function updateLessonStatuses() {
         const panel = studentDashboard?.querySelector('[data-student-lessons]');
         if (!panel) return;
         const parts = clockParts();
         const isToday = panel.dataset.date === today(parts).toISOString().slice(0, 10);
         const time = parts.hour + ':' + parts.minute;
-        for (const row of panel.querySelectorAll('[data-lesson-start]')) {
+        const rows = [...panel.querySelectorAll('[data-lesson-start]')];
+        const next = isToday ? rows.reduce((earliest, row) => {
+            const start = row.dataset.lessonStart;
+            return start > time && row.querySelector('[data-next]') && (!earliest || start < earliest.dataset.lessonStart)
+                ? row : earliest;
+        }, null) : null;
+
+        for (const row of rows) {
             const current = isToday && row.dataset.lessonStart <= time && time < row.dataset.lessonEnd;
-            row.querySelector('[data-current-lesson]').hidden = !current;
+            const label = row.querySelector('[data-lesson-label]');
+            const status = current ? 'current' : row === next ? 'next' : isToday && time >= row.dataset.lessonEnd ? 'completed' : '';
+            const text = label.dataset[status] ?? '';
+            if (label.textContent !== text) label.textContent = text;
+            label.hidden = !text;
+            label.dataset.status = status;
             row.classList.toggle('sd-lesson-current', current);
         }
     }
 
-    async function loadStudentLessons(date) {
+    async function loadStudentLessons(date, {background = false} = {}) {
         const panel = studentDashboard?.querySelector('[data-student-lessons]');
-        if (!panel) return;
+        if (!panel || (background && lessonRequest)) return;
         lessonRequest?.abort();
         const content = panel.querySelector('[data-lesson-content]');
         const status = panel.querySelector('[data-lesson-status]');
-        if (panel.dataset.date === date) {
+        if (!background && panel.dataset.date === date) {
             content.hidden = false;
             status.hidden = true;
             panel.removeAttribute('aria-busy');
-            updateCurrentLesson();
+            updateLessonStatuses();
             return;
         }
 
@@ -70,10 +84,12 @@
         lessonRequest = request;
         const url = new URL(panel.dataset.scheduleUrl);
         url.searchParams.set('date', date);
-        panel.setAttribute('aria-busy', 'true');
-        content.hidden = true;
-        status.textContent = panel.dataset.loading;
-        status.hidden = false;
+        if (!background) {
+            panel.setAttribute('aria-busy', 'true');
+            content.hidden = true;
+            status.textContent = panel.dataset.loading;
+            status.hidden = false;
+        }
         try {
             const response = await fetch(url, {signal: request.signal, headers: {Accept: 'application/json'}});
             if (!response.ok || response.redirected) throw new Error('Lesson request failed');
@@ -83,13 +99,24 @@
             template.innerHTML = html;
             const lessons = template.content.querySelector('[data-student-lessons]');
             if (!lessons) throw new Error('Lesson panel missing');
-            panel.replaceWith(lessons);
-            updateCurrentLesson();
+            if (lessons.outerHTML !== lessonMarkup) {
+                lessonMarkup = lessons.outerHTML;
+                panel.replaceWith(lessons);
+            }
+            updateLessonStatuses();
         } catch {
-            if (!request.signal.aborted) {
+            if (!background && !request.signal.aborted) {
                 panel.removeAttribute('aria-busy');
                 status.textContent = panel.dataset.error;
             }
+        } finally {
+            if (lessonRequest === request) lessonRequest = undefined;
+        }
+    }
+
+    function refreshStudentLessons() {
+        if (!document.hidden) {
+            loadStudentLessons(selected.toISOString().slice(0, 10), {background: true});
         }
     }
 
@@ -260,8 +287,10 @@
     calendar.addEventListener('dashboard:refreshed', () => selectDay(selected));
     renderMonth();
     if (studentDashboard) {
-        window.setInterval(updateCurrentLesson, 1000);
-        document.addEventListener('visibilitychange', updateCurrentLesson);
+        window.setInterval(updateLessonStatuses, 1000);
+        window.setInterval(refreshStudentLessons, 15000);
+        document.addEventListener('visibilitychange', updateLessonStatuses);
+        document.addEventListener('visibilitychange', refreshStudentLessons);
     }
     calendar.querySelector('[data-calendar-layout]').hidden = false;
     calendar.querySelector('[data-calendar-controls]').hidden = false;

@@ -5,6 +5,7 @@ namespace App\Models;
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
@@ -59,9 +60,15 @@ class User extends Authenticatable
      */
     public function getProfilePhotoUrlAttribute(): string
     {
-        return $this->profile_photo_path
-            ? route('users.photo', $this)
-            : \App\Support\DefaultAvatar::url($this->role, $this->gender);
+        if ($this->profile_photo_path) {
+            return route('users.photo', $this);
+        }
+
+        $student = $this->role === 'student' ? $this->student : null;
+
+        return $student?->photo
+            ? route('students.photo', $student)
+            : \App\Support\DefaultAvatar::url($this->role, $student?->gender ?: $this->gender);
     }
 
     public function getAccountPhotoUrlAttribute(): string
@@ -70,13 +77,12 @@ class User extends Authenticatable
             return route('profile.photo');
         }
 
-        if ($this->role !== 'student') {
-            return $this->profile_photo_url;
-        }
+        return $this->profile_photo_url;
+    }
 
-        $student = Student::where('user_id', $this->id)->first();
-
-        return $student?->profile_photo_url ?? $this->profile_photo_url;
+    public function student(): HasOne
+    {
+        return $this->hasOne(Student::class);
     }
 
     public function ensureParentProfileNumber(): void

@@ -13,12 +13,25 @@
     </header>
     <ul class="dashboard-child-list">
         @foreach($dashboardChildren as $child)
+            @php
+                $attendanceStatus = $childAttendanceToday->get($child->id)?->status ?? 'unmarked';
+                $attendanceLabel = match ($attendanceStatus) {
+                    'present' => __('Present'),
+                    'absent' => __('Absent'),
+                    'excused' => __('Excused'),
+                    'late' => __('Late'),
+                    default => __('Not marked'),
+                };
+            @endphp
             <li>
                 <div class="dashboard-child-info">
-                    @include('school.partials.avatar', ['person' => $child])
+                    <span class="child-attendance-portrait" data-attendance="{{ $attendanceStatus }}">
+                        @include('school.partials.avatar', ['person' => $child])
+                    </span>
                     <div>
                         <a href="{{ route('students.family.show', $child) }}"><strong>{{ $child->name }}</strong></a>
                         <small>{{ $child->schoolClass?->label ?? __('No class recorded') }}</small>
+                        <small>{{ __('Today’s attendance: :status', ['status' => $attendanceLabel]) }}</small>
                     </div>
                 </div>
                 <nav aria-label="{{ __('Quick links for :name', ['name' => $child->name]) }}">

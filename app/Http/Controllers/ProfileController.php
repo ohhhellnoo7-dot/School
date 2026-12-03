@@ -72,6 +72,8 @@ class ProfileController extends Controller
             || ($user->role === 'teacher' && (
                 \App\Support\SchoolModules::subjects($viewer)->where('teacher_id', $user->id)->exists()
                 || \App\Models\SchoolClass::enrolledFor($viewer)->where('teacher_id', $user->id)->exists()
+                || ($viewer->role === 'student' && \App\Support\SchoolModules::query('announcements', $viewer)
+                    ->whereNotNull('school_class_id')->where('created_by', $user->id)->exists())
             ));
         abort_unless($visible, 403);
         $path = $user->profile_photo_path;
@@ -83,6 +85,21 @@ class ProfileController extends Controller
     public function studentPhoto(Request $request, \App\Models\Student $student)
     {
         \Illuminate\Support\Facades\Gate::authorize('view', $student);
+        abort_unless($student->photo && Storage::disk('public')->exists($student->photo), 404);
+
+        return Storage::disk('public')->response($student->photo, null, ['Cache-Control' => 'private, no-store']);
+    }
+
+    public function classmatePhoto(Request $request, \App\Models\Student $student)
+    {
+        $viewer = $request->user();
+        abort_unless($student->status === 'active' && $student->studyClasses()->enrolledFor($viewer)->exists(), 403);
+
+        $accountPhoto = $student->user?->profile_photo_path;
+        if ($accountPhoto && Storage::disk('local')->exists($accountPhoto)) {
+            return Storage::disk('local')->response($accountPhoto, null, ['Cache-Control' => 'private, no-store']);
+        }
+
         abort_unless($student->photo && Storage::disk('public')->exists($student->photo), 404);
 
         return Storage::disk('public')->response($student->photo, null, ['Cache-Control' => 'private, no-store']);

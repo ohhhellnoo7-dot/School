@@ -253,6 +253,9 @@ class SchoolModuleController extends Controller
         if ($module === 'parents') {
             $query->with(['children.attendances' => fn ($q) => $q->whereDate('date', $parentAttendanceDate)]);
         }
+        if ($module === 'users') {
+            $query->with('student');
+        }
         if (in_array($module, ['attendance', 'grades', 'fees'])) {
             $query->with('student.user');
         }

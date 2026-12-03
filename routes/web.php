@@ -36,7 +36,7 @@ Route::resource('/customers', CustomerController::class)->middleware(['auth', 'r
 
 Route::middleware('guest')->group(function () {
     Route::view('/login', 'school.auth.login')->name('login');
-    Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:6,1');
+    Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:login');
 });
 Route::middleware(['auth', 'role:administrator,teacher,student,parent', \App\Http\Middleware\StudentWorkspace::class])->group(function () {
     Route::get('/attendance-settings', [\App\Http\Controllers\AttendanceSessionSettingController::class, 'edit'])->middleware('role:administrator')->name('attendance-settings.edit');
@@ -95,6 +95,8 @@ Route::middleware(['auth', 'role:administrator,teacher,student,parent', \App\Htt
     Route::get('/dashboard/data', [DashboardController::class, 'data'])->name('dashboard.data');
     Route::get('/dashboard/teaching-schedule', [DashboardController::class, 'teachingSchedule'])->middleware('role:teacher')->name('dashboard.teaching-schedule');
     Route::get('/dashboard', DashboardController::class)->name('dashboard');
+    Route::get('/class-announcements/new/{schoolClass?}', [\App\Http\Controllers\ClassAnnouncementController::class, 'create'])->whereNumber('schoolClass')->middleware('role:teacher')->name('class-announcements.create');
+    Route::post('/class-announcements/{schoolClass}', [\App\Http\Controllers\ClassAnnouncementController::class, 'store'])->whereNumber('schoolClass')->middleware('role:teacher')->name('class-announcements.store');
     Route::put('/dashboard/class-attendance/{schedule}/{student}', [DashboardController::class, 'saveTeachingAttendance'])->whereNumber('schedule')->middleware('role:teacher')->name('dashboard.class-attendance.update');
     Route::post('/dashboard/salary-advance-requests', [\App\Http\Controllers\SchoolExpenseController::class, 'requestAdvance'])->middleware('role:teacher')->name('dashboard.advance-requests.store');
     Route::get('/dashboard/salary-advance-requests', [\App\Http\Controllers\SchoolExpenseController::class, 'advanceRequestHistory'])->middleware('role:teacher')->name('dashboard.advance-requests.history');
@@ -135,6 +137,7 @@ Route::middleware(['auth', 'role:administrator,teacher,student,parent', \App\Htt
     Route::post('/reports/expenses/advance-requests/{advanceRequest}/reject', [\App\Http\Controllers\SchoolExpenseController::class, 'rejectAdvanceRequest'])->middleware('role:administrator')->name('reports.expenses.advance-requests.reject');
     Route::get('/users/{user}/photo', [ProfileController::class, 'userPhoto'])->name('users.photo');
     Route::get('/students/{student}/photo', [ProfileController::class, 'studentPhoto'])->name('students.photo');
+    Route::get('/classmates/{student}/photo', [ProfileController::class, 'classmatePhoto'])->middleware('role:student')->name('classmates.photo');
     Route::post('/students/{student}/attendance', [StudentController::class, 'saveAttendance'])->middleware('role:administrator')->name('students.attendance.store');
     Route::post('/students/family/excuses', [\App\Http\Controllers\StudentExcuseController::class, 'store'])->name('students.excuses.store');
     Route::get('/students/excuses/report', [\App\Http\Controllers\StudentExcuseController::class, 'index'])->middleware('role:administrator')->name('students.excuses.index');

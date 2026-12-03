@@ -35,6 +35,7 @@
         @if($staffChildCount > 0)
             <a class="btn btn-outline-secondary mt-2" href="{{ route('finance.family-payment') }}"><i class="bi bi-person-vcard me-2" aria-hidden="true"></i>{{ __('Student payment') }}</a>
         @endif
+        <a class="btn btn-outline-secondary mt-2" href="{{ route('class-announcements.create') }}"><i class="bi bi-megaphone me-2" aria-hidden="true"></i>{{ __('Class announcement') }}</a>
     </div>
 </x-scholar-hero>
 <section class="student-attendance-hero teacher-dashboard-hero windy-only" aria-labelledby="teacher-dashboard-heading">
@@ -59,6 +60,7 @@
         @if($staffChildCount > 0)
             <a class="btn btn-light" href="{{ route('finance.family-payment') }}"><i class="bi bi-person-vcard me-2" aria-hidden="true"></i>{{ __('Student payment') }}</a>
         @endif
+        <a class="btn btn-light" href="{{ route('class-announcements.create') }}"><i class="bi bi-megaphone me-2" aria-hidden="true"></i>{{ __('Class announcement') }}</a>
     </div>
 </section>
 @else

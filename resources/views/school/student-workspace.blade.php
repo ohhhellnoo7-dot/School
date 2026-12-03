@@ -15,6 +15,8 @@
     @include('school.partials.student-dashboard')
 @elseif($section === 'classes')
     @include('school.partials.student-classes')
+@elseif($section === 'classmates')
+    @include('school.partials.student-classmates')
 @elseif($section === 'timetable')
     @include('school.partials.student-timetable')
 @elseif($section === 'attendance')

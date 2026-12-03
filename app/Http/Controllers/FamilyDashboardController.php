@@ -62,7 +62,7 @@ class FamilyDashboardController extends Controller
             })
             ->values();
         $showAllUpdates = $request->boolean('all_updates');
-        $updates = Announcement::whereIn('audience', ['all', 'parent'])
+        $updates = Announcement::whereNull('school_class_id')->whereIn('audience', ['all', 'parent'])
             ->whereDate('published_at', '<=', today())->latest('published_at')->orderByDesc('id');
         $announcements = $children->isEmpty() ? collect()
             : ($showAllUpdates ? $updates->paginate(10)->withQueryString() : $updates->limit(3)->get());

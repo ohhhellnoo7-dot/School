@@ -51,7 +51,9 @@
                 @endphp
                 <div class="family-child-group" id="family-child-{{ $child->id }}" data-family-child>
                 <article class="family-child">
-                    @include('school.partials.avatar', ['person' => $child, 'size' => 128])
+                    <span class="child-attendance-portrait" data-attendance="{{ $attendance?->status ?? 'unmarked' }}">
+                        @include('school.partials.avatar', ['person' => $child, 'size' => 128])
+                    </span>
                     <div class="family-child-identity">
                         <div class="family-child-name">
                             <h3>{{ $child->name }}</h3>

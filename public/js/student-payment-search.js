@@ -190,6 +190,7 @@
     async function record() {
         pending = true;
         submission.button.disabled = true;
+        delete dialog.dataset.paymentConfirmed;
         showState('loading', initialTitle, initialStatus);
         if (!dialog.open) dialog.showModal();
         const showResultAfter = performance.now() + 5000;
@@ -218,6 +219,10 @@
             clearTimeout(timeout);
             const remaining = showResultAfter - performance.now();
             if (remaining > 0) await new Promise(resolve => setTimeout(resolve, remaining));
+            if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+                dialog.dataset.paymentConfirmed = '';
+                await new Promise(resolve => setTimeout(resolve, 350));
+            }
             next = data.next;
             if (data.receipt) {
                 receipt.href = data.receipt;

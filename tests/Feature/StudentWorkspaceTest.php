@@ -93,6 +93,8 @@ class StudentWorkspaceTest extends TestCase
         $this->seed(\Database\Seeders\KhmerCurriculumSeeder::class);
         $account = User::factory()->create(['role' => 'student']);
         $class = SchoolClass::create(['name' => 'Grade 10', 'section' => 'A', 'program' => 'Khmer', 'session' => 'Morning']);
+        $teacher = User::factory()->create(['role' => 'teacher']);
+        $class->teacher()->associate($teacher)->save();
         Student::factory()->create(['user_id' => $account->id, 'school_class_id' => $class->id]);
         foreach ([
             ['Mathematics', 'MATH', null],
@@ -101,11 +103,11 @@ class StudentWorkspaceTest extends TestCase
             ['Biology', 'BIO', 60],
             ['Physics', 'INACTIVE-PHYSICS', 0],
         ] as [$name, $code, $minutes]) {
-            $class->subjects()->create(['name' => $name, 'code' => $code, 'required_weekly_minutes' => $minutes]);
+            $class->subjects()->create(['name' => $name, 'code' => $code, 'required_weekly_minutes' => $minutes, 'teacher_id' => $teacher->id]);
         }
 
         $this->actingAs($account)->get(route('dashboard', ['section' => 'classes']))->assertOk()
-            ->assertSee(['2 Subjects', 'Mathematics', 'Biology'])
+            ->assertSee(['2 Subjects', '1 Teacher', 'Mathematics', 'Biology'])
             ->assertDontSee(['DUPLICATE-MATH', 'EXTRA-SCIENCE', 'INACTIVE-PHYSICS']);
     }
 
@@ -116,7 +118,10 @@ class StudentWorkspaceTest extends TestCase
         $ownClass = SchoolClass::create(['name' => 'My cohort', 'section' => 'A', 'program' => 'English', 'session' => 'Morning']);
         $otherClass = SchoolClass::create(['name' => 'Private cohort', 'section' => 'B', 'program' => 'Khmer', 'session' => 'Afternoon']);
         $student = Student::factory()->create(['user_id' => $account->id, 'school_class_id' => $ownClass->id]);
-        $peer = Student::factory()->create(['name' => 'Private peer', 'school_class_id' => $ownClass->id]);
+        \Illuminate\Support\Facades\Storage::fake('public');
+        \Illuminate\Support\Facades\Storage::disk('public')->put('students/classmate.png', 'photo');
+        $peer = Student::factory()->create(['name' => 'Private peer', 'school_class_id' => $ownClass->id, 'photo' => 'students/classmate.png']);
+        $otherClassmate = Student::factory()->create(['school_class_id' => $otherClass->id]);
 
         foreach ([$ownClass, $otherClass] as $class) {
             $label = $class->name;
@@ -139,6 +144,7 @@ class StudentWorkspaceTest extends TestCase
 
         $this->actingAs($account)->get(route('dashboard'))->assertOk()
             ->assertSee(['My cohort', 'My cohort assignment', 'Student update', '100%', 'Quick actions', 'Search assignments'])
+            ->assertSee(['1 program', 'English', 'My cohort A · Morning', 'Building not assigned'])
             ->assertSee(['Cambodian calendar', 'momentkh-3.0.3.js', 'khmer-calendar.js'])
             ->assertDontSee(['Private cohort', 'Private staff update', 'Search students', 'Classroom availability']);
         foreach ([
@@ -155,7 +161,17 @@ class StudentWorkspaceTest extends TestCase
         }
         $this->get(route('dashboard', ['section' => 'attendance']))->assertSee('Late');
         $this->get(route('dashboard', ['section' => 'classes', 'class_session' => 'Morning']))->assertOk()
-            ->assertSee(['Enrolled Classes', '1 Subject', 'My cohort lesson'])->assertDontSee('Private cohort');
+            ->assertSee(['Enrolled Classes', '1 Subject', 'My cohort lesson', 'Classmates'])
+            ->assertDontSee($peer->name);
+        $this->get(route('dashboard', ['section' => 'classmates', 'class_session' => 'Morning']))->assertOk()
+            ->assertSee(['Back to My Classes', 'Total Classmates', 'All Programs', $peer->name, route('classmates.photo', $peer)])
+            ->assertDontSee(['Private cohort', $otherClassmate->name, $peer->email]);
+        $this->get(route('dashboard', ['section' => 'classmates', 'roster_program' => 'English', 'roster_class' => $ownClass->id, 'search' => 'private peer']))
+            ->assertOk()->assertSee($peer->name);
+        $this->get(route('dashboard', ['section' => 'classmates', 'search' => 'No matching student']))
+            ->assertOk()->assertSee('No classmates match your search.')->assertDontSee($peer->name);
+        $this->get(route('classmates.photo', $peer))->assertOk();
+        $this->get(route('classmates.photo', $otherClassmate))->assertForbidden();
         $this->get(route('dashboard', ['section' => 'classes', 'class_session' => 'Afternoon']))->assertOk()
             ->assertSee('You have no enrolled classes in this session.')->assertDontSee('Private cohort');
         $this->get(route('dashboard', ['section' => 'coursework', 'search' => 'Private cohort']))->assertOk()
@@ -178,13 +194,15 @@ class StudentWorkspaceTest extends TestCase
             $this->get(route($route))->assertForbidden();
         }
 
+        $room = \App\Models\Classroom::create(['room_number' => '101', 'name' => 'Room 101', 'building' => 'A']);
         foreach (['Friday' => 'My Friday lesson', 'Saturday' => 'My Saturday lesson'] as $day => $name) {
             $subject = $ownClass->subjects()->create(['name' => $name, 'code' => $day]);
-            Schedule::create(['subject_id' => $subject->id, 'day' => $day, 'starts_at' => '08:00', 'ends_at' => '09:00', 'room' => '101']);
+            Schedule::create(['subject_id' => $subject->id, 'classroom_id' => $room->id, 'day' => $day, 'starts_at' => '08:00', 'ends_at' => '09:00', 'room' => '101']);
         }
         $overview = $this->getJson(route('dashboard.data', ['date' => '2026-11-27']))->assertOk()->json('html');
         $this->assertStringContainsString('data-date="2026-11-27"', $overview);
         $this->assertStringContainsString('My Friday lesson', $overview);
+        $this->assertMatchesRegularExpression('/English\s+· My cohort A\s+· Building A/', $overview);
         $this->assertStringContainsString('data-lesson-start="08:00" data-lesson-end="09:00"', $overview);
         $this->assertStringNotContainsString('My cohort lesson', $overview);
         $this->assertStringNotContainsString('Private cohort lesson', $overview);

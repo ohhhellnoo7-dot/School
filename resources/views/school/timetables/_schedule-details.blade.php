@@ -22,6 +22,7 @@
             <div><dt><label for="parent-timetable-class">{{ __('Class') }}</label></dt><dd>
                 <form method="get" action="{{ route('timetables.index') }}" data-parent-cohort>
                     <input type="hidden" name="academic_year" value="{{ $academicYear }}">
+                    @if($selectedChild)<input type="hidden" name="child" value="{{ $selectedChild->id }}">@endif
                     <select class="form-select" id="parent-timetable-class" name="class">
                         @foreach($classes as $class)
                             <option value="{{ $class->id }}" @selected($class->id === $selected)>{{ $class->label }}</option>
