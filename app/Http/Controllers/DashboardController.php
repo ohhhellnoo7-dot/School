@@ -488,9 +488,12 @@ class DashboardController extends Controller
 
         abort_unless($request->user()->role === 'administrator', 403);
         $date = $request->validate(['date' => 'nullable|date'])['date'] ?? today()->toDateString();
-        $reportFilters = $request->validate(['academic_year' => ['nullable', 'regex:/^\d{4}-\d{4}$/']]);
+        $reportFilters = $request->validate([
+            'academic_year' => ['nullable', 'regex:/^\d{4}-\d{4}$/'],
+            'month' => ['nullable', 'date_format:Y-m'],
+        ]);
         $cashService = app(\App\Services\SchoolCashReport::class);
-        $cashMonth = Carbon::parse($date)->startOfMonth();
+        $cashMonth = Carbon::parse(isset($reportFilters['month']) ? $reportFilters['month'].'-01' : $date)->startOfMonth();
         $salaryPaid = $cashService->salaryPaidForMonth($cashMonth);
         $paydaySalaryTotals = $request->boolean('withdrawal') ? app(EmployeeSalaryController::class)->paydaySalaryTotals() : null;
         $pendingAdvanceCount = \App\Models\TeacherAdvanceRequest::pending()->count();
@@ -529,7 +532,7 @@ class DashboardController extends Controller
         $studentsByProgram = collect(['Khmer', 'Chinese', 'English', 'Japan'])->merge(\App\Models\Program::names())->unique()->mapWithKeys(fn ($program) => [$program => Student::where('status', 'active')->whereDate('enrollment_date', '<=', today())->whereHas('studyClasses', fn ($q) => $q->where('program', $program))->count()]);
 
         $availableBalances = collect(['USD', 'KHR'])->mapWithKeys(fn ($currency) => [$currency => $cashService->availableBalance($currency)]);
-        $cashReport = $cashService->month($date);
+        $cashReport = $cashService->month($cashMonth->toDateString());
         $dailyExpenses = \App\Models\SchoolExpense::with('recorder')->whereDate('spent_on', $date)->latest('id')->get();
         return view('school.reports', compact('classes', 'date', 'attendance', 'summary', 'studentsByProgram', 'reportDetails', 'reportYears', 'cashReport', 'dailyExpenses', 'pendingAdvanceCount', 'availableBalances', 'salaryPaid', 'paydaySalaryTotals'));
     }

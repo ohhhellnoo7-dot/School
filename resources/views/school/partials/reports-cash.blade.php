@@ -1,4 +1,3 @@
-<div data-expense-live="cash-{{ $currency }}">
 @php
 $cash = $cashReport['totals'][$currency] ?? ['receipts' => 0, 'refunds' => 0, 'expenses' => 0, 'remaining' => 0];
 $salaryOutflow = $currency === 'USD' ? $salaryPaid['total'] : 0;
@@ -6,7 +5,22 @@ $weekendOutflow = $currency === 'USD' ? $salaryPaid['weekend'] : 0;
 $moneyTakenOut = $cash['expenses'] + $salaryOutflow;
 $formatMoney = fn (int $cents) => ($cents < 0 ? '-' : '').($currency === 'USD' ? '$' : '').\App\Support\Money::display(abs($cents));
 @endphp
-<div class="reports-section-title"><h2><i class="bi bi-wallet2"></i> {{ $currency === 'USD' ? __('Cash activity') : __('Money remaining') }} &middot; {{ $cashReport['month']->format('F Y') }}</h2><span>All academic years &middot; {{ $currency }}</span></div>
+<div class="reports-section-title flex-wrap gap-2">
+    <h2 id="cash-activity-{{ $currency }}"><i class="bi bi-wallet2"></i> {{ $currency === 'USD' ? __('Cash activity') : __('Money remaining') }} &middot; {{ $cashReport['month']->format('F Y') }}</h2>
+    <span>All academic years &middot; {{ $currency }}</span>
+    @if($currency === 'USD')
+        <form method="get" action="{{ route('reports') }}#cash-activity-USD" class="d-flex flex-wrap align-items-center gap-2 d-print-none">
+            @foreach(request()->only(['academic_year', 'date', 'withdrawal']) as $filter => $value)
+                <input type="hidden" name="{{ $filter }}" value="{{ $value }}">
+            @endforeach
+            <label for="cash-report-month">{{ __('Report month') }}</label>
+            <input type="month" class="form-control form-control-sm w-auto" id="cash-report-month" name="month"
+                value="{{ $cashReport['month']->format('Y-m') }}" required onchange="this.form.requestSubmit()">
+            <button type="submit" class="btn btn-sm btn-outline-primary">{{ __('View') }}</button>
+        </form>
+    @endif
+</div>
+<div data-expense-live="cash-{{ $currency }}">
 <div class="reports-metrics reports-cash-metrics">
     <section class="reports-metric rose" id="reports-cash-{{ $currency }}">
         <span class="reports-metric-icon"><i class="bi bi-box-arrow-up-right" aria-hidden="true"></i></span>
@@ -22,7 +36,7 @@ $formatMoney = fn (int $cents) => ($cents < 0 ? '-' : '').($currency === 'USD' ?
                         <div class="d-flex flex-wrap gap-2 align-items-center">
                             <strong>{{ $formatMoney($paydaySalaryTotals['remaining']) }}</strong>
                             <a class="btn btn-sm btn-outline-primary" data-expense-live-hide-withdrawal
-                                href="{{ route('reports', request()->only(['date', 'academic_year'])) }}#reports-cash-USD"
+                                href="{{ route('reports', request()->only(['date', 'academic_year', 'month'])) }}#reports-cash-USD"
                                 aria-label="{{ __('Hide salary still to pay') }}">{{ __('Hide') }}</a>
                         </div>
                         <small>{{ __(':total payroll minus :paid paid', [
@@ -37,7 +51,7 @@ $formatMoney = fn (int $cents) => ($cents < 0 ? '-' : '').($currency === 'USD' ?
                 @if($currency === 'USD' && auth()->user()->role === 'administrator')
                     @if($paydaySalaryTotals === null)
                         @include('school.salaries._withdrawal-button', [
-                            'withdrawalUrl' => route('reports', request()->only(['date', 'academic_year']) + ['withdrawal' => 1]).'#reports-cash-USD',
+                            'withdrawalUrl' => route('reports', request()->only(['date', 'academic_year', 'month']) + ['withdrawal' => 1]).'#reports-cash-USD',
                         ])
                     @else
                         <a class="btn btn-sm btn-primary" data-expense-live-open-payroll href="{{ route('employee-salaries.index', ['withdrawal' => 1]) }}#payday-withdrawal">{{ __('Open payroll') }}</a>
@@ -58,7 +72,7 @@ $formatMoney = fn (int $cents) => ($cents < 0 ? '-' : '').($currency === 'USD' ?
                 @if($currency === 'USD')
                     <h3>{{ __('Salary paid to employees') }}</h3>
                     <strong>{{ $formatMoney($salaryOutflow + $salaryPaid['early']) }}</strong>
-                    <small>{{ __('Recorded payouts this month') }}</small>
+                    <small>{{ __('Total salary paid in :month', ['month' => $cashReport['month']->format('F Y')]) }}</small>
                 @else
                     <h3>{{ __('Money remaining') }}</h3>
                     <strong>{{ $formatMoney($cash['remaining']) }}</strong>
@@ -69,7 +83,7 @@ $formatMoney = fn (int $cents) => ($cents < 0 ? '-' : '').($currency === 'USD' ?
                 <div>
                     <h3>{{ __('Weekend salary paid') }}</h3>
                     <strong>${{ \App\Support\Money::display($weekendOutflow) }}</strong>
-                    <small>{{ __('Included in money taken out') }}</small>
+                    <small>{{ __('Included in total salary paid') }}</small>
                 </div>
             @endif
         </div>
