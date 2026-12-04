@@ -10,12 +10,13 @@
 @endphp
 @if($slip === 'salary')
     @php
-        $monthStart = app(\App\Services\EmployeeSalaryDeductions::class)->attendanceMonth($month);
-        $workingDays = $monthStart->diffInWeekdays($monthStart->copy()->addMonth());
+        $attendanceMonth = app(\App\Services\EmployeeSalaryDeductions::class)->attendanceMonth($month);
+        $salaryMonthStart = $month->copy()->startOfMonth();
+        $workingDays = $salaryMonthStart->diffInWeekdays($salaryMonthStart->copy()->addMonth());
     @endphp
-    @if(!$monthStart->isSameMonth($month))
+    @if(!$attendanceMonth->isSameMonth($month))
         <p class="small text-secondary mb-2">{{ __('Payday :payday. Base salary is based on scheduled weekly work hours. Attendance adjustments are from :attendanceMonth.', [
-            'payday' => $month->translatedFormat('j F Y'), 'attendanceMonth' => $monthStart->translatedFormat('F Y'),
+            'payday' => $month->translatedFormat('j F Y'), 'attendanceMonth' => $attendanceMonth->translatedFormat('F Y'),
         ]) }}</p>
     @endif
     <div class="table-responsive mb-3">

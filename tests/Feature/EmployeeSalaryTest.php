@@ -1104,7 +1104,15 @@ class EmployeeSalaryTest extends TestCase
             ->assertOk()
             ->assertViewHas('reports', fn ($reports) => $reports->first()['counts']->get('present') === 3
                 && $reports->first()['counts']->get('absent_partial') === 1)
-            ->assertSee('Sessions marked present');
+            ->assertSee('Sessions marked present')
+            ->assertSee('Attendance adjustments are from November 2026.')
+            ->assertSee('<td>23</td>', false);
+
+        $this->get(route('employee-salaries.teacher-reports', ['month' => '2027-01', 'report' => 'salary']), [
+            'X-Requested-With' => 'XMLHttpRequest',
+        ])->assertOk()
+            ->assertSee('Attendance adjustments are from December 2026.')
+            ->assertSee('<td>21</td>', false);
     }
 
     public function test_teacher_reports_filter_both_slips_by_name_program_and_session(): void
