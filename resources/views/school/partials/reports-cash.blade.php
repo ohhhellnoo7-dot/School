@@ -2,6 +2,7 @@
 $cash = $cashReport['totals'][$currency] ?? ['receipts' => 0, 'refunds' => 0, 'expenses' => 0, 'remaining' => 0];
 $salaryOutflow = $currency === 'USD' ? $salaryPaid['total'] : 0;
 $weekendOutflow = $currency === 'USD' ? $salaryPaid['weekend'] : 0;
+$totalSalaryPaid = $salaryOutflow + $salaryPaid['early'];
 $moneyTakenOut = $cash['expenses'] + $salaryOutflow;
 $formatMoney = fn (int $cents) => ($cents < 0 ? '-' : '').($currency === 'USD' ? '$' : '').\App\Support\Money::display(abs($cents));
 @endphp
@@ -71,19 +72,24 @@ $formatMoney = fn (int $cents) => ($cents < 0 ? '-' : '').($currency === 'USD' ?
             <div>
                 @if($currency === 'USD')
                     <h3>{{ __('Salary paid to employees') }}</h3>
-                    <strong>{{ $formatMoney($salaryOutflow + $salaryPaid['early']) }}</strong>
-                    <small>{{ __('Total salary paid in :month', ['month' => $cashReport['month']->format('F Y')]) }}</small>
+                    <strong>{{ $formatMoney($totalSalaryPaid - $weekendOutflow) }}</strong>
+                    <small>{{ __('Excludes weekend salary') }}</small>
                 @else
                     <h3>{{ __('Money remaining') }}</h3>
                     <strong>{{ $formatMoney($cash['remaining']) }}</strong>
                     <small>{{ __('Net receipts minus money taken out') }}</small>
                 @endif
             </div>
-            @if($weekendOutflow > 0)
+            @if($currency === 'USD')
                 <div>
                     <h3>{{ __('Weekend salary paid') }}</h3>
-                    <strong>${{ \App\Support\Money::display($weekendOutflow) }}</strong>
+                    <strong>{{ $formatMoney($weekendOutflow) }}</strong>
                     <small>{{ __('Included in total salary paid') }}</small>
+                </div>
+                <div>
+                    <h3>{{ __('Total salary paid') }}</h3>
+                    <strong>{{ $formatMoney($totalSalaryPaid) }}</strong>
+                    <small>{{ $cashReport['month']->format('F Y') }}</small>
                 </div>
             @endif
         </div>

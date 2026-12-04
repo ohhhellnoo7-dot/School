@@ -728,19 +728,19 @@ class EmployeeSalaryTest extends TestCase
         $this->get($weekday)->assertOk()->assertSee('$327.50 USD');
         $this->get($payroll)->assertOk()->assertSee('<td class="text-center text-nowrap">$27.50</td>', false);
         $this->get(route('reports', ['date' => '2026-11-28']))->assertOk()
-            ->assertSeeInOrder(['Money taken out', '$355.00', 'Salary paid to employees', '$355.00', 'Weekend salary paid', '$27.50']);
+            ->assertSeeInOrder(['Money taken out', '$355.00', 'Salary paid to employees', '$327.50', 'Weekend salary paid', '$27.50', 'Total salary paid', '$355.00']);
         $live = $this->getJson(route('reports', ['date' => '2026-11-28']), ['X-Expense-Live' => '1'])->assertOk()->json('html');
         $this->assertMatchesRegularExpression('/Weekend salary paid<\/h3>\s*<strong>\$27\.50<\/strong>/', $live);
 
         $this->travelTo(Carbon::parse('2026-12-04 12:00:00'));
         $this->get(route('reports'))->assertOk()
-            ->assertSeeInOrder(['Salary paid to employees', '$0.00', 'Total salary paid in December 2026']);
+            ->assertSeeInOrder(['Total salary paid', '$0.00', 'December 2026']);
         $november = route('reports', ['month' => '2026-11']);
         $this->get($november)->assertOk()
             ->assertSee('value="2026-11"', false)
-            ->assertSeeInOrder(['Salary paid to employees', '$355.00', 'Total salary paid in November 2026']);
+            ->assertSeeInOrder(['Total salary paid', '$355.00', 'November 2026']);
         $live = $this->getJson($november, ['X-Expense-Live' => '1'])->assertOk()->json('html');
-        $this->assertMatchesRegularExpression('/Salary paid to employees<\/h3>\s*<strong>\$355\.00<\/strong>/', $live);
+        $this->assertMatchesRegularExpression('/Total salary paid<\/h3>\s*<strong>\$355\.00<\/strong>/', $live);
     }
 
     public function test_weekend_pay_deducts_missed_sessions_and_past_unmarked_days(): void
