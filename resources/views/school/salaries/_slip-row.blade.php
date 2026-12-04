@@ -52,6 +52,7 @@
             @endforeach
         @endempty
         <td>{{ $workingDays }}</td>
+        <td>{{ $workedDays }}</td>
         @foreach(['present', 'late', 'absent_full', 'absent_partial', 'excused'] as $status)
             <td>{{ $counts->get($status, 0) }}</td>
         @endforeach

@@ -1096,6 +1096,9 @@ class EmployeeSalaryTest extends TestCase
             ['2026-11-24', 'Morning', 'present'],
             ['2026-11-24', 'Afternoon', 'present'],
             ['2026-11-24', 'Evening', 'present'],
+            ['2026-12-01', 'Morning', 'present'],
+            ['2026-12-01', 'Afternoon', 'present'],
+            ['2026-12-02', 'Morning', 'present'],
         ] as [$date, $session, $status]) {
             TeacherSessionAttendance::create(['teacher_id' => $teacher->id, 'date' => $date, 'session' => $session, 'status' => $status]);
         }
@@ -1103,10 +1106,11 @@ class EmployeeSalaryTest extends TestCase
         $this->actingAs($admin)->get(route('employee-salaries.teacher-reports', ['month' => '2026-12', 'report' => 'salary']))
             ->assertOk()
             ->assertViewHas('reports', fn ($reports) => $reports->first()['counts']->get('present') === 3
+                && $reports->first()['workedDays'] === 1
                 && $reports->first()['counts']->get('absent_partial') === 1)
             ->assertSee('Sessions marked present')
             ->assertSee('Attendance adjustments are from November 2026.')
-            ->assertSee('<td>23</td>', false);
+            ->assertSeeInOrder(['<td>23</td>', '<td>1</td>', '<td>3</td>'], false);
 
         $this->get(route('employee-salaries.teacher-reports', ['month' => '2027-01', 'report' => 'salary']), [
             'X-Requested-With' => 'XMLHttpRequest',

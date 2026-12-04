@@ -360,13 +360,21 @@ class EmployeeSalaryController extends Controller
                 : collect();
             $weekendDaysWorked = $weekendCounts->get('worked', 0);
             $weekdayMarks = array_map(fn ($records) => $records->reject(fn ($record) => $record->date->isWeekend()), $marks);
+            $workedDays = 0;
+            if (!$showWeekend && $filters['report'] !== 'leave') {
+                $through = today();
+                $salaryMonthMarks = array_map(fn ($records) => $records->get($id, collect())->filter(
+                    fn ($record) => $record->date->isSameMonth($month) && $record->date->isWeekday() && $record->date->lte($through),
+                ), [$daily, $sessions, $overrides]);
+                $workedDays = $deductions->slipCounts(...[...$salaryMonthMarks, $payment ?? $salaryProfile])->get('worked');
+            }
             $salary = $salaryProfile && !$payment ? $advanceService->apply($deductions->payroll(
                 $calculator->calculate($salaryProfile, $asOf, $salaryMinutes, $settledWeekend->has($id) ? collect() : $weekendPeriods->get($id), weekendMonth: $attendanceMonth), $attendanceProfile,
                 $daily->get($id, collect()), $sessions->get($id, collect()), $overrides->get($id, collect()), $month, $asOf, isset($legacy[$id]),
                 $coverage->get($id, 0),
             ), $advances->get($id, collect())) : null;
 
-            $report = compact('teacher', 'payment', 'salary') + [
+            $report = compact('teacher', 'payment', 'salary', 'workedDays') + [
                 'earlyPayout' => $earlyPayouts->get($id),
                 'earlyPayoutAwaiting' => $approvedEarlyRequests->has($id),
                 'counts' => $showWeekend
@@ -427,9 +435,15 @@ class EmployeeSalaryController extends Controller
         $counts = app(\App\Services\EmployeeSalaryDeductions::class)->counts($attendance->values(), $scans->flatten(1), $overrides->flatten(1));
 
         if ($slip) {
+            $workedDays = 0;
             if ($slip === 'salary') {
                 $deductions = app(EmployeeSalaryDeductions::class);
                 $marks = [$attendance->values(), $scans->flatten(1), $overrides->flatten(1)];
+                $through = today();
+                $salaryMonthMarks = array_map(fn ($records) => $records->filter(
+                    fn ($record) => $record->date->isWeekday() && $record->date->lte($through),
+                ), $marks);
+                $workedDays = $deductions->slipCounts(...[...$salaryMonthMarks, $payment ?? $salaryProfile])->get('worked');
                 if (!$source->isSameMonth($month)) {
                     $until = $source->copy()->addMonth()->toDateString();
                     $marks = array_map(fn ($model) => $model::where('teacher_id', $teacher->id)
@@ -440,7 +454,7 @@ class EmployeeSalaryController extends Controller
             }
             $requiredMonths = app(EmployeeAttendanceBonus::class)->requiredServiceMonths();
             $work = $this->reportWork($payment ?? $salaryProfile, $salaryMinutes, $calculator, $asOf, $requiredMonths);
-            $data = compact('slip', 'teacher', 'month', 'profile', 'salary', 'payment', 'counts', 'work');
+            $data = compact('slip', 'teacher', 'month', 'profile', 'salary', 'payment', 'counts', 'work', 'workedDays');
             if ($slip === 'salary') {
                 $advances = app(EmployeeSalaryAdvances::class);
                 $data['weekendWork'] = $this->reportWeekendWork($calculator->weekendWorkPeriods([$teacher->id])->get($teacher->id, collect()));

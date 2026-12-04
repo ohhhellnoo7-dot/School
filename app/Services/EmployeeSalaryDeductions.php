@@ -73,9 +73,13 @@ class EmployeeSalaryDeductions
             ->map(fn (Collection $statuses) => $this->slipStatus($statuses))
             ->filter()->countBy();
 
-        return $counts->put('present', $sessionsByDay->sum(
-            fn (Collection $statuses) => $statuses->filter(fn ($status) => $status === 'present')->count(),
-        ));
+        return $counts
+            ->put('present', $sessionsByDay->sum(
+                fn (Collection $statuses) => $statuses->filter(fn ($status) => $status === 'present')->count(),
+            ))
+            ->put('worked', $sessionsByDay->filter(
+                fn (Collection $statuses) => $statuses->contains('present') || $statuses->contains('late'),
+            )->count());
     }
 
     private function slipStatus(Collection $statuses): ?string

@@ -31,7 +31,7 @@
                 <colgroup><col class="payroll-strip-col-weekend" span="2"></colgroup>
             @endempty
             <colgroup>
-                <col class="payroll-strip-col-working-days">
+                <col class="payroll-strip-col-working-days" span="2">
                 <col class="payroll-strip-col-days" span="2">
                 <col class="payroll-strip-col-absence" span="2">
                 <col class="payroll-strip-col-days">
@@ -50,7 +50,7 @@
                     @empty($weekdayOnly)
                         <th scope="colgroup" colspan="2" title="{{ __('Current weekly schedule') }}">ការងារចុងសប្តាហ៍<br><small>វេន / ម៉ោង</small></th>
                     @endempty
-                    <th scope="colgroup" colspan="6">ចំនួនថ្ងៃ</th>
+                    <th scope="colgroup" colspan="7">ចំនួនថ្ងៃ</th>
                     <th scope="colgroup" colspan="5">ប្រាក់ខែ</th>
                     <th scope="colgroup" colspan="5">ប្រាក់កាត់</th>
                     <th scope="col" rowspan="2">ប្រាក់សរុប</th>
@@ -61,6 +61,7 @@
                         <th scope="col">ថ្ងៃអាទិត្យ</th>
                     @endempty
                     <th scope="col" title="Total working days (Monday–Friday)">ថ្ងៃធ្វើការ</th>
+                    <th scope="col" class="payroll-strip-wrap-heading" title="{{ __('Weekdays worked so far in :month', ['month' => $month->translatedFormat('F Y')]) }}">សរុបថ្ងៃ<br>បានធ្វើការ</th>
                     <th scope="col" title="{{ __('Sessions marked present') }}">វត្តមាន<br>តាមវេន</th>
                     <th scope="col" title="Late">មកយឺត</th>
                     <th scope="col" class="payroll-strip-wrap-heading" title="{{ __('Full-day absence') }}">អវត្តមាន<br>ពេញថ្ងៃ</th>
@@ -70,7 +71,7 @@
                     <th scope="col" title="Base salary based on scheduled teaching hours">ប្រាក់ខែ<br>តាមម៉ោង</th>
                     <th scope="col" title="Salary increase">ដំឡើង</th>
                     <th scope="col" class="payroll-strip-wrap-heading" title="Combined-class pay">ប្រាក់បង្រៀន<br>ថ្នាក់រួម</th>
-                    <th scope="col" class="payroll-strip-homeroom" title="Homeroom teacher allowance">Homeroom<br><small>Sessions / Pay</small></th>
+                    <th scope="col" class="payroll-strip-homeroom" title="ប្រាក់ឧបត្ថម្ភគ្រូប្រចាំថ្នាក់">គ្រូប្រចាំថ្នាក់<br><small>ចំនួនវេន / ប្រាក់ឧបត្ថម្ភ</small></th>
                     <th scope="col" title="Absence deduction">អវត្តមាន</th>
                     <th scope="col" title="Late deduction">មកយឺត</th>
                     <th scope="col" title="Excused deduction">មាន<wbr>ច្បាប់</th>
