@@ -10,7 +10,7 @@ $formatMoney = fn (int $cents) => ($cents < 0 ? '-' : '').($currency === 'USD' ?
     <span>All academic years &middot; {{ $currency }}</span>
     @if($currency === 'USD')
         <form method="get" action="{{ route('reports') }}#cash-activity-USD" class="d-flex flex-wrap align-items-center gap-2 d-print-none">
-            @foreach(request()->only(['academic_year', 'date', 'withdrawal']) as $filter => $value)
+            @foreach(request()->only(['academic_year', 'date']) as $filter => $value)
                 <input type="hidden" name="{{ $filter }}" value="{{ $value }}">
             @endforeach
             <label for="cash-report-month">{{ __('Report month') }}</label>
