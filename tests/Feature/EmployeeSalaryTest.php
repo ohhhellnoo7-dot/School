@@ -12,6 +12,65 @@ class EmployeeSalaryTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_individual_weekday_pay_accrues_before_payday_and_is_only_recorded_on_confirmation(): void
+    {
+        $this->travelTo(Carbon::parse('2026-12-02 12:00'));
+        $admin = User::factory()->create(['role' => 'administrator']);
+        $teacher = $this->employee();
+        $this->profile($teacher, $admin)->update(['service_started_on' => '2026-12-01', 'evening_sessions' => 0]);
+        $this->actingAs($admin)->put(route('employee-salaries.weekday-settings.update', $teacher), [
+            'type' => 'daily', 'daily_rate' => '20.00', 'daily_hours' => '8',
+            'days' => ['Tuesday', 'Wednesday', 'Thursday'], 'paid_leave' => 0, 'paid_holidays' => 0,
+        ])->assertRedirect()->assertSessionHasNoErrors();
+        foreach ([
+            ['2026-12-01', 'All', 'present'],
+            ['2026-12-02', 'Morning', 'late'],
+            ['2026-12-02', 'Afternoon', 'absent'],
+            ['2026-12-03', 'All', 'present'],
+        ] as [$date, $session, $status]) {
+            \App\Models\EmployeeSalaryAttendance::create(['teacher_id' => $teacher->id, 'date' => $date, 'session' => $session, 'status' => $status, 'recorded_by' => $admin->id]);
+        }
+        $this->get(route('employee-salaries.show', ['teacher' => $teacher, 'month' => '2026-12']))
+            ->assertOk()->assertViewHas('accrued', fn ($accrued) => $accrued['cents'] === 3000);
+        $this->assertDatabaseCount('employee_salary_payments', 0);
+
+        $this->travelTo(Carbon::parse('2027-01-01 08:00'));
+        $this->get(route('employee-salaries.index', ['month' => '2027-01', 'withdrawal' => 1]))
+            ->assertOk()->assertViewHas('rows', fn ($rows) => $rows->first()['salary']['total_cents'] === 4900);
+        $this->assertDatabaseCount('employee_salary_payments', 0);
+        $this->post(route('employee-salaries.payday', $teacher), [
+            'month' => '2027-01', 'paid_on' => '2027-01-01', 'confirm' => 1, 'expected_total_cents' => 4900,
+        ])->assertRedirect()->assertSessionHasNoErrors();
+        $this->put(route('employee-salaries.weekday-settings.update', $teacher), [
+            'type' => 'daily', 'daily_rate' => '40.00', 'daily_hours' => '8',
+            'days' => ['Tuesday', 'Wednesday', 'Thursday'], 'paid_leave' => 0, 'paid_holidays' => 0,
+        ])->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('employee_salary_payments', ['teacher_id' => $teacher->id, 'base_cents' => 5000, 'total_cents' => 4900]);
+    }
+
+    public function test_individual_hourly_pay_uses_scheduled_teaching_time_for_verified_sessions(): void
+    {
+        $this->travelTo(Carbon::parse('2026-12-04 12:00'));
+        $admin = User::factory()->create(['role' => 'administrator']);
+        $teacher = $this->employee();
+        $profile = $this->profile($teacher, $admin);
+        $class = \App\Models\SchoolClass::create(['name' => 'Grade 1', 'section' => 'A', 'program' => 'Khmer', 'session' => 'Morning']);
+        \Illuminate\Support\Facades\DB::table('schedules')->insert([
+            'teacher_id' => $teacher->id, 'school_class_id' => $class->id, 'entry_type' => 'academic', 'day' => 'Tuesday',
+            'starts_at' => '08:00', 'ends_at' => '09:30', 'room' => 'A1',
+        ]);
+        $this->actingAs($admin)->put(route('employee-salaries.weekday-settings.update', $teacher), [
+            'type' => 'hourly', 'hourly_rate' => '8.00', 'daily_hours' => '4',
+            'days' => ['Tuesday'], 'paid_leave' => 0, 'paid_holidays' => 0,
+        ])->assertRedirect()->assertSessionHasNoErrors();
+        TeacherSessionAttendance::create([
+            'teacher_id' => $teacher->id, 'date' => '2026-12-01', 'session' => 'Morning', 'status' => 'present',
+            'scanned_at' => '2026-12-01 08:00:00', 'checked_out_at' => '2026-12-01 08:15:00',
+        ]);
+        $earnings = app(\App\Services\TeacherWeekdaySalary::class)->earnings($profile, Carbon::parse('2026-12-01'), today());
+        $this->assertSame(1200, $earnings['cents']);
+    }
+
     public function test_first_day_withdrawal_counts_completed_month_and_pay_moves_the_monthly_status(): void
     {
         $this->travelTo(Carbon::parse('2028-02-29 12:00'));

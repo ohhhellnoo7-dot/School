@@ -10,6 +10,7 @@ use App\Services\EmployeeSalaryCalculator;
 use App\Services\EmployeeSalaryAdvances;
 use App\Services\EmployeeSalaryDeductions;
 use App\Services\EmployeeSalaryRates;
+use App\Services\TeacherWeekdaySalary;
 use App\Services\{TeacherLeaveReport, TeacherManagementService, TeacherSessionStops};
 use App\Support\AttendanceSession;
 use App\Support\Money;
@@ -235,18 +236,20 @@ class EmployeeSalaryController extends Controller
             if ($weekendHours > 0) $weeklyHours = $teaching::workingMinutes($periods) / 60;
             $calculation = ! $payment && $profile ? $calculator->calculate($profile, $asOf, $assignedMinutes, $settledWeekend->has($teacher->id) ? collect() : $periods, $weekendSettings, $weekendMonth) : null;
 
+            $salary = $payment ? $payment->only(['base_cents', 'raise_cents', 'total_cents', 'deduction_cents', 'combined_class_cents', 'weekend_cents', 'homeroom_cents']) : ($profile ? $advanceService->apply($deductions->payroll(
+                $calculation, $attendanceProfile, $attendance->get($teacher->id, collect()),
+                $scans->get($teacher->id, collect()), $overrides->get($teacher->id, collect()), $month, $asOf, isset($legacy[$teacher->id]),
+                $coverage->get($teacher->id, 0),
+            ), $advances->get($teacher->id, collect())) : null);
+
             return ['teacher' => $teacher, 'profile' => $profile, 'payment' => $payment,
-                'paid_early' => $earlyPayments->has($teacher->id),
+                'paid_early' => $earlyPayments->has($teacher->id) && !isset($salary['weekday_earnings_cents']),
                 'weekly_hours' => $assignedMinutes / 60,
                 'weekly_work_hours' => $weeklyHours,
                 'weekend_work_hours' => $weekendHours,
-                'full_salary_cents' => $payment ? $calculator->fullSalaryCents($payment) : ($calculation['full_salary_cents'] ?? null),
+                'full_salary_cents' => $payment ? $calculator->fullSalaryCents($payment) : ($salary['full_salary_cents'] ?? null),
                 'weekly_limit' => $weeklyHours ?? ($weeklyLimits->get($teacher->id) ?? $teaching->defaultLimit($teacher->program)) / 60,
-                'salary' => $payment ? $payment->only(['base_cents', 'raise_cents', 'total_cents', 'deduction_cents', 'combined_class_cents', 'weekend_cents', 'homeroom_cents']) : ($profile ? $advanceService->apply($deductions->payroll(
-                    $calculation, $attendanceProfile, $attendance->get($teacher->id, collect()),
-                    $scans->get($teacher->id, collect()), $overrides->get($teacher->id, collect()), $month, $asOf, isset($legacy[$teacher->id]),
-                    $coverage->get($teacher->id, 0),
-                ), $advances->get($teacher->id, collect())) : null),
+                'salary' => $salary,
                 'attendance' => $deductions->counts(...array_map(
                     fn ($records) => $records->get($teacher->id, collect())->filter(fn ($record) => $record->date->isSameMonth($month)),
                     [$attendance, $scans, $overrides],
@@ -479,7 +482,11 @@ class EmployeeSalaryController extends Controller
             : app(CombinedClassPay::class)->unpaid([$teacher->id], $month))
             ->orderBy('date')->orderBy('starts_at')->get();
 
-        return view('school.salaries.show', compact('teacher', 'month', 'profile', 'salary', 'payment', 'history', 'attendance', 'scans', 'asOf', 'overrides', 'counts', 'coverageStudies'));
+        $weekdaySalary = app(TeacherWeekdaySalary::class);
+        $weekdaySettings = $weekdaySalary->settings($teacher->id, today());
+        $accrued = $salaryProfile ? $weekdaySalary->earnings($salaryProfile, $month, today()) : null;
+
+        return view('school.salaries.show', compact('teacher', 'month', 'profile', 'salary', 'payment', 'history', 'attendance', 'scans', 'asOf', 'overrides', 'counts', 'coverageStudies', 'weekdaySettings', 'accrued'));
     }
 
     private function reportWeekendWork(Collection $periods): Collection
@@ -588,6 +595,47 @@ class EmployeeSalaryController extends Controller
         return back()->with('success', 'Salary settings saved. Previously recorded salary payments are unchanged.');
     }
 
+    public function updateWeekdaySalary(Request $request, User $teacher)
+    {
+        $this->teacher($teacher);
+        $data = $request->validate([
+            'type' => ['required', Rule::in(['monthly', 'daily', 'hourly'])],
+            'monthly_rate' => ['required_if:type,monthly', 'nullable', 'numeric', 'decimal:0,2', 'min:0', 'max:100000'],
+            'daily_rate' => ['required_if:type,daily', 'nullable', 'numeric', 'decimal:0,2', 'min:0', 'max:100000'],
+            'hourly_rate' => ['required_if:type,hourly', 'nullable', 'numeric', 'decimal:0,2', 'min:0', 'max:100000'],
+            'daily_hours' => ['required', 'numeric', 'decimal:0,2', 'gt:0', 'max:24'],
+            'days' => ['required', 'array', 'min:1', 'max:5'],
+            'days.*' => ['required', 'distinct', Rule::in(TeacherWeekdaySalary::DAYS)],
+            'paid_leave' => ['required', 'boolean'],
+            'paid_holidays' => ['required', 'boolean'],
+        ]);
+        DB::transaction(function () use ($teacher, $data) {
+            User::whereKey($teacher->id)->lockForUpdate()->firstOrFail();
+            $profile = EmployeeSalaryProfile::where('teacher_id', $teacher->id)->lockForUpdate()->first();
+            if (!$profile) {
+                throw ValidationException::withMessages(['type' => __('Save the work sessions and service start date first.')]);
+            }
+            DB::table('teacher_weekday_salary_settings')->upsert([[
+                'teacher_id' => $teacher->id,
+                'effective_month' => today()->startOfMonth()->toDateString(),
+                'type' => $data['type'],
+                'monthly_cents' => isset($data['monthly_rate']) ? Money::cents($data['monthly_rate']) : null,
+                'daily_cents' => isset($data['daily_rate']) ? Money::cents($data['daily_rate']) : null,
+                'hourly_cents' => isset($data['hourly_rate']) ? Money::cents($data['hourly_rate']) : null,
+                'daily_minutes' => max(1, (int) round($data['daily_hours'] * 60)),
+                'day_sessions' => $profile->day_sessions,
+                'evening_sessions' => $profile->evening_sessions,
+                'single_day_session' => app(EmployeeSalaryCalculator::class)->singleDaySession($teacher->id),
+                'service_started_on' => $profile->service_started_on->toDateString(),
+                'days' => json_encode($data['days'], JSON_THROW_ON_ERROR),
+                'paid_leave' => $data['paid_leave'],
+                'paid_holidays' => $data['paid_holidays'],
+            ]], ['teacher_id', 'effective_month']);
+        });
+
+        return back()->with('success', __('Weekday salary settings saved for this earning month.'));
+    }
+
     public function pay(Request $request, User $teacher, EmployeeSalaryCalculator $calculator)
     {
         $this->teacher($teacher);
@@ -602,6 +650,7 @@ class EmployeeSalaryController extends Controller
         DB::transaction(function () use ($teacher, $calculator, $request, $data, $month) {
             User::whereKey($teacher->id)->lockForUpdate()->firstOrFail();
             if ($request->routeIs('employee-salaries.payday')
+                && !app(TeacherWeekdaySalary::class)->settings($teacher->id, app(EmployeeSalaryDeductions::class)->attendanceMonth($month))
                 && app(EmployeeSalaryAdvances::class)->earlyPaymentsForPayroll($month)->has($teacher->id)) {
                 throw ValidationException::withMessages(['salary' => __('Early salary has already been paid for this month.')]);
             }

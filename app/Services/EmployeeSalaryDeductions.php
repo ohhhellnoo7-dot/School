@@ -34,16 +34,40 @@ class EmployeeSalaryDeductions
             return $withAllowances($salary + ['gross_cents' => $salary['total_cents'], 'deduction_cents' => 0, 'deduction_details' => []]);
         }
         $month = $this->attendanceMonth($salaryMonth);
+        $earnings = app(TeacherWeekdaySalary::class)->earnings($profile, $month, $asOf);
+        if ($earnings !== null) {
+            $weekdayBase = $attendanceAlreadyCharged ? 0 : $earnings['cents'];
+            $difference = $weekdayBase - ($salary['base_cents'] - $salary['weekend_cents']);
+            $salary['base_cents'] += $difference;
+            $salary['total_cents'] += $difference;
+            $salary['full_salary_cents'] = $earnings['full_cents'] + $salary['weekend_cents'];
+            $salary['weekday_earnings_cents'] = $weekdayBase;
+        }
         $marks = fn (Collection $records) => ! $attendanceAlreadyCharged
-            ? $records->filter(fn ($record) => $record->date->isSameMonth($month))
+            ? $records->filter(fn ($record) => $record->date->isSameMonth($month)
+                && ($earnings === null || $record->date->isWeekend()))
             : collect();
-
-        return $withAllowances(
-            $this->apply(
-                $salary, $profile, $marks($daily), $marks($scans), $marks($overrides),
-                $month->copy()->endOfMonth()->min($asOf), $attendanceAlreadyCharged ? null : $month,
-            ),
+        $salary = $this->apply(
+            $salary, $profile, $marks($daily), $marks($scans), $marks($overrides),
+            $month->copy()->endOfMonth()->min($asOf), $attendanceAlreadyCharged ? null : $month,
         );
+        if ($earnings !== null && !$attendanceAlreadyCharged) {
+            $lateRate = app(EmployeeSalaryRates::class)->amounts()['late'];
+            $available = $earnings['cents'];
+            foreach ($earnings['late_dates'] as $date) {
+                $amount = min($lateRate, $available);
+                if ($amount === 0) {
+                    break;
+                }
+                $available -= $amount;
+                $salary['deduction_cents'] += $amount;
+                $salary['deduction_details'][] = ['date' => $date, 'statuses' => ['late'],
+                    'absence_cents' => 0, 'late_cents' => $amount, 'excused_cents' => 0, 'total_cents' => $amount];
+            }
+            $salary['total_cents'] = max(0, $salary['gross_cents'] - $salary['deduction_cents']);
+        }
+
+        return $withAllowances($salary);
     }
 
     public function counts(Collection $daily, Collection $scans, Collection $overrides): Collection

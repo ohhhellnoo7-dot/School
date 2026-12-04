@@ -123,6 +123,7 @@ Route::middleware(['auth', 'role:administrator,teacher,student,parent', \App\Htt
         Route::post('/{teacher}/attendance', [\App\Http\Controllers\EmployeeSalaryController::class, 'saveAttendance'])->whereNumber('teacher')->name('attendance.store');
         Route::get('/{teacher}', [\App\Http\Controllers\EmployeeSalaryController::class, 'show'])->whereNumber('teacher')->name('show');
         Route::put('/{teacher}', [\App\Http\Controllers\EmployeeSalaryController::class, 'update'])->whereNumber('teacher')->name('update');
+        Route::put('/{teacher}/weekday-settings', [\App\Http\Controllers\EmployeeSalaryController::class, 'updateWeekdaySalary'])->whereNumber('teacher')->name('weekday-settings.update');
         Route::put('/leave-bonus-eligibility', [\App\Http\Controllers\EmployeeSalaryController::class, 'updateLeaveBonusEligibility'])->name('leave-bonus-eligibility.update');
         Route::post('/{teacher}/payments', [\App\Http\Controllers\EmployeeSalaryController::class, 'pay'])->whereNumber('teacher')->name('pay');
         Route::post('/{teacher}/payday', [\App\Http\Controllers\EmployeeSalaryController::class, 'pay'])->whereNumber('teacher')->name('payday');

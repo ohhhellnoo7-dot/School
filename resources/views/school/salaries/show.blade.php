@@ -15,6 +15,9 @@
 @endif
 <div class="salary-summary-grid">
     <div class="panel salary-metric"><span>Base monthly salary</span><strong>{{ $displaySalary ? '$'.\App\Support\Money::decimal($displaySalary['base_cents']) : 'Not set' }}</strong></div>
+    @if($accrued !== null)
+        <div class="panel salary-metric"><span>{{ __('Weekday earnings for :month', ['month' => $month->translatedFormat('F Y')]) }}</span><strong>${{ \App\Support\Money::decimal($accrued['cents']) }}</strong><small>{{ __('Before payroll adjustments · Payday :date', ['date' => $month->copy()->addMonth()->translatedFormat('j F Y')]) }}</small></div>
+    @endif
     <div class="panel salary-metric"><span>Salary increase</span><strong>{{ $displaySalary ? '+$'.\App\Support\Money::decimal($displaySalary['raise_cents']) : '—' }}</strong><small>$5 every 3 completed months</small></div>
     <div class="panel salary-metric"><span>{{ __('Combined-class pay') }}</span><strong>{{ $displaySalary ? '+$'.\App\Support\Money::decimal($displaySalary['combined_class_cents']) : '—' }}</strong></div>
     @if($displaySalary['homeroom_cents'] ?? 0)
@@ -33,6 +36,9 @@
             @if($salary)<p class="small text-secondary">Next salary increase: <strong>{{ $salary['next_raise_on']->format('d M Y') }}</strong></p>@endif
             <button class="btn btn-primary">Save salary settings</button>
         </form>
+        @if($profile)
+            @include('school.salaries._weekday-settings')
+        @endif
     </section>
     <section class="panel p-4"><div class="salary-section-title"><i class="bi bi-wallet2" aria-hidden="true"></i><h2>Salary payment</h2></div>
         @if($payment)<div class="salary-paid"><i class="bi bi-check-circle" aria-hidden="true"></i><h3>Salary recorded as paid</h3><p>${{ \App\Support\Money::decimal($payment->total_cents) }} · {{ $payment->paid_on->format('d F Y') }}</p><p>{{ $payment->reference ?: 'No payment reference' }}</p></div>

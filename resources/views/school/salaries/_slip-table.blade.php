@@ -15,7 +15,7 @@
         $workingDays = $salaryMonthStart->diffInWeekdays($salaryMonthStart->copy()->addMonth());
     @endphp
     @if(!$attendanceMonth->isSameMonth($month))
-        <p class="small text-secondary mb-2">{{ __('Payday :payday. Base salary is based on scheduled weekly work hours. Attendance adjustments are from :attendanceMonth.', [
+        <p class="small text-secondary mb-2">{{ __('Payday :payday. Attendance adjustments are from :attendanceMonth.', [
             'payday' => $month->translatedFormat('j F Y'), 'attendanceMonth' => $attendanceMonth->translatedFormat('F Y'),
         ]) }}</p>
     @endif

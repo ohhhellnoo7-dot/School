@@ -38,8 +38,13 @@ class EmployeeSalaryAdvances
         );
         $weekendMonth = app(EmployeeSalaryDeductions::class)->attendanceMonth($month);
         $weekendPaid = $calculator->settledTransitionWeekend($month, [$employeeId])->has($employeeId);
-        $salary = $profile ? $calculator->calculate($profile, $month, $minutes,
-            $weekendPaid ? collect() : null, weekendMonth: $weekendMonth)['base_cents'] : 0;
+        $salary = 0;
+        if ($profile) {
+            $calculation = $calculator->calculate($profile, $month, $minutes,
+                $weekendPaid ? collect() : null, weekendMonth: $weekendMonth);
+            $earnings = app(TeacherWeekdaySalary::class)->earnings($profile, $weekendMonth, today());
+            $salary = $earnings === null ? $calculation['base_cents'] : $earnings['cents'];
+        }
         $committed = TeacherAdvanceRequest::where('teacher_id', $employeeId)->whereDate('salary_month', $month)
             ->whereNull('cancelled_at')->whereNull('rejected_at')
             ->when($approvingId, fn ($query) => $query->where('id', '!=', $approvingId)->whereNotNull('approved_at'))

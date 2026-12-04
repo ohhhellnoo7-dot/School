@@ -11,10 +11,14 @@
     $earlyPayout ??= null;
     $earlySalary = $earlyPayout || ($earlyPayoutAwaiting ?? false);
     $fullSalary = $work['fullSalaryCents'] ?? null;
+    $hasCalculatedWeekdayPay = isset($salary['weekday_earnings_cents']);
+    if ($hasCalculatedWeekdayPay) {
+        $fullSalary = $salary['full_salary_cents'];
+    }
     $baseSalary = $displaySalary['base_cents'] ?? null;
     $netSalary = $displaySalary['total_cents'] ?? null;
     if ($slip === 'salary' && !empty($weekdayOnly)) {
-        $fullSalary = $weekendCents === null ? null : ($payment ? $fullSalary - $weekendCents : $fullSalary);
+        $fullSalary = $weekendCents === null ? null : ($payment || $hasCalculatedWeekdayPay ? $fullSalary - $weekendCents : $fullSalary);
         $baseSalary = $weekendCents === null ? null : $baseSalary - $weekendCents;
         $weekendNet = \App\Services\EmployeeSalaryDeductions::weekendNet($weekendCents, $netSalary, $deductions);
         $netSalary = $weekendNet === null ? null : $netSalary - $weekendNet;
