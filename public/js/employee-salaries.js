@@ -188,7 +188,6 @@ document.querySelectorAll('#salary-calculator').forEach((dialog) => {
     const estimates = Object.fromEntries(
         [...dialog.querySelectorAll('[data-estimate]')].map((element) => [element.dataset.estimate, element])
     );
-    const defaultDays = Number(dialog.dataset.defaultDays);
     const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
     const formatDays = (days) => days === 1 ? '1 day' : `${days} days`;
 
@@ -198,20 +197,19 @@ document.querySelectorAll('#salary-calculator').forEach((dialog) => {
             const min = Number(slider.min);
             const progress = 100 * (selected - min) / (Number(slider.max) - min);
             slider.closest('.salary-slider').style.setProperty('--slider-progress', `${progress}%`);
-            dialog.querySelector(`[data-hours="${slider.name}"]`).textContent = slider.name === 'days' ? formatDays(selected) : `${selected} h/week`;
+            dialog.querySelector(`[data-hours="${slider.name}"]`).textContent = slider.name === 'days' ? formatDays(selected) : `${selected} h/day`;
             return [slider.name, selected];
         }));
-        const pay = (name, hours) => {
-            const { monthlyCents, sessionHours } = form.elements[name].dataset;
-            return hours * monthlyCents * days / (sessionHours * defaultDays * 100);
-        };
+        const pay = (name, hours) => hours * Number(form.elements[name].dataset.hourlyCents) / 100;
         const daytimePay = pay('morning', morning) + pay('afternoon', afternoon);
         const eveningPay = pay('evening', evening);
+        const dailyPay = daytimePay + eveningPay;
         estimates.daytime.textContent = usd.format(daytimePay);
         estimates.evening.textContent = usd.format(eveningPay);
-        estimates.hours.textContent = `${morning + afternoon + evening} h/week`;
+        estimates.hours.textContent = `${morning + afternoon + evening} h/day`;
+        estimates.daily.textContent = usd.format(dailyPay);
         estimates['formula-days'].textContent = formatDays(days);
-        estimates.total.value = usd.format(daytimePay + eveningPay);
+        estimates.total.value = usd.format(dailyPay * days);
     };
 
     document.querySelector('[data-open-salary-calculator]').addEventListener('click', () => {

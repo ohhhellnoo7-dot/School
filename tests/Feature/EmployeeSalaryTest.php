@@ -454,7 +454,7 @@ class EmployeeSalaryTest extends TestCase
             ->assertRedirect($payroll)->assertSessionHasErrorsIn('salaryRates', 'rates.late');
         $this->get($payroll)->assertOk()->assertSee('data-reopen', false);
         $this->from($payroll)->put($update, ['rates' => $rates])->assertRedirect($payroll)->assertSessionHasNoErrors();
-        $this->get($payroll)->assertOk()->assertSee('data-monthly-cents="13500"', false);
+        $this->get($payroll)->assertOk()->assertSee('data-hourly-cents="135"', false);
         $this->get($reports)->assertOk()->assertSee(['$315.00 USD', '$280.00 USD', '$251.00 USD']);
 
         $this->post(route('employee-salaries.pay', $teacher), [

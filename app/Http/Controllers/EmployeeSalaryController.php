@@ -333,8 +333,9 @@ class EmployeeSalaryController extends Controller
         $coverage = app(CombinedClassPay::class)->totals($ids, $month);
         $weekendPeriods = $calculator->weekendWorkPeriods($ids);
         $showWeekend = $filters['report'] === 'weekend';
+        $showWeekday = !$showWeekend && $filters['report'] !== 'leave';
         $settledWeekend = $calculator->settledTransitionWeekend($month, $ids);
-        $reports = $teachers->getCollection()->map(function (User $teacher) use ($month, $asOf, $profiles, $payments, $daily, $sessions, $overrides, $minutes, $calculator, $deductions, $bonus, $showLeave, $bonusTimetables, $bonusPayments, $closedDates, $stops, $stopHistory, $leave, $requiredMonths, $advanceService, $advances, $legacy, $earlyPayouts, $approvedEarlyRequests, $coverage, $weekendPeriods, $showWeekend, $settledWeekend) {
+        $reports = $teachers->getCollection()->map(function (User $teacher) use ($month, $asOf, $profiles, $payments, $daily, $sessions, $overrides, $minutes, $calculator, $deductions, $bonus, $showLeave, $bonusTimetables, $bonusPayments, $closedDates, $stops, $stopHistory, $leave, $requiredMonths, $advanceService, $advances, $legacy, $earlyPayouts, $approvedEarlyRequests, $coverage, $weekendPeriods, $showWeekend, $showWeekday, $settledWeekend) {
             $id = $teacher->id;
             $profile = $profiles->get($id);
             $payment = $payments->get($id);
@@ -361,7 +362,7 @@ class EmployeeSalaryController extends Controller
             $weekendDaysWorked = $weekendCounts->get('worked', 0);
             $weekdayMarks = array_map(fn ($records) => $records->reject(fn ($record) => $record->date->isWeekend()), $marks);
             $workedDays = 0;
-            if (!$showWeekend && $filters['report'] !== 'leave') {
+            if ($showWeekday) {
                 $through = today();
                 $salaryMonthMarks = array_map(fn ($records) => $records->get($id, collect())->filter(
                     fn ($record) => $record->date->isSameMonth($month) && $record->date->isWeekday() && $record->date->lte($through),
