@@ -73,7 +73,9 @@ class SchoolFinanceTest extends TestCase
         $this->get($url)->assertOk()->assertSee(['Payment Recorded', 'Paid in Full', 'Open invoice', 'View receipt', '65.00']);
         $this->get($countdown)->assertOk()
             ->assertSeeInOrder(['Amara Student', '10 Feb 2026', '29 days', 'Amara Student', '29 days', 'Som Amara', 'No recorded coverage'])
-            ->assertSee('text-bg-success');
+            ->assertSee(['text-bg-success', 'Next Due: 10 Feb 2026', 'All Statuses']);
+        $this->get(route('finance.payment-countdown', ['status' => 'unrecorded']))
+            ->assertOk()->assertSee('Som Amara')->assertDontSee('Amara Student');
         foreach (['Amara Student', $student->student_number] as $search) {
             $this->get(route('finance.payment-countdown', ['search' => $search, 'program' => 'English', 'session' => 'Morning']))
                 ->assertOk()->assertViewHas('programs', fn ($rows) => $rows->count() === 1
@@ -130,6 +132,12 @@ class SchoolFinanceTest extends TestCase
             ->assertRedirect($url)->assertSessionHasNoErrors();
         $this->assertDatabaseCount('invoice_periods', 15);
         $this->assertDatabaseCount('fee_payments', 5);
+        $rowOrder = fn ($rows) => $rows->pluck('program')->all();
+        $this->get($countdown)->assertOk()
+            ->assertViewHas('programs', fn ($rows) => $rowOrder($rows) === ['Khmer', 'English', 'English']);
+        $this->get(route('finance.payment-countdown', ['sort' => 'desc']))->assertOk()
+            ->assertViewHas('programs', fn ($rows) => $rowOrder($rows) === ['English', 'Khmer', 'English'])
+            ->assertSee('Next Due: 10 Aug 2026');
     }
 
     public function test_khqr_checkout_hides_the_old_code_and_prevents_reference_reuse(): void

@@ -6,12 +6,36 @@
 @include('school.finance._nav', ['compactStudentPayment' => true])
 
 <section class="panel payment-countdown">
+    @php
+        $statuses = ['pending' => __('Pending'), 'due' => __('Due today'), 'overdue' => __('Overdue'), 'unrecorded' => __('No coverage')];
+        $nextDueLabel = $nextDue ? __('Next Due: :date', ['date' => $nextDue->translatedFormat('d M Y')]) : '';
+    @endphp
     <div class="payment-countdown-header">
-    <h2><i class="bi bi-calendar-check" aria-hidden="true"></i> {{ __('Payment countdown') }}</h2>
+    <div class="payment-countdown-heading">
+        <span class="countdown-heading-icon"><i class="bi bi-calendar-check" aria-hidden="true"></i></span>
+        <div>
+            <h2>{{ __('Payment Countdown') }}</h2>
+            <p>{{ __('Track upcoming student payments and due dates.') }}</p>
+        </div>
+        <div class="countdown-heading-actions">
+            <div class="countdown-select">
+                <label class="visually-hidden" for="countdown-sort">{{ __('Sort by days remaining') }}</label>
+                <i class="bi bi-arrow-down-up" aria-hidden="true"></i>
+                <select class="form-select" id="countdown-sort" name="sort" form="countdown-filters">
+                    <option value="">{{ __('Fewest days first') }}</option>
+                    <option value="desc" @selected(($filters['sort'] ?? null) === 'desc')>{{ __('Most days first') }}</option>
+                </select>
+            </div>
+            <span id="countdown-next-due" class="countdown-next-due" @if(!$nextDueLabel) hidden @endif>
+                <i class="bi bi-calendar-check" aria-hidden="true"></i>
+                <span>{{ $nextDueLabel }}</span>
+            </span>
+        </div>
+    </div>
     @unless(request()->ajax())
-    <form id="countdown-filters" method="get" action="{{ route('finance.payment-countdown') }}" class="row g-3 align-items-end">
-        <div class="col-12 col-lg">
-            <label class="form-label" for="countdown-search">{{ __('Student name or ID') }}</label>
+    <form id="countdown-filters" method="get" action="{{ route('finance.payment-countdown') }}">
+        <div class="countdown-search">
+            <label class="visually-hidden" for="countdown-search">{{ __('Student name or ID') }}</label>
             <div class="student-payment-search-form">
                 <div>
                     <i class="bi bi-search" aria-hidden="true"></i>
@@ -19,35 +43,40 @@
                 </div>
             </div>
         </div>
-        @foreach(['program' => [__('Program'), $programOptions], 'session' => [__('Session'), $sessionOptions]] as $field => [$label, $options])
-            <div class="col-sm-6 col-md-auto">
-                <label class="form-label" for="countdown-{{ $field }}">{{ $label }}</label>
+        @foreach([
+            'program' => [__('Program'), __('All Programs'), 'layers', $programOptions->mapWithKeys(fn ($value) => [$value => __($value)])],
+            'session' => [__('Session'), __('All Sessions'), 'calendar-event', $sessionOptions->mapWithKeys(fn ($value) => [$value => __($value)])],
+            'status' => [__('Status'), __('All Statuses'), 'cash-stack', $statuses],
+        ] as $field => [$label, $all, $icon, $options])
+            <div class="countdown-select">
+                <label class="visually-hidden" for="countdown-{{ $field }}">{{ $label }}</label>
+                <i class="bi bi-{{ $icon }}" aria-hidden="true"></i>
                 <select class="form-select" id="countdown-{{ $field }}" name="{{ $field }}">
-                    <option value="">{{ $field === 'program' ? __('All programs') : __('All sessions') }}</option>
-                    @foreach($options as $option)
-                        <option value="{{ $option }}" @selected(($filters[$field] ?? null) === $option)>{{ __($option) }}</option>
+                    <option value="">{{ $all }}</option>
+                    @foreach($options as $value => $option)
+                        <option value="{{ $value }}" @selected(($filters[$field] ?? null) === $value)>{{ $option }}</option>
                     @endforeach
                 </select>
             </div>
         @endforeach
-        <div class="col-md-auto d-flex align-items-center gap-2">
-            <noscript><button class="btn btn-primary" type="submit">{{ __('Search') }}</button></noscript>
-            <a id="countdown-clear" class="btn btn-outline-primary" href="{{ route('finance.payment-countdown') }}">{{ __('Clear') }}</a>
-        </div>
+        <noscript><button class="btn btn-primary" type="submit">{{ __('Search') }}</button></noscript>
+        <a id="countdown-clear" class="btn btn-outline-primary" href="{{ route('finance.payment-countdown') }}" aria-label="{{ __('Clear filters') }}" title="{{ __('Clear filters') }}"><i class="bi bi-x-lg" aria-hidden="true"></i></a>
     </form>
     @endunless
-    <div id="countdown-status" class="visually-hidden small text-secondary" role="status"></div>
+    <div id="countdown-results-status" class="visually-hidden small text-secondary" role="status"></div>
     </div>
     <div id="countdown-results" class="table-responsive">
         @fragment('payment-countdown-results')
-        <table class="table align-middle mb-0">
+        <table class="table align-middle mb-0" data-next-due="{{ $nextDueLabel }}">
             <thead>
                 <tr>
+                    <th scope="col">#</th>
                     <th scope="col">{{ __('Student') }}</th>
                     <th scope="col">{{ __('Program') }}</th>
                     <th scope="col">{{ __('Session') }}</th>
                     <th scope="col">{{ __('Next payment date') }}</th>
                     <th scope="col">{{ __('Days remaining') }}</th>
+                    <th scope="col">{{ __('Status') }}</th>
                 </tr>
             </thead>
             <tbody>
@@ -58,6 +87,7 @@
                         $days = $window['daysLeft'] ?? null;
                     @endphp
                     <tr>
+                        <td><span class="countdown-row-number">{{ $loop->iteration }}</span></td>
                         <td>
                             <div class="d-flex align-items-center gap-2">
                                 <a href="{{ route('students.show', $student) }}" aria-label="{{ __('View profile for :name', ['name' => $student->name]) }}">
@@ -69,21 +99,35 @@
                                 </div>
                             </div>
                         </td>
-                        <td>{{ $row['program'] }}</td>
-                        <td>{{ $row['sessions']->map(fn ($session) => __($session))->join(', ') ?: '—' }}</td>
-                        <td>{{ $window ? $window['end']->translatedFormat('d M Y') : '—' }}</td>
+                        <td><span class="countdown-pill countdown-program" data-program="{{ strtolower($row['program']) }}"><i class="bi bi-book" aria-hidden="true"></i>{{ __($row['program']) }}</span></td>
+                        <td>
+                            @forelse($row['sessions'] as $session)
+                                <span class="countdown-session" data-session="{{ strtolower($session) }}"><i class="bi bi-{{ $session === 'Afternoon' ? 'sun-fill' : 'moon-stars-fill' }}" aria-hidden="true"></i>{{ __($session) }}</span>
+                            @empty
+                                —
+                            @endforelse
+                        </td>
+                        <td class="countdown-date">
+                            @if($window)
+                                <i class="bi bi-calendar-check" aria-hidden="true"></i> {{ $window['end']->translatedFormat('d M Y') }}
+                            @else
+                                —
+                            @endif
+                        </td>
                         <td>
                             @if($days === null)
                                 {{ __('No recorded coverage') }}
                             @else
-                                <span class="badge {{ $days <= 5 ? 'text-bg-danger' : ($days <= 10 ? 'text-bg-warning' : 'text-bg-success') }}">
+                                <span class="badge countdown-pill {{ $days <= 5 ? 'text-bg-danger' : ($days <= 10 ? 'text-bg-warning' : 'text-bg-success') }}">
+                                    <i class="bi bi-clock" aria-hidden="true"></i>
                                     {{ trans_choice(':count day|:count days', $days) }}
                                 </span>
                             @endif
                         </td>
+                        <td><span class="countdown-pill countdown-status-pill" data-status="{{ $row['status'] }}"><i class="bi bi-{{ $row['status'] === 'pending' ? 'hourglass-split' : 'info-circle' }}" aria-hidden="true"></i>{{ $statuses[$row['status']] }}</span></td>
                     </tr>
                 @empty
-                    <tr><td colspan="5">{{ __('No student enrollments match your search.') }}</td></tr>
+                    <tr><td colspan="7" class="text-center">{{ __('No student enrollments match your search.') }}</td></tr>
                 @endforelse
             </tbody>
         </table>
@@ -97,8 +141,9 @@
 (() => {
     const form = document.getElementById('countdown-filters');
     const results = document.getElementById('countdown-results');
-    const status = document.getElementById('countdown-status');
+    const status = document.getElementById('countdown-results-status');
     const search = document.getElementById('countdown-search');
+    const nextDue = document.getElementById('countdown-next-due');
     let timer;
     let pending;
 
@@ -123,6 +168,9 @@
             const html = await response.text();
             if (request.signal.aborted) return;
             results.innerHTML = html;
+            const nextDueLabel = results.querySelector('table').dataset.nextDue;
+            nextDue.querySelector('span').textContent = nextDueLabel;
+            nextDue.hidden = !nextDueLabel;
             history.replaceState(history.state, '', url);
             status.textContent = @json(__('Results updated.'));
         } catch {
@@ -145,7 +193,8 @@
         if (!event.isComposing) scheduleResults(250);
     });
     search.addEventListener('compositionend', () => scheduleResults(250));
-    form.querySelectorAll('select').forEach(select => {
+    const selects = Array.from(form.elements).filter(control => control.matches('select'));
+    selects.forEach(select => {
         select.addEventListener('change', () => scheduleResults());
     });
     form.addEventListener('submit', event => {
@@ -156,7 +205,7 @@
         if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
         event.preventDefault();
         search.value = '';
-        form.querySelectorAll('select').forEach(select => { select.value = ''; });
+        selects.forEach(select => { select.value = ''; });
         scheduleResults();
     });
 })();

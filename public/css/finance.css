@@ -1422,17 +1422,59 @@ html.pd-drawer-open {
 :root:root:root:root .student-payment-search-form .form-control { padding-inline-start: 2.4rem; }
 .student-payment-search-form button { min-width: 108px; }
 
-.payment-countdown { overflow: hidden; }
-.payment-countdown-header { padding: clamp(16px, 2vw, 24px); }
-.payment-countdown-header h2 { margin: 0 0 1rem; font-size: 1.25rem; font-weight: 800; }
-.payment-countdown-header h2 i { margin-inline-end: .35rem; color: var(--action); }
-.payment-countdown-header .form-label { margin-bottom: .35rem; font-weight: 600; }
-.payment-countdown-header .form-select { min-width: 9rem; }
-#countdown-clear { min-height: 46px; display: inline-flex; align-items: center; }
-#countdown-status:not(.visually-hidden) { margin-top: .75rem; }
-.payment-countdown .table { min-width: 640px; }
-.payment-countdown .table > :not(caption) > * > * { padding-block: .75rem; }
-.payment-countdown .table td:first-child a { font-weight: 600; }
+.payment-countdown { padding: 1rem; overflow: hidden; }
+.payment-countdown-header { padding: .25rem 0 1rem; }
+.payment-countdown-heading { display: flex; flex-wrap: wrap; align-items: center; gap: .85rem; margin-bottom: 1.2rem; }
+.payment-countdown-heading h2 { margin: 0; font-size: clamp(1.25rem, 2vw, 1.75rem); font-weight: 800; }
+.payment-countdown-heading p { margin: .15rem 0 0; color: var(--bs-body-color); }
+.countdown-heading-icon {
+    display: grid;
+    place-items: center;
+    width: 3.25rem;
+    height: 3.25rem;
+    border-radius: 1rem;
+    background: #e0f7e3;
+    color: #087335;
+    font-size: 1.8rem;
+}
+.countdown-heading-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin-inline-start: auto; }
+.countdown-next-due { padding: .6rem 1rem; border-radius: 999px; background: #e5f7e7; color: #156739; font-weight: 700; }
+.countdown-next-due i { margin-inline-end: .35rem; }
+#countdown-filters { display: grid; grid-template-columns: minmax(12rem, 2.8fr) repeat(3, minmax(9rem, 1fr)) auto; gap: .75rem; align-items: center; }
+.countdown-select { position: relative; min-width: 0; }
+.countdown-select > i { position: absolute; inset-inline-start: 1rem; top: 50%; transform: translateY(-50%); color: #146839; pointer-events: none; }
+#countdown-filters .form-control, .payment-countdown .countdown-select .form-select { min-height: 46px; border-radius: 999px; }
+:root:root:root:root .payment-countdown .countdown-select .form-select { padding-inline-start: 2.35rem; }
+#countdown-clear { width: 46px; height: 46px; display: grid; place-items: center; padding: 0; border-radius: 50%; }
+#countdown-results-status:not(.visually-hidden) { margin-top: .75rem; }
+.payment-countdown .table { min-width: 820px; }
+.payment-countdown .table > :not(caption) > * > * { padding: .65rem .8rem; }
+.payment-countdown .table thead th { background: #e1f4e5; color: #12392b; font-size: .88rem; font-weight: 800; text-transform: none; letter-spacing: normal; white-space: nowrap; }
+.payment-countdown .table thead th:first-child { border-start-start-radius: 1rem; border-end-start-radius: 1rem; }
+.payment-countdown .table thead th:last-child { border-start-end-radius: 1rem; border-end-end-radius: 1rem; }
+.payment-countdown .table tbody tr:last-child td { border-bottom: 0; }
+.payment-countdown .table a { font-weight: 750; }
+.countdown-row-number { display: inline-grid; place-items: center; min-width: 2rem; min-height: 2rem; padding: .15rem; border-radius: 999px; background: #e8f6eb; color: #194934; font-weight: 700; }
+.countdown-pill { display: inline-flex; align-items: center; gap: .4rem; padding: .45rem .75rem; border-radius: 999px; font-size: .875rem; font-weight: 700; white-space: nowrap; line-height: 1.15; }
+.countdown-program { background: #e5f7e9; color: #176039; }
+.countdown-program[data-program="english"] { background: #eee7ff; color: #6234a4; }
+.countdown-session { display: inline-flex; align-items: center; gap: .4rem; margin-inline-end: .35rem; white-space: nowrap; }
+.countdown-session i { color: #7539d9; }
+.countdown-session[data-session="afternoon"] i { color: #b96d00; }
+.countdown-date { white-space: nowrap; }
+.countdown-date i { margin-inline-end: .25rem; }
+.countdown-status-pill { background: #fff0ce; color: #8d4900; }
+.countdown-status-pill[data-status="overdue"] { background: #ffe3e7; color: #a81837; }
+.countdown-status-pill[data-status="unrecorded"] { background: #eef1f4; color: #435160; }
+@media (max-width: 1199.98px) {
+    #countdown-filters { grid-template-columns: repeat(3, minmax(0, 1fr)) auto; }
+    .countdown-search { grid-column: 1 / -1; }
+}
+@media (max-width: 575.98px) {
+    #countdown-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .countdown-heading-actions { margin-inline-start: 0; }
+    #countdown-clear { justify-self: end; }
+}
 [data-student-payment-status]:empty, [data-payment-preview-status]:empty { display: none; }
 .student-payment-search-panel [data-student-payment-results]:not(:empty) { margin-top: .75rem; }
 .student-payment-result:hover, .student-payment-result:focus-visible {

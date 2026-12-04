@@ -28,6 +28,8 @@ class SchoolFinanceController extends Controller
             'search' => 'nullable|string|max:100',
             'program' => 'nullable|string|max:100',
             'session' => 'nullable|string|max:100',
+            'status' => 'nullable|in:pending,due,overdue,unrecorded',
+            'sort' => 'nullable|in:asc,desc',
         ]);
         $program = $filters['program'] ?? null;
         $session = $filters['session'] ?? null;
@@ -50,10 +52,27 @@ class SchoolFinanceController extends Controller
                 'sessions' => $enrollments->pluck('session')->filter()->unique()->sort(),
                 'coverage' => $windows[$student->id]->get($name),
             ])->values())
-            ->sortBy(fn (array $row) => $row['coverage']['daysLeft'] ?? PHP_INT_MAX)
+            ->map(function (array $row) use ($today) {
+                $end = $row['coverage']['end'] ?? null;
+                $row['status'] = match (true) {
+                    $end === null => 'unrecorded',
+                    $end->lt($today) => 'overdue',
+                    $end->eq($today) => 'due',
+                    default => 'pending',
+                };
+
+                return $row;
+            })
+            ->when($filters['status'] ?? null, fn ($rows, $status) => $rows->where('status', $status))
+            ->sortBy([
+                fn (array $left, array $right) => ($left['coverage'] === null) <=> ($right['coverage'] === null),
+                ['coverage.daysLeft', $filters['sort'] ?? 'asc'],
+                ['coverage.end', $filters['sort'] ?? 'asc'],
+            ])
             ->values();
 
-        $view = view('school.finance.payment-countdown', compact('programs', 'filters'));
+        $nextDue = $programs->whereIn('status', ['due', 'pending'])->min('coverage.end');
+        $view = view('school.finance.payment-countdown', compact('programs', 'filters', 'nextDue'));
         if ($request->ajax()) {
             return response($view->fragment('payment-countdown-results'))->header('Cache-Control', 'private, no-store');
         }
