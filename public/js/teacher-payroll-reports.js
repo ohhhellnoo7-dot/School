@@ -138,12 +138,16 @@
     }
 
     form.addEventListener('submit', event => { event.preventDefault(); update(); });
+    const liveFilters = ['search', 'weekly_hours'];
     form.addEventListener('change', event => {
-        if (event.target.name !== 'search') update();
+        if (!liveFilters.includes(event.target.name)) update();
     });
-    form.elements.search.addEventListener('input', () => {
+    form.addEventListener('input', event => {
+        if (!liveFilters.includes(event.target.name)) return;
         clearTimeout(timer);
+        timer = null;
         pending?.abort();
+        if (!event.target.validity.valid) return;
         timer = setTimeout(() => update(), 250);
     });
 

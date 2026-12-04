@@ -10,7 +10,7 @@
     <p class="form-text">{{ __('Saved settings apply to earnings from :month onward.', ['month' => today()->translatedFormat('F Y')]) }}</p>
     <label class="form-label" for="weekday-salary-type">{{ __('Salary type') }}</label>
     <select id="weekday-salary-type" name="type" class="form-select mb-3">
-        @foreach(['monthly' => __('Monthly'), 'daily' => __('Daily'), 'hourly' => __('Hourly')] as $type => $label)
+        @foreach(['monthly' => __('Monthly'), 'daily' => __('Daily (attendance)'), 'scheduled_daily' => __('Daily (scheduled weekdays)'), 'hourly' => __('Hourly')] as $type => $label)
             <option value="{{ $type }}" @selected(old('type', $weekdaySettings->type ?? 'monthly') === $type)>{{ $label }}</option>
         @endforeach
     </select>

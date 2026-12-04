@@ -10,6 +10,14 @@ class EmployeeSalaryRates
 
     public const ESTIMATE_DAYS = 5;
 
+    public const DEFAULT_WEEKDAY_HOURLY = 125;
+
+    public function weekdayHourly(\Carbon\Carbon $month): ?int
+    {
+        return $this->amounts()['weekday_hourly']
+            ?? ($month->gte(EmployeeSalaryDeductions::FIRST_CARRY_FORWARD_MONTH) ? self::DEFAULT_WEEKDAY_HOURLY : null);
+    }
+
     public const DEFAULTS = [
         'morning' => 12500,
         'afternoon' => 12500,

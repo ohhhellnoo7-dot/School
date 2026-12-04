@@ -1,22 +1,23 @@
 @php
     $rates = app(\App\Services\EmployeeSalaryRates::class)->amounts();
     $rateErrors = $errors->getBag('salaryRates');
-    $sessionHours = \App\Services\EmployeeSalaryRates::SESSION_WEEKLY_HOURS;
-    $estimateDays = \App\Services\EmployeeSalaryRates::ESTIMATE_DAYS;
+    $weekdayRate = app(\App\Services\EmployeeSalaryRates::class)->weekdayHourly($month) ?? (int) round($rates['morning'] / 100);
+    $monthStart = $month->copy()->startOfMonth();
+    $weekdays = $monthStart->diffInWeekdays($monthStart->copy()->addMonth());
 @endphp
 <dialog id="salary-rates-dialog" class="salary-calculator d-print-none" aria-labelledby="salary-rates-title" @if($rateErrors->any()) data-reopen @endif>
     <form method="post" action="{{ route('employee-salaries.salary-rates.update') }}" class="salary-calculator-form">
         @csrf
         @method('put')
         <h2 class="h5 mb-0" id="salary-rates-title">{{ __('Edit salary') }}</h2>
-        <p class="text-secondary mb-0">{{ __('These USD rates apply to all teachers with unpaid salary calculations. Session pay is prorated by scheduled teaching hours.') }}</p>
+        <p class="text-secondary mb-0">{{ __('These USD rates apply to unpaid payroll using the school-wide rates. Teacher-specific salary settings take precedence.') }}</p>
         <div class="btn-group" role="group" aria-label="{{ __('Salary schedule') }}">
             <button class="btn btn-primary" type="button" data-salary-view="weekday" aria-controls="salary-weekday" aria-pressed="true">{{ __('Weekday') }}</button>
             <button class="btn btn-outline-primary" type="button" data-salary-view="weekend" aria-controls="salary-weekend" aria-pressed="false">{{ __('Weekend') }}</button>
         </div>
         <div class="d-grid gap-3">
         @foreach([
-            __('Monthly session pay') => ['morning' => 'Morning', 'afternoon' => 'Afternoon', 'evening' => 'Evening (when assigned)'],
+            __('Weekday pay') => ['weekday_hourly' => 'Hourly pay (USD)'],
             __('Attendance deductions') => ['late' => 'Late per day', 'excused' => 'Excused per day after the first free excuse', 'absence_one' => 'One daytime session missed (two assigned)', 'absence_two' => 'Both daytime sessions missed', 'absence_single_session' => 'Only assigned session missed'],
         ] as $heading => $fields)
             <fieldset @if($loop->first) id="salary-weekday" @endif>
@@ -30,20 +31,28 @@
                                 <input id="salary-rate-{{ $key }}" name="rates[{{ $key }}]"
                                     class="form-control @if($rateErrors->has('rates.'.$key)) is-invalid @endif"
                                     type="number" min="0" max="100000" step="0.01" required
-                                    value="{{ old('rates.'.$key, \App\Support\Money::decimal($rates[$key])) }}"
-                                    @if(isset($sessionHours[$key])) data-session-hours="{{ $sessionHours[$key] }}" data-estimate-days="{{ $estimateDays }}" @endif
-                                    @if($rateErrors->has('rates.'.$key)) aria-invalid="true" @endif
-                                    aria-describedby="{{ trim((isset($sessionHours[$key]) ? 'salary-rate-preview-'.$key.' ' : '').($rateErrors->has('rates.'.$key) ? 'salary-rate-error-'.$key : '')) }}">
+                                    value="{{ old('rates.'.$key, \App\Support\Money::decimal($rates[$key] ?? $weekdayRate)) }}"
+                                    @if($rateErrors->has('rates.'.$key)) aria-invalid="true" aria-describedby="salary-rate-error-{{ $key }}" @endif>
                                 @if($rateErrors->has('rates.'.$key))
                                     <div class="invalid-feedback" id="salary-rate-error-{{ $key }}">{{ $rateErrors->first('rates.'.$key) }}</div>
                                 @endif
                             </div>
-                            @if(isset($sessionHours[$key]))
-                                <output class="form-text d-block" id="salary-rate-preview-{{ $key }}" for="salary-rate-{{ $key }}"></output>
-                            @endif
                         </div>
                     @endforeach
                 </div>
+                @if($loop->first)
+                    <div class="row g-2 mt-1">
+                        <div class="col-sm-6">
+                            <label class="form-label" for="weekday-preview-hours">{{ __('Hours per day (estimate)') }}</label>
+                            <input class="form-control" id="weekday-preview-hours" type="number" min="0" max="24" step="any" value="8">
+                        </div>
+                        <div class="col-sm-6">
+                            <label class="form-label" for="weekday-preview-days">{{ __('Working days (estimate)') }}</label>
+                            <input class="form-control" id="weekday-preview-days" type="number" min="0" max="31" step="1" value="{{ $weekdays }}">
+                        </div>
+                    </div>
+                    <output class="form-text d-block" id="weekday-pay-preview" for="salary-rate-weekday_hourly weekday-preview-hours weekday-preview-days"></output>
+                @endif
             </fieldset>
         @endforeach
         <p class="small text-secondary mb-0">{{ __('Attendance deduction rates apply to both weekdays and weekends.') }}</p>

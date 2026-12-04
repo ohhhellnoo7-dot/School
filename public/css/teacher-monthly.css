@@ -319,7 +319,6 @@
     .teacher-summary-wave, .teacher-summary-art, .teacher-monthly-holiday-art { display: none; }
 }
 
-.teacher-monthly-reports-trigger { margin-inline-start: .25rem; }
 
 .teacher-monthly-grid col.attendance-report { width: var(--attendance-report-width); }
 @media print { .teacher-monthly-grid :is(.attendance-report, .attendance-report-cell) { display: none; } }

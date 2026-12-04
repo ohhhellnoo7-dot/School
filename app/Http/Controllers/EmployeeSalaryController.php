@@ -147,7 +147,7 @@ class EmployeeSalaryController extends Controller
         }
 
         $teacherCount = $request->filled('search') ? $teacherPopulation->count() : $teachers->total();
-        $recorded = EmployeeSalaryPayment::whereIn('teacher_id', $teacherPopulation->select('id'))
+        $recorded = EmployeeSalaryPayment::whereIn('teacher_id', (clone $teacherPopulation)->select('id'))
             ->whereDate('salary_month', $month)
             ->selectRaw('COUNT(*) AS paid_count, COALESCE(SUM(total_cents), 0) AS paid_cents')
             ->first();
@@ -173,8 +173,42 @@ class EmployeeSalaryController extends Controller
 
         return view('school.salaries.index', compact('month', 'teachers', 'rows', 'asOf', 'teacherCount', 'recorded', 'payday') + [
             'weekendOptions' => $weekendOptions,
-            'salaryRates' => collect([5, 10, 20, 40, 50])->mapWithKeys(fn ($hours) => [$hours => $calculator->baseCents($hours * 60)]),
+            'weekdayOptions' => $this->weekdayCalculatorOptions($calculator, $month, (clone $teacherPopulation)->orderBy('name')->pluck('name', 'id')),
+            'salaryRates' => collect([5, 10, 20, 40, 50])->mapWithKeys(
+                fn ($hours) => [$hours => $calculator->estimatedWeekdayBaseCents($hours * 60, $month)],
+            ),
         ]);
+    }
+
+    private function weekdayCalculatorOptions(EmployeeSalaryCalculator $calculator, Carbon $month, Collection $names): Collection
+    {
+        $rate = app(EmployeeSalaryRates::class)->weekdayHourly($month);
+        if ($rate === null) {
+            return collect();
+        }
+
+        $attendanceMonth = app(EmployeeSalaryDeductions::class)->attendanceMonth($month);
+        $custom = DB::table('teacher_weekday_salary_settings')->whereDate('effective_month', '<=', $attendanceMonth)->pluck('teacher_id');
+        $names = $names->except($custom->all());
+        $ids = $names->keys()->all();
+        $minutes = $calculator->assignedMinutes($ids);
+        $profiles = EmployeeSalaryProfile::whereIn('teacher_id', $ids)->get()->keyBy('teacher_id');
+        $payments = EmployeeSalaryPayment::whereIn('teacher_id', $ids)->whereDate('salary_month', $month)->get()->keyBy('teacher_id');
+        $stops = app(TeacherSessionStops::class);
+        $history = $stops->history($ids);
+
+        return $names->map(function ($name, $id) use ($calculator, $month, $rate, $minutes, $profiles, $payments, $stops, $history) {
+            [$profile, $weeklyMinutes] = $stops->payrollAt($history->get($id, collect()), $month, $profiles->get($id), $minutes->get($id, 0));
+            $settings = $payments->get($id) ?? $profile;
+            if (!$settings || !$weeklyMinutes) {
+                return null;
+            }
+
+            $monthMinutes = $calculator->scheduledWeekdayMinutes($settings, $month, $weeklyMinutes);
+
+            return ['name' => $name, 'weeklyMinutes' => $weeklyMinutes, 'monthMinutes' => $monthMinutes,
+                'cents' => (int) round($monthMinutes * $rate / 60)];
+        })->filter();
     }
 
     public function paydaySalaryTotals(): ?array
@@ -261,6 +295,7 @@ class EmployeeSalaryController extends Controller
     {
         $filters = $request->validate([
             'search' => 'nullable|string|max:255',
+            'weekly_hours' => 'nullable|numeric|decimal:0,2|min:0',
             'report' => 'nullable|in:all,salary,leave,weekend',
             'year' => 'nullable|integer|between:1900,9999',
             'teacher' => 'nullable|integer',
@@ -279,7 +314,7 @@ class EmployeeSalaryController extends Controller
         $search = mb_strtolower(trim($filters['search'] ?? ''));
         $latestPayment = EmployeeSalaryPayment::select('id')->whereColumn('teacher_id', 'users.id')
             ->whereDate('salary_month', $month)->orderByDesc('id')->limit(1);
-        $teachers = AttendanceSession::teachers(User::where('role', 'teacher'), $filters['session'])
+        $teacherQuery = AttendanceSession::teachers(User::where('role', 'teacher'), $filters['session'])
             ->when($filters['report'] === 'weekend', function ($query) use ($month, $calculator) {
                 $query->where(function ($teachers) use ($month, $calculator) {
                     $teachers->whereIn('users.id', DB::table('teacher_working_periods')
@@ -308,7 +343,20 @@ class EmployeeSalaryController extends Controller
                 'COALESCE(('.$latestPayment->toSql().'), 0) DESC',
                 $latestPayment->getBindings(),
             ))
-            ->orderBy('name')->orderBy('id')->paginate(25)->withQueryString();
+            ->orderBy('name')->orderBy('id');
+        $stops = app(TeacherSessionStops::class);
+        if (isset($filters['weekly_hours'])) {
+            $candidateIds = (clone $teacherQuery)->reorder()->pluck('users.id');
+            $candidateMinutes = $calculator->assignedMinutes($candidateIds->all());
+            $candidateHistory = $stops->history($candidateIds->all());
+            $matchingIds = $candidateIds->filter(function ($id) use ($stops, $candidateHistory, $candidateMinutes, $month, $filters) {
+                [, $minutes] = $stops->payrollAt($candidateHistory->get($id, collect()), $month, null, $candidateMinutes->get($id, 0));
+
+                return round($minutes / 60, 2) === (float) $filters['weekly_hours'];
+            });
+            $teacherQuery->whereIn('users.id', $matchingIds);
+        }
+        $teachers = $teacherQuery->paginate(25)->withQueryString();
         $ids = $teachers->modelKeys();
         $profiles = EmployeeSalaryProfile::whereIn('teacher_id', $ids)->get()->keyBy('teacher_id');
         $payments = EmployeeSalaryPayment::whereIn('teacher_id', $ids)->whereDate('salary_month', $month)->get()->keyBy('teacher_id');
@@ -325,7 +373,6 @@ class EmployeeSalaryController extends Controller
         $bonusPayments = $showLeave ? EmployeeSalaryPayment::whereIn('teacher_id', $ids)->whereBetween('salary_month', $year)
             ->get()->groupBy('teacher_id')->map(fn ($entries) => $entries->keyBy(fn ($entry) => $entry->salary_month->month)) : collect();
         $closedDates = $showLeave ? $bonus->closedDates(app(SchoolHolidayClosure::class)) : [];
-        $stops = app(TeacherSessionStops::class);
         $stopHistory = $stops->history($ids);
         $leave = app(TeacherLeaveReport::class);
         $advanceService = app(EmployeeSalaryAdvances::class);
@@ -526,6 +573,8 @@ class EmployeeSalaryController extends Controller
             'scheduledHours' => round($assignedMinutes / 60, 2),
             'weeklyHours' => $weeklyHours,
             'fullSalaryCents' => $settings ? $calculator->fullSalaryCents($settings) : null,
+            'weekdayEstimate' => $settings instanceof EmployeeSalaryPayment
+                ? $calculator->recordedWeekdayEstimate($settings, $assignedMinutes) : null,
             'serviceStartedOn' => $settings?->service_started_on,
             'requiredBonusMonths' => $requiredMonths,
             'belowBonusServiceMinimum' => $settings?->service_started_on?->copy()->addMonthsNoOverflow($requiredMonths)->gt($asOf->min(today())) ?? false,
@@ -559,11 +608,15 @@ class EmployeeSalaryController extends Controller
         $rules = collect(EmployeeSalaryRates::DEFAULTS)->mapWithKeys(
             fn ($amount, $key) => ["rates.$key" => ['required', 'numeric', 'decimal:0,2', 'min:0', 'max:100000']]
         )->all();
+        $rules['rates.weekday_hourly'] = ['sometimes', 'required', 'numeric', 'decimal:0,2', 'min:0', 'max:100000'];
+        foreach (['morning', 'afternoon', 'evening'] as $session) {
+            $rules["rates.$session"][0] = 'required_without:rates.weekday_hourly';
+        }
         $rules['rates.weekend_hourly'][0] = 'sometimes';
         $data = $request->validateWithBag('salaryRates', $rules + [
-            'rates' => 'required|array:'.implode(',', array_keys(EmployeeSalaryRates::DEFAULTS)),
+            'rates' => 'required|array:'.implode(',', array_keys(EmployeeSalaryRates::DEFAULTS)).',weekday_hourly',
         ]);
-        $rates->save(array_map(Money::cents(...), $data['rates']) + ['weekend_hourly' => $rates->amounts()['weekend_hourly']]);
+        $rates->save(array_map(Money::cents(...), $data['rates']) + $rates->amounts());
 
         return back()->with('success', __('Salary rates saved.'));
     }
@@ -599,9 +652,9 @@ class EmployeeSalaryController extends Controller
     {
         $this->teacher($teacher);
         $data = $request->validate([
-            'type' => ['required', Rule::in(['monthly', 'daily', 'hourly'])],
+            'type' => ['required', Rule::in(['monthly', 'daily', 'hourly', 'scheduled_daily'])],
             'monthly_rate' => ['required_if:type,monthly', 'nullable', 'numeric', 'decimal:0,2', 'min:0', 'max:100000'],
-            'daily_rate' => ['required_if:type,daily', 'nullable', 'numeric', 'decimal:0,2', 'min:0', 'max:100000'],
+            'daily_rate' => ['required_if:type,daily,scheduled_daily', 'nullable', 'numeric', 'decimal:0,2', 'min:0', 'max:100000'],
             'hourly_rate' => ['required_if:type,hourly', 'nullable', 'numeric', 'decimal:0,2', 'min:0', 'max:100000'],
             'daily_hours' => ['required', 'numeric', 'decimal:0,2', 'gt:0', 'max:24'],
             'days' => ['required', 'array', 'min:1', 'max:5'],

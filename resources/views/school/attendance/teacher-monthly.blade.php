@@ -74,11 +74,6 @@
                             <i class="bi bi-{{ $icon }}" aria-hidden="true"></i> {{ __($label) }}
                         </button>
                     @endforeach
-                    @if($canViewPayrollReports)
-                        <a class="btn btn-outline-primary teacher-monthly-reports-trigger" href="{{ route('employee-salaries.teacher-reports', array_filter(['month' => $month->format('Y-m'), 'program' => $filters['program'] ?? null, 'session' => $filters['session'] ?? null])) }}">
-                            <i class="bi bi-file-earmark-text" aria-hidden="true"></i> {{ __('Teacher reports') }}
-                        </a>
-                    @endif
                 </div>
             </fieldset>
         </div>

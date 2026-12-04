@@ -208,7 +208,7 @@
 .payroll-hero p { margin: 0; color: var(--payroll-muted); font-size: .9375rem; line-height: 1.45; }
 .payroll-actions { display: flex; flex-wrap: wrap; gap: .625rem; margin-top: .875rem; }
 
-.payroll-hero .payroll-action { min-inline-size: 11.25rem; line-height: 1.25; }
+.payroll-hero .payroll-action { line-height: 1.25; }
 .payroll-hero .payroll-action:focus-visible { outline-color: var(--payroll-ink); }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -399,8 +399,8 @@
     font-size: clamp(1.5rem, 3cqw, 2.3rem);
 }
 .payroll-page .payroll-hero h1 { font-size: clamp(1.65rem, 2.7cqw, 2.25rem); margin-bottom: .15rem; }
-.payroll-page .payroll-hero-art { width: min(100%, 25rem); height: 9.5rem; object-fit: contain; }
-.payroll-page .payroll-actions { margin-top: .65rem; }
+.payroll-page .payroll-hero-art { grid-area: 1 / 2; width: min(100%, 25rem); height: 6rem; object-fit: contain; }
+.payroll-page .payroll-actions { grid-column: 1 / -1; margin-top: 0; }
 .payroll-page .payroll-action { min-height: 2.35rem; }
 .payroll-rates { padding: .65rem .85rem; }
 .payroll-rate-list > div { padding: .6rem; }
@@ -540,7 +540,7 @@
 
 @container (min-width: 980px) {
     .payroll-page .payroll-hero { min-height: 165px; padding-block: .7rem; }
-    .payroll-page .payroll-hero-art { height: 9rem; width: min(95%, 27rem); }
+    .payroll-page .payroll-hero-art { width: min(95%, 27rem); }
     .payroll-chart-card, .payroll-status-chart { min-height: 13.3rem; }
     .payroll-bar-chart { --plot-height: 7.25rem; margin-inline-start: 2.35rem; }
 }
@@ -660,7 +660,7 @@
 
 .salary-report-filters {
     display: grid;
-    grid-template-columns: minmax(11rem, 1.5fr) repeat(4, minmax(8rem, 1fr)) auto;
+    grid-template-columns: minmax(11rem, 1.5fr) repeat(5, minmax(8rem, 1fr)) auto;
     align-items: end;
     gap: .75rem;
     padding: 1.15rem;

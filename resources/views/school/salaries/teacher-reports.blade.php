@@ -64,6 +64,11 @@
             @endforeach
         </select>
     </div>
+    <div>
+        <label class="form-label" for="report-weekly-hours">{{ __('Weekly hours') }}</label>
+        <input class="form-control" id="report-weekly-hours" name="weekly_hours" type="number" min="0" step="0.01"
+            placeholder="{{ __('Any hours') }}" value="{{ $filters['weekly_hours'] ?? '' }}">
+    </div>
     <button type="submit" class="btn btn-primary">{{ __('Search') }}</button>
 </form>
 <div class="d-flex flex-wrap align-items-center gap-2 mb-3 d-print-none">

@@ -45,7 +45,7 @@ class EmployeeSalaryDeductions
         }
         $marks = fn (Collection $records) => ! $attendanceAlreadyCharged
             ? $records->filter(fn ($record) => $record->date->isSameMonth($month)
-                && ($earnings === null || $record->date->isWeekend()))
+                && ($earnings === null || ($earnings['scheduled_daily'] ?? false) || $record->date->isWeekend()))
             : collect();
         $salary = $this->apply(
             $salary, $profile, $marks($daily), $marks($scans), $marks($overrides),

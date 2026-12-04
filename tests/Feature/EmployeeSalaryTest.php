@@ -96,10 +96,10 @@ class EmployeeSalaryTest extends TestCase
         $this->get(route('reports'))->assertOk()->assertSee('#reports-cash-USD', false)->assertDontSee('Salary still to pay')
             ->assertDontSee('Payroll remaining')->assertDontSee('Paid to employees');
         $reportsWithdrawal = route('reports', ['withdrawal' => 1]);
-        $this->get($reportsWithdrawal)->assertOk()->assertSeeInOrder(['Salary still to pay', '$235.00', '$235.00 payroll minus $0.00 paid'])
+        $this->get($reportsWithdrawal)->assertOk()->assertSeeInOrder(['Salary still to pay', '$215.00', '$215.00 payroll minus $0.00 paid'])
             ->assertSee('Open payroll')->assertDontSee('Paid to employees');
         $withdrawalHtml = $this->getJson($reportsWithdrawal, ['X-Expense-Live' => '1'])->assertOk()->json('html');
-        $this->assertStringContainsString('$235.00 payroll minus $0.00 paid', $withdrawalHtml);
+        $this->assertStringContainsString('$215.00 payroll minus $0.00 paid', $withdrawalHtml);
         $this->assertStringContainsString('data-expense-live-open-payroll', $withdrawalHtml);
         $this->assertStringContainsString('data-expense-live-hide-withdrawal', $withdrawalHtml);
         $this->get($withdrawal)->assertOk()->assertDontSee('Salary still to pay')
@@ -117,15 +117,15 @@ class EmployeeSalaryTest extends TestCase
         $this->assertMatchesRegularExpression('/Money Available<\/h3>\s*<strong>\$0\.00<\/strong>/', $live);
         $this->assertStringNotContainsString('Payroll remaining', $live);
         $this->post($pay, [
-            'month' => '2028-03', 'paid_on' => '2028-03-01', 'confirm' => 1, 'expected_total_cents' => 23500, 'expected_advance_cents' => 0,
+            'month' => '2028-03', 'paid_on' => '2028-03-01', 'confirm' => 1, 'expected_total_cents' => 21500, 'expected_advance_cents' => 0,
         ])->assertSessionHasNoErrors()->assertRedirect();
         $advance->forceFill(['rejected_at' => now()])->save();
         $live = $this->getJson(route('reports'), $liveHeaders)->assertOk()->assertJsonPath('pendingCount', 0)->json('html');
         $this->assertStringNotContainsString('Payroll remaining', $live);
         $this->assertStringNotContainsString('Paid to employees', $live);
-        $this->assertStringContainsString('Money taken out</h3><strong>$235.00</strong>', $live);
-        $this->assertMatchesRegularExpression('/Money Available<\/h3>\s*<strong>\$-235\.00<\/strong>/', $live);
-        $this->get($reportsWithdrawal)->assertOk()->assertSeeInOrder(['Salary still to pay', '$0.00', '$235.00 payroll minus $235.00 paid']);
+        $this->assertStringContainsString('Money taken out</h3><strong>$215.00</strong>', $live);
+        $this->assertMatchesRegularExpression('/Money Available<\/h3>\s*<strong>\$-215\.00<\/strong>/', $live);
+        $this->get($reportsWithdrawal)->assertOk()->assertSeeInOrder(['Salary still to pay', '$0.00', '$215.00 payroll minus $215.00 paid']);
         $this->get($withdrawal)->assertOk()->assertDontSee($pay, false)
             ->assertViewHas('teachers', fn ($teachers) => $teachers->getCollection()->modelKeys() === [$unscheduled->id, $teacher->id])
             ->assertViewHas('recorded', fn ($recorded) => (int) $recorded->paid_count === 1);
@@ -134,7 +134,7 @@ class EmployeeSalaryTest extends TestCase
             ->assertOk()->assertViewHas('reports', fn ($reports) => $reports->first()['teacher']->is($teacher));
         $this->get(route('reports'))->assertOk()
             ->assertDontSee('Payroll remaining')->assertDontSee('Paid to employees')
-            ->assertSeeInOrder(['Money taken out', '$235.00', 'Salary paid to employees', '$235.00']);
+            ->assertSeeInOrder(['Money taken out', '$215.00', 'Salary paid to employees', '$215.00']);
         $this->get(route('employee-salaries.index', ['month' => '2028-04']))->assertOk()
             ->assertViewHas('recorded', fn ($recorded) => (int) $recorded->paid_count === 0);
         $this->travelTo(Carbon::parse('2028-03-02 08:00'));
@@ -196,14 +196,14 @@ class EmployeeSalaryTest extends TestCase
         ]);
         $payload = ['request_type' => 'early_salary', 'submission_key' => (string) \Illuminate\Support\Str::uuid()];
         $store = route('dashboard.advance-requests.store');
-        $this->actingAs($teacher)->get(route('dashboard'))->assertOk()->assertSee('data-early-salary-amount="250.00"', false);
+        $this->actingAs($teacher)->get(route('dashboard'))->assertOk()->assertSee('data-early-salary-amount="230.00"', false);
         $this->post($store, $payload)->assertSessionHasErrors('reason');
         $payload['reason'] = 'Cover rent before payday';
         $this->post($store, $payload + ['requested_amount' => '20.00'])->assertSessionHasNoErrors()->assertRedirect();
         $this->post($store, $payload)->assertSessionHasNoErrors()->assertRedirect();
         $early = \App\Models\TeacherAdvanceRequest::sole();
         $this->assertSame('2026-12-01', $early->salary_month->toDateString());
-        $this->assertSame(25000, $early->amount_cents);
+        $this->assertSame(23000, $early->amount_cents);
         $this->post($store, array_replace($payload, ['submission_key' => (string) \Illuminate\Support\Str::uuid()]))->assertSessionHasErrors('requested_amount');
         $approve = route('reports.expenses.advance-requests.approve', $early);
         $payout = route('reports.expenses.advance-requests.confirm', $early);
@@ -233,14 +233,14 @@ class EmployeeSalaryTest extends TestCase
         $this->get(route('employee-salaries.show', ['teacher' => $teacher, 'month' => '2026-11', 'slip' => 'salary']))
             ->assertOk()->assertSee('payroll-strip-total payroll-strip-early-paid', false)->assertSee('$250.00 USD')->assertDontSee('$15.00 USD');
         $this->get(route('reports'))->assertOk()
-            ->assertSeeInOrder(['Money taken out', '$250.00', 'Salary paid to employees', '$250.00']);
+            ->assertSeeInOrder(['Money taken out', '$230.00', 'Salary paid to employees', '$230.00']);
         $this->travelTo(Carbon::parse('2026-12-01 12:00'));
         $quickPay = route('employee-salaries.payday', $teacher);
         $this->get(route('employee-salaries.index', ['withdrawal' => 1]))->assertOk()
             ->assertSee('Paid early')->assertDontSee($quickPay, false)
             ->assertViewHas('recorded', fn ($recorded) => (int) $recorded->paid_count === 1);
         $this->get(route('reports', ['withdrawal' => 1]))->assertOk()
-            ->assertSeeInOrder(['Salary still to pay', '$0.00', '$250.00 payroll minus $250.00 paid']);
+            ->assertSeeInOrder(['Salary still to pay', '$0.00', '$230.00 payroll minus $230.00 paid']);
         $this->post($quickPay, [
             'month' => '2026-12', 'paid_on' => '2026-12-01', 'confirm' => 1, 'expected_total_cents' => 0,
         ])->assertSessionHasErrors('salary');
@@ -249,11 +249,11 @@ class EmployeeSalaryTest extends TestCase
             'date' => '2026-12-02', 'session' => 'All', 'status' => 'absent',
         ])->assertSessionHasNoErrors();
         $salary = $this->get($detail('2026-12'))->assertOk()->assertSee('Scheduled payday is 1 December 2026')->viewData('salary');
-        $this->assertSame(['total_cents' => 0, 'advance_cents' => 23500], array_intersect_key($salary, array_flip(['total_cents', 'advance_cents'])), json_encode($salary));
+        $this->assertSame(['total_cents' => 0, 'advance_cents' => 21500], array_intersect_key($salary, array_flip(['total_cents', 'advance_cents'])), json_encode($salary));
         $this->assertSame('2026-11-19', $salary['deduction_details'][0]['date']);
         $this->get($report('2026-12'))->assertOk()->assertDontSee('payroll-strip-early-paid', false)->assertSee('$15.00 USD');
         $this->post(route('employee-salaries.pay', $teacher), [
-            'month' => '2026-12', 'paid_on' => '2026-12-01', 'confirm' => 1, 'expected_total_cents' => 0, 'expected_advance_cents' => 23500,
+            'month' => '2026-12', 'paid_on' => '2026-12-01', 'confirm' => 1, 'expected_total_cents' => 0, 'expected_advance_cents' => 21500,
         ])->assertSessionHasNoErrors();
         $this->get($detail('2026-11'))->assertOk()->assertViewHas('salary', fn ($salary) => $salary['deduction_cents'] === 0);
         $this->get($detail('2027-01'))->assertOk()->assertViewHas('salary', fn ($salary) => $salary['advance_cents'] === 1500
@@ -485,7 +485,7 @@ class EmployeeSalaryTest extends TestCase
         $this->get($history)->assertOk()->assertSee('Outstanding $7.50');
 
         $this->travelTo(Carbon::parse('2026-12-16 12:00:00'));
-        $this->post($pay, ['month' => '2026-12', 'paid_on' => '2026-12-16', 'confirm' => 1, 'expected_total_cents' => 500, 'expected_advance_cents' => 750])
+        $this->post($pay, ['month' => '2026-12', 'paid_on' => '2026-12-16', 'confirm' => 1, 'expected_total_cents' => 375, 'expected_advance_cents' => 750])
             ->assertSessionHasNoErrors();
         $this->assertDatabaseHas('school_expenses', ['employee_id' => $teacher->id, 'advance_recovered_cents' => 2000]);
         $this->get($report)->assertOk()->assertViewHas('reports', fn ($reports) => $reports->first()['payment']->advance_cents === 1250);
@@ -531,6 +531,78 @@ class EmployeeSalaryTest extends TestCase
             ['total_cents' => 5500], $eveningProfile, $absence, collect(), collect(), Carbon::parse('2026-11-16'),
         );
         $this->assertSame(800, $salary['deduction_cents']);
+    }
+
+    public function test_december_payroll_uses_its_23_weekdays_for_full_base_and_net_salary(): void
+    {
+        $this->travelTo(Carbon::parse('2026-12-04 12:00'));
+        $admin = User::factory()->create(['role' => 'administrator']);
+        $teacher = $this->employee();
+        $this->profile($teacher, $admin)->update([
+            'service_started_on' => '2026-11-01', 'day_sessions' => 0, 'evening_sessions' => 2,
+        ]);
+        $this->assignHours($teacher, 10);
+        $query = ['teacher' => $teacher->id, 'month' => '2026-12'];
+
+        $this->actingAs($admin);
+        foreach ([
+            route('employee-salaries.teacher-reports', $query + ['report' => 'salary']),
+            route('employee-salaries.show', $query + ['slip' => 'salary']),
+        ] as $report) {
+            $response = $this->get($report)->assertOk()->assertSee('<td>23</td>', false);
+            $this->assertSame(3, substr_count($response->getContent(), '$57.50 USD'));
+        }
+
+        $this->post(route('employee-salaries.pay', $teacher), [
+            'month' => '2026-12', 'paid_on' => '2026-12-04', 'confirm' => 1, 'expected_total_cents' => 5750,
+        ])->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('employee_salary_payments', [
+            'teacher_id' => $teacher->id, 'full_salary_cents' => 5750, 'base_cents' => 5750, 'total_cents' => 5750,
+        ]);
+
+        EmployeeSalaryPayment::where('teacher_id', $teacher->id)->update([
+            'full_salary_cents' => 6250, 'base_cents' => 6250, 'total_cents' => 6250,
+        ]);
+        foreach ([
+            route('employee-salaries.teacher-reports', $query + ['report' => 'salary']),
+            route('employee-salaries.show', $query + ['slip' => 'salary']),
+        ] as $report) {
+            $response = $this->get($report)->assertOk()->assertDontSeeText('$62.50 USD');
+            $this->assertSame(3, substr_count($response->getContent(), '$57.50 USD'));
+        }
+        $this->assertDatabaseHas('employee_salary_payments', ['teacher_id' => $teacher->id, 'total_cents' => 6250]);
+    }
+
+    public function test_saved_weekday_hourly_rate_counts_scheduled_hours_on_each_weekday(): void
+    {
+        $admin = User::factory()->create(['role' => 'administrator']);
+        $teacher = $this->employee();
+        $profile = $this->profile($teacher, $admin);
+        $profile->update(['service_started_on' => '2026-11-01', 'evening_sessions' => 0]);
+        $this->assignHours($teacher, 40);
+        \App\Models\Schedule::where('teacher_id', $teacher->id)->where('day', 'Friday')
+            ->where('starts_at', '>=', '11:00')->delete();
+
+        $this->actingAs($admin)->put(route('employee-salaries.salary-rates.update'), ['rates' => [
+            'weekday_hourly' => '1.25', 'late' => '1', 'excused' => '5',
+            'absence_one' => '10', 'absence_two' => '15', 'absence_single_session' => '5',
+        ]])->assertSessionHasNoErrors();
+
+        $calculator = new EmployeeSalaryCalculator;
+        $minutes = $calculator->assignedMinutes([$teacher->id])->get($teacher->id);
+        $salary = $calculator->calculate($profile, Carbon::parse('2026-12-01'), $minutes, weekendMonth: Carbon::parse('2026-11-01'));
+
+        // December has 19 other weekdays at $10 and four Fridays at $5.
+        $this->assertSame(21000, $salary['base_cents']);
+        $this->assertSame(23000, $salary['full_salary_cents']);
+        $this->get(route('employee-salaries.index', ['month' => '2026-12']))
+            ->assertOk()->assertSee('data-hourly-cents="125"', false)
+            ->assertViewHas('weekdayOptions', fn ($options) => $options->get($teacher->id) === [
+                'name' => $teacher->name, 'weeklyMinutes' => 2160, 'monthMinutes' => 10080.0, 'cents' => 21000,
+            ])
+            ->assertViewHas('salaryRates', fn ($rates) => $rates->all() === [
+                5 => 2875, 10 => 5750, 20 => 11500, 40 => 23000, 50 => 28750,
+            ]);
     }
 
     public function test_payroll_compares_scheduled_hours_with_the_work_week_when_configured(): void
@@ -873,7 +945,7 @@ class EmployeeSalaryTest extends TestCase
     {
         $calculator = new EmployeeSalaryCalculator;
         $profile = new EmployeeSalaryProfile(['day_sessions' => 2, 'evening_sessions' => 2, 'service_started_on' => '2026-01-15']);
-        foreach (['2026-04-14' => 31250, '2026-04-15' => 31750, '2026-07-14' => 31750, '2026-07-15' => 32250, '2027-01-15' => 33250] as $date => $expected) {
+        foreach (['2026-04-14' => 31250, '2026-04-15' => 31750, '2026-07-14' => 31750, '2026-07-15' => 32250, '2027-01-15' => 28250] as $date => $expected) {
             $this->assertSame($expected, $calculator->calculate($profile, Carbon::parse($date), 3000)['total_cents']);
         }
         $this->assertSame(0, $calculator->calculate($profile, Carbon::parse('2026-01-14'), 3000)['total_cents']);
@@ -964,8 +1036,10 @@ class EmployeeSalaryTest extends TestCase
         $url = route('employee-salaries.show', ['teacher' => $teacher, 'month' => '2026-11', 'slip' => 'leave']);
         $grid = route('teacher-attendance.monthly', ['month' => '2026-11']);
         $reportList = route('employee-salaries.teacher-reports', ['month' => '2026-11']);
-        $this->actingAs($admin)->get($grid)->assertOk()->assertSee('Teacher reports')
-            ->assertSee($reportList)->assertDontSee('attendance-report-heading', false);
+        $this->actingAs($admin)->get($grid)->assertOk()->assertDontSee('Teacher reports')
+            ->assertDontSee('attendance-report-heading', false);
+        $this->get(route('employee-salaries.index', ['month' => '2026-11']))
+            ->assertOk()->assertSee('Teacher reports')->assertSee($reportList);
         $this->get($reportList)->assertOk()->assertSee([$teacher->name, 'Salary slip', 'Annual leave record']);
         $this->get($url)->assertOk()->assertSee('Annual leave record')->assertSee('<td>3</td><td>9</td>', false)
             ->assertViewHas('leaveMonths', fn ($months) => $months[1] === 1 && $months[4] === 0 && $months[10] === 1 && $months[11] === 1 && $months->sum() === 3);
@@ -1207,6 +1281,11 @@ class EmployeeSalaryTest extends TestCase
         $this->assertStringContainsString('class="salary-report-teacher" aria-label="Sok Dara"', $all);
         $this->assertSame(2, substr_count($all, '>Sok Dara</a>'));
         $this->assertSame(2, substr_count($all, '>Chan Dara</a>'));
+        $this->assignHours($match, 19);
+        $this->assignHours($others[0], 18);
+        $this->get(route('employee-salaries.teacher-reports', ['month' => '2026-11', 'weekly_hours' => 19]), [
+            'X-Requested-With' => 'XMLHttpRequest',
+        ])->assertOk()->assertSee('Sok Dara')->assertDontSee(['Chan Dara', 'Sam Dara', 'Kim Sopheak']);
         $teacherQuery = ['month' => '2026-11', 'teacher' => $match->id];
         $salaryOnly = $this->get(route('employee-salaries.teacher-reports', $teacherQuery + ['report' => 'salary']), ['X-Requested-With' => 'XMLHttpRequest'])
             ->assertOk()->assertSee('aria-label="Salary slip"', false)

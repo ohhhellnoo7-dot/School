@@ -11,7 +11,7 @@
     $earlyPayout ??= null;
     $earlySalary = $earlyPayout || ($earlyPayoutAwaiting ?? false);
     $fullSalary = $work['fullSalaryCents'] ?? null;
-    $hasCalculatedWeekdayPay = isset($salary['weekday_earnings_cents']);
+    $hasCalculatedWeekdayPay = isset($salary['weekday_earnings_cents']) || ($salary['uses_weekday_hourly_rate'] ?? false);
     if ($hasCalculatedWeekdayPay) {
         $fullSalary = $salary['full_salary_cents'];
     }
@@ -26,6 +26,15 @@
             $displaySalary['deduction_cents'] -= $deductions->where('weekend', true)->sum('total_cents');
         }
         $deductions = $deductions->reject(fn ($detail) => !empty($detail['weekend']));
+    }
+    if ($slip === 'salary' && $payment && isset($work['weekdayEstimate']) && $baseSalary !== null && $netSalary !== null
+        && (empty($weekdayOnly) || $weekendCents !== null)) {
+        [$weekdayBase, $weekdayFull] = $work['weekdayEstimate'];
+        $displayedWeekend = empty($weekdayOnly) ? ($payment->weekend_cents ?? 0) : 0;
+        $recalculatedBase = $weekdayBase + $displayedWeekend;
+        $netSalary = max(0, $netSalary + $recalculatedBase - $baseSalary);
+        $baseSalary = $recalculatedBase;
+        $fullSalary = $weekdayFull + $displayedWeekend;
     }
     $money = fn ($cents) => $cents === null ? '—' : '$'.\App\Support\Money::decimal($cents).' USD';
     $gender = match (strtolower(trim($teacher->gender ?? ''))) {

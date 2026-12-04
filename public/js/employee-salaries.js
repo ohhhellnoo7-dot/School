@@ -35,7 +35,7 @@ document.querySelectorAll('[data-salary-search]').forEach((form) => {
                     paymentForm.querySelector('button[type="submit"]').disabled = true;
                 }
             });
-            for (const id of ['salary-teacher-count', 'salary-payroll-month', 'salary-payroll-metrics', 'salary-payroll-overview', 'salary-monthly-attendance', 'salary-export', 'salary-weekend-calendar']) {
+            for (const id of ['salary-teacher-count', 'salary-payroll-month', 'salary-payroll-metrics', 'salary-payroll-overview', 'salary-monthly-attendance', 'salary-teacher-reports', 'salary-export', 'salary-weekend-calendar']) {
                 const current = document.getElementById(id);
                 const updated = documentResult.getElementById(id);
                 if (current && updated) current.replaceWith(updated);
@@ -159,24 +159,23 @@ document.querySelectorAll('#salary-rates-dialog').forEach((dialog) => {
     if (weekendRate.classList.contains('is-invalid')) {
         switchView(views.find((button) => button.dataset.salaryView === 'weekend'));
     }
-    const rateCurrency = new Intl.NumberFormat('en-US', {
-        style: 'currency', currency: 'USD', maximumFractionDigits: 4,
-    });
-    dialog.querySelectorAll('[data-session-hours]').forEach((input) => {
-        const preview = dialog.querySelector(`output[for="${input.id}"]`);
-        const { sessionHours, estimateDays } = input.dataset;
-        const updatePreview = () => {
-            if (!input.validity.valid) {
-                preview.value = '';
-                return;
-            }
-            const weeklyHourValue = input.valueAsNumber / sessionHours;
-            const hourlyRate = weeklyHourValue / estimateDays;
-            preview.value = `${rateCurrency.format(input.valueAsNumber)} ÷ ${sessionHours} = ${rateCurrency.format(weeklyHourValue)}. Then ÷ ${estimateDays} = ${rateCurrency.format(hourlyRate)}/h.`;
-        };
-        input.addEventListener('input', updatePreview);
-        updatePreview();
-    });
+    const weekdayRate = dialog.querySelector('#salary-rate-weekday_hourly');
+    const hours = dialog.querySelector('#weekday-preview-hours');
+    const days = dialog.querySelector('#weekday-preview-days');
+    const preview = dialog.querySelector('#weekday-pay-preview');
+    const inputs = [weekdayRate, hours, days];
+    const updatePreview = () => {
+        if (inputs.some((input) => !input.validity.valid || !Number.isFinite(input.valueAsNumber))) {
+            preview.value = '';
+            return;
+        }
+
+        const rate = weekdayRate.valueAsNumber;
+        const daily = rate * hours.valueAsNumber;
+        preview.value = `${weekendCurrency.format(rate)}/h × ${hours.valueAsNumber} h = ${weekendCurrency.format(daily)}/day. ${weekendCurrency.format(daily)} × ${days.valueAsNumber} days = ${weekendCurrency.format(daily * days.valueAsNumber)}.`;
+    };
+    inputs.forEach((input) => input.addEventListener('input', updatePreview));
+    updatePreview();
     document.querySelector('[data-edit-salary-rates]').addEventListener('click', () => dialog.showModal());
     dialog.querySelector('[data-cancel-salary-rates]').addEventListener('click', () => dialog.close());
     if (dialog.hasAttribute('data-reopen')) dialog.showModal();
@@ -190,8 +189,24 @@ document.querySelectorAll('#salary-calculator').forEach((dialog) => {
     );
     const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
     const formatDays = (days) => days === 1 ? '1 day' : `${days} days`;
+    const weekdayTeacher = form.querySelector('#salary-weekday-teacher');
+    const manualFields = form.querySelectorAll('[data-manual-estimate]');
+    const formatHours = (hours) => Number(hours.toFixed(2));
 
     const update = () => {
+        const schedule = weekdayTeacher?.value ? weekdayTeacher.selectedOptions[0].dataset : null;
+        manualFields.forEach((field) => { field.hidden = Boolean(schedule); });
+        const formula = estimates['schedule-formula'];
+        formula.hidden = !schedule;
+        if (schedule) {
+            const weeklyHours = formatHours(Number(schedule.weeklyMinutes) / 60);
+            const totalHours = formatHours(Number(schedule.monthMinutes) / 60);
+            estimates['weekly-hours'].value = `${weeklyHours} h`;
+            estimates['total-hours'].value = `${totalHours} h`;
+            estimates.total.value = usd.format(Number(schedule.cents) / 100);
+            formula.textContent = `${totalHours} h × ${usd.format(Number(formula.dataset.rateCents) / 100)}/h`;
+            return;
+        }
         const { morning, afternoon, evening, days } = Object.fromEntries(sliders.map((slider) => {
             const selected = slider.valueAsNumber;
             const min = Number(slider.min);
@@ -206,7 +221,10 @@ document.querySelectorAll('#salary-calculator').forEach((dialog) => {
         const dailyPay = daytimePay + eveningPay;
         estimates.daytime.textContent = usd.format(daytimePay);
         estimates.evening.textContent = usd.format(eveningPay);
-        estimates.hours.textContent = `${morning + afternoon + evening} h/day`;
+        const dailyHours = morning + afternoon + evening;
+        estimates.hours.textContent = `${formatHours(dailyHours)} h/day`;
+        estimates['weekly-hours'].value = `${formatHours(dailyHours * 5)} h`;
+        estimates['total-hours'].value = `${formatHours(dailyHours * days)} h`;
         estimates.daily.textContent = usd.format(dailyPay);
         estimates['formula-days'].textContent = formatDays(days);
         estimates.total.value = usd.format(dailyPay * days);

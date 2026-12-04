@@ -23,6 +23,10 @@ class TeacherWeekdaySalary
             return null;
         }
 
+        if ($settings->type === 'scheduled_daily') {
+            return $this->scheduledDailyEarnings($settings, $month, $through);
+        }
+
         $days = json_decode($settings->days, true, flags: JSON_THROW_ON_ERROR);
         $start = $month->copy()->startOfMonth();
         $end = $start->copy()->endOfMonth();
@@ -113,5 +117,26 @@ class TeacherWeekdaySalary
         };
 
         return ['cents' => (int) round($earned), 'full_cents' => (int) round($full), 'late_dates' => array_keys($lateDates)];
+    }
+
+    private function scheduledDailyEarnings(object $settings, Carbon $month, Carbon $through): array
+    {
+        $days = json_decode($settings->days, true, flags: JSON_THROW_ON_ERROR);
+        $start = $month->copy()->startOfMonth();
+        $end = $start->copy()->endOfMonth();
+        $through = $through->copy()->min($end)->min(today());
+        $full = 0;
+        $earned = 0;
+        for ($date = $start->copy(); $date->lte($end); $date->addDay()) {
+            if (!in_array($date->format('l'), $days, true)) {
+                continue;
+            }
+            $full += $settings->daily_cents;
+            if ($date->lte($through) && $date->toDateString() >= $settings->service_started_on) {
+                $earned += $settings->daily_cents;
+            }
+        }
+
+        return ['cents' => $earned, 'full_cents' => $full, 'late_dates' => [], 'scheduled_daily' => true];
     }
 }
