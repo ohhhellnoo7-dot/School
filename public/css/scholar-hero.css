@@ -56,6 +56,12 @@
         & :is(.subject-hero-features,.class-hero-actions,.timetable-hero-actions,.reports-hero-actions,.hero-school) { max-width:100%; flex-wrap:wrap; }
     }
 }
+:root[data-theme]:root:root:root:root:root:root:root:root:root .scholar-workspace .scholar-hero.reports-hero {
+    min-height:0;
+    padding-block:18px;
+    row-gap:14px;
+    align-content:flex-start;
+}
 /* Classroom monitor keeps its original campus artwork at full strength. */
 :root[data-theme]:root:root:root:root:root:root:root:root:root .scholar-workspace .scholar-hero.classroom-heading {
     --hero-background-image:url('../images/classroom-availability-hero.png');
