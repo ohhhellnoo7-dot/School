@@ -6,17 +6,24 @@ $totalSalaryPaid = $salaryOutflow + $salaryPaid['early'];
 $moneyTakenOut = $cash['expenses'] + $salaryOutflow;
 $formatMoney = fn (int $cents) => ($cents < 0 ? '-' : '').($currency === 'USD' ? '$' : '').\App\Support\Money::display(abs($cents));
 @endphp
-<div class="reports-section-title flex-wrap gap-2">
+<div class="reports-section-title flex-wrap gap-2" data-expense-live="cash-title-{{ $currency }}">
     <h2 id="cash-activity-{{ $currency }}"><i class="bi bi-wallet2"></i> {{ $currency === 'USD' ? __('Cash activity') : __('Money remaining') }} &middot; {{ $cashReport['month']->format('F Y') }}</h2>
     <span>All academic years &middot; {{ $currency }}</span>
     @if($currency === 'USD')
-        <form method="get" action="{{ route('reports') }}#cash-activity-USD" class="d-flex flex-wrap align-items-center gap-2 d-print-none">
-            @foreach(request()->only(['academic_year', 'date']) as $filter => $value)
+        @php($monthFilters = request()->only(['academic_year', 'date', 'withdrawal']))
+        <form method="get" action="{{ route('reports') }}#cash-activity-USD" class="d-flex flex-wrap align-items-center gap-2 d-print-none" data-report-month-form>
+            @foreach($monthFilters as $filter => $value)
                 <input type="hidden" name="{{ $filter }}" value="{{ $value }}">
             @endforeach
             <label for="cash-report-month">{{ __('Report month') }}</label>
+            <a class="btn btn-sm btn-outline-primary" data-report-month-step="previous"
+                href="{{ route('reports', $monthFilters + ['month' => $cashReport['month']->copy()->subMonth()->format('Y-m')]) }}#cash-activity-USD"
+                aria-label="{{ __('Previous month') }}" title="{{ __('Previous month') }}"><i class="bi bi-chevron-left" aria-hidden="true"></i></a>
             <input type="month" class="form-control form-control-sm w-auto" id="cash-report-month" name="month"
                 value="{{ $cashReport['month']->format('Y-m') }}" required onchange="this.form.requestSubmit()">
+            <a class="btn btn-sm btn-outline-primary" data-report-month-step="next"
+                href="{{ route('reports', $monthFilters + ['month' => $cashReport['month']->copy()->addMonth()->format('Y-m')]) }}#cash-activity-USD"
+                aria-label="{{ __('Next month') }}" title="{{ __('Next month') }}"><i class="bi bi-chevron-right" aria-hidden="true"></i></a>
             <button type="submit" class="btn btn-sm btn-outline-primary">{{ __('View') }}</button>
         </form>
     @endif

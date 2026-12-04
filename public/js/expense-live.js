@@ -59,9 +59,11 @@
                 if (!current || !next || current.innerHTML === next.innerHTML) continue;
                 const focused = current.contains(document.activeElement) ? document.activeElement : null;
                 if (focused && region !== 'queue' && !region.startsWith('cash-')) continue;
-                const nextFocus = focused && Array.from(next.querySelectorAll('a[href], form[action] button:not(:disabled)'))
-                    .find(control => (control.form && control.form.action === focused.form?.action)
+                const nextFocus = focused && Array.from(next.querySelectorAll('a[href], form[action] button:not(:disabled), #cash-report-month'))
+                    .find(control => (control.id === 'cash-report-month' && control.id === focused.id)
+                        || (control.matches('button') && focused.matches('button') && control.form?.action === focused.form?.action)
                         || (control.matches('a[href]') && control.href === focused.href)
+                        || (control.dataset.reportMonthStep && control.dataset.reportMonthStep === focused.dataset.reportMonthStep)
                         || (control.matches('.reports-expense-view') && focused.matches('.reports-expense-view'))
                         || (control.hasAttribute('data-expense-live-open-payroll') && focused.hasAttribute('data-expense-live-withdrawal'))
                         || (control.hasAttribute('data-expense-live-withdrawal') && focused.hasAttribute('data-expense-live-hide-withdrawal')));
@@ -76,6 +78,11 @@
             }
             if (regions.includes('cash-USD') && requestUrl !== window.location.href) {
                 window.history.replaceState(window.history.state, '', requestUrl);
+                const month = new URL(requestUrl).searchParams.get('month') ?? '';
+                for (const input of document.querySelectorAll('[data-report-month-filter]')) {
+                    input.value = month;
+                    input.disabled = !month;
+                }
             }
             failures = 0;
         } catch {
@@ -89,12 +96,23 @@
     }
 
     document.addEventListener('click', event => {
-        const link = event.target.closest('a[data-expense-live-withdrawal], a[data-expense-live-hide-withdrawal]');
+        const link = event.target.closest('a[data-expense-live-withdrawal], a[data-expense-live-hide-withdrawal], a[data-report-month-step]');
         if (!link || stopped || event.defaultPrevented || event.button !== 0
             || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
 
         event.preventDefault();
         liveUrl = link.href;
+        refresh();
+    });
+
+    document.addEventListener('submit', event => {
+        const form = event.target;
+        if (!form.matches('[data-report-month-form]') || stopped || event.defaultPrevented) return;
+
+        event.preventDefault();
+        const url = new URL(form.action);
+        url.search = new URLSearchParams(new FormData(form)).toString();
+        liveUrl = url.href;
         refresh();
     });
 
