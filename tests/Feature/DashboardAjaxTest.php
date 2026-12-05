@@ -11,6 +11,7 @@ use App\Models\SchoolClass;
 use App\Models\Student;
 use App\Models\Subject;
 use App\Models\User;
+use App\Services\TeacherScanAttendance;
 use App\Support\SchoolModules;
 use Database\Seeders\SchoolSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -19,6 +20,16 @@ use Tests\TestCase;
 class DashboardAjaxTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_only_manual_dashboard_refresh_reconciles_teacher_scan_attendance(): void
+    {
+        $admin = User::factory()->create(['role' => 'administrator']);
+        $this->mock(TeacherScanAttendance::class)
+            ->shouldReceive('refreshDate')->once()->with(today()->toDateString());
+
+        $this->actingAs($admin)->getJson('/dashboard/data?automatic=1')->assertOk();
+        $this->getJson('/dashboard/data')->assertOk();
+    }
 
     public function test_teacher_dashboard_shows_my_children_shortcut_only_for_linked_children(): void
     {

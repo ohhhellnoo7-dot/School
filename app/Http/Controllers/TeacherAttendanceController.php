@@ -221,7 +221,7 @@ class TeacherAttendanceController extends Controller
         return view('school.attendance.teachers', $this->data($request, scheduledByDate: $request->boolean('scheduled_by_date')));
     }
 
-    public function data(Request $request, bool $embedded = false, bool $scheduledByDate = false): array {
+    public function data(Request $request, bool $embedded = false, bool $scheduledByDate = false, bool $refreshScanAttendance = true): array {
         abort_unless(in_array($request->user()->role, ['administrator', 'teacher']), 403);
         $prefix = $embedded ? 'attendance_' : '';
         $session = AttendanceSession::selected($request, $prefix.'session');
@@ -234,7 +234,9 @@ class TeacherAttendanceController extends Controller
         $date = $filters['date'] ?? today()->toDateString();
         $closure = app(SchoolHolidayClosure::class);
         $holiday = $closure->holiday($date);
-        app(\App\Services\TeacherScanAttendance::class)->refreshDate($date);
+        if ($refreshScanAttendance) {
+            app(\App\Services\TeacherScanAttendance::class)->refreshDate($date);
+        }
         $reportDay = \Illuminate\Support\Carbon::parse($date);
         $population = $scheduledByDate
             ? AttendanceSession::teachersForDate(User::where('role', 'teacher'), $reportDay, $session)

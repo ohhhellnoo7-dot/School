@@ -208,7 +208,7 @@ class DashboardController extends Controller
             return app(StudentWorkspaceController::class)->show($request, fragment: true);
         }
 
-        $data = $this->dashboardData($request);
+        $data = $this->dashboardData($request, refreshTeacherAttendance: ! $request->boolean('automatic'));
 
         return response()->json([
             'html' => view('school.partials.dashboard-content', $data)->render(),
@@ -253,7 +253,7 @@ class DashboardController extends Controller
             ->sortBy([['date', 'desc'], ['updated_at', 'desc'], ['id', 'desc']])->values();
     }
 
-    private function dashboardData(Request $request): array
+    private function dashboardData(Request $request, bool $refreshTeacherAttendance = true): array
     {
         $user = $request->user();
         $isParent = $user->role === 'parent';
@@ -295,6 +295,7 @@ class DashboardController extends Controller
                 $request->duplicate(['attendance_date' => $reportDate->toDateString(), 'attendance_session' => $attendanceSession]),
                 embedded: true,
                 scheduledByDate: true,
+                refreshScanAttendance: $refreshTeacherAttendance,
             )
             : null;
         $teacherAttendanceCounts = $dashboardAttendance['counts'] ?? collect();

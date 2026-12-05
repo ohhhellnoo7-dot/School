@@ -202,7 +202,7 @@
         }
     }
 
-    async function refresh() {
+    async function refresh({ automatic = false } = {}) {
         if (pending || fragmentRequests.size || document.hidden || sessionExpired || weeklyFiltersAreEditing() || rosterIsEditing() || content.querySelector('.attendance-actions[open]')) return;
         pending = true;
         button.disabled = true;
@@ -212,6 +212,7 @@
         const timeout = setTimeout(() => controller.abort(), 15000);
         try {
             const url = new URL(content.dataset.url, window.location.origin);
+            if (automatic) url.searchParams.set('automatic', '1');
             const currentSearch = window.location.search;
             const selected = new URLSearchParams(currentSearch);
             for (const key of ['date', 'session', 'weekly_program', 'weekly_grade', 'weekly_class', 'weekly_session', 'attendance_scope', 'class_attendance_date', 'class_attendance_period', 'attendance_class']) {
@@ -275,7 +276,7 @@
         charts = [];
         renderCharts(latestPayload);
     }).observe(document.documentElement, {attributes: true, attributeFilter: ['data-theme']});
-    button.addEventListener('click', refresh);
+    button.addEventListener('click', () => refresh());
     content.addEventListener('click', event => {
         const control = event.target.closest('[data-attendance-mode]');
         if (!control || !monthlyChart) return;
@@ -435,11 +436,10 @@
             form.removeAttribute('aria-busy');
         }
     });
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
-    window.addEventListener('pageshow', event => { if (event.persisted) refresh(); });
-    window.addEventListener('focus', refresh);
-    setInterval(refresh, 30000);
-    refresh();
+    const refreshAutomatically = () => refresh({ automatic: true });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshAutomatically(); });
+    window.addEventListener('pageshow', event => { if (event.persisted) refreshAutomatically(); });
+    setInterval(refreshAutomatically, 60000);
 })();
 (() => {
     const dialog = document.getElementById('dashboard-announcement-dialog');

@@ -81,7 +81,7 @@
         document.addEventListener('student-attendance-summary-replaced', renderCount);
         document.addEventListener('student-excuse-notifications-seen', refreshCount);
         document.addEventListener('visibilitychange', refreshCount);
-        setInterval(refreshCount, 1000);
+        setInterval(refreshCount, 15000);
         refreshCount();
     }
 
