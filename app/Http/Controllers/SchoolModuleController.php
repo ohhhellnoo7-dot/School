@@ -193,9 +193,11 @@ class SchoolModuleController extends Controller
             }
         }
         $accountPrograms = $module === 'users' ? Program::names() : [];
-        if ($module === 'users' && $request->input('filter') === 'teacher') {
+        if ($module === 'users' && in_array($request->input('filter'), ['student', 'teacher'], true)) {
             $program = $request->validate(['program' => ['nullable', Rule::in($accountPrograms)]])['program'] ?? null;
-            if ($program !== null) {
+            if ($program !== null && $request->input('filter') === 'student') {
+                $query->whereHas('student.studyClasses', fn ($classes) => $classes->where('school_classes.program', $program));
+            } elseif ($program !== null) {
                 $query->where(function ($teachers) use ($program) {
                     $teachers->where('program', $program);
                     if ($program === 'Khmer') {

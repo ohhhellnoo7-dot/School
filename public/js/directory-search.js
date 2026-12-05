@@ -74,7 +74,7 @@
             const role = form.elements.namedItem('filter');
             const program = form.elements.namedItem('program');
             const syncProgramFilter = () => {
-                const showProgram = role.value === 'teacher';
+                const showProgram = ['student', 'teacher'].includes(role.value);
                 accountProgramFilter.hidden = program.disabled = !showProgram;
                 if (!showProgram) program.value = '';
             };

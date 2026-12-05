@@ -125,12 +125,15 @@
     @if($module === 'classes')<div><label for="class-session" class="form-label">{{ __('Session') }}</label><select id="class-session" name="session" class="form-select"><option value="">{{ __('All sessions') }}</option>@foreach(['Morning', 'Afternoon', 'Evening'] as $session)<option value="{{ $session }}" @selected(request('session') === $session)>{{ $session }}</option>@endforeach</select></div>@endif
     @if($filters && !isset($attendanceClasses))<div><label for="filter" class="form-label">@if($module === 'parents')<i class="bi bi-funnel" aria-hidden="true"></i>@endif{{ $module === 'classes' ? __('Program') : __('Filter') }}</label><select class="form-select" id="filter" name="filter"><option value="">{{ $module === 'classes' ? 'All programs' : 'All' }}</option>@foreach($filters as $filter)<option value="{{ $filter }}" @selected(request('filter') === $filter)>{{ \Illuminate\Support\Str::headline($filter) }}</option>@endforeach</select></div>@endif
     @if($module === 'users')
-        <div data-account-program-filter @if(request('filter') !== 'teacher') hidden @endif>
+        @php
+            $showAccountProgram = in_array(request('filter'), ['student', 'teacher'], true);
+        @endphp
+        <div data-account-program-filter @if(! $showAccountProgram) hidden @endif>
             <label for="account-program" class="form-label">{{ __('Program') }}</label>
-            <select id="account-program" name="program" class="form-select" @disabled(request('filter') !== 'teacher')>
+            <select id="account-program" name="program" class="form-select" @disabled(! $showAccountProgram)>
                 <option value="">{{ __('All programs') }}</option>
                 @foreach($accountPrograms as $program)
-                    <option value="{{ $program }}" @selected(request('filter') === 'teacher' && request('program') === $program)>{{ __($program === 'Japan' ? 'Japanese' : $program) }}</option>
+                    <option value="{{ $program }}" @selected($showAccountProgram && request('program') === $program)>{{ __($program === 'Japan' ? 'Japanese' : $program) }}</option>
                 @endforeach
             </select>
         </div>
