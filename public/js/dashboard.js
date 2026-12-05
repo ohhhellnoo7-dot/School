@@ -203,7 +203,7 @@
     }
 
     async function refresh({ automatic = false } = {}) {
-        if (pending || fragmentRequests.size || document.hidden || sessionExpired || weeklyFiltersAreEditing() || rosterIsEditing() || content.querySelector('.attendance-actions[open]')) return;
+        if (!content.isConnected || pending || fragmentRequests.size || document.hidden || sessionExpired || weeklyFiltersAreEditing() || rosterIsEditing() || content.querySelector('.attendance-actions[open]')) return;
         pending = true;
         button.disabled = true;
         content.setAttribute('aria-busy', 'true');
@@ -230,7 +230,7 @@
             if (!response.ok) throw new Error('Dashboard request failed');
             const payload = await response.json();
             if (typeof payload.html !== 'string' || !payload.charts) throw new Error('Invalid dashboard response');
-            if (fragmentRequests.size || currentSearch !== window.location.search || weeklyFiltersAreEditing() || rosterIsEditing()) {
+            if (!content.isConnected || fragmentRequests.size || currentSearch !== window.location.search || weeklyFiltersAreEditing() || rosterIsEditing()) {
                 status.textContent = 'Dashboard refresh paused while editing attendance.';
                 return;
             }
@@ -351,7 +351,7 @@
             });
             if (!response.ok || response.redirected) throw new Error('Dashboard request failed');
             const {html, charts: nextCharts} = await response.json();
-            if (fragmentRequests.get(fragmentId) !== controller) return;
+            if (!content.isConnected || fragmentRequests.get(fragmentId) !== controller) return;
             const next = new DOMParser().parseFromString(html, 'text/html');
             const replacement = next.getElementById(fragmentId);
             if (!replacement) throw new Error('Missing dashboard section');

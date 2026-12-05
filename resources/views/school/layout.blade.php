@@ -149,7 +149,7 @@ a.attendance-status-tile:hover, a.attendance-status-tile:focus-visible { outline
 </aside>
 <div class="workspace">
     <header class="topbar">
-        <div class="d-flex align-items-center gap-3"><button type="button" class="btn sidebar-toggle sidebar-toggle-desktop d-none d-lg-inline-flex" data-sidebar-toggle aria-controls="sidebar" aria-expanded="true" aria-label="{{ __('Collapse navigation') }}" title="{{ __('Collapse navigation') }}"><i class="bi bi-layout-sidebar-inset" aria-hidden="true"></i></button><button type="button" class="btn btn-light d-lg-none" data-bs-toggle="offcanvas" data-bs-target="#sidebar" aria-label="{{ __('Open navigation') }}"><i class="bi bi-list"></i></button>@if(auth()->user()->role !== 'student')<form class="portal-search" action="{{ route('students.index') }}" method="get" role="search">@if(($myChildren ?? false) && auth()->user()->role !== 'parent')<input type="hidden" name="my_children" value="1">@endif<i class="bi bi-search" aria-hidden="true"></i><input type="search" name="search" aria-label="{{ __('Search students') }}" placeholder="{{ __('Search students...') }}" value="{{ request()->routeIs('students.index') ? request('search') : '' }}"></form>@elseif(auth()->user()->role === 'student' && (isset($studentSessions) || in_array(request('section'), ['coursework', 'record'], true)))
+        <div class="d-flex align-items-center gap-3"><button type="button" class="btn sidebar-toggle sidebar-toggle-desktop d-none d-lg-inline-flex" data-sidebar-toggle aria-controls="sidebar" aria-expanded="true" aria-label="{{ __('Collapse navigation') }}" title="{{ __('Collapse navigation') }}"><i class="bi bi-layout-sidebar-inset" aria-hidden="true"></i></button><button type="button" class="btn btn-light d-lg-none" data-bs-toggle="offcanvas" data-bs-target="#sidebar" aria-label="{{ __('Open navigation') }}"><i class="bi bi-list"></i></button>@if(auth()->user()->role !== 'student')@include('school.partials.portal-search')@elseif(auth()->user()->role === 'student' && (isset($studentSessions) || in_array(request('section'), ['coursework', 'record'], true)))
             <form class="portal-search sd-search {{ in_array(request('section'), ['coursework', 'record'], true) ? 'sd-search-wide' : '' }}" action="{{ route('dashboard') }}" method="get" role="search">
                 <input type="hidden" name="section" value="coursework">
                 @if(request()->filled('assignment_filter'))<input type="hidden" name="assignment_filter" value="{{ request('assignment_filter') }}">@endif
@@ -211,7 +211,7 @@ a.attendance-status-tile:hover, a.attendance-status-tile:focus-visible { outline
 @endif
 <script src="{{ asset('vendor/bootstrap/bootstrap.bundle.min.js') }}"></script>
 
-@if(auth()->user()->role === 'administrator' || request()->routeIs('students.index'))
+@if(auth()->user()->role !== 'student' || request()->routeIs('students.index'))
     <script src="{{ asset('js/student-excuses.js') }}?v={{ filemtime(public_path('js/student-excuses.js')) }}" defer></script>
 @endif
 @if(auth()->user()->role === 'teacher')
@@ -223,7 +223,13 @@ a.attendance-status-tile:hover, a.attendance-status-tile:focus-visible { outline
 @if(auth()->user()->role === 'administrator')
 <script src="{{ asset('js/expense-live.js') }}?v={{ filemtime(public_path('js/expense-live.js')) }}" defer></script>
 @endif
+<script src="{{ asset('js/directory-search.js') }}?v={{ filemtime(public_path('js/directory-search.js')) }}" defer></script>
+@if(auth()->user()->role !== 'student')
+    <script src="{{ asset('js/portal-search.js') }}?v={{ filemtime(public_path('js/portal-search.js')) }}" defer></script>
+@endif
+<template id="portal-page-scripts-start"></template>
 @stack('scripts')
+<template id="portal-page-scripts-end"></template>
 @if(session()->has('student_draft_clear'))
 <script>try { sessionStorage.removeItem(@json('student-draft-'.auth()->id().'-'.session('student_draft_clear'))); } catch (_) {}</script>
 @endif

@@ -1,8 +1,9 @@
-(() => {
+const initializeDirectorySearch = () => {
     const search = document.querySelector('section.directory-panel input[name="search"]');
     const form = search?.closest('form');
     const panel = form?.closest('section.panel');
-    if (!panel) return;
+    if (!panel || form.hasAttribute('data-directory-search-ready')) return;
+    form.setAttribute('data-directory-search-ready', '');
     const liveFilters = form.hasAttribute('data-live-filters');
     let timer;
     let controller;
@@ -20,6 +21,7 @@
             return;
         }
         timer = setTimeout(async () => {
+            if (!panel.isConnected) return;
             controller = new AbortController();
             const url = new URL(form.action || location.href);
             url.search = new URLSearchParams(new FormData(form)).toString();
@@ -29,7 +31,7 @@
                 const response = await fetch(url, { signal: controller.signal, headers: { 'X-Requested-With': 'XMLHttpRequest' } });
                 if (!response.ok || response.redirected) throw new Error('Search failed');
                 const html = new DOMParser().parseFromString(await response.text(), 'text/html');
-                if (current !== version) return;
+                if (current !== version || !panel.isConnected) return;
                 const next = html.querySelector('section.directory-panel');
                 for (const selector of ['.panel-header', '.table-responsive', ':scope > .p-3']) {
                     const replacement = next?.querySelector(selector);
@@ -56,7 +58,7 @@
                         if (!confirm(deleteForm.dataset.confirm)) event.preventDefault();
                     });
                 });
-                history.replaceState(null, '', url);
+                history.replaceState(history.state, '', url);
                 status.textContent = '';
             } catch (error) {
                 if (current === version && error.name !== 'AbortError') {
@@ -92,4 +94,7 @@
         });
     }
     form.addEventListener('submit', () => { clearTimeout(timer); controller?.abort(); ++version; });
-})();
+};
+
+initializeDirectorySearch();
+document.addEventListener('portal-page-changed', initializeDirectorySearch);

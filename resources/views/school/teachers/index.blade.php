@@ -108,6 +108,6 @@
 </div></section>
 <details class="panel p-3 mt-3"><summary>Optional sample data</summary><p class="small text-secondary mt-2">Preview clearly fictional Cambodian teacher records. No records are created until you confirm.</p><form method="post" action="{{ route('teacher-management.samples.preview') }}" class="d-flex flex-wrap gap-2">@csrf<label for="sample-count" class="visually-hidden">Number of sample teachers</label><input id="sample-count" name="count" type="number" min="1" max="100" value="{{ min(100, max(1, $demand['target'] - $demand['active'])) }}" class="form-control w-auto" required><button class="btn btn-outline-secondary">Generate Sample Teachers</button></form></details>
 @endsection
-@push('scripts')<script src="{{ asset('js/directory-search.js') }}?v={{ filemtime(public_path('js/directory-search.js')) }}"></script><script src="{{ asset('vendor/chart/chart.umd.min.js') }}"></script>
+@push('scripts')<script src="{{ asset('vendor/chart/chart.umd.min.js') }}"></script>
 <script src="{{ asset('js/teacher-attendance-chart.js') }}?v={{ filemtime(public_path('js/teacher-attendance-chart.js')) }}" defer></script>
 @endpush

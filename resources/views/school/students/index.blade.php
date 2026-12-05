@@ -157,7 +157,6 @@
 @endif
 @endsection
 @push('scripts')
-<script src="{{ asset('js/directory-search.js') }}?v={{ filemtime(public_path('js/directory-search.js')) }}"></script>
 <script src="{{ asset('js/student-filters.js') }}"></script>
 <script src="{{ asset('js/student-attendance.js') }}?v={{ filemtime(public_path('js/student-attendance.js')) }}" defer></script>
 @endpush

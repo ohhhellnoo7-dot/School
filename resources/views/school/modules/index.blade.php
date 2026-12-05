@@ -269,7 +269,3 @@
 <script src="{{ asset('js/class-filters.js') }}?v={{ filemtime(public_path('js/class-filters.js')) }}"></script>
 @endpush
 @endif
-
-@push('scripts')
-<script src="{{ asset('js/directory-search.js') }}?v={{ filemtime(public_path('js/directory-search.js')) }}"></script>
-@endpush
