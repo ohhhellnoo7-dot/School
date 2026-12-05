@@ -25,7 +25,13 @@ class ClassAnnouncementTest extends TestCase
         $message = 'Bring your workbook tomorrow.';
 
         $this->actingAs($teacher)->get(route('dashboard'))->assertOk()
-            ->assertSee(route('class-announcements.create'));
+            ->assertSee(route('class-announcements.create'))->assertSee('id="dashboard-announcement-dialog"', false);
+        $ajax = ['X-Requested-With' => 'XMLHttpRequest'];
+        $this->get(route('class-announcements.create'), $ajax)->assertOk()
+            ->assertSee('Assigned class')->assertDontSee(['Unassigned class', 'Back to dashboard']);
+        $this->get(route('class-announcements.create', $class), $ajax)->assertOk()
+            ->assertSee('Message for students in this class')->assertDontSee('Back to dashboard');
+        $this->get(route('class-announcements.create', $otherClass), $ajax)->assertNotFound();
         $this->get(route('class-announcements.create'))->assertOk()
             ->assertSee('Assigned class')->assertDontSee('Unassigned class');
         $this->get(route('class-announcements.create', $class))->assertOk()

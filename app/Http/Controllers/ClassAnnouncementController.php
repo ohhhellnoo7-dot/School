@@ -16,12 +16,12 @@ class ClassAnnouncementController extends Controller
         if ($schoolClass !== null) {
             $selectedClass = $teachingClasses->with('classGroup')->findOrFail($schoolClass);
 
-            return view('school.class-announcements.create', compact('selectedClass'));
+            return view($request->ajax() ? 'school.class-announcements._form' : 'school.class-announcements.create', compact('selectedClass'));
         }
 
         $classes = $teachingClasses->with('classGroup')->orderBy('name')->orderBy('section')->get();
 
-        return view('school.class-announcements.create', compact('classes'));
+        return view($request->ajax() ? 'school.class-announcements._classes' : 'school.class-announcements.create', compact('classes'));
     }
 
     public function store(Request $request, int $schoolClass)

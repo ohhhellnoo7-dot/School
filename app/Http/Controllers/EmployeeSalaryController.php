@@ -563,6 +563,7 @@ class EmployeeSalaryController extends Controller
     private function reportWork(EmployeeSalaryPayment|EmployeeSalaryProfile|null $settings, int $assignedMinutes, EmployeeSalaryCalculator $calculator, Carbon $asOf, int $requiredMonths): array
     {
         $weeklyHours = $settings ? $calculator->weeklyWorkHours($settings->day_sessions, $settings->evening_sessions) : null;
+        $hourlyRate = app(EmployeeSalaryRates::class)->weekdayHourly($asOf);
 
         return [
             'sessions' => $settings ? $settings->day_sessions + $settings->evening_sessions : null,
@@ -571,6 +572,9 @@ class EmployeeSalaryController extends Controller
                 \App\Services\KhmerHomerooms::CENTS_PER_SESSION,
             ),
             'scheduledHours' => round($assignedMinutes / 60, 2),
+            'weekdayHourlyRate' => $hourlyRate,
+            'scheduledMonthHours' => $settings && $hourlyRate !== null
+                ? round($calculator->scheduledWeekdayMinutes($settings, $asOf->copy()->startOfMonth(), $assignedMinutes) / 60, 2) : null,
             'weeklyHours' => $weeklyHours,
             'fullSalaryCents' => $settings ? $calculator->fullSalaryCents($settings) : null,
             'weekdayEstimate' => $settings instanceof EmployeeSalaryPayment

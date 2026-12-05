@@ -296,5 +296,12 @@ document.querySelectorAll('#salary-calculator').forEach((dialog) => {
     if (weekend.hasAttribute('data-reopen')) {
         selectTab(tabs[1]);
         dialog.showModal();
+    } else if (weekdayTeacher) {
+        const teacherId = new URLSearchParams(window.location.search).get('calculator_teacher');
+        if (teacherId && [...weekdayTeacher.options].some((option) => option.value === teacherId)) {
+            weekdayTeacher.value = teacherId;
+            update();
+            dialog.showModal();
+        }
     }
 });

@@ -149,6 +149,7 @@
         </div>
     </form>
 </dialog>
+@include('school.salaries._salary-breakdown-dialog')
 @endsection
 
 @push('scripts')

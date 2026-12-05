@@ -27,4 +27,7 @@
         @include('school.salaries._slip-table')
     @endif
 </article>
+@if($slip === 'salary')
+    @include('school.salaries._salary-breakdown-dialog')
+@endif
 @endsection

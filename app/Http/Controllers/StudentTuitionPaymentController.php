@@ -16,6 +16,8 @@ use Illuminate\Validation\ValidationException;
 
 class StudentTuitionPaymentController extends Controller
 {
+    private const BAKONG_SETTLEMENT_GRACE_SECONDS = 90;
+
     public function index(Request $request, StudentTuitionPayment $tuition)
     {
         $isParentCheckout = $request->routeIs('finance.family-payment');
@@ -135,7 +137,12 @@ class StudentTuitionPaymentController extends Controller
             $hash = FeePayment::where('receipt_group', $attempt['id'])->value('reference')
                 ?? $bakong->transaction($attempt);
             if ($hash === null) {
-                return response()->json(['status' => now()->timestamp >= $attempt['expiration'] ? 'expired' : 'pending']);
+                $now = now()->timestamp;
+                $expired = $now >= $attempt['expiration'];
+                return response()->json([
+                    'status' => $expired ? 'expired' : 'pending',
+                    'retryAfter' => $expired ? min(20, max(0, $attempt['expiration'] + self::BAKONG_SETTLEMENT_GRACE_SECONDS - $now)) : 0,
+                ]);
             }
 
             $payment = $tuition->recordVerifiedBakong($student, $attempt['checkout'], $actor, $attempt['id'], $hash);
@@ -146,7 +153,7 @@ class StudentTuitionPaymentController extends Controller
         if ($reserved && (int) $reserved['actor'] !== (int) $actor->id) {
             $other = $reserved['attempt'];
             if (FeePayment::where('receipt_group', $other['id'])->doesntExist()
-                && (now()->timestamp < $other['expiration'] || $bakong->transaction($other) !== null)) {
+                && (now()->timestamp < $other['expiration'] + self::BAKONG_SETTLEMENT_GRACE_SECONDS || $bakong->transaction($other) !== null)) {
                 $bakong->fail('A payment is already open for this student. Check the original checkout before paying again.');
             }
         }
@@ -172,7 +179,7 @@ class StudentTuitionPaymentController extends Controller
                     'requestLimited' => isset($exception->errors()['bakong_limit']),
                 ])->header('Cache-Control', 'private, no-store');
             }
-            if ($transaction !== null) {
+            if ($transaction !== null || ($remaining === 0 && now()->timestamp < $attempt['expiration'] + self::BAKONG_SETTLEMENT_GRACE_SECONDS)) {
                 return response()->json(['attempt' => $attempt['id'], 'status' => 'check']);
             }
             if (now()->timestamp < $attempt['expiration']) {

@@ -96,6 +96,18 @@
 </div>
 @php($dashboardInitial = ['charts' => $charts, 'showRevenue' => auth()->user()->role === 'administrator'])
 <script type="application/json" id="dashboard-initial-data">@json($dashboardInitial)</script>
+@if(auth()->user()->role === 'teacher')
+    <dialog id="dashboard-announcement-dialog" class="panel border p-4" aria-labelledby="dashboard-announcement-title"
+        style="width:min(56rem, calc(100vw - 2rem));max-height:calc(100dvh - 2rem);overflow:auto">
+        <div class="d-flex align-items-center justify-content-between gap-2 mb-3">
+            <h2 class="h5 mb-0" id="dashboard-announcement-title">{{ __('Class announcement') }}</h2>
+            <form method="dialog">
+                <button class="btn btn-outline-secondary" type="submit">{{ __('Close') }}</button>
+            </form>
+        </div>
+        <div data-announcement-content data-loading="{{ __('Loading…') }}" data-error="{{ __('Could not load the announcement form. Try again.') }}"></div>
+    </dialog>
+@endif
 @endsection
 @push('scripts')
 <script src="{{ asset('vendor/chart/chart.umd.min.js') }}"></script>

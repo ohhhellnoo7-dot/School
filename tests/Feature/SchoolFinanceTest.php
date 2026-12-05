@@ -187,6 +187,7 @@ class SchoolFinanceTest extends TestCase
             ->push(['responseCode' => 1, 'responseMessage' => 'Transaction could not be found.', 'data' => null])
             ->push(['responseCode' => 0, 'data' => array_replace($transaction, ['amount' => 24.0])])
             ->push(['responseCode' => 1, 'errorCode' => 1, 'data' => null])
+            ->push(['responseCode' => 1, 'errorCode' => 1, 'data' => null])
             ->push(['responseCode' => 0, 'data' => array_replace($transaction, ['amount' => 24.0])])
             ->push(['responseCode' => 0, 'data' => $transaction])]);
 
@@ -210,11 +211,15 @@ class SchoolFinanceTest extends TestCase
             ->assertOk()->assertJsonPath('expiresIn', 50)->assertJsonMissingPath('qr')
             ->assertJsonPath('verificationMessage', 'Bakong did not return a matching payment. Check the transaction before collecting again.');
         $this->travel(50)->seconds();
-        $this->postJson($checkout, $check)->assertOk()->assertJsonPath('status', 'expired');
+        $this->postJson($checkout, $check)->assertOk()->assertJsonPath('status', 'expired')->assertJsonPath('retryAfter', 20);
+        $this->postJson($checkout, ['months' => 1, 'fingerprint' => $quote['fingerprint']])
+            ->assertOk()->assertJsonPath('attempt', $started['attempt'])->assertJsonMissingPath('qr');
         $this->postJson($checkout, $check)->assertUnprocessable()->assertJsonValidationErrors('bakong');
         $this->assertDatabaseCount('fee_payments', 0);
+        $this->travel(20)->seconds();
         $confirmed = $this->postJson($checkout, $check)->assertOk()->assertJsonPath('amounts.0.amount', '25.00')
             ->assertJsonPath('transactionReference', $transaction['hash'])->json();
+        $this->get($confirmed['receipt'])->assertOk();
         $this->postJson($checkout, $check)->assertOk()->assertExactJson($confirmed);
         $this->assertDatabaseCount('fee_payments', 1);
         $this->assertDatabaseHas('fee_payments', ['method' => 'qr', 'reference' => $transaction['hash']]);

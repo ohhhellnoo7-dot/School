@@ -396,6 +396,9 @@
             if (data.receipt) {
                 clearTimeout(state.expiryTimer);
                 panel.querySelector('[data-bakong-timer]').hidden = true;
+                image.hidden = true;
+                panel.querySelector('[data-bakong-start]').hidden = true;
+                status.textContent = 'Payment confirmed.';
                 const preview = panel.closest('[data-payment-preview]');
                 const result = preview.querySelector('[data-bakong-success]');
                 const amount = data.amounts
@@ -415,9 +418,14 @@
                 image.hidden = true;
                 clearTimeout(state.expiryTimer);
                 panel.querySelector('[data-bakong-timer]').hidden = true;
-                status.textContent = 'QR expired. If you already paid, check this payment again before generating another QR.';
                 retry.hidden = false;
-                panel.querySelector('[data-bakong-start]').hidden = false;
+                panel.querySelector('[data-bakong-start]').hidden = data.retryAfter > 0;
+                if (data.retryAfter > 0) {
+                    status.textContent = 'QR expired. Still checking Bakong for your payment. Please wait.';
+                    state.timer = setTimeout(() => check(panel, state), data.retryAfter * 1000);
+                } else {
+                    status.textContent = 'QR expired. If you already paid, check this payment again before generating another QR.';
+                }
             }
         } catch (error) {
             if (error.requestLimited) {

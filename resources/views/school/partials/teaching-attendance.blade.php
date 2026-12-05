@@ -29,6 +29,9 @@
                     @if($dayType === $classAttendanceDayType) aria-current="true" @endif>{{ __($dayType) }}</a>
             @endforeach
         </nav>
+        <span class="small text-secondary" role="status" data-day-type-status
+            data-loading="{{ __('Loading roster…') }}"
+            data-error="{{ __('Could not load the roster. Try again.') }}"></span>
     </div>
     @if($classAttendancePeriods->isNotEmpty())
         <form class="d-flex flex-wrap gap-2 align-items-end px-3 pb-3" method="get" action="{{ route('dashboard') }}#class-attendance-roster" data-dashboard-fragment="class-attendance-roster">

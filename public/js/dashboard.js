@@ -327,64 +327,77 @@
             event.target.form.requestSubmit();
         }
     });
+    async function loadDashboardFragment(fragmentId, source, feedback, filters, focusSelector) {
+        const fragment = content.querySelector('#' + fragmentId);
+        fragmentRequests.get(fragmentId)?.abort();
+        const controller = new AbortController();
+        fragmentRequests.set(fragmentId, controller);
+        const timeout = setTimeout(() => controller.abort(), 15000);
+        feedback.textContent = feedback.dataset.loading;
+        const applyFilters = url => {
+            for (const [key, value] of filters) {
+                if (value) url.searchParams.set(key, value);
+                else url.searchParams.delete(key);
+            }
+        };
+        const dataUrl = new URL(content.dataset.url, window.location.origin);
+        dataUrl.search = window.location.search;
+        applyFilters(dataUrl);
+        try {
+            const response = await fetch(dataUrl, {
+                headers: {'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest'},
+                cache: 'no-store', signal: controller.signal
+            });
+            if (!response.ok || response.redirected) throw new Error('Dashboard request failed');
+            const {html, charts: nextCharts} = await response.json();
+            if (fragmentRequests.get(fragmentId) !== controller) return;
+            const next = new DOMParser().parseFromString(html, 'text/html');
+            const replacement = next.getElementById(fragmentId);
+            if (!replacement) throw new Error('Missing dashboard section');
+            const restoreFocus = source.contains(document.activeElement);
+            const attendanceCanvas = fragment.querySelector('#attendanceChart');
+            if (attendanceCanvas) {
+                replacement.querySelector('#attendanceChart').replaceWith(attendanceCanvas);
+                content.querySelector('.attendance-toolbar').replaceWith(next.querySelector('.attendance-toolbar'));
+            }
+            fragment.replaceWith(replacement);
+            if (attendanceCanvas && latestPayload) {
+                latestPayload.charts.attendance = nextCharts.attendance;
+                const chart = Chart.getChart(attendanceCanvas);
+                if (chart) {
+                    chart.data.datasets[0].data = nextCharts.attendance;
+                    chart.update();
+                }
+            }
+            const pageUrl = new URL(window.location.href);
+            applyFilters(pageUrl);
+            history.replaceState(history.state, '', pageUrl);
+            if (restoreFocus) replacement.querySelector(focusSelector)?.focus({preventScroll: true});
+        } catch (_) {
+            if (fragmentRequests.get(fragmentId) === controller) feedback.textContent = feedback.dataset.error;
+        } finally {
+            clearTimeout(timeout);
+            if (fragmentRequests.get(fragmentId) === controller) fragmentRequests.delete(fragmentId);
+        }
+    }
+
+    content.addEventListener('click', event => {
+        const link = event.target.closest('#class-attendance-day-type a');
+        if (!link || event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        const date = new URL(link.href).searchParams.get('class_attendance_date');
+        const feedback = content.querySelector('[data-day-type-status]');
+        loadDashboardFragment('class-attendance-roster', link.closest('nav'), feedback,
+            [['class_attendance_date', date], ['class_attendance_period', '']], '#class-attendance-day-type [aria-current="true"]');
+    });
+
     content.addEventListener('submit', async event => {
         const fragmentId = event.target.dataset.dashboardFragment;
         if (fragmentId) {
             event.preventDefault();
             const form = event.target;
-            const fragment = content.querySelector('#' + fragmentId);
-            const feedback = form.querySelector('[data-fragment-status]');
-            fragmentRequests.get(fragmentId)?.abort();
-            const controller = new AbortController();
-            fragmentRequests.set(fragmentId, controller);
-            const timeout = setTimeout(() => controller.abort(), 15000);
-            feedback.textContent = feedback.dataset.loading;
             const filters = [...new FormData(form)].filter(([key]) => form.elements.namedItem(key).type !== 'hidden' || key === 'class_attendance_date');
-            const applyFilters = url => {
-                for (const [key, value] of filters) {
-                    if (value) url.searchParams.set(key, value);
-                    else url.searchParams.delete(key);
-                }
-            };
-            const dataUrl = new URL(content.dataset.url, window.location.origin);
-            dataUrl.search = window.location.search;
-            applyFilters(dataUrl);
-            try {
-                const response = await fetch(dataUrl, {
-                    headers: {'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest'},
-                    cache: 'no-store', signal: controller.signal
-                });
-                if (!response.ok || response.redirected) throw new Error('Dashboard request failed');
-                const {html, charts: nextCharts} = await response.json();
-                if (fragmentRequests.get(fragmentId) !== controller) return;
-                const next = new DOMParser().parseFromString(html, 'text/html');
-                const replacement = next.getElementById(fragmentId);
-                if (!replacement) throw new Error('Missing dashboard section');
-                const restoreFocus = form.contains(document.activeElement);
-                const attendanceCanvas = fragment.querySelector('#attendanceChart');
-                if (attendanceCanvas) {
-                    replacement.querySelector('#attendanceChart').replaceWith(attendanceCanvas);
-                    content.querySelector('.attendance-toolbar').replaceWith(next.querySelector('.attendance-toolbar'));
-                }
-                fragment.replaceWith(replacement);
-                if (attendanceCanvas && latestPayload) {
-                    latestPayload.charts.attendance = nextCharts.attendance;
-                    const chart = Chart.getChart(attendanceCanvas);
-                    if (chart) {
-                        chart.data.datasets[0].data = nextCharts.attendance;
-                        chart.update();
-                    }
-                }
-                const pageUrl = new URL(window.location.href);
-                applyFilters(pageUrl);
-                history.replaceState(history.state, '', pageUrl);
-                if (restoreFocus) replacement.querySelector('[data-dashboard-fragment] select')?.focus({preventScroll: true});
-            } catch (_) {
-                if (fragmentRequests.get(fragmentId) === controller) feedback.textContent = feedback.dataset.error;
-            } finally {
-                clearTimeout(timeout);
-                if (fragmentRequests.get(fragmentId) === controller) fragmentRequests.delete(fragmentId);
-            }
+            await loadDashboardFragment(fragmentId, form, form.querySelector('[data-fragment-status]'), filters, '[data-dashboard-fragment] select');
             return;
         }
         const form = event.target.closest('[data-attendance-edit]');
@@ -427,4 +440,40 @@
     window.addEventListener('focus', refresh);
     setInterval(refresh, 30000);
     refresh();
+})();
+(() => {
+    const dialog = document.getElementById('dashboard-announcement-dialog');
+    if (typeof dialog?.showModal !== 'function') return;
+    const body = dialog.querySelector('[data-announcement-content]');
+    let pending;
+
+    document.addEventListener('click', async (event) => {
+        const link = event.target.closest('[data-open-announcement], #dashboard-announcement-dialog [data-announcement-step]');
+        if (!link || event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        pending?.abort();
+        const request = new AbortController();
+        pending = request;
+        body.textContent = body.dataset.loading;
+        if (!dialog.open) dialog.showModal();
+
+        try {
+            const response = await fetch(link.href, {
+                headers: {'X-Requested-With': 'XMLHttpRequest'},
+                signal: request.signal,
+                cache: 'no-store',
+            });
+            if (!response.ok || response.redirected) throw new Error('Class announcement unavailable');
+            const html = await response.text();
+            if (request.signal.aborted) return;
+            body.innerHTML = html;
+            body.querySelector('textarea, a')?.focus();
+        } catch {
+            if (!request.signal.aborted) body.textContent = body.dataset.error;
+        } finally {
+            if (pending === request) pending = null;
+        }
+    });
+
+    dialog.addEventListener('close', () => pending?.abort());
 })();

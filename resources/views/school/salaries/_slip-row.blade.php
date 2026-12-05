@@ -70,7 +70,20 @@
             <td>{{ $counts->get($status, 0) }}</td>
         @endforeach
         <td class="payroll-strip-amount">{{ $money($fullSalary) }}</td>
-        <td class="payroll-strip-amount">{{ $money($baseSalary) }}</td>
+        <td class="payroll-strip-amount">
+            @if($baseSalary !== null && (!empty($weekdayOnly) || empty($weekendCents))
+                && (isset($work['weekdayEstimate']) || (($salary['uses_weekday_hourly_rate'] ?? false) && !isset($salary['weekday_earnings_cents']) && !$payment))
+                && ($work['scheduledHours'] ?? 0) > 0)
+                <a href="{{ route('employee-salaries.index', ['month' => $month->format('Y-m'), 'calculator_teacher' => $teacher->id]) }}"
+                    data-salary-breakdown aria-haspopup="dialog" aria-controls="teacher-salary-breakdown"
+                    data-teacher="{{ $teacher->name }}" data-month="{{ $month->translatedFormat('F Y') }}"
+                    data-weekly-hours="{{ $work['scheduledHours'] }} h" data-month-hours="{{ $work['scheduledMonthHours'] }} h"
+                    data-rate="${{ \App\Support\Money::decimal($work['weekdayHourlyRate']) }}/h" data-pay="{{ $money($baseSalary) }}"
+                    title="{{ __('Open calculator with this teacher’s schedule') }}">{{ $money($baseSalary) }}</a>
+            @else
+                {{ $money($baseSalary) }}
+            @endif
+        </td>
         <td class="payroll-strip-amount">{{ $money($displaySalary['raise_cents'] ?? null) }}</td>
         <td class="payroll-strip-amount">{{ $money($displaySalary['combined_class_cents'] ?? null) }}</td>
         <td class="payroll-strip-amount payroll-strip-homeroom">

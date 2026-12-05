@@ -63,7 +63,8 @@ class EnrollmentAccountsTest extends TestCase
         $this->get(route('login', ['email' => $student->user->email]))->assertOk()->assertSee('value="student@gmail.com"', false);
         foreach ([$student->user, $student->parent] as $account) {
             $this->post('/login', ['email' => $account->email, 'password' => $account->role === 'student' ? '123' : '456'])->assertRedirect('/dashboard');
-            $this->get(route('students.show', $student))->assertOk();
+            $this->assertAuthenticatedAs($account);
+            $this->followingRedirects()->get(route('students.show', $student))->assertOk();
             $this->post('/logout');
         }
     }

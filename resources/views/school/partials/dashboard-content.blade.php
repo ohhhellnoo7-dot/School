@@ -33,7 +33,7 @@
         @endif
         @include('school.partials.teacher-requests-button', ['buttonClass' => 'btn-outline-secondary mt-2'])
         @include('school.partials.dashboard-student-payment', ['buttonClass' => 'btn-outline-secondary', 'wrapperClass' => 'mt-2'])
-        <a class="btn btn-outline-secondary mt-2" href="{{ route('class-announcements.create') }}"><i class="bi bi-megaphone me-2" aria-hidden="true"></i>{{ __('Class announcement') }}</a>
+        <a class="btn btn-outline-secondary mt-2" data-open-announcement aria-haspopup="dialog" href="{{ route('class-announcements.create') }}"><i class="bi bi-megaphone me-2" aria-hidden="true"></i>{{ __('Class announcement') }}</a>
     </div>
 </x-scholar-hero>
 <section class="student-attendance-hero teacher-dashboard-hero windy-only" aria-labelledby="teacher-dashboard-heading">
@@ -56,7 +56,7 @@
         @endif
         @include('school.partials.teacher-requests-button', ['buttonClass' => 'btn-light'])
         @include('school.partials.dashboard-student-payment', ['buttonClass' => 'btn-light'])
-        <a class="btn btn-light" href="{{ route('class-announcements.create') }}"><i class="bi bi-megaphone me-2" aria-hidden="true"></i>{{ __('Class announcement') }}</a>
+        <a class="btn btn-light" data-open-announcement aria-haspopup="dialog" href="{{ route('class-announcements.create') }}"><i class="bi bi-megaphone me-2" aria-hidden="true"></i>{{ __('Class announcement') }}</a>
     </div>
 </section>
 @else

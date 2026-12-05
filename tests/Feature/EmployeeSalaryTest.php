@@ -549,8 +549,10 @@ class EmployeeSalaryTest extends TestCase
             route('employee-salaries.teacher-reports', $query + ['report' => 'salary']),
             route('employee-salaries.show', $query + ['slip' => 'salary']),
         ] as $report) {
-            $response = $this->get($report)->assertOk()->assertSee('<td>23</td>', false);
-            $this->assertSame(3, substr_count($response->getContent(), '$57.50 USD'));
+            $response = $this->get($report)->assertOk()->assertSee('<td>23</td>', false)
+                ->assertSee(route('employee-salaries.index', ['month' => '2026-12', 'calculator_teacher' => $teacher->id]));
+            $response->assertSee('data-month-hours="46 h"', false);
+            $this->assertSame(3, substr_count(strip_tags($response->getContent()), '$57.50 USD'));
         }
 
         $this->post(route('employee-salaries.pay', $teacher), [
@@ -568,7 +570,7 @@ class EmployeeSalaryTest extends TestCase
             route('employee-salaries.show', $query + ['slip' => 'salary']),
         ] as $report) {
             $response = $this->get($report)->assertOk()->assertDontSeeText('$62.50 USD');
-            $this->assertSame(3, substr_count($response->getContent(), '$57.50 USD'));
+            $this->assertSame(3, substr_count(strip_tags($response->getContent()), '$57.50 USD'));
         }
         $this->assertDatabaseHas('employee_salary_payments', ['teacher_id' => $teacher->id, 'total_cents' => 6250]);
     }
