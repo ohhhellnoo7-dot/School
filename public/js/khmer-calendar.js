@@ -101,9 +101,7 @@
             if (!lessons) throw new Error('Lesson panel missing');
             if (lessons.outerHTML !== lessonMarkup) {
                 lessonMarkup = lessons.outerHTML;
-                const focusedDay = panel.contains(document.activeElement) && document.activeElement.dataset.lessonDay;
                 panel.replaceWith(lessons);
-                if (focusedDay) lessons.querySelector(`[data-lesson-day="${focusedDay}"]`)?.focus({preventScroll: true});
             }
             updateLessonStatuses();
         } catch {
@@ -292,18 +290,6 @@
     calendar.addEventListener('dashboard:refreshed', () => selectDay(selected));
     renderMonth();
     if (studentDashboard) {
-        studentDashboard.addEventListener('click', event => {
-            const link = event.target.closest('[data-lesson-day]');
-            if (!link || event.defaultPrevented || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-            event.preventDefault();
-            const date = new Date(new URL(link.href).searchParams.get('date') + 'T00:00:00Z');
-            if (date.getUTCMonth() === selected.getUTCMonth() && date.getUTCFullYear() === selected.getUTCFullYear()) {
-                selectDay(date);
-            } else {
-                selected = date;
-                renderMonth();
-            }
-        });
         window.setInterval(updateLessonStatuses, 1000);
         window.setInterval(refreshStudentLessons, 15000);
         document.addEventListener('visibilitychange', updateLessonStatuses);

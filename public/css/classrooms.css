@@ -849,6 +849,10 @@ a.class-summary-card:hover {
 .classroom-availability-page .room-grid-heading { margin: 28px 4px 18px; }
 .classroom-availability-page .room-section-icon { color: var(--primary); margin-right: 8px; }
 .classroom-availability-page .classroom-grid { gap: 18px; align-items: start; }
+.classroom-availability-page [data-physical-room-grid] { align-items: stretch; }
+.classroom-availability-page [data-physical-room-grid] > .classroom-card:hover { transform: none; }
+.classroom-availability-page [data-physical-room-grid] .room-program-section { margin-top: auto; }
+.classroom-availability-page [data-physical-room-grid] .room-program-section + .room-card-footer { margin-top: 0; }
 .classroom-availability-page .classroom-card { border: 1px solid var(--border-color); border-radius: var(--card-radius); box-shadow: 0 5px 18px var(--shadow-color); padding-top: 9px; }
 .room-card-visual { position: relative; margin: 0 9px; border-radius: 12px; overflow: hidden; background: var(--surface-tint); }
 .room-card-visual img { display: block; width: 100%; height: 112px; object-fit: cover; }

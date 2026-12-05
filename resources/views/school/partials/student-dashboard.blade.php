@@ -85,11 +85,6 @@
                         <h2 id="student-lessons-title"><i class="bi bi-calendar2-check" aria-hidden="true"></i>{{ $lessonDate->isToday() ? __('Today’s schedule') : __('Schedule') }}</h2>
                         <a class="sd-view" href="{{ route('dashboard', ['section' => 'timetable', 'date' => $lessonDate->toDateString()]) }}">{{ __('View all') }} <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
                     </header>
-                    <nav class="sd-date-controls" aria-label="{{ __('Schedule date') }}">
-                        <a href="{{ route('dashboard', ['date' => $lessonDate->subDay()->toDateString()]) }}" data-lesson-day="-1" aria-label="{{ __('Previous day') }}"><i class="bi bi-chevron-left" aria-hidden="true"></i></a>
-                        <time datetime="{{ $lessonDate->toDateString() }}"><i class="bi bi-calendar2-check" aria-hidden="true"></i>{{ $lessonDate->translatedFormat('D, M j, Y') }}</time>
-                        <a href="{{ route('dashboard', ['date' => $lessonDate->addDay()->toDateString()]) }}" data-lesson-day="1" aria-label="{{ __('Next day') }}"><i class="bi bi-chevron-right" aria-hidden="true"></i></a>
-                    </nav>
                     <p class="sd-empty" data-lesson-status role="status" hidden></p>
                     <div data-lesson-content>
                         @forelse($lessonGroups as $classId => $lessons)
