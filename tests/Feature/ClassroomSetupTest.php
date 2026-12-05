@@ -29,12 +29,13 @@ class ClassroomSetupTest extends TestCase
         ]);
         $editUrl = route('modules.edit', ['users', $teacher->id]);
         $this->get($editUrl)->assertOk()->assertSeeInOrder(['Morning', 'Busy', 'Afternoon', 'Free'])
-            ->assertSee('Evening 3');
+            ->assertSee('Khmer (current)')->assertSee('Evening 3');
         $this->put(route('modules.update', ['users', $teacher->id]), [
             'name' => $teacher->name, 'email' => $teacher->email, 'role' => 'teacher',
             'teacher_session_programs' => ['Morning' => 'Khmer', 'Afternoon' => 'English', 'evening_3' => 'Japan'],
         ])->assertSessionHasNoErrors()->assertRedirect();
         $this->assertSame($period->id, $teacher->fresh()->teacher_session_programs['evening_3']['period']);
+        $this->get($editUrl)->assertOk()->assertSee('data-session-program-label >Japan</small>', false);
         $schedule = route('teachers.schedule', $teacher);
         $this->get($schedule)->assertOk()->assertViewHas('lessons', fn ($lessons) => $lessons->isEmpty())
             ->assertViewHas('programs', []);

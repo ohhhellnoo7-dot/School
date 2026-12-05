@@ -6,6 +6,7 @@ use App\Models\EveningStudyPeriod;
 use App\Models\Program;
 use App\Models\Schedule;
 use App\Models\SchoolClass;
+use App\Models\Subject;
 use App\Models\User;
 use App\Services\TeacherManagementService;
 use Illuminate\Validation\ValidationException;
@@ -49,28 +50,40 @@ class TeacherSessionPrograms
         return $assignments ?: null;
     }
 
-    public function busySlots(User $teacher, array $slots): array
+    public function overview(User $teacher, array $slots): array
     {
         if (! $teacher->exists || $teacher->role !== 'teacher') return [];
 
         $lessons = Schedule::where('teacher_id', $teacher->id)->forAcademicYear(AcademicYear::current())
             ->whereNotNull('subject_id')->with('schoolClass')->get();
         $work = app(TeacherManagementService::class)->periods($teacher)->where('unavailable', false);
-        $busy = [];
+        $classes = SchoolClass::where('teacher_id', $teacher->id)->get()
+            ->concat(Subject::forTeaching()->where('teacher_id', $teacher->id)->with('schoolClass')->get()->pluck('schoolClass')->filter());
+        $overview = [];
         foreach ($slots as $slot => $programs) {
             $session = str_starts_with($slot, 'evening_') ? 'Evening' : $slot;
-            $busy[$slot] = $lessons->contains(function (Schedule $lesson) use ($session, $programs) {
+            $slotLessons = $lessons->filter(function (Schedule $lesson) use ($session, $programs) {
                 $class = $lesson->schoolClass;
                 if ($class?->session !== $session) return false;
                 if ($session !== 'Evening') return true;
                 $hours = $programs[$class->program] ?? null;
                 return $hours && TeacherManagementService::overlaps($hours['start'], $hours['end'], $lesson->starts_at, $lesson->ends_at);
-            }) || ($session !== 'Evening' && collect($programs)->contains(fn ($hours) => $work->contains(
+            });
+            $isWorking = $session !== 'Evening' && collect($programs)->contains(fn ($hours) => $work->contains(
                 fn ($period) => TeacherManagementService::overlaps($hours['start'], $hours['end'], $period->start_time, $period->end_time)
-            )));
+            ));
+            $current = $slotLessons->pluck('schoolClass.program')->filter();
+            if ($session !== 'Evening') $current = $current->merge($classes->where('session', $session)->pluck('program')->filter());
+            $primaryHours = $programs[$teacher->program] ?? null;
+            if ($current->isEmpty() && $isWorking && $primaryHours && $work->contains(
+                fn ($period) => TeacherManagementService::overlaps($primaryHours['start'], $primaryHours['end'], $period->start_time, $period->end_time)
+            )) {
+                $current->push($teacher->program);
+            }
+            $overview[$slot] = ['busy' => $slotLessons->isNotEmpty() || $isWorking, 'programs' => $current->unique()->values()->all()];
         }
 
-        return $busy;
+        return $overview;
     }
 
     public function covers(User $teacher, SchoolClass $class, string $start, string $end): bool
