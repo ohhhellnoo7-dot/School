@@ -33,9 +33,15 @@
         <div class="building-picker">
             <button class="btn btn-outline-secondary" type="button" data-building-toggle aria-expanded="false" aria-controls="building-options"><i class="bi bi-buildings me-1" aria-hidden="true"></i> <span data-building-label>{{ filled($filters['building'] ?? null) ? $buildings->firstWhere('code', $filters['building'])?->name : 'Building' }}</span> <i class="bi bi-chevron-down ms-1" aria-hidden="true"></i></button>
             <div class="building-options" id="building-options">
-                <button type="button" data-building=""><i class="bi bi-buildings me-2" aria-hidden="true"></i>All buildings</button>
+                <button type="button" data-building="">
+                    <i class="bi bi-buildings me-2" aria-hidden="true"></i>{{ __('All buildings') }}
+                    <small>{{ trans_choice('{1} :count room total|[0,*] :count rooms total', $roomCountsByBuilding->sum()) }}</small>
+                </button>
                 @foreach($buildings as $building)
-                <button type="button" data-building="{{ $building->code }}" data-building-name="{{ $building->name }}"><strong><i class="bi bi-building me-2" aria-hidden="true"></i>{{ $building->name }}</strong>@if($building->code === 'A')<small>30 original rooms - Khmer & Chinese</small>@elseif($building->code === 'B')<small>12 original rooms - English</small>@endif</button>
+                <button type="button" data-building="{{ $building->code }}" data-building-name="{{ $building->name }}">
+                    <strong><i class="bi bi-building me-2" aria-hidden="true"></i>{{ $building->name }}</strong>
+                    <small>{{ trans_choice('{1} :count room|[0,*] :count rooms', $roomCountsByBuilding->get($building->code, 0)) }}</small>
+                </button>
                 @endforeach
             </div>
         </div>

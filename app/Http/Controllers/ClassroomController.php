@@ -32,12 +32,17 @@ class ClassroomController extends Controller
             return view('school.classrooms.parent', $this->familyRooms($request->user(), $availabilityService));
         }
         $payload = $this->availabilityPayload($request, $availabilityService);
+        $roomCountsByBuilding = $this->visibleClassrooms($request->user())
+            ->selectRaw('building, COUNT(*) AS room_count')
+            ->groupBy('building')
+            ->pluck('room_count', 'building');
 
         return view('school.classrooms.index', $payload + [
             'roomNames' => $this->visibleClassrooms($request->user())
                 ->orderBy('room_number')
                 ->pluck('name', 'room_number'),
             'buildings' => \App\Models\Building::orderBy('name')->get(),
+            'roomCountsByBuilding' => $roomCountsByBuilding,
             'programs' => \App\Models\Program::names(),
             'academicYears' => \App\Models\Schedule::whereIn('classroom_id', $this->visibleClassrooms($request->user())->select('classrooms.id'))
                 ->whereNotNull('academic_year')->distinct()->orderByDesc('academic_year')->pluck('academic_year'),
