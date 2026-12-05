@@ -11,7 +11,7 @@
     @endphp
     <article class="parent-classroom-card" data-room-status="{{ $entry['status'] }}">
         <div class="parent-classroom-photo">
-            <img src="{{ asset('images/classroom-card.png') }}" alt="" width="1672" height="941">
+            <img src="{{ asset('images/classroom-card.webp') }}" alt="" width="1672" height="941">
             <span class="parent-classroom-status"><i class="bi bi-{{ $icon }}" aria-hidden="true"></i> {{ __($label) }}</span>
         </div>
         <div class="parent-classroom-copy">

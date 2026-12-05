@@ -546,6 +546,7 @@ class ClassroomController extends Controller
         }
         $serviceFilters['academic_year'] = $academicYear;
         $serviceFilters['search'] = $filters['room'] ?? null;
+        $serviceFilters['refresh_teacher_attendance'] = false;
         $availability = collect($availabilityService->forMoment($moment, $serviceFilters))
             ->filter(fn ($entry) => $allowedRoomIds->contains((int) data_get($entry, 'classroom.id')))
             ->values();

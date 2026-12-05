@@ -27,7 +27,8 @@ class DashboardAjaxTest extends TestCase
         $this->mock(TeacherScanAttendance::class)
             ->shouldReceive('refreshDate')->once()->with(today()->toDateString());
 
-        $this->actingAs($admin)->getJson('/dashboard/data?automatic=1')->assertOk();
+        $this->actingAs($admin)->get('/dashboard')->assertOk();
+        $this->getJson('/dashboard/data?automatic=1')->assertOk();
         $this->getJson('/dashboard/data')->assertOk();
     }
 

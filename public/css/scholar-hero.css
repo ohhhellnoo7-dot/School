@@ -1,6 +1,6 @@
 /* Colors resolve from the existing theme engine, including future palettes. */
 :root[data-theme]:root:root:root:root:root:root:root:root:root .scholar-workspace .scholar-hero {
-    --hero-background-image:url('../images/school-hero.png');
+    --hero-background-image:url('../images/school-hero.webp');
     --hero-overlay-start:var(--surface);
     --hero-overlay-middle:color-mix(in srgb,var(--hero-veil,var(--surface)) 93%,transparent);
     --hero-overlay-end:color-mix(in srgb,var(--surface) 8%,transparent);
@@ -64,7 +64,7 @@
 }
 /* Classroom monitor keeps its original campus artwork at full strength. */
 :root[data-theme]:root:root:root:root:root:root:root:root:root .scholar-workspace .scholar-hero.classroom-heading {
-    --hero-background-image:url('../images/classroom-availability-hero.png');
+    --hero-background-image:url('../images/classroom-availability-hero.webp');
     --hero-overlay-start:color-mix(in srgb,var(--surface) 96%,transparent);
     --hero-overlay-middle:color-mix(in srgb,var(--surface) 76%,transparent);
     --hero-overlay-end:transparent;

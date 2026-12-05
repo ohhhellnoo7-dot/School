@@ -818,7 +818,7 @@ a.class-summary-card:hover {
 .classroom-availability-page .classroom-heading::before {
     content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
     border-radius: inherit; opacity: .22;
-    background: linear-gradient(90deg, var(--surface-tint) 34%, transparent), url('../images/classroom-availability-hero.png') right 60% / cover no-repeat;
+    background: linear-gradient(90deg, var(--surface-tint) 34%, transparent), url('../images/classroom-availability-hero.webp') right 60% / cover no-repeat;
 }
 .classroom-availability-page .classroom-heading .eyebrow { color: var(--primary); letter-spacing: 1.8px; font-size: 10px; }
 .classroom-availability-page .classroom-heading h1 { font-size: clamp(25px, 2.4vw, 38px); line-height: 1.25; margin: 12px 0 8px; }

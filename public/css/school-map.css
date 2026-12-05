@@ -181,7 +181,7 @@
     padding: 13px 14px 17px 0;
     border-radius: 20px 20px 0 0;
     background: linear-gradient(90deg, var(--app-bg) 36%, color-mix(in srgb, var(--app-bg) 75%, transparent) 46%, transparent 70%),
-        url('../images/school-hero.png') right 44% / max(65%, 640px) auto no-repeat;
+        url('../images/school-hero.webp') right 44% / max(65%, 640px) auto no-repeat;
 }
 .campus-map-heading p, .campus-zone-heading p { margin: 3px 0 0; color: var(--text-secondary); }
 .campus-map-heading .campus-map-icon { width: 64px; height: 64px; font-size: 32px; }
@@ -227,7 +227,7 @@
 }
 @media (max-width: 900px) {
     .campus-map-grid { grid-template-columns: 1fr; }
-    .campus-map-heading { background-image: linear-gradient(90deg, var(--app-bg) 36%, color-mix(in srgb, var(--app-bg) 80%, transparent)), url('../images/school-hero.png'); }
+    .campus-map-heading { background-image: linear-gradient(90deg, var(--app-bg) 36%, color-mix(in srgb, var(--app-bg) 80%, transparent)), url('../images/school-hero.webp'); }
 }
 @media (max-width: 540px) {
     .campus-settings-form { grid-template-columns: 1fr; }

@@ -192,7 +192,8 @@ class DashboardController extends Controller
             return app(StudentWorkspaceController::class)->show($request);
         }
 
-        $data = $this->dashboardData($request);
+        $date = $request->input('date', today()->toDateString());
+        $data = $this->dashboardData($request, refreshTeacherAttendance: filled($date) && $date !== today()->toDateString());
         if ($request->user()->role === 'teacher') {
             $data['excuseChildren'] = $request->user()->children()->with(['studyClasses', 'user'])->orderBy('students.name')->get();
             $data['earlySalaryMonth'] = today()->startOfMonth()->addMonth();

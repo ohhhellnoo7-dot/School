@@ -110,7 +110,7 @@
 @endif
 @endsection
 @push('scripts')
-<script src="{{ asset('vendor/chart/chart.umd.min.js') }}"></script>
+<script src="{{ asset('vendor/chart/chart.umd.min.js') }}" defer></script>
 @include('school.partials.khmer-calendar-scripts')
 <script src="{{ asset('js/dashboard.js') }}?v={{ filemtime(public_path('js/dashboard.js')) }}" defer></script>
 @if(auth()->user()->role === 'teacher')

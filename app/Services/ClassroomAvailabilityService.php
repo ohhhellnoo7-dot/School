@@ -57,7 +57,7 @@ class ClassroomAvailabilityService
             'weekend' => TeacherManagementService::WEEKEND_DAYS,
             default => null,
         };
-        $scheduledOwnerIds = $weeklyLessons->pluck('school_class_id');
+        $scheduledOwnerIds = $weeklyLessons->pluck('school_class_id')->filter()->flip();
         $scheduledSubjectIds = $weeklyLessons->pluck('subject_id')->filter()->flip();
         // Detail selectors scope the contents, while ordinary availability filters only find rooms.
         $scopeProgram = $filters['detail_program'] ?? null;
@@ -69,7 +69,9 @@ class ClassroomAvailabilityService
             (! $scopeProgram || $lesson->schoolClass?->program === $scopeProgram) &&
             (! $scopeSession || $lesson->schoolClass?->session === $scopeSession) && ChineseEveningPeriod::matches($lesson, $period));
         $lessons = $holiday ? collect() : $weeklyLessons->where('day', $day);
-        if ($selected->isWeekend() && $selected->isToday() && in_array(auth()->user()?->role, ['administrator', 'teacher'], true)) {
+        $dailyLessonsByRoom = $lessons->groupBy('classroom_id');
+        if (($filters['refresh_teacher_attendance'] ?? true) && $selected->isWeekend() && $selected->isToday()
+            && in_array(auth()->user()?->role, ['administrator', 'teacher'], true)) {
             app(TeacherScanAttendance::class)->refreshDate($selected->toDateString(), $lessons
                 ->reject(fn (Schedule $lesson) => $lesson->isRelaxation())
                 ->pluck('teacher_id')->filter()->unique()->values()->all());
@@ -84,6 +86,8 @@ class ClassroomAvailabilityService
         $lessonsByRoom = $weeklyLessons->groupBy('classroom_id');
         $visibleStudyClasses = auth()->check() && in_array(auth()->user()->role, ['student', 'parent'], true)
             ? \App\Models\SchoolClass::enrolledFor(auth()->user())->get() : null;
+        $cohortsByProgram = ($visibleStudyClasses === null ? $cohorts : $cohorts->whereIn('id', $visibleStudyClasses->modelKeys()))
+            ->groupBy('program');
 
         $programSessionMap = \App\Models\Program::sessionMap();
         $rooms = Classroom::query()
@@ -95,21 +99,20 @@ class ClassroomAvailabilityService
             ->get();
 
         return $rooms
-            ->map(function (Classroom $classroom) use ($minute, $day, $lessons, $weeklyBookings, $programsByRoom, $cohorts, $lessonsByRoom, $visibleStudyClasses, $scopeProgram, $scopeSession, $filters, $teacherAttendance, $activeStudies, $dailyTeacherStatuses, $period, $scheduledOwnerIds, $scheduledSubjectIds, $programSessionMap, $holiday) {
+            ->map(function (Classroom $classroom) use ($minute, $day, $dailyLessonsByRoom, $weeklyBookings, $programsByRoom, $cohortsByProgram, $lessonsByRoom, $visibleStudyClasses, $scopeProgram, $scopeSession, $filters, $teacherAttendance, $activeStudies, $dailyTeacherStatuses, $period, $scheduledOwnerIds, $scheduledSubjectIds, $programSessionMap, $holiday) {
                 $programs = ($programsByRoom->get($classroom->id) ?? collect())
                     ->merge(($weeklyBookings->get($classroom->id) ?? collect())->pluck('classGroup.program'))
                     ->filter()->unique()->sort()->values();
-                $buildProgramDetails = function ($program, $detailSession = null) use ($classroom, $weeklyBookings, $lessonsByRoom, $cohorts, $visibleStudyClasses, $day, $minute, $teacherAttendance, $period, $scheduledOwnerIds, $scheduledSubjectIds, $holiday, $filters) {
+                $buildProgramDetails = function ($program, $detailSession = null) use ($classroom, $weeklyBookings, $lessonsByRoom, $cohortsByProgram, $visibleStudyClasses, $day, $minute, $teacherAttendance, $period, $scheduledOwnerIds, $scheduledSubjectIds, $holiday, $filters) {
                     $programLessons = ($lessonsByRoom->get($classroom->id) ?? collect())->filter(fn ($lesson) => $lesson->schoolClass?->program === $program && (! $detailSession || $lesson->schoolClass?->session === $detailSession));
                     $programBookings = ($weeklyBookings->get($classroom->id) ?? collect())->filter(fn ($booking) => $booking->classGroup?->program === $program && (! $detailSession || $booking->classSession?->session === $detailSession));
                     if ($visibleStudyClasses !== null) {
                         $programLessons = $programLessons->filter(fn ($lesson) => $visibleStudyClasses->contains(fn ($class) => $class->timetableOwnerId() === (int) $lesson->school_class_id));
                         $programBookings = $programBookings->filter(fn ($booking) => $visibleStudyClasses->contains(fn ($class) => $class->class_group_id === $booking->class_group_id && $class->session === $booking->classSession?->session));
-                        $cohorts = $cohorts->whereIn('id', $visibleStudyClasses->modelKeys());
                     }
-                    $ownerIds = $programLessons->pluck('school_class_id');
-                    $classes = $cohorts->filter(fn ($class) => $class->program === $program && (! $detailSession || $class->session === $detailSession) && ($ownerIds->contains($class->timetableOwnerId()) ||
-                        ((! $period || ! $scheduledOwnerIds->contains($class->timetableOwnerId())) && $programBookings->contains(fn ($booking) => $booking->class_group_id === $class->class_group_id && $booking->classSession?->session === $class->session))));
+                    $ownerIds = $programLessons->pluck('school_class_id')->filter()->flip();
+                    $classes = $cohortsByProgram->get($program, collect())->filter(fn ($class) => (! $detailSession || $class->session === $detailSession) && ($ownerIds->has($class->timetableOwnerId()) ||
+                        ((! $period || ! $scheduledOwnerIds->has($class->timetableOwnerId())) && $programBookings->contains(fn ($booking) => $booking->class_group_id === $class->class_group_id && $booking->classSession?->session === $class->session))));
                     $todayLessons = $holiday ? collect() : $programLessons->where('day', $day)->sortBy('starts_at');
                     $displayLesson = $todayLessons->first(fn ($lesson) => TeacherManagementService::minute($lesson->starts_at) <= $minute && TeacherManagementService::minute($lesson->ends_at) > $minute)
                         ?? $todayLessons->first(fn ($lesson) => TeacherManagementService::minute($lesson->starts_at) > $minute);
@@ -122,6 +125,8 @@ class ClassroomAvailabilityService
                             && !$scheduledSubjectIds->has($subject->id)) : collect();
                     $homerooms = $classes->pluck('classGroup')->filter(fn ($group) => $group?->homeroomTeacher)
                         ->unique('id')->groupBy('homeroom_teacher_id');
+                    $lessonsByTeacher = $teacherLessons->groupBy('teacher_id');
+                    $subjectsByTeacher = $assignedSubjects->groupBy('teacher_id');
                     $teacherAssignments = $teacherLessons->pluck('teacher')
                         ->merge($teacherBookings->pluck('teacher'))->merge($assignedSubjects->pluck('teacher'))
                         ->merge($homerooms->map(fn ($groups) => $groups->first()->homeroomTeacher))->filter()->unique('id')
@@ -131,8 +136,8 @@ class ClassroomAvailabilityService
                             'photo_url' => $teacher->profile_photo_url,
                             'homerooms' => $homerooms->get($teacher->id, collect())->pluck('display_name')->values(),
                             'attendance_status' => $teacherAttendance->get($teacher->id),
-                            'subjects' => $teacherLessons->where('teacher_id', $teacher->id)
-                                ->pluck('subject.name')->merge($assignedSubjects->where('teacher_id', $teacher->id)->pluck('name'))->filter()->unique()->values(),
+                            'subjects' => $lessonsByTeacher->get($teacher->id, collect())->pluck('subject.name')
+                                ->merge($subjectsByTeacher->get($teacher->id, collect())->pluck('name'))->filter()->unique()->values(),
                             'supervisor' => $teacherBookings->contains('teacher_id', $teacher->id),
                         ])->sortByDesc(fn ($assignment) => $assignment['homerooms']->count())->values();
                     $enrolledClasses = ($filters['detail_days'] ?? $filters['class_days'] ?? null) === 'weekend'
@@ -189,15 +194,16 @@ class ClassroomAvailabilityService
                     default => self::STATUS_AVAILABLE,
                 };
 
-                $activity = app(RoomLessonService::class)->activity($classroom, $lessons, $minute, $current);
+                $roomLessonService = app(RoomLessonService::class);
+                $dailyLessons = $dailyLessonsByRoom->get($classroom->id, collect());
+                $activity = $roomLessonService->activity($classroom, $dailyLessons, $minute, $current);
                 if ($holiday) $activity['activity'] = __('School holiday. No class');
                 if ($activity['currentLesson'] && $status !== self::STATUS_OUT_OF_SERVICE) $status = self::STATUS_BUSY;
                 if ($activity['nextLesson'] && $status === self::STATUS_AVAILABLE) $status = self::STATUS_UPCOMING;
-                $roomLessons = app(RoomLessonService::class)->lessons($classroom, $lessons);
-                if (auth()->check() && in_array(auth()->user()->role, ['student', 'parent'], true)) {
-                    $cohorts = \App\Models\SchoolClass::enrolledFor(auth()->user())->get();
-                    $visibleBooking = fn ($b) => ! $b || $cohorts->contains(fn ($c) => $c->class_group_id === $b->class_group_id && $c->session === $b->classSession?->session);
-                    $visibleLesson = fn ($lesson) => $cohorts->contains(fn ($class) => $class->timetableOwnerId() === (int) $lesson->school_class_id);
+                $roomLessons = $roomLessonService->lessons($classroom, $dailyLessons);
+                if ($visibleStudyClasses !== null) {
+                    $visibleBooking = fn ($b) => ! $b || $visibleStudyClasses->contains(fn ($c) => $c->class_group_id === $b->class_group_id && $c->session === $b->classSession?->session);
+                    $visibleLesson = fn ($lesson) => $visibleStudyClasses->contains(fn ($class) => $class->timetableOwnerId() === (int) $lesson->school_class_id);
                     if ($activity['currentLesson'] && ! $visibleLesson($activity['currentLesson'])) { $activity['currentLesson'] = null; $activity['activity'] = 'Reserved for another cohort'; }
                     if ($activity['nextLesson'] && ! $visibleLesson($activity['nextLesson'])) $activity['nextLesson'] = null;
                     if (! $visibleBooking($current)) { $current = null; $activity['activity'] = 'Reserved for another cohort'; }

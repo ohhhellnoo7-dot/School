@@ -4,7 +4,8 @@
 <title>@yield('title') · Scholar</title>
 <link href="{{ asset('vendor/bootstrap/bootstrap.min.css') }}" rel="stylesheet">
 <link href="{{ asset('vendor/bootstrap-icons/bootstrap-icons.min.css') }}" rel="stylesheet">
-<link href="{{ asset('css/school.css') }}" rel="stylesheet">
+<link href="{{ asset('css/school.css') }}?v={{ filemtime(public_path('css/school.css')) }}" rel="stylesheet">
+@include('school.partials.school-fonts')
 @include('school.partials.theme-head')
 <link href="{{ asset('css/school-auth.css') }}?v={{ filemtime(public_path('css/school-auth.css')) }}" rel="stylesheet">
 <script src="{{ asset('js/school-auth.js') }}" defer></script>

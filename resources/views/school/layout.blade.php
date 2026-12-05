@@ -8,6 +8,7 @@
     <link href="{{ asset('vendor/bootstrap/bootstrap.min.css') }}" rel="stylesheet">
     <link href="{{ asset('vendor/bootstrap-icons/bootstrap-icons.min.css') }}" rel="stylesheet">
     <link href="{{ asset('css/school.css') }}?v={{ filemtime(public_path('css/school.css')) }}" rel="stylesheet">
+    @include('school.partials.school-fonts')
     <link href="{{ asset('css/dashboard-breakdowns.css') }}?v={{ filemtime(public_path('css/dashboard-breakdowns.css')) }}" rel="stylesheet">
 @include('school.partials.theme-head')
 @if(request()->routeIs('teacher-management.*', 'teachers.schedule') || request()->route('module') === 'teachers')<link href="{{ asset('css/teacher-management.css') }}?v={{ filemtime(public_path('css/teacher-management.css')) }}" rel="stylesheet">@endif
@@ -59,7 +60,7 @@
 @if($teacherWorkspaceDesign && request()->routeIs('dashboard'))
     <link href="{{ asset('css/teacher-dashboard.css') }}?v={{ filemtime(public_path('css/teacher-dashboard.css')) }}" rel="stylesheet">
 @endif
-<script src="{{ asset('js/hover-menus.js') }}?v={{ filemtime(public_path('js/hover-menus.js')) }}"></script>
+<script src="{{ asset('js/hover-menus.js') }}?v={{ filemtime(public_path('js/hover-menus.js')) }}" defer></script>
 <style>
 html[data-hover-menus=off] .stat-breakdown:not(.is-open) .stat-breakdown-menu,
 html[data-hover-menus=off] .building-picker:not(.is-open) .building-options,
