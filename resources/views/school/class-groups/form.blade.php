@@ -69,7 +69,7 @@
                 @foreach($teachers as $teacher)
                     @php($otherAssignments = $teacher->class_assignments->filter(fn ($assignment) => $assignment['class_group_id'] !== $classGroup->id))
                     @php($assignmentLabel = $otherAssignments->isNotEmpty() ? 'Busy — '.$otherAssignments->pluck('name')->unique()->join(', ') : ($teacher->class_assignments->isNotEmpty() ? 'Assigned to this class' : 'No classroom yet'))
-                    <option value="{{ $teacher->id }}" data-program="{{ $teacher->program }}" @selected((string) old('teacher_id', $classGroup->teacher_id) === (string) $teacher->id)>{{ $teacher->name }}{{ $teacher->program ? ' · '.$teacher->program : '' }} — {{ $assignmentLabel }}</option>
+                    <option value="{{ $teacher->id }}" data-programs="{{ json_encode($teacher->teachingPrograms()) }}" @selected((string) old('teacher_id', $classGroup->teacher_id) === (string) $teacher->id)>{{ $teacher->name }}{{ $teacher->program ? ' · '.$teacher->program : '' }} — {{ $assignmentLabel }}</option>
                 @endforeach
             </select>
             @error('teacher_id')<div class="invalid-feedback">{{ $message }}</div>@enderror
@@ -194,10 +194,10 @@ if (daysPicker) {
     syncDays();
 }
 const classTeacher = document.querySelector('#teacher_id');
-const teacherOptions = [...classTeacher.options].filter(option => option.value).map(option => ({value: option.value, text: option.textContent, program: option.dataset.program}));
+const teacherOptions = [...classTeacher.options].filter(option => option.value).map(option => ({value: option.value, text: option.textContent, programs: JSON.parse(option.dataset.programs)}));
 const filterTeachers = () => {
     const selected = classTeacher.value;
-    classTeacher.replaceChildren(new Option('Unassigned', ''), ...teacherOptions.filter(option => option.program === programSelect.value).map(option => new Option(option.text, option.value)));
+    classTeacher.replaceChildren(new Option('Unassigned', ''), ...teacherOptions.filter(option => option.programs.includes(programSelect.value)).map(option => new Option(option.text, option.value)));
     if ([...classTeacher.options].some(option => option.value === selected)) classTeacher.value = selected;
 };
 filterTeachers();

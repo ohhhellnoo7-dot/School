@@ -189,10 +189,14 @@ class LessonManagementService
         }
         if (! $teacherRules) return;
         $teacher = User::findOrFail($lesson->teacher_id);
-        if ($teacher->program !== $class->program) $this->rules->fail('Choose a teacher from the same academic program as the class.');
+        if ($teacher->program !== $class->program
+            && ! app(\App\Support\TeacherSessionPrograms::class)->covers($teacher, $class, $lesson->starts_at, $lesson->ends_at)) {
+            $this->rules->fail('Choose a teacher assigned to this program and session.');
+        }
         if ($teacher->role !== 'teacher' || $teacher->status !== 'active' || ! $this->rules->qualifications($teacher)->contains($subject->name)) $this->rules->fail('Select an active qualified teacher.');
         $this->rules->validateEnglishSession($teacher, $lesson, $class);
         if (! $this->rules->onDuty($teacher, $lesson->day, $lesson->starts_at, $lesson->ends_at)
+            && ! $this->rules->canWorkAssignedSession($teacher, $class, $lesson->day, $lesson->starts_at, $lesson->ends_at)
             && ! $this->rules->canAddWeekendWork($teacher, $class, $lesson->day, $lesson->starts_at, $lesson->ends_at)) $this->rules->fail('Teacher is unavailable during this lesson.');
         if ($this->rules->breaks($teacher)->contains(fn ($b) => $b->weekday === $lesson->day && $this->rules::overlaps($lesson->starts_at, $lesson->ends_at, $b->start_time, $b->end_time))) $this->rules->fail('Teacher has a designated free period.');
         $others = Schedule::with('subject')->where('teacher_id', $teacher->id)->when($lesson->academic_year,fn ($q)=>$q->where(fn ($year)=>$year->where('academic_year',$lesson->academic_year)->orWhereNull('academic_year')))->when($lesson->id, fn ($q) => $q->where('id', '!=', $lesson->id))->get();

@@ -291,11 +291,17 @@ class ClassGroupController extends Controller
             'class_days' => ['sometimes', 'required', Rule::in(['weekday', 'weekend']), Rule::prohibitedIf($classGroup !== null)],
             'teacher_id' => [
                 'nullable',
-                Rule::exists('users', 'id')->where(fn ($query) => $query->where('role', 'teacher')->where('program', $request->input('program'))),
+                Rule::exists('users', 'id')->where('role', 'teacher'),
             ],
             'capacity' => ['required', 'integer', 'between:1,500'],
             'status' => ['required', Rule::in(['active', 'inactive'])],
         ]);
+        if (! empty($attributes['teacher_id'])) {
+            $teacher = User::find($attributes['teacher_id']);
+            if (! $teacher || ! in_array($attributes['program'], $teacher->teachingPrograms(), true)) {
+                throw ValidationException::withMessages(['teacher_id' => __('Choose a teacher assigned to this program.')]);
+            }
+        }
 
         $attributes['stream'] = $attributes['grade'] >= 11 ? ($attributes['stream'] ?? $classGroup?->stream ?? ClassGroup::assignedStream($attributes['program'], (int) $attributes['grade'], $attributes['section'] ?? null)) : null;
         if ($attributes['grade'] >= 11 && ! $classGroup && ! $attributes['stream']) {
@@ -408,7 +414,7 @@ class ClassGroupController extends Controller
                 $query->whereNull('status')->orWhere('status', 'active');
             })
             ->orderBy('name')
-            ->get(['id', 'name', 'program'])
+            ->get(['id', 'name', 'program', 'teacher_session_programs'])
             ->each(fn ($teacher) => $teacher->setAttribute('class_assignments', $assignments->where('teacher_id', $teacher->id)->values()));
     }
 

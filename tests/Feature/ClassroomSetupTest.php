@@ -11,6 +11,43 @@ class ClassroomSetupTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_teacher_account_session_program_appears_in_schedule_only_after_a_class_lesson_is_saved(): void
+    {
+        $f = $this->fixture('Japan', 'Evening');
+        $teacher = $f['teacher'];
+        \App\Models\Program::updateOrCreate(['name' => 'Japan'], ['sessions' => ['Evening']]);
+        $period = null;
+        foreach (['17:30' => '18:30', '18:30' => '19:30', '19:30' => '20:30'] as $start => $end) {
+            $period = \App\Models\EveningStudyPeriod::firstOrCreate(
+                ['program' => 'Japan', 'starts_at' => $start, 'ends_at' => $end],
+                ['label' => 'Japanese evening'],
+            );
+        }
+        $teacher->update(['program' => 'Khmer']);
+        app(TeacherManagementService::class)->saveProfile($teacher, [$f['subject']->name], 1200, [
+            ['weekday' => 'Monday', 'start_time' => '07:00', 'end_time' => '11:00', 'unavailable' => false],
+        ]);
+        $editUrl = route('modules.edit', ['users', $teacher->id]);
+        $this->get($editUrl)->assertOk()->assertSeeInOrder(['Morning', 'Busy', 'Afternoon', 'Free'])
+            ->assertSee('Evening 3');
+        $this->put(route('modules.update', ['users', $teacher->id]), [
+            'name' => $teacher->name, 'email' => $teacher->email, 'role' => 'teacher',
+            'teacher_session_programs' => ['Morning' => 'Khmer', 'Afternoon' => 'English', 'evening_3' => 'Japan'],
+        ])->assertSessionHasNoErrors()->assertRedirect();
+        $this->assertSame($period->id, $teacher->fresh()->teacher_session_programs['evening_3']['period']);
+        $schedule = route('teachers.schedule', $teacher);
+        $this->get($schedule)->assertOk()->assertViewHas('lessons', fn ($lessons) => $lessons->isEmpty())
+            ->assertViewHas('programs', []);
+
+        $data = $this->data($f);
+        $data['class_teacher_id'] = $teacher->id;
+        $data['evening_period'] = $period->id;
+        $data['slots'][0]['starts_at'] = '19:30';
+        $this->post(route('classrooms.store'), $data)->assertSessionHasNoErrors();
+        $this->get($schedule)->assertOk()->assertViewHas('programs', ['Japan'])
+            ->assertViewHas('lessons', fn ($lessons) => $lessons->count() === 1 && $lessons->first()->teacher_id === $teacher->id);
+    }
+
     public function test_japan_class_can_have_different_teachers_in_separate_evening_periods(): void
     {
         $f = $this->fixture('Japan', 'Evening');

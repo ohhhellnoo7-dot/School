@@ -713,7 +713,7 @@
     classForm.querySelectorAll('[name="grade"]').forEach(input => input.addEventListener('change', syncStreamPicker));
     classForm.querySelectorAll('[name="section"]').forEach(input => input.addEventListener('change', syncStreamPicker));
     const classError = classDialog.querySelector('[data-create-class-error]');
-    const classTeacherOptions = [...classForm.elements.teacher_id.options].filter(item => item.value).map(item => ({id: item.value, name: item.textContent, program: item.dataset.program}));
+    const classTeacherOptions = [...classForm.elements.teacher_id.options].filter(item => item.value).map(item => ({id: item.value, name: item.textContent, programs: JSON.parse(item.dataset.programs)}));
     root.querySelector('[data-open-create-class]').addEventListener('click', () => {
         classForm.hidden = false;
         roomDone.hidden = true;
@@ -737,7 +737,7 @@
             item.closest('label').hidden = item.disabled;
         });
         syncStreamPicker();
-        classForm.elements.teacher_id.replaceChildren(option('', 'Unassigned'), ...classTeacherOptions.filter(item => item.program === program.value).map(item => {
+        classForm.elements.teacher_id.replaceChildren(option('', 'Unassigned'), ...classTeacherOptions.filter(item => item.programs.includes(program.value)).map(item => {
             const assignments = config.classes.filter(cls => String(cls.teacher_id) === String(item.id));
             const label = assignments.length ? `Busy — ${[...new Set(assignments.map(cls => cls.label))].join(', ')}` : 'No classroom yet';
             return option(item.id, `${item.name} — ${label}`, program.value === 'Japan' && assignments.length > 0);

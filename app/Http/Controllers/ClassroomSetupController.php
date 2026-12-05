@@ -22,9 +22,12 @@ class ClassroomSetupController extends Controller
         ]);
         $class = SchoolClass::findOrFail($data['school_class_id'])->timetableOwner();
         $subject = $class->subjects()->findOrFail($data['subject_id']);
-        $teachers = User::where('role', 'teacher')->where('program', $class->program)
+        $assignments = app(\App\Support\TeacherSessionPrograms::class);
+        $teachers = User::where('role', 'teacher')
             ->when($class->program === 'Japan', fn ($query) => $query->whereKey($data['class_teacher_id'] ?? $class->teacher_id ?? 0))
-            ->orderBy('name')->get()->map(function ($teacher) use ($rules, $subject, $class, $data) {
+            ->orderBy('name')->get()->filter(fn (User $teacher) => $teacher->program === $class->program
+                || $assignments->covers($teacher, $class, $data['starts_at'], $data['ends_at']))
+            ->map(function ($teacher) use ($rules, $subject, $class, $data) {
             $qualifications = $rules->qualifications($teacher);
             $lessons = $rules->lessons($teacher)->filter(fn ($s) => AcademicYear::overlaps($s->academic_year, $data['academic_year']));
             $existing = empty($data['classroom_id']) ? null : $lessons->first(fn ($lesson) =>
@@ -36,6 +39,7 @@ class ClassroomSetupController extends Controller
             if ($teacher->status !== 'active') $reasons[] = 'Inactive';
             if (! $qualifications->contains($subject->name)) $reasons[] = 'Not qualified for this subject';
             if (! $rules->onDuty($teacher, $data['day'], $data['starts_at'], $data['ends_at'])
+                && ! $rules->canWorkAssignedSession($teacher, $class, $data['day'], $data['starts_at'], $data['ends_at'])
                 && ! $rules->canAddWeekendWork($teacher, $class, $data['day'], $data['starts_at'], $data['ends_at'])
                 && ! $rules->canAddEveningWork($teacher, $class, $data['day'], $data['starts_at'], $data['ends_at'])) $reasons[] = 'Outside working hours or unavailable';
             if ($breaks->contains(fn ($b) => $b->weekday === $data['day'] && $rules::overlaps($b->start_time, $b->end_time, $data['starts_at'], $data['ends_at']))) $reasons[] = 'Scheduled break';

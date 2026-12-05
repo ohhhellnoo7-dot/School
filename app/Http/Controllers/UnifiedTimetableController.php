@@ -56,7 +56,15 @@ class UnifiedTimetableController extends Controller
         if ($user->role === 'student') {
             $programs = $classes->pluck('program')->filter()->unique()->values()->all();
         }
-        $timetableProgram = $teacherId ? $user->program : $request->input('program');
+        if ($teacherId && $user->teacher_session_programs) {
+            $programs = $classes->pluck('program')->filter()->unique()->values()->all();
+        }
+        $timetableProgram = $teacherId
+            ? ($user->teacher_session_programs ? $request->input('program') : $user->program)
+            : $request->input('program');
+        if ($teacherId && $user->teacher_session_programs && $timetableProgram) {
+            $query->whereHas('schoolClass', fn ($classes) => $classes->where('program', $timetableProgram));
+        }
         $teacherProgram = $view === 'teachers' ? $timetableProgram : null;
         $request->validate(['subject' => 'nullable|string|max:255']);
         $subjectSearch = $teacherId || $timetableProgram === 'Khmer' ? $request->input('subject') : null;
@@ -71,9 +79,11 @@ class UnifiedTimetableController extends Controller
             $query->whereHas('subject', fn ($q) => $q->where('name', $subjectSearch));
         }
         $availableTeacherSessions = \App\Support\ProgramSessions::for($teacherProgram);
-        $teacherSession = $teacherProgram && ! $legacyTeacherView ? $request->input('session') : null;
+        $teacherSession = ($teacherProgram || ($teacherId && $user->teacher_session_programs)) && ! $legacyTeacherView ? $request->input('session') : null;
         if ($teacherSession) $request->validate(['session' => \Illuminate\Validation\Rule::in($availableTeacherSessions)]);
-        $teachers = User::where('role', 'teacher')->when($teacherId, fn ($q) => $q->whereKey($teacherId))->when($teacherProgram, fn ($q) => $q->where('program', $teacherProgram))->orderBy('name')->get();
+        $teachers = User::where('role', 'teacher')->when($teacherId, fn ($q) => $q->whereKey($teacherId))->orderBy('name')->get()
+            ->when(! $teacherId && $teacherProgram, fn ($teachers) => $teachers
+                ->filter(fn (User $teacher) => in_array($teacherProgram, $teacher->teachingPrograms(), true))->values());
         if (! $teacherId && $timetableProgram && $view !== 'teachers') $query->whereHas('schoolClass', fn ($q) => $q->where('program', $timetableProgram));
         $rooms = Classroom::when($teacherId, fn ($q) => $q->whereIn('id', (clone $query)->select('classroom_id')))
             ->when(! $teacherId && $timetableProgram, fn ($q) => $q->where(function ($q) use ($timetableProgram) {
@@ -140,7 +150,8 @@ class UnifiedTimetableController extends Controller
             : $timetableProgram;
         $weeklyTeachingMinutes = null;
         $khmerTeacherSubjects = collect();
-        if ($scheduleProgram) {
+        $selectedTeacher = $view === 'teachers' ? $teachers->firstWhere('id', $selected) : null;
+        if ($scheduleProgram && ! $selectedTeacher?->teacher_session_programs) {
             $configuredSessions = \App\Support\ProgramSessions::for($scheduleProgram);
             $periods = array_values(array_filter($periods, function ($period) use ($configuredSessions) {
                 $session = $period[0] < '12:00' ? 'Morning' : ($period[0] < '17:00' ? 'Afternoon' : 'Evening');
@@ -164,7 +175,6 @@ class UnifiedTimetableController extends Controller
                         ->groupBy('teacher_id')->map(fn ($subjects) => $subjects->pluck('name')->unique()->sort()->join(', '))
                 );
             }
-            $selectedTeacher = $teachers->firstWhere('id', $selected);
             if ($selectedTeacher) {
                 $weeklyTeachingMinutes = Schedule::forAcademicYear($academicYear)
                     ->forTeachingTimetable($selectedTeacher)
@@ -198,6 +208,17 @@ class UnifiedTimetableController extends Controller
                 'Afternoon' => $p[0] >= '12:00' && $p[0] < '17:00',
                 'Evening' => $p[0] >= '17:00',
             }));
+        }
+        if ($selectedTeacher?->teacher_session_programs) {
+            foreach ($lessons as $lesson) {
+                $start = TeacherManagementService::minute($lesson->starts_at);
+                $end = TeacherManagementService::minute($lesson->ends_at);
+                for ($minute = $start; $minute < $end; $minute += 60) {
+                    $periods[] = [sprintf('%02d:%02d', intdiv($minute, 60), $minute % 60),
+                        sprintf('%02d:%02d', intdiv(min($end, $minute + 60), 60), min($end, $minute + 60) % 60)];
+                }
+            }
+            $periods = collect($periods)->unique(fn ($period) => $period[0])->sortBy(fn ($period) => $period[0])->values()->all();
         }
         $breaks = $view === 'teachers' && $selected ? app(TeacherManagementService::class)->breaks(User::findOrFail($selected)) : collect();
         $repair = app(\App\Services\SchoolRoomAssignmentRepair::class);
@@ -504,7 +525,9 @@ class UnifiedTimetableController extends Controller
             try { $service->validate($slot, false); return true; } catch (ValidationException $e) { return false; }
         });
         $rules = app(TeacherManagementService::class);
-        $teacherStatuses = User::where('role', 'teacher')->where('status', 'active')->where('program', $selectedClass->program)->orderBy('name')->get()->map(function ($teacher) use ($rules, $service, $subject, $data, $lesson, $rooms) {
+        $teacherStatuses = User::where('role', 'teacher')->where('status', 'active')->orderBy('name')->get()
+            ->filter(fn (User $teacher) => in_array($selectedClass->program, $teacher->teachingPrograms(), true))
+            ->map(function ($teacher) use ($rules, $service, $subject, $data, $lesson, $rooms) {
             if (! $rules->qualifications($teacher)->contains($subject->name)) return null;
             $roomIds = [];
             $reason = 'No available classroom fits this class and period.';

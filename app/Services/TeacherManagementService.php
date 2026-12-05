@@ -147,6 +147,14 @@ class TeacherManagementService
         return ! $periods->contains(fn ($p) => $p->unavailable && self::overlaps($start, $end, $p->start_time, $p->end_time));
     }
 
+    public function canWorkAssignedSession(User $teacher, SchoolClass $class, string $day, string $start, string $end): bool
+    {
+        return in_array($day, self::DAYS, true)
+            && app(\App\Support\TeacherSessionPrograms::class)->covers($teacher, $class, $start, $end)
+            && ! $this->periods($teacher)->contains(fn ($period) =>
+                $period->weekday === $day && $period->unavailable && self::overlaps($start, $end, $period->start_time, $period->end_time));
+    }
+
     public function canAddEveningWork(User $teacher, SchoolClass $class, string $day, string $start, string $end): bool
     {
         if ($class->session !== 'Evening' || $class->program !== 'Japan' || $teacher->program !== $class->program || $teacher->status !== 'active') return false;
@@ -190,6 +198,11 @@ class TeacherManagementService
     {
         $teacher = User::find($slot->teacher_id ?: $subject->teacher_id);
         if (! $teacher || $teacher->role !== 'teacher' || $teacher->status !== 'active') $this->fail('Assign an active, qualified teacher first.');
+        $class = $subject->schoolClass;
+        if ($teacher->teacher_session_programs && $teacher->program !== $class->program
+            && ! app(\App\Support\TeacherSessionPrograms::class)->covers($teacher, $class, $slot->starts_at, $slot->ends_at)) {
+            $this->fail('Choose a teacher assigned to this program and session.');
+        }
         $this->validateEnglishSession($teacher, $slot, $subject->schoolClass);
         if ($slot->classroom_id) {
             $room = \App\Models\Classroom::findOrFail($slot->classroom_id);
@@ -203,7 +216,8 @@ class TeacherManagementService
         }
         if (! in_array($slot->day, self::ALL_DAYS, true) || ! TeacherTimetable::withinHours($subject, $slot->starts_at, $slot->ends_at)) $this->fail('Choose a weekday time within the class session.');
         if ($subject->schoolClass?->class_group_id && ! ClassSession::where('class_group_id', $subject->schoolClass->class_group_id)->where('session', $subject->schoolClass->session)->where('starts_at', '<=', $slot->starts_at)->where('ends_at', '>=', $slot->ends_at)->whereHas('classGroup', fn ($q) => $q->where('status', 'active'))->exists()) $this->fail('No active class-session assignment covers this lesson.');
-        if (! $this->onDuty($teacher, $slot->day, $slot->starts_at, $slot->ends_at)) $this->fail('The teacher is not on duty or is unavailable during this time.');
+        if (! $this->onDuty($teacher, $slot->day, $slot->starts_at, $slot->ends_at)
+            && ! $this->canWorkAssignedSession($teacher, $class, $slot->day, $slot->starts_at, $slot->ends_at)) $this->fail('The teacher is not on duty or is unavailable during this time.');
         if (! $this->qualifications($teacher)->contains($subject->name)) $this->fail('The teacher is not qualified for this subject.');
         if (Subject::forTeaching()->where('teacher_id', $teacher->id)->where('id', '!=', $subject->id ?: 0)->pluck('name')->push($subject->name)->unique()->count() > $this->subjectLimit($teacher)) $this->fail('Resolve the Khmer teacher’s two-subject limit violation before adding lessons.');
         if ($this->breaks($teacher)->contains(fn ($b) => $b->weekday === $slot->day && self::overlaps($slot->starts_at, $slot->ends_at, $b->start_time, $b->end_time))) $this->fail('The teacher has a scheduled break during this time.');
@@ -223,7 +237,7 @@ class TeacherManagementService
 
     public function validateEnglishSession(User $teacher, Schedule $lesson, \App\Models\SchoolClass $class): void
     {
-        if ($teacher->program !== 'English' || ! $class->session) return;
+        if ($class->program !== 'English' || ! $class->session) return;
         $others = Schedule::with('schoolClass')->where('teacher_id', $teacher->id)
             ->where('entry_type', 'academic')->where('day', $lesson->day)
             ->whereHas('schoolClass', fn ($q) => $q->where('session', $class->session))

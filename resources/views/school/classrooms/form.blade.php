@@ -103,7 +103,7 @@
                 @endforeach
             </div>
         </fieldset>
-        <label class="form-label" for="inline-class-teacher">Class teacher</label><select class="form-select mb-3" id="inline-class-teacher" name="teacher_id"><option value="">Unassigned</option>@foreach($classTeachers as $teacher)<option value="{{ $teacher->id }}" data-program="{{ $teacher->program }}">{{ $teacher->name }}</option>@endforeach</select>
+        <label class="form-label" for="inline-class-teacher">Class teacher</label><select class="form-select mb-3" id="inline-class-teacher" name="teacher_id"><option value="">Unassigned</option>@foreach($classTeachers as $teacher)<option value="{{ $teacher->id }}" data-programs="{{ json_encode($teacher->teachingPrograms()) }}">{{ $teacher->name }}</option>@endforeach</select>
         <label class="form-label" for="inline-class-capacity">Student capacity</label><input class="form-control mb-3" id="inline-class-capacity" type="number" name="capacity" value="30" min="1" max="500" required>
         <label class="form-label" for="inline-class-curriculum">Subjects to study</label><textarea class="form-control mb-3" id="inline-class-curriculum" name="curriculum" rows="5" maxlength="5000"></textarea>
         <p data-create-class-error role="alert" class="text-danger"></p>

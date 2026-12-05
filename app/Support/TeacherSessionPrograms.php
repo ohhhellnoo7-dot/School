@@ -1,0 +1,87 @@
+<?php
+
+namespace App\Support;
+
+use App\Models\EveningStudyPeriod;
+use App\Models\Program;
+use App\Models\Schedule;
+use App\Models\SchoolClass;
+use App\Models\User;
+use App\Services\TeacherManagementService;
+use Illuminate\Validation\ValidationException;
+
+class TeacherSessionPrograms
+{
+    public function slots(): array
+    {
+        $slots = ['Morning' => [], 'Afternoon' => [], 'evening_1' => [], 'evening_2' => []];
+        $evening = EveningStudyPeriod::orderBy('id')->get()->groupBy('program');
+        foreach (Program::sessionMap() as $program => $sessions) {
+            foreach (array_intersect(['Morning', 'Afternoon'], $sessions) as $session) {
+                $hours = config("classrooms.program_session_hours.$program.$session", config("classrooms.sessions.$session"));
+                $slots[$session][$program] = ['start' => $hours['starts_at'], 'end' => $hours['ends_at'], 'period' => null];
+            }
+            if (! in_array('Evening', $sessions, true)) continue;
+            foreach ($evening->get($program, collect())->values() as $index => $period) {
+                $slots['evening_'.($index + 1)][$program] = [
+                    'start' => substr($period->starts_at, 0, 5),
+                    'end' => substr($period->ends_at, 0, 5),
+                    'period' => $period->id,
+                ];
+            }
+        }
+
+        return $slots;
+    }
+
+    public function assignments(array $input): ?array
+    {
+        $slots = $this->slots();
+        $assignments = [];
+        foreach ($input as $slot => $program) {
+            if ($program === null || $program === '') continue;
+            if (! is_string($program) || ! isset($slots[$slot][$program])) {
+                throw ValidationException::withMessages(['teacher_session_programs' => __('Choose a program offered during the selected session.')]);
+            }
+            $assignments[$slot] = ['program' => $program, 'period' => $slots[$slot][$program]['period']];
+        }
+
+        return $assignments ?: null;
+    }
+
+    public function busySlots(User $teacher, array $slots): array
+    {
+        if (! $teacher->exists || $teacher->role !== 'teacher') return [];
+
+        $lessons = Schedule::where('teacher_id', $teacher->id)->forAcademicYear(AcademicYear::current())
+            ->whereNotNull('subject_id')->with('schoolClass')->get();
+        $work = app(TeacherManagementService::class)->periods($teacher)->where('unavailable', false);
+        $busy = [];
+        foreach ($slots as $slot => $programs) {
+            $session = str_starts_with($slot, 'evening_') ? 'Evening' : $slot;
+            $busy[$slot] = $lessons->contains(function (Schedule $lesson) use ($session, $programs) {
+                $class = $lesson->schoolClass;
+                if ($class?->session !== $session) return false;
+                if ($session !== 'Evening') return true;
+                $hours = $programs[$class->program] ?? null;
+                return $hours && TeacherManagementService::overlaps($hours['start'], $hours['end'], $lesson->starts_at, $lesson->ends_at);
+            }) || ($session !== 'Evening' && collect($programs)->contains(fn ($hours) => $work->contains(
+                fn ($period) => TeacherManagementService::overlaps($hours['start'], $hours['end'], $period->start_time, $period->end_time)
+            )));
+        }
+
+        return $busy;
+    }
+
+    public function covers(User $teacher, SchoolClass $class, string $start, string $end): bool
+    {
+        $assignments = $teacher->teacher_session_programs ?? [];
+        if ($class->session !== 'Evening') {
+            return ($assignments[$class->session]['program'] ?? null) === $class->program;
+        }
+        $periodIds = collect($assignments)->where('program', $class->program)->pluck('period')->filter();
+
+        return $periodIds->isNotEmpty() && EveningStudyPeriod::whereIn('id', $periodIds)
+            ->where('program', $class->program)->where('starts_at', '<=', $start)->where('ends_at', '>=', $end)->exists();
+    }
+}

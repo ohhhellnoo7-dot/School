@@ -62,8 +62,10 @@ class Schedule extends Model
     public function scopeForTeachingTimetable($query, User $teacher)
     {
         return $query->where('schedules.teacher_id', $teacher->id)
-            ->when($teacher->program, fn ($lessons, string $program) => $lessons
-                ->whereHas('schoolClass', fn ($classes) => $classes->where('program', $program)));
+            ->when($teacher->teacher_session_programs,
+                fn ($lessons) => $lessons->whereHas('schoolClass'),
+                fn ($lessons) => $lessons->when($teacher->program, fn ($query, $program) =>
+                    $query->whereHas('schoolClass', fn ($classes) => $classes->where('program', $program))));
     }
 
     public function schoolClass()

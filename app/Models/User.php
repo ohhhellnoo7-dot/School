@@ -22,6 +22,14 @@ class User extends Authenticatable
 
     protected $attributes = ['role' => 'student'];
 
+    public function teachingPrograms(): array
+    {
+        return array_values(array_unique(array_filter([
+            $this->program,
+            ...array_column($this->teacher_session_programs ?? [], 'program'),
+        ])));
+    }
+
     public function requiresTeacherConfirmation(): bool
     {
         return $this->teacher_record_source === 'generated_unverified' && $this->employee_confirmed_at === null;
@@ -40,6 +48,7 @@ class User extends Authenticatable
         'email',
         'password',
         'program',
+        'teacher_session_programs',
         'phone', 'profile_number', 'gender', 'address', 'qualification', 'hire_date', 'salary', 'status',
     ];
 
@@ -128,6 +137,7 @@ class User extends Authenticatable
     {
         return [
             'teacher_planned_grades' => 'array',
+            'teacher_session_programs' => 'array',
             'employee_confirmed_at' => 'datetime',
             'hire_date' => 'date', 'salary' => 'decimal:2',
             'email_verified_at' => 'datetime',

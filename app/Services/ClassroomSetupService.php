@@ -24,7 +24,8 @@ class ClassroomSetupService
         })->values();
 
         $lessons = \App\Models\Schedule::whereHas('schoolClass', fn ($query) => $query->where('program', 'Japan'))->get();
-        $teachers = \App\Models\User::where('role', 'teacher')->where('program', 'Japan')->where('status', 'active')->orderBy('name')->get(['id', 'name']);
+        $teachers = \App\Models\User::where('role', 'teacher')->where('status', 'active')->orderBy('name')->get()
+            ->filter(fn ($teacher) => in_array('Japan', $teacher->teachingPrograms(), true))->values();
         foreach ($teachers as $teacher) {
             $teacher->setAttribute('commitments', $lessons->where('teacher_id', $teacher->id)->map(fn ($lesson) => [
                 'class_id' => $lesson->school_class_id, 'day' => $lesson->day, 'year' => $lesson->academic_year,
@@ -53,7 +54,7 @@ class ClassroomSetupService
             'plannerSessionHours' => config('classrooms.sessions'),
             'plannerProgramHours' => config('classrooms.program_session_hours'),
             'japaneseTeachers' => $teachers,
-            'classTeachers' => \App\Models\User::where('role', 'teacher')->where('status', 'active')->orderBy('name')->get(['id', 'name', 'program']),
+            'classTeachers' => \App\Models\User::where('role', 'teacher')->where('status', 'active')->orderBy('name')->get(['id', 'name', 'program', 'teacher_session_programs']),
             'eveningStudyPeriods' => \App\Models\EveningStudyPeriod::orderBy('starts_at')->get()->groupBy('program')->map(fn ($items) => $items->mapWithKeys(fn ($p) => [$p->id => ['label' => $p->label, 'starts_at' => substr($p->starts_at, 0, 5), 'ends_at' => substr($p->ends_at, 0, 5)]])),
             'programSessions' => \App\Models\Program::sessionMap()];
     }
@@ -129,8 +130,8 @@ class ClassroomSetupService
             $owner = $class->timetableOwner();
             if ($class->program === 'Japan') {
                 $teacherId = $plan['class_teacher_id'] ?? $owner->teacher_id;
-                $teacher = \App\Models\User::where('role', 'teacher')->where('program', 'Japan')->where('status', 'active')->find($teacherId);
-                if (! $teacher) $this->fail('Choose an active Japanese class teacher.');
+                $teacher = \App\Models\User::where('role', 'teacher')->where('status', 'active')->find($teacherId);
+                if (! $teacher || ! in_array('Japan', $teacher->teachingPrograms(), true)) $this->fail('Choose an active Japanese class teacher.');
                 $classDays = $plan['class_days'] ?? 'weekday';
                 $otherClasses = SchoolClass::with('classGroup')->where('program', 'Japan')->where('teacher_id', $teacher->id)
                     ->whereKeyNot($owner->id)->get();

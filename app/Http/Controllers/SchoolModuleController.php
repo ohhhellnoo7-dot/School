@@ -317,13 +317,16 @@ class SchoolModuleController extends Controller
         $workload = $service->workload($teacher);
         $lessons = $slots->flatten();
         $request->validate(['program' => ['nullable', \Illuminate\Validation\Rule::in(\App\Models\Program::names())], 'grade' => 'nullable|string|max:255', 'class' => 'nullable|integer', 'subject' => 'nullable|integer', 'session' => 'nullable|in:Morning,Afternoon,Evening']);
-        $programs = \App\Models\Program::names();
+        $programs = $teacher->teacher_session_programs
+            ? $lessons->map(fn ($lesson) => $lesson->subject?->schoolClass?->program)->filter()->unique()->values()->all()
+            : \App\Models\Program::names();
         $periods = $service->periods($teacher);
         $allowedSessions = \App\Support\ProgramSessions::for($teacher->program ?: 'Khmer');
-        $scheduleSessions = collect(SchoolClass::SESSION_HOURS)->filter(function ($hours, $session) use ($periods, $lessons, $allowedSessions) {
-            if (! in_array($session, $allowedSessions, true)) return false;
+        $scheduleSessions = collect(SchoolClass::SESSION_HOURS)->filter(function ($hours, $session) use ($teacher, $periods, $lessons, $allowedSessions) {
+            $hasLessons = $lessons->contains(fn ($lesson) => $lesson->subject?->schoolClass?->session === $session);
+            if (! in_array($session, $allowedSessions, true)) return $teacher->teacher_session_programs && $hasLessons;
             if ($periods->isEmpty() && ! $lessons->contains(fn ($lesson) => $lesson->subject?->schoolClass?->session)) return true;
-            return $lessons->contains(fn ($lesson) => $lesson->subject?->schoolClass?->session === $session)
+            return $hasLessons
                 || $periods->contains(function ($period) use ($hours, $session) {
                     if ($period->unavailable) return false;
                     $start = substr($period->start_time, 0, 5);
@@ -333,6 +336,12 @@ class SchoolModuleController extends Controller
                         : $start < ($session === 'Afternoon' ? '16:30' : $hours[1]) && $end > $hours[0];
                 });
         });
+        if ($teacher->teacher_session_programs) {
+            $evening = $lessons->filter(fn ($lesson) => $lesson->subject?->schoolClass?->session === 'Evening');
+            if ($evening->isNotEmpty()) {
+                $scheduleSessions['Evening'] = [substr($evening->min('starts_at'), 0, 5), substr($evening->max('ends_at'), 0, 5)];
+            }
+        }
         $workingSessions = $scheduleSessions->filter(fn ($hours) =>
             $lessons->contains(fn ($lesson) => $service::overlaps($hours[0], $hours[1], $lesson->starts_at, $lesson->ends_at))
             || $periods->contains(fn ($period) => ! $period->unavailable && $service::overlaps($hours[0], $hours[1], $period->start_time, $period->end_time))
@@ -508,6 +517,10 @@ class SchoolModuleController extends Controller
     private function validated(Request $request, string $module, $record): array
     {
         $rules = [];
+        if ($module === 'users') {
+            $rules['teacher_session_programs'] = ['sometimes', 'array'];
+            $rules['teacher_session_programs.*'] = ['nullable', 'string'];
+        }
         if ($module === 'announcements') {
             $rules['category'] = ['sometimes', 'required', Rule::in(array_keys(\App\Models\Announcement::CATEGORIES))];
             $rules['priority'] = ['sometimes', 'required', Rule::in(['normal', 'important'])];
@@ -573,6 +586,14 @@ class SchoolModuleController extends Controller
             $rules['ends_at'][] = 'after:starts_at';
         }
         $data = $request->validate($rules);
+        if ($module === 'users') {
+            if ($data['role'] !== 'teacher') {
+                $data['teacher_session_programs'] = null;
+            } elseif (array_key_exists('teacher_session_programs', $data)) {
+                $data['teacher_session_programs'] = app(\App\Support\TeacherSessionPrograms::class)
+                    ->assignments($data['teacher_session_programs']);
+            }
+        }
         if ($module === 'classes' && ($data['program'] ?? null) === 'Khmer' && ($data['session'] ?? null) === 'Evening') {
             throw ValidationException::withMessages(['session' => 'Khmer classes study in Morning or Afternoon only.']);
         }
