@@ -159,12 +159,12 @@
     text-decoration: none;
 }
 .sd-metric { display: flex; align-items: center; gap: clamp(.45rem, 1vw, 1rem); padding: clamp(.55rem, 1vw, .95rem); border: 5px solid var(--surface-raised); border-radius: 2rem; box-shadow: var(--sd-shadow); }
-.sd-metric { --sd-tile: var(--sd-semantic); min-height: clamp(6rem, 8.7vw, 9.5rem); }
+.student-dashboard .sd-metric { --sd-tile: var(--sd-semantic); min-height: clamp(6rem, 8.7vw, 9.5rem); color: var(--text-primary); }
 .sd-metric span { min-width: 0; }
 .sd-metric strong { display: block; line-height: 1; font-size: clamp(1.5rem, 2.4vw, 2.5rem); }
-.sd-metric small { display: block; margin-top: .3rem; font-size: .92rem; line-height: 1.2; overflow-wrap: anywhere; }
+.sd-metric small { display: block; margin-top: .3rem; font-size: .92rem; line-height: 1.2; overflow-wrap: break-word; }
 .sd-metric:hover, .sd-actions a:hover { color: var(--action); border-color: var(--sd-border); }
-.sd-metric .sd-icon { width: clamp(2.4rem, 5.1vw, 5.5rem); font-size: clamp(1.4rem, 3vw, 3rem); border-radius: 50%; }
+.sd-metric .sd-icon { width: clamp(2.4rem, 4.3vw, 4.75rem); font-size: clamp(1.4rem, 2.8vw, 2.8rem); border-radius: 50%; }
 .sd-icon { flex: none; display: grid; place-items: center; width: 2.75rem; aspect-ratio: 1; border-radius: .85rem; background: color-mix(in srgb, var(--sd-tile, var(--primary)) 18%, var(--surface)); color: color-mix(in srgb, var(--sd-tile, var(--primary)) 68%, var(--text-primary)); font-size: 1.4rem; }
 
 .sd-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .5rem; margin-bottom: .65rem; }
@@ -258,56 +258,19 @@
 .sd-calendar-details summary { cursor: pointer; }
 .sd-calendar-details .khmer-calendar-sidebar { margin-block-start: .5rem; }
 
-:root[data-theme="light"] .student-portal:has(.student-dashboard) {
-    --student-canvas: #fbfdfc;
-    --action: #147b1b;
-    --primary: #1b9b25;
-    --accent: #81d457;
-    background: linear-gradient(#f5f8fb, #e5f5ee) fixed;
-}
 :root[data-theme="light"] .student-dashboard {
-    --sd-tile-attendance: #28c74a;
-    --sd-tile-assignments: #387eea;
-    --sd-tile-announcements: #f4a01c;
-    --sd-tile-lessons: #9b50ef;
+    --sd-border: color-mix(in srgb, var(--primary) 27%, var(--surface));
+    --sd-shadow: 0 6px 14px color-mix(in srgb, var(--primary) 16%, transparent);
+    --sd-card: linear-gradient(145deg, var(--surface), color-mix(in srgb, var(--surface-tint) 55%, var(--surface)));
+    --sd-tile-attendance: #2f9e8e;
+    --sd-tile-assignments: #7c6bde;
+    --sd-tile-announcements: #2497dd;
+    --sd-tile-lessons: var(--primary);
     --sd-hero-veil: var(--surface);
     --sd-hero-wash: transparent;
 }
-:root[data-theme="light"]:root:root:root:root .student-portal:has(.student-dashboard) .sidebar {
-    --sidebar-bg: var(--student-canvas);
-    --sidebar-text: #173536;
-    --sidebar-heading: #101e30;
-    --sidebar-active: #12841c;
-    background: linear-gradient(var(--student-canvas), transparent 44%) center bottom / 100% min(37vh, 21rem) no-repeat,
-        url('../images/teacher-dashboard-wind-hills.webp') center bottom / auto min(37vh, 21rem) no-repeat var(--student-canvas);
-    background-color: var(--student-canvas) !important;
-    border-color: #dfe9e8;
-}
-:root[data-theme="light"]:root:root:root:root .student-portal:has(.student-dashboard) .sidebar :is(.brand, .brand-name, .brand-name small, .nav-group-caption) { color: var(--sidebar-heading); }
-:root[data-theme="light"]:root:root:root:root .student-portal:has(.student-dashboard) .sidebar .brand-mark {
-    width: 3.45rem;
-    height: 3.45rem;
-    border: 0;
-    border-radius: 50%;
-    background: #148b20;
-    font-size: 1.8rem;
-}
-:root[data-theme="light"]:root:root:root:root .student-portal:has(.student-dashboard) .sidebar .school-nav a {
-    min-height: 3rem;
-    color: var(--sidebar-heading);
-    font-size: .94rem;
-    font-weight: 650;
-    border-radius: 1rem;
-}
-:root[data-theme="light"]:root:root:root:root .student-portal:has(.student-dashboard) .sidebar .school-nav a i { color: #17634e; font-size: 1.35rem; }
-:root[data-theme="light"]:root:root:root:root .student-portal:has(.student-dashboard) .sidebar .school-nav a:hover { background: #eaf5e9; }
-:root[data-theme="light"]:root:root:root:root .student-portal:has(.student-dashboard) .sidebar .school-nav a.active {
-    color: #fff;
-    border-color: #138321;
-    background: linear-gradient(110deg, #1a9c23, #138321);
-    box-shadow: 0 4px 10px rgb(29 99 39 / .18);
-}
-:root[data-theme="light"]:root:root:root:root .student-portal:has(.student-dashboard) .sidebar .school-nav a.active i { color: #fff; }
+:root[data-theme="light"] .student-dashboard .sd-metric { color: var(--action); }
+
 :root[data-theme]:not([data-theme="light"]):root:root:root:root:root .student-portal:has(.student-dashboard) .sidebar {
     & .brand-mark { border-radius: 50%; }
     & .school-nav a { min-height: 3rem; font-size: .94rem; font-weight: 650; border-radius: 1rem; }

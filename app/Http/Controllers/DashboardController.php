@@ -13,6 +13,7 @@ use App\Models\Schedule;
 use App\Models\SchoolClass;
 use App\Models\Student;
 use App\Models\StudentExcuse;
+use App\Models\Subject;
 use App\Models\User;
 use App\Services\FamilyAnnouncementNotices;
 use App\Services\EmployeeSalaryAdvances;
@@ -20,6 +21,7 @@ use App\Services\MonthlyStudentAttendance;
 use App\Services\TuitionPaymentCoverage;
 use App\Support\SchoolModules;
 use App\Support\AttendanceSession;
+use App\Support\AcademicYear;
 use Illuminate\Http\Request;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
@@ -280,6 +282,10 @@ class DashboardController extends Controller
         $attendanceClasses = $user->role === 'teacher'
             ? SchoolClass::scheduledForTeacher($user)->with('classGroup')->orderBy('name')->orderBy('section')->orderBy('session')->get()
             : collect();
+        $dashboardSubjects = $user->role === 'teacher'
+            ? Subject::whereIn('id', Schedule::forTeachingTimetable($user)->forAcademicYear(AcademicYear::current())
+                ->whereNotNull('subject_id')->select('subject_id'))
+            : SchoolModules::subjects($user);
         $attendanceClassId = $this->attendanceClassId($request);
         $attendanceClass = $attendanceClassId === null ? null : $attendanceClasses->firstWhere('id', $attendanceClassId);
         abort_if($attendanceClassId !== null && $attendanceClass === null, 404);
@@ -364,15 +370,12 @@ class DashboardController extends Controller
             'teacherCount' => $user->role === 'administrator' ? User::where('role', 'teacher')->count() : SchoolModules::subjects($user)->whereNotNull('teacher_id')->distinct()->count('teacher_id'),
             // Normalized class groups count each academic identity once even
             // when the legacy cohort records span several study sessions.
-            'classCount' => $user->role === 'administrator' && $normalizedClassCount > 0
-                ? $normalizedClassCount
-                : ($user->role === 'administrator'
-                    ? SchoolClass::query()
-                    : ($user->role === 'teacher'
-                        ? SchoolModules::query('classes', $user)
-                        : SchoolClass::enrolledFor($user)))
-                    ->select('name', 'section')->distinct()->get()->count(),
-            'subjectCount' => SchoolModules::subjects($user)->distinct()->count('name'),
+            'classCount' => match ($user->role) {
+                'administrator' => $normalizedClassCount ?: SchoolClass::select('name', 'section')->distinct()->get()->count(),
+                'teacher' => $attendanceClasses->count(),
+                default => SchoolClass::enrolledFor($user)->select('name', 'section')->distinct()->get()->count(),
+            },
+            'subjectCount' => $dashboardSubjects->distinct()->count('name'),
             'presentCount' => $attendanceCounts->get('present', 0),
             'absentCount' => $attendanceCounts->get('absent', 0),
             'lateCount' => $attendanceCounts->get('late', 0),

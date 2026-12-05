@@ -43,9 +43,6 @@ class ClassAnnouncementController extends Controller
 
     private function teachingClasses(User $teacher): Builder
     {
-        return SchoolClass::where(fn (Builder $classes) => $classes
-            ->where('teacher_id', $teacher->id)
-            ->orWhereHas('subjects', fn (Builder $subjects) => $subjects->where('teacher_id', $teacher->id))
-            ->orWhereIn('school_classes.id', SchoolClass::scheduledForTeacher($teacher)->select('school_classes.id')));
+        return SchoolClass::scheduledForTeacher($teacher);
     }
 }
