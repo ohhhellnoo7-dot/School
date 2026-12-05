@@ -72,6 +72,9 @@ class ProfileController extends Controller
             || ($user->role === 'teacher' && (
                 \App\Support\SchoolModules::subjects($viewer)->where('teacher_id', $user->id)->exists()
                 || \App\Models\SchoolClass::enrolledFor($viewer)->where('teacher_id', $user->id)->exists()
+                || ($viewer->role === 'student' && \App\Support\SchoolModules::query('schedules', $viewer)
+                    ->forAcademicYear(\App\Support\AcademicYear::current())
+                    ->whereNotNull('subject_id')->where('teacher_id', $user->id)->exists())
                 || ($viewer->role === 'student' && \App\Support\SchoolModules::query('announcements', $viewer)
                     ->whereNotNull('school_class_id')->where('created_by', $user->id)->exists())
             ));

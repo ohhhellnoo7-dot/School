@@ -10,14 +10,18 @@
         </div>
         <div class="khmer-calendar-controls" data-calendar-controls hidden>
             <button type="button" class="btn btn-outline-secondary btn-sm" data-calendar-action="previous" aria-label="{{ __('khmer-calendar.previous', [], $calendarLocale) }}"><i class="bi bi-chevron-left" aria-hidden="true"></i></button>
-            <button type="button" class="btn btn-outline-secondary btn-sm" data-calendar-action="today"><i class="bi bi-calendar-event me-1" aria-hidden="true"></i>{{ __('khmer-calendar.today', [], $calendarLocale) }}</button>
+            @if($compactCalendar ?? false)
+                <span class="sd-calendar-month-label" data-calendar-month-label aria-hidden="true"></span>
+            @else
+                <button type="button" class="btn btn-outline-secondary btn-sm" data-calendar-action="today"><i class="bi bi-calendar-event me-1" aria-hidden="true"></i>{{ __('khmer-calendar.today', [], $calendarLocale) }}</button>
+            @endif
             <button type="button" class="btn btn-outline-secondary btn-sm" data-calendar-action="next" aria-label="{{ __('khmer-calendar.next', [], $calendarLocale) }}"><i class="bi bi-chevron-right" aria-hidden="true"></i></button>
         </div>
     </div>
     <div class="khmer-calendar-layout" data-calendar-layout hidden>
         <div class="khmer-calendar-month">
             <table class="khmer-calendar-grid">
-                <caption data-calendar-month></caption>
+                <caption data-calendar-month @class(['visually-hidden' => $compactCalendar ?? false])></caption>
                 <thead><tr>
                     @foreach(__('khmer-calendar.weekdays', [], $calendarLocale) as $weekday)
                         <th scope="col">{{ $weekday }}</th>
@@ -26,11 +30,19 @@
                 <tbody></tbody>
             </table>
             <div class="khmer-calendar-legend">
-                    <span><i class="bi bi-calendar-event" aria-hidden="true"></i> {{ __('khmer-calendar.today', [], $calendarLocale) }}</span>
+                    @if($compactCalendar ?? false)
+                        <button type="button" data-calendar-action="today"><i class="bi bi-calendar-event" aria-hidden="true"></i> {{ __('khmer-calendar.today', [], $calendarLocale) }}</button>
+                    @else
+                        <span><i class="bi bi-calendar-event" aria-hidden="true"></i> {{ __('khmer-calendar.today', [], $calendarLocale) }}</span>
+                    @endif
                     <span class="khmer-calendar-holiday-key"><i class="bi bi-flag-fill" aria-hidden="true"></i> {{ __('khmer-calendar.holiday', [], $calendarLocale) }}</span>
                     <span class="khmer-calendar-weekend-key"><i class="bi bi-calendar2-week" aria-hidden="true"></i> {{ __('khmer-calendar.weekend', [], $calendarLocale) }}</span>
             </div>
         </div>
+        @if($compactCalendar ?? false)
+            <details class="sd-calendar-details">
+                <summary>{{ __('Calendar details') }}</summary>
+        @endif
         <div class="khmer-calendar-sidebar">
             <div class="khmer-calendar-selection" aria-live="polite" aria-atomic="true">
                     <h4><i class="bi bi-calendar-check" aria-hidden="true"></i> {{ __('khmer-calendar.selected', [], $calendarLocale) }}</h4>
@@ -54,6 +66,7 @@
                     <p class="mb-0" data-holiday-coverage hidden>{{ __('khmer-calendar.coverage', [], $calendarLocale) }}</p>
             </div>
         </div>
+        @if($compactCalendar ?? false)</details>@endif
     </div>
     <p class="small mb-0" data-calendar-fallback>{{ __('khmer-calendar.fallback', [], $calendarLocale) }}</p>
 </section>

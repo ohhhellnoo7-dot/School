@@ -1,7 +1,8 @@
 <div class="student-dashboard">
     <header class="student-dashboard-hero">
-        <h1>{{ __('Welcome, :name', ['name' => $student?->name ?? auth()->user()->name]) }} <span aria-hidden="true">👋</span></h1>
-        <p>{{ __('Learn today, achieve tomorrow.') }}</p>
+        <p class="sd-greeting">{{ __(match (true) { now()->hour < 12 => 'Good morning,', now()->hour < 18 => 'Good afternoon,', default => 'Good evening,' }) }}</p>
+        <h1>{{ $student?->name ?? auth()->user()->name }} <span aria-hidden="true">👋</span></h1>
+        <p>{{ __('Continue your learning journey today!') }}</p>
     </header>
 
     @unless($student)
@@ -16,6 +17,7 @@
             </a>
             <h2 id="student-profile-title">{{ $student?->name ?? auth()->user()->name }}</h2>
             <p>{{ __('Student') }}@if($student) · {{ $student->student_number }}@endif</p>
+            @if($student?->status === 'active')<span class="sd-enrollment">{{ __('Active') }}</span>@endif
             <ul>
                 @foreach([
                     ['envelope', $student?->email ?: auth()->user()->email],
@@ -30,19 +32,17 @@
                         $programs = $studentSessions->groupBy(fn ($class) => $class->program === 'Japan' ? 'Japanese' : $class->program);
                         $programCount = $programs->keys()->filter()->count();
                     @endphp
-                    <li>
+                    <li class="sd-program">
                         <i class="bi bi-book" aria-hidden="true"></i>
                         <div>
-                            <strong>{{ trans_choice('{1} :count program|[0,*] :count programs', $programCount) }}</strong>
+                            <a class="sd-program-link" href="{{ route('dashboard', ['section' => 'classes']) }}"><strong>{{ trans_choice('{1} :count program|[0,*] :count programs', $programCount) }}</strong><i class="bi bi-chevron-right" aria-hidden="true"></i></a>
                             @forelse($programs as $program => $classes)
                                 <div class="mt-2">
                                     <span class="fw-semibold">{{ $program !== '' ? __($program) : __('Program not listed') }}</span>
                                     @foreach($classes as $class)
                                         <small class="d-block text-secondary">
                                             {{ $class->grade_section }} · {{ $class->session ? __($class->session) : __('Session not listed') }}
-                                        </small>
-                                        <small class="d-block text-secondary mb-1">
-                                            {{ $studentBuildings[$class->id]->join(', ') ?: __('Building not assigned') }}
+                                            · {{ $studentBuildings[$class->id]->join(', ') ?: __('Building not assigned') }}
                                         </small>
                                     @endforeach
                                 </div>
@@ -52,27 +52,27 @@
                         </div>
                     </li>
                 @endif
-                <li>
-                    <i class="bi bi-people" aria-hidden="true"></i>
-                    <span>
-                        {{ __('Parent: :name', ['name' => $student?->parent?->name ?: ($student?->guardian_name ?: __('Not listed'))]) }}
-                        <small class="d-block text-secondary">{{ $student?->parent?->email ?: __('No parent email on file') }}</small>
-                    </span>
-                </li>
             </ul>
+            @if($student && ($student->parent || $student->guardian_name))
+                <details class="sd-parent">
+                    <summary>{{ __('Parent contact') }}</summary>
+                    <p>{{ $student->parent?->name ?: $student->guardian_name }}</p>
+                    @if($student->parent?->email)<p>{{ $student->parent->email }}</p>@endif
+                </details>
+            @endif
         </section>
 
         <div class="sd-academics">
             <div class="sd-metrics">
                 @foreach([
                     ['attendance', 'calendar2-check', $attendanceRate === null ? '—' : $attendanceRate.'%', 'Attendance', 'green'],
-                    ['coursework', 'clipboard2-check', $assignmentCount, 'Upcoming assignments', 'purple'],
-                    ['announcements', 'megaphone', $announcementCount, 'Announcements this week', 'blue'],
+                    ['coursework', 'clipboard2-check', $assignmentCount, 'Upcoming assignments', 'blue'],
+                    ['announcements', 'megaphone', $announcementCount, 'Announcements this week', 'orange'],
+                    ['timetable', 'layers', $todayLessonCount, 'Today’s lessons', 'purple'],
                 ] as [$target, $icon, $value, $label, $tone])
                     <a class="sd-metric sd-{{ $tone }}" href="{{ route('dashboard', ['section' => $target]) }}">
                         <i class="bi bi-{{ $icon }} sd-icon" aria-hidden="true"></i>
                         <span><strong>{{ $value }}</strong><small>{{ __($label) }}</small></span>
-                        <i class="bi bi-chevron-right sd-arrow" aria-hidden="true"></i>
                     </a>
                 @endforeach
             </div>
@@ -82,9 +82,14 @@
                     data-date="{{ $lessonDate->toDateString() }}" data-schedule-url="{{ route('dashboard.data') }}"
                     data-loading="{{ __('Loading lessons…') }}" data-error="{{ __('Could not load lessons. Select the date again to retry.') }}">
                     <header class="sd-heading">
-                        <h2 id="student-lessons-title"><i class="bi bi-calendar3" aria-hidden="true"></i>{{ $lessonDate->isToday() ? __('Today’s lessons') : __('Lessons') }}</h2>
+                        <h2 id="student-lessons-title"><i class="bi bi-calendar2-check" aria-hidden="true"></i>{{ $lessonDate->isToday() ? __('Today’s schedule') : __('Schedule') }}</h2>
                         <a class="sd-view" href="{{ route('dashboard', ['section' => 'timetable', 'date' => $lessonDate->toDateString()]) }}">{{ __('View all') }} <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
                     </header>
+                    <nav class="sd-date-controls" aria-label="{{ __('Schedule date') }}">
+                        <a href="{{ route('dashboard', ['date' => $lessonDate->subDay()->toDateString()]) }}" data-lesson-day="-1" aria-label="{{ __('Previous day') }}"><i class="bi bi-chevron-left" aria-hidden="true"></i></a>
+                        <time datetime="{{ $lessonDate->toDateString() }}"><i class="bi bi-calendar2-check" aria-hidden="true"></i>{{ $lessonDate->translatedFormat('D, M j, Y') }}</time>
+                        <a href="{{ route('dashboard', ['date' => $lessonDate->addDay()->toDateString()]) }}" data-lesson-day="1" aria-label="{{ __('Next day') }}"><i class="bi bi-chevron-right" aria-hidden="true"></i></a>
+                    </nav>
                     <p class="sd-empty" data-lesson-status role="status" hidden></p>
                     <div data-lesson-content>
                         @forelse($lessonGroups as $classId => $lessons)
@@ -125,17 +130,23 @@
                                     </h3>
                                     <ul class="sd-rows sd-timeline">
                                         @foreach($lessons as $lesson)
-                                            <li data-lesson-start="{{ substr($lesson->starts_at, 0, 5) }}" data-lesson-end="{{ substr($lesson->ends_at, 0, 5) }}">
+                                            <li @class(['sd-break' => ! $lesson->subject]) data-lesson-start="{{ substr($lesson->starts_at, 0, 5) }}" data-lesson-end="{{ substr($lesson->ends_at, 0, 5) }}">
                                                 <time>{{ \Illuminate\Support\Carbon::parse($lesson->starts_at)->format('g:i A') }} – {{ \Illuminate\Support\Carbon::parse($lesson->ends_at)->format('g:i A') }}</time>
                                                 <span class="sd-icon" aria-hidden="true">
                                                     @if($lesson->subject)
                                                         @include('school.partials.subject-icon', ['name' => $lesson->subject->name])
                                                     @else
-                                                        <i class="bi bi-book" aria-hidden="true"></i>
+                                                        <i class="bi bi-cup-hot" aria-hidden="true"></i>
                                                     @endif
                                                 </span>
                                                 <span><strong>{{ $lesson->subject?->name ?? __('Study break') }}</strong>
                                                     @if($room = $lesson->classroom?->room_number ?? $lesson->room)<small>{{ __('Room :number', ['number' => $room]) }}</small>@endif
+                                                    @if($lesson->subject && $lesson->teacher)
+                                                        <span class="sd-lesson-teacher">
+                                                            @include('school.partials.avatar', ['person' => $lesson->teacher, 'size' => 24, 'avatarClass' => 'rounded-circle', 'teacherIcon' => true])
+                                                            <span>{{ $lesson->teacher->name }}</span>
+                                                        </span>
+                                                    @endif
                                                     <small class="sd-live-lesson" data-lesson-label
                                                         data-current="{{ $lesson->subject ? __('Studying now') : __('Break in progress') }}"
                                                         @if($lesson->subject) data-next="{{ __('Up next') }}" data-completed="{{ __('Completed') }}" @endif
@@ -150,7 +161,7 @@
                         @endforelse
                     </div>
                 </section>
-                @include('school.partials.khmer-calendar', ['calendarClass' => 'sd-card khmer-calendar-stacked'])
+                @include('school.partials.khmer-calendar', ['calendarClass' => 'sd-card khmer-calendar-stacked', 'compactCalendar' => true])
             </div>
         </div>
     </div>

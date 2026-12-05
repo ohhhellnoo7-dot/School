@@ -81,6 +81,18 @@ class StudentWorkspaceController extends Controller
 
         $lessonDate = isset($data['date']) ? CarbonImmutable::parse($data['date']) : CarbonImmutable::today();
         $holiday = $section === 'overview' ? app(\App\Services\SchoolHolidayClosure::class)->holiday($lessonDate) : null;
+        $lessonGroups = $section === 'overview' && ! $holiday
+            ? $query('schedules')->with(['subject', 'teacher', 'classroom.buildingRecord', 'schoolClass'])->forAcademicYear(AcademicYear::current())
+                ->where('day', $lessonDate->format('l'))->orderBy('starts_at')->get()->groupBy('school_class_id')
+            : collect();
+        $today = CarbonImmutable::today();
+        $todayLessonCount = 0;
+        if ($section === 'overview') {
+            $todayLessonCount = $lessonDate->isToday()
+                ? $lessonGroups->collapse()->whereNotNull('subject_id')->count()
+                : (app(\App\Services\SchoolHolidayClosure::class)->holiday($today) ? 0 : $query('schedules')
+                    ->forAcademicYear(AcademicYear::current())->where('day', $today->format('l'))->whereNotNull('subject_id')->count());
+        }
         $records = match ($section) {
             'overview' => [
                 'studentSessions' => $studentSessions,
@@ -88,8 +100,8 @@ class StudentWorkspaceController extends Controller
                 'attendanceRate' => $attendance->sum() ? round(100 * ($attendance->get('present', 0) + $attendance->get('late', 0)) / $attendance->sum()) : null,
                 'holiday' => $holiday,
                 'lessonDate' => $lessonDate,
-                'lessonGroups' => $holiday ? collect() : $query('schedules')->with(['subject', 'teacher', 'classroom.buildingRecord', 'schoolClass'])->forAcademicYear(AcademicYear::current())
-                    ->where('day', $lessonDate->format('l'))->orderBy('starts_at')->get()->groupBy('school_class_id'),
+                'lessonGroups' => $lessonGroups,
+                'todayLessonCount' => $todayLessonCount,
                 'assignmentCount' => (clone $upcoming)->count(),
                 'assignments' => $upcoming->with('subject')->orderBy('due_date')->orderBy('id')->limit(3)->get(),
                 'announcementCount' => (clone $published)->whereDate('published_at', '>=', today()->subDays(6))->count(),
