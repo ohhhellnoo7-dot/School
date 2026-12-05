@@ -1,6 +1,11 @@
 @extends('school.layout')
 @section('title', ($record->exists ? 'Edit · ' : 'Add · ').$meta['title'])
 @section('content')
+@if($module === 'users')
+    @push('scripts')
+        <script src="{{ asset('js/school-auth.js') }}" defer></script>
+    @endpush
+@endif
 <div class="page-heading"><div><div class="eyebrow">{{ $meta['title'] }}</div><h1>{{ $record->exists ? 'Update record' : 'Make a new addition.' }}</h1><p>Enter the details below. Your changes keep the whole school connected.</p></div><a class="btn btn-outline-secondary" href="{{ route('modules.index', $module) }}"><i class="bi bi-arrow-left me-2"></i>Back</a></div>
 <section class="panel p-4" style="max-width:900px"><h2 class="section-title"><i class="bi bi-{{ $meta['icon'] }} text-success me-2"></i>{{ $meta['title'] }} details</h2><form method="post" action="{{ $record->exists ? route('modules.update', [$module, $record->id]) : route('modules.store', $module) }}">@csrf @if($record->exists) @method('PUT') @endif<div class="row g-3">
 @foreach($meta['fields'] as $field => $type)
@@ -9,8 +14,17 @@
 @if($module === 'parents' && $field === 'profile_number')<input class="form-control" id="profile_number" name="profile_number" value="{{ $record->profile_number }}" placeholder="Assigned automatically when registered" readonly>
 @elseif(is_array($type) || (is_string($type) && isset($options[$type])))<select class="form-select @error($field) is-invalid @enderror" name="{{ $field }}" id="{{ $field }}"><option value="">Select an option</option>@foreach(is_array($type) ? array_combine($type, $type) : $options[$type] as $key => $label)<option value="{{ $key }}" @selected((string) $value === (string) $key)>{{ ucfirst($label) }}</option>@endforeach</select>
 @elseif($type === 'textarea')@if($field === 'address')@include('school.partials.address-options', ['addressId' => $field])@endif<textarea class="form-control @error($field) is-invalid @enderror" name="{{ $field }}" id="{{ $field }}" rows="5">{{ $value }}</textarea>
+@elseif($module === 'users' && $type === 'password')
+    <div class="input-group @error($field) has-validation @enderror">
+        <input class="form-control @error($field) is-invalid @enderror" type="password" name="{{ $field }}" id="{{ $field }}" autocomplete="new-password">
+        <button class="btn btn-outline-secondary password-toggle" type="button" aria-label="Show password" aria-pressed="false" aria-controls="{{ $field }}"><i class="bi bi-eye" aria-hidden="true"></i></button>
+        @error($field)<div class="invalid-feedback">{{ $message }}</div>@enderror
+    </div>
 @else<input class="form-control @error($field) is-invalid @enderror" type="{{ $type }}" name="{{ $field }}" id="{{ $field }}" value="{{ $value }}" @if($type === 'number') min="0" step="{{ in_array($field, ['marks','amount','paid','salary']) ? '0.01' : '1' }}" @endif @if($type === 'password') autocomplete="new-password" @endif>@endif
-@error($field)<div class="invalid-feedback">{{ $message }}</div>@enderror</div>@endforeach</div>
+@unless($module === 'users' && $type === 'password')
+    @error($field)<div class="invalid-feedback">{{ $message }}</div>@enderror
+@endunless
+</div>@endforeach</div>
 @if($module === 'announcements')
 <div class="row g-3 mt-1">
     @foreach(['category' => \App\Models\Announcement::CATEGORIES, 'priority' => ['normal' => 'Normal', 'important' => 'Important']] as $field => $choices)

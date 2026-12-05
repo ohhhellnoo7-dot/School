@@ -165,6 +165,7 @@
 <div class="table-responsive"><table class="table table-hover"><thead><tr>@if($recordIsPerson = in_array($module, ['teachers', 'users']))<th>{{ __('Profile') }}</th>@endif<th>ID</th>
 @foreach($columns as $field => $type)
 <th>{{ \Illuminate\Support\Str::headline(str_replace('_id', '', $field)) }}</th>
+@if($module === 'users' && $canWrite && $field === 'email')<th>{{ __('Password') }}</th>@endif
 @if($module === 'attendance' && $field === 'student_id')<th>{{ __('Gender') }}</th>@endif
 @endforeach
 @if(isset($attendanceClasses))<th class="{{ $attendanceThemeClass }}">{{ __('Class') }} / {{ __('Session') }}</th>@endif
@@ -176,6 +177,9 @@
 <th>{{ __('Actions') }}</th></tr></thead><tbody>
 @forelse($records as $record)<tr>@if($recordIsPerson)<td>@include('school.partials.avatar', ['person' => $record])</td>@endif<td>{{ $record->id }}</td>
 @foreach($columns as $field => $type)<td class="field-{{ $field }}" style="min-width:100px;max-width:350px">@if($module === 'classes' && $field === 'name')<a href="{{ route('classes.timetable', $record->id) }}">{{ $record->name }}</a>@elseif($module === 'teachers' && $field === 'name')<a href="{{ route('teachers.schedule', $record) }}">{{ $record->name }}</a>@else @include('school.modules.value') @endif</td>
+@if($module === 'users' && $canWrite && $field === 'email')
+    <td><a class="btn btn-sm btn-light text-nowrap" href="{{ route('modules.edit', [$module, $record->id]) }}#password">{{ __('Change password') }}</a></td>
+@endif
 @if($module === 'attendance' && $field === 'student_id')
 <td class="text-nowrap">
     @php
@@ -205,7 +209,7 @@
 @endif
 @if($module === 'grades')<td>{{ round($record->percentage, 1) }}%</td><td>@include('school.partials.status', ['status' => $record->letter_grade, 'prefix' => 'grade-'])</td>@endif
 <td>@include('school.modules._record-actions')</td></tr>
-@empty<tr><td colspan="{{ ($recordIsPerson ? 1 : 0) + count($columns) + 5 }}"><div class="empty-state">No records found. Try another filter.</div></td></tr>@endforelse
+@empty<tr><td colspan="{{ $module === 'users' ? count($columns) + 3 + (int) $canWrite : ($recordIsPerson ? 1 : 0) + count($columns) + 5 }}"><div class="empty-state">No records found. Try another filter.</div></td></tr>@endforelse
 </tbody></table></div>
 @endif
 <div class="p-3">{{ $records->links() }}</div></section>
