@@ -1,4 +1,8 @@
 {
+  "Attendance record": "考勤记录",
+  "Attendance month": "考勤月份",
+  "In": "签到",
+  "Out": "签退",
   "Approve with pay": "批准带薪请假",
   "Approved with pay": "已批准带薪请假",
   "Paid excuse days": "带薪请假天数",

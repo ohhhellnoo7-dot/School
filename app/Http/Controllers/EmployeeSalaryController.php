@@ -301,7 +301,7 @@ class EmployeeSalaryController extends Controller
         $filters = $request->validate([
             'search' => 'nullable|string|max:255',
             'weekly_hours' => 'nullable|numeric|decimal:0,2|min:0',
-            'report' => 'nullable|in:all,salary,leave,weekend',
+            'report' => 'nullable|in:all,salary,leave,weekend,attendance',
             'year' => 'nullable|integer|between:1900,9999',
             'teacher' => 'nullable|integer',
             'program' => ['nullable', Rule::in(\App\Models\Program::names())],
@@ -328,7 +328,18 @@ class EmployeeSalaryController extends Controller
         $search = mb_strtolower(trim($filters['search'] ?? ''));
         $latestPayment = EmployeeSalaryPayment::select('id')->whereColumn('teacher_id', 'users.id')
             ->whereDate('salary_month', $month)->orderByDesc('id')->limit(1);
-        $teacherQuery = AttendanceSession::teachers(User::where('role', 'teacher'), $filters['session'])
+        $attendanceRecord = $filters['report'] === 'attendance';
+        $teacherQuery = AttendanceSession::teachers(User::where('role', 'teacher'), $attendanceRecord ? null : $filters['session'])
+            ->when($attendanceRecord && $filters['session'], function ($query) use ($filters, $month) {
+                $session = $filters['session'];
+                $query->where(function ($teachers) use ($session, $month) {
+                    AttendanceSession::teachers($teachers, $session)->orWhereIn('users.id', TeacherSessionAttendance::query()
+                        ->where('session', $session)
+                        ->where('date', '>=', $month->toDateString())
+                        ->where('date', '<', $month->copy()->addMonth()->toDateString())
+                        ->whereNotNull('scanned_at')->select('teacher_id'));
+                });
+            })
             ->when($filters['report'] === 'weekend', function ($query) use ($month, $calculator) {
                 $query->where(function ($teachers) use ($month, $calculator) {
                     $teachers->whereIn('users.id', DB::table('teacher_working_periods')
@@ -353,7 +364,7 @@ class EmployeeSalaryController extends Controller
             ->when($filters['teacher'] ?? null, fn ($query, $teacherId) => $query->whereKey($teacherId))
             ->when($filters['program'] ?? null, fn ($query, $program) => $query->withTeachingProgram($program, $filters['session']))
             ->when($search !== '', fn ($query) => $query->whereRaw('LOWER(name) LIKE ?', ['%'.$search.'%']))
-            ->when($filters['report'] !== 'leave', fn ($query) => $query->orderByRaw(
+            ->when(!$attendanceRecord && $filters['report'] !== 'leave', fn ($query) => $query->orderByRaw(
                 'COALESCE(('.$latestPayment->toSql().'), 0) DESC',
                 $latestPayment->getBindings(),
             ))
@@ -372,6 +383,18 @@ class EmployeeSalaryController extends Controller
         }
         $teachers = $teacherQuery->paginate(25)->withQueryString();
         $ids = $teachers->modelKeys();
+        if ($attendanceRecord) {
+            $scans = TeacherSessionAttendance::query()->whereIn('teacher_id', $ids)
+                ->where('date', '>=', $month->toDateString())
+                ->where('date', '<', $month->copy()->addMonth()->toDateString())
+                ->when($filters['session'], fn ($query, $session) => $query->where('session', $session))
+                ->whereNotNull('scanned_at')->orderBy('scanned_at')->get()->groupBy([
+                    'teacher_id', fn (TeacherSessionAttendance $scan) => $scan->date->day,
+                ]);
+            $view = view('school.salaries.teacher-reports', compact('month', 'teachers', 'scans', 'filters', 'teacherOptions'));
+
+            return $this->teacherReportResponse($request, $view);
+        }
         $profiles = EmployeeSalaryProfile::whereIn('teacher_id', $ids)->get()->keyBy('teacher_id');
         $payments = EmployeeSalaryPayment::whereIn('teacher_id', $ids)->whereDate('salary_month', $month)->get()->keyBy('teacher_id');
         $attendanceFrom = min($year[0], $deductions->attendanceMonth($month)->toDateString());
@@ -498,9 +521,14 @@ class EmployeeSalaryController extends Controller
         });
         $view = view('school.salaries.teacher-reports', compact('month', 'teachers', 'reports', 'filters', 'teacherOptions'));
 
+        return $this->teacherReportResponse($request, $view);
+    }
+
+    private function teacherReportResponse(Request $request, \Illuminate\View\View $view)
+    {
         $fragments = ['teacher-payroll-reports'];
         if (!$request->ajax() || $request->header('X-Include-Outstanding-Advances') === '1') {
-            $view->with('outstandingAdvances', $advanceService->outstandingForReport(today()));
+            $view->with('outstandingAdvances', app(EmployeeSalaryAdvances::class)->outstandingForReport(today()));
             $fragments[] = 'teacher-outstanding-advances';
         }
 

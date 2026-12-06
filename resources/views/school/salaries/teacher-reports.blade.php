@@ -17,6 +17,11 @@
             <button type="button" class="btn btn-outline-primary" data-report-salary-calculator aria-haspopup="dialog" aria-controls="salary-calculator">
                 <i class="bi bi-calculator me-1" aria-hidden="true"></i>{{ __('Salary calculator') }}
             </button>
+            <a @class(['btn', 'btn-primary' => $filters['report'] === 'attendance', 'btn-outline-primary' => $filters['report'] !== 'attendance'])
+                href="{{ route('employee-salaries.teacher-reports', array_replace(request()->except(['page', 'year']), ['report' => 'attendance', 'month' => $month->format('Y-m')])) }}"
+                data-teacher-report-type="attendance" @if($filters['report'] === 'attendance') aria-current="true" @endif>
+                <i class="bi bi-clock-history me-1" aria-hidden="true"></i>{{ __('Attendance record') }}
+            </a>
         </nav>
     </div>
     <div class="d-flex flex-wrap gap-2">
@@ -33,7 +38,7 @@
         <input class="form-control" id="report-search" name="search" type="search" maxlength="255" value="{{ $filters['search'] ?? '' }}" placeholder="{{ __('Search by teacher name...') }}" autocomplete="off">
     </div>
     <div data-report-month-field @if($filters['report'] === 'leave') hidden @endif>
-        <label class="form-label" for="report-month">{{ __('Salary month') }}</label>
+        <label class="form-label" for="report-month" data-report-month-label data-salary-label="{{ __('Salary month') }}" data-attendance-label="{{ __('Attendance month') }}">{{ $filters['report'] === 'attendance' ? __('Attendance month') : __('Salary month') }}</label>
         <input class="form-control" id="report-month" type="month" name="month" value="{{ $month->format('Y-m') }}" required @disabled($filters['report'] === 'leave')>
     </div>
     <div data-report-year-field @if($filters['report'] !== 'leave') hidden @endif>
@@ -87,12 +92,14 @@
 </div>
 @fragment('teacher-payroll-reports')
 <div id="teacher-payroll-report-results" data-reference-month="{{ $month->format('Y-m') }}">
-    @if($reports->isEmpty())
+    @if($teachers->isEmpty())
         <p class="panel p-4">{{ match ($filters['report']) {
             'leave' => __('No leave records match these filters for :year.', ['year' => $month->year]),
             'weekend' => __('No weekend work matches these filters.'),
             default => __('No teachers match these filters.'),
         } }}</p>
+    @elseif($filters['report'] === 'attendance')
+        @include('school.salaries._attendance-record')
     @else
         <div class="panel salary-report-book">
             <header class="salary-report-print-header d-none d-print-block mb-3">

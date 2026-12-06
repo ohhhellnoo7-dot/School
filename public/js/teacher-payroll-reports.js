@@ -62,6 +62,8 @@
         form.elements.year.disabled = !annual;
         form.querySelector('[data-report-month-field]').hidden = annual;
         form.querySelector('[data-report-year-field]').hidden = !annual;
+        const monthLabel = form.querySelector('[data-report-month-label]');
+        monthLabel.textContent = type === 'attendance' ? monthLabel.dataset.attendanceLabel : monthLabel.dataset.salaryLabel;
     }
 
     async function update(background = false, manual = false) {
@@ -106,7 +108,10 @@
                 const changed = current.innerHTML !== updated.innerHTML;
                 const canReplace = !current.contains(document.activeElement) && !bonusDialog.open;
                 if (changed && canReplace) {
+                    const scrollLeft = current.querySelector('.attendance-record-scroll')?.scrollLeft;
                     current.replaceWith(updated);
+                    const updatedGrid = updated.querySelector('.attendance-record-scroll');
+                    if (updatedGrid && scrollLeft !== undefined) updatedGrid.scrollLeft = scrollLeft;
                 }
                 if (canReplace && (manual || changed || status.dataset.refreshFailed)) status.textContent = 'Teacher reports are up to date.';
                 delete status.dataset.refreshFailed;

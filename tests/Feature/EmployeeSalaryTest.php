@@ -98,6 +98,36 @@ class EmployeeSalaryTest extends TestCase
             ->assertSee('20 days')->assertDontSee('teacher-payroll-report-results');
     }
 
+    public function test_teacher_reports_show_monthly_scan_times_by_teacher_and_session(): void
+    {
+        $admin = User::factory()->create(['role' => 'administrator']);
+        $teacher = User::factory()->create(['role' => 'teacher', 'name' => 'Dara Teacher']);
+        User::factory()->create(['role' => 'teacher', 'name' => 'Teacher Without Scans']);
+
+        foreach ([
+            ['2026-12-04', 'Morning', '07:12:00', '11:32:00'],
+            ['2026-12-04', 'Afternoon', '12:22:00', null],
+            ['2026-11-30', 'Morning', '07:59:00', null],
+        ] as [$date, $session, $in, $out]) {
+            TeacherSessionAttendance::create([
+                'teacher_id' => $teacher->id, 'date' => $date, 'session' => $session, 'status' => 'present',
+                'scanned_at' => "$date $in", 'checked_out_at' => $out ? "$date $out" : null,
+            ]);
+        }
+
+        $query = ['month' => '2026-12', 'report' => 'attendance'];
+        $url = route('employee-salaries.teacher-reports', $query);
+        $this->actingAs($admin)->get($url)->assertOk()
+            ->assertSee('data-teacher-report-type="attendance"', false)
+            ->assertSee(['December 2026', 'Dara Teacher', 'Teacher Without Scans', '07:12', '11:32', '12:22'])
+            ->assertDontSee('07:59');
+        $this->get(route('employee-salaries.teacher-reports', $query + ['session' => 'Morning']), [
+            'X-Requested-With' => 'XMLHttpRequest',
+        ])->assertOk()->assertSee(['Dara Teacher', '07:12', '11:32'])
+            ->assertDontSee(['12:22', 'Teacher Without Scans']);
+        $this->actingAs($teacher)->get($url)->assertForbidden();
+    }
+
     public function test_individual_weekday_pay_accrues_before_payday_and_is_only_recorded_on_confirmation(): void
     {
         $this->travelTo(Carbon::parse('2026-12-02 12:00'));
