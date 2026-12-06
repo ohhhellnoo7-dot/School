@@ -70,6 +70,7 @@ class AttendanceSession
     private static function scheduledTeacherIds(CarbonInterface $date, array $days, ?string $session): Collection
     {
         $ids = Schedule::whereIn('day', $days)->forAcademicYear($date->year.'-'.($date->year + 1))
+            ->forTeacherAttendanceOn($date->toDateString())
             ->where(fn ($query) => $query->whereNull('entry_type')->orWhere('entry_type', Schedule::TYPE_ACADEMIC))
             ->when($session, fn ($query) => $query->whereHas('schoolClass', fn ($classes) => $classes->where('session', $session)))
             ->whereNotNull('teacher_id')->distinct()->pluck('teacher_id');

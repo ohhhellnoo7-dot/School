@@ -3,6 +3,7 @@
 @else
 @php($mutedSubject = !empty($subjectSearch) && $entry->subject?->name !== $subjectSearch)
 @php($showLessonDetails = $showLessonDetails ?? false)
+@php($isClassTimetableReference = isset($classTimetableLessonIds[$entry->id]))
 <article data-lesson-id="{{ $entry->id }}" class="shared-lesson {{ $mutedSubject ? 'lesson-other-subject' : '' }} {{ \App\Services\TeacherManagementService::duration($entry->starts_at,$entry->ends_at) === 120 ? 'two-hour-entry' : '' }}">
 @if($mutedSubject)<span class="lesson-other-subject-label">{{ __('Busy · Other subject') }}</span>@endif
 <strong class="shared-lesson-title"><i class="bi bi-{{ $entry->isRelaxation() ? 'cup-hot' : 'book' }}" aria-hidden="true"></i><span>@if($showLessonDetails && !$entry->isRelaxation()){{ __('Subject') }}: @endif{{ $entry->isRelaxation() ? __('Relaxation Period') : ($entry->subject?->name ?? __('Missing subject')) }}</span></strong>
@@ -19,8 +20,12 @@
     @if($entry->schoolClass?->program)<p><i class="bi bi-layers" aria-hidden="true"></i><span><b>{{ __('Program') }}:</b> {{ __($entry->schoolClass->program) }}</span></p>@endif
     @if($entry->schoolClass?->session)<p><i class="bi bi-clock-history" aria-hidden="true"></i><span><b>{{ __('Session') }}:</b> {{ __($entry->schoolClass->session) }}</span></p>@endif
 @endif
-<p><i class="bi bi-person" aria-hidden="true"></i><span>@if($showLessonDetails && !$entry->isRelaxation())<b>{{ __('Teacher') }}:</b> @endif{{ $entry->isRelaxation() ? __('Room reserved for cohort · No teacher-led lesson') : ($entry->teacher?->name ?? __('Missing teacher')) }}</span></p>
-@if(auth()->user()->role === 'student')
+@if($isClassTimetableReference)
+    <p><i class="bi bi-calendar-week" aria-hidden="true"></i><span>{{ __('Class timetable') }}</span></p>
+@else
+    <p><i class="bi bi-person" aria-hidden="true"></i><span>@if($showLessonDetails && !$entry->isRelaxation())<b>{{ __('Teacher') }}:</b> @endif{{ $entry->isRelaxation() ? __('Room reserved for cohort · No teacher-led lesson') : ($entry->teacher?->name ?? __('Missing teacher')) }}</span></p>
+@endif
+@if(auth()->user()->role === 'student' || $isClassTimetableReference)
     @if($room = $entry->classroom?->room_number ?? $entry->room)
         <p class="shared-lesson-room"><i class="bi bi-geo-alt-fill" aria-hidden="true"></i><span>{{ __('Room :number', ['number' => $room]) }}</span></p>
     @endif

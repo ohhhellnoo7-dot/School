@@ -591,7 +591,7 @@ class SchoolModuleController extends Controller
                 $data['teacher_session_programs'] = null;
             } elseif (array_key_exists('teacher_session_programs', $data)) {
                 $data['teacher_session_programs'] = app(\App\Support\TeacherSessionPrograms::class)
-                    ->assignments($data['teacher_session_programs']);
+                    ->assignments($data['teacher_session_programs'], $record->teacher_session_programs ?? []);
             }
         }
         if ($module === 'classes' && ($data['program'] ?? null) === 'Khmer' && ($data['session'] ?? null) === 'Evening') {

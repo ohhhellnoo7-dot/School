@@ -104,6 +104,13 @@
                     <span>{{ $row['payment']?->day_sessions ?? $row['profile']->day_sessions }} daytime</span>
                     <span>{{ $row['payment']?->evening_sessions ?? $row['profile']->evening_sessions }} evening</span>
                 </div>
+                @if($row['payment'] && $row['current_work_profile']
+                    && ($row['payment']->day_sessions !== $row['current_work_profile']->day_sessions
+                        || $row['payment']->evening_sessions !== $row['current_work_profile']->evening_sessions))
+                    <small class="d-block text-secondary mt-1">{{ __('Current setup: :day daytime, :evening evening', [
+                        'day' => $row['current_work_profile']->day_sessions, 'evening' => $row['current_work_profile']->evening_sessions,
+                    ]) }}</small>
+                @endif
             @else
                 <span class="text-secondary text-nowrap">Not configured</span>
             @endif
@@ -166,4 +173,7 @@
 </div>
 @endsection
 
-@push('scripts')<script src="{{ asset('js/employee-salaries.js') }}?v={{ filemtime(public_path('js/employee-salaries.js')) }}" defer></script>@endpush
+@push('scripts')
+<script src="{{ asset('js/employee-salaries.js') }}?v={{ filemtime(public_path('js/employee-salaries.js')) }}" defer></script>
+<script src="{{ asset('js/salary-calculator.js') }}?v={{ filemtime(public_path('js/salary-calculator.js')) }}" defer></script>
+@endpush

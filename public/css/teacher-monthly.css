@@ -14,6 +14,13 @@
 .teacher-monthly-grid .mark-late .attendance-status{color:#c05a08}
 .teacher-monthly-grid .mark-excused .attendance-status{color:#2563eb}
 .teacher-monthly-grid .attendance-detail{font-size:11px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.teacher-monthly-grid .teacher-session-start {
+    display: block;
+    max-width: 100%;
+    line-height: 1.25;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
 
 .teacher-monthly-grid .attendance-times span{display:block}
 

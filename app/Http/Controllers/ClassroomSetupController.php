@@ -49,7 +49,7 @@ class ClassroomSetupController extends Controller
                 $reasons[] = 'Already scheduled: '.$busy->map(fn ($lesson) => ($lesson->schoolClass?->name ?? 'Class').' / room '.$lesson->room)->unique()->join(', ').'. Edit the existing classroom to change these lessons';
             }
             if ($rules->exceedsTeachingLimit($teacher, $otherLessons, $data['day'], $data['starts_at'], $data['ends_at'])) $reasons[] = 'Weekly teaching limit reached';
-            if (Subject::where('teacher_id', $teacher->id)->pluck('name')->concat($lessons->pluck('subject.name'))->push($subject->name)->filter()->unique()->count() > $rules->subjectLimit($teacher)) $reasons[] = 'Subject limit exceeded';
+            if ($rules->exceedsSubjectLimit($teacher, $subject, $lessons)) $reasons[] = 'Subject limit exceeded';
             try {
                 $rules->validateEnglishSession($teacher, new Schedule(['id' => $existing?->id, 'classroom_id' => $data['classroom_id'] ?? null, 'day' => $data['day'], 'starts_at' => $data['starts_at'], 'ends_at' => $data['ends_at'], 'academic_year' => $data['academic_year']]), $class);
             } catch (\Illuminate\Validation\ValidationException $e) { $reasons[] = 'Already assigned in this English session'; }

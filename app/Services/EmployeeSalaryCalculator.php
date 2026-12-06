@@ -190,7 +190,7 @@ class EmployeeSalaryCalculator
         $month = $payment->salary_month;
         $rate = app(EmployeeSalaryRates::class)->weekdayHourly($month);
         $attendanceMonth = app(EmployeeSalaryDeductions::class)->attendanceMonth($month);
-        if ($rate === null || $assignedMinutes === 0
+        if ($rate === null || $assignedMinutes === 0 || $payment->verified_evening_cents > 0
             || app(TeacherWeekdaySalary::class)->settings($payment->teacher_id, $attendanceMonth)) {
             return null;
         }

@@ -12,7 +12,7 @@
         $daytimeCents = $dailyHours * $weekdayRate;
     }
 @endphp
-<dialog id="salary-calculator" class="salary-calculator" aria-labelledby="salary-calculator-title" aria-describedby="salary-calculator-description">
+<dialog id="salary-calculator" class="salary-calculator d-print-none" aria-labelledby="salary-calculator-title" aria-describedby="salary-calculator-description">
     <header class="salary-calculator-header">
         <i class="bi bi-calculator salary-calculator-icon" aria-hidden="true"></i>
         <div>

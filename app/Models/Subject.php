@@ -22,7 +22,11 @@ class Subject extends Model
                 $service->validateSubject($this);
             }
             $result = parent::save($options);
-            if ($result && $this->wasChanged('teacher_id')) Schedule::where('subject_id', $this->id)->update(['teacher_id' => $this->teacher_id]);
+            if ($result && $this->wasChanged('teacher_id')) {
+                Schedule::where('subject_id', $this->id)->update([
+                    'teacher_id' => $this->teacher_id, 'teacher_attendance_starts_on' => today()->toDateString(),
+                ]);
+            }
             return $result;
         });
     }

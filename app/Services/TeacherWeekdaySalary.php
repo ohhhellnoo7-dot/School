@@ -2,8 +2,9 @@
 
 namespace App\Services;
 
-use App\Models\{EmployeeSalaryAttendance, EmployeeSalaryProfile, Schedule, TeacherAttendance, TeacherSessionAttendance};
+use App\Models\{EmployeeSalaryAttendance, EmployeeSalaryProfile, Schedule, TeacherAttendance, TeacherSessionAttendance, User};
 use Carbon\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 class TeacherWeekdaySalary
@@ -14,6 +15,104 @@ class TeacherWeekdaySalary
     {
         return DB::table('teacher_weekday_salary_settings')->where('teacher_id', $teacherId)
             ->where('effective_month', '<=', $month->toDateString())->orderByDesc('effective_month')->first();
+    }
+
+    public function completedSessionPay(User $teacher, EmployeeSalaryProfile $profile, Carbon $month, Collection $daily, Collection $scans, Collection $overrides): int
+    {
+        $settings = $this->settings($teacher->id, $month);
+        $rate = $settings?->type === 'hourly' ? $settings->hourly_cents
+            : app(EmployeeSalaryRates::class)->weekdayHourly($month);
+        if ($rate === null) return 0;
+
+        $daySessions = match ($profile->day_sessions) {
+            2 => ['Morning', 'Afternoon'],
+            1 => [app(EmployeeSalaryCalculator::class)->singleDaySession($teacher->id)],
+            default => [],
+        };
+        $assignments = collect($teacher->teacher_session_programs ?? []);
+        $evening = $assignments->filter(fn (array $assignment, string $slot) => str_starts_with($slot, 'evening_'));
+        $today = today();
+        $holidays = app(SchoolHolidayClosure::class);
+        $closedDates = $holidays->enabled() ? array_flip($holidays->calendarDates()) : [];
+        $minutes = 0;
+
+        // Scans also create daily summaries. Only a staff-entered daily mark confirms the full day.
+        $confirmedDays = $daily->filter(fn (TeacherAttendance $mark) => $mark->recorded_by !== null
+            && (int) $mark->recorded_by !== $teacher->id);
+        foreach ($scans->concat($overrides)->concat($confirmedDays)->filter(fn ($mark) => $mark->date->isSameMonth($month)
+            && $mark->date->isWeekday() && $mark->date->lte($today) && $mark->date->gte($profile->service_started_on))
+            ->groupBy(fn ($mark) => $mark->date->toDateString()) as $date => $marks) {
+            if (isset($closedDates[$date])) continue;
+            $manual = $marks->filter(fn ($mark) => $mark instanceof EmployeeSalaryAttendance)->keyBy('session');
+            $scanned = $marks->filter(fn ($mark) => $mark instanceof TeacherSessionAttendance)->keyBy('session');
+            $confirmedDay = $marks->first(fn ($mark) => $mark instanceof TeacherAttendance);
+            $sessionMinutes = array_fill_keys($daySessions, 240);
+            $eveningCount = $evening->isEmpty() ? $profile->evening_sessions : $evening
+                ->filter(fn ($assignment) => ($assignment['attendance_starts_on'] ?? $date) <= $date)->count();
+            $sessionMinutes['Evening'] = 60 * min($profile->evening_sessions, $eveningCount);
+
+            foreach ($sessionMinutes as $session => $duration) {
+                if (($assignments->get($session)['attendance_starts_on'] ?? $date) > $date) continue;
+                $scan = $scanned->get($session);
+                $status = $manual->get($session)?->status ?? $manual->get('All')?->status ?? $confirmedDay?->status;
+                if ($date >= EmployeeSalaryDeductions::FORGOT_SCAN_START && $duration > 0
+                    && $this->missedCheckout($scan) && $scan->status === 'late'
+                    && $scan->scheduled_start && ! $manual->has($session) && ! $manual->has('All')) {
+                    $lateHours = (int) floor(max(0, $scan->scheduled_start->diffInMinutes($scan->scanned_at, false)) / 60);
+                    $minutes -= min($duration, $lateHours * 60);
+                    continue;
+                }
+                if ($status === null && $scan && (! $scan->scanned_at || $scan->checked_out_at)) {
+                    $status = $scan->status;
+                    if ($scan->scheduled_start && $scan->scheduled_end) {
+                        $duration = min($duration, (int) $scan->scheduled_start->diffInMinutes($scan->scheduled_end));
+                    }
+                }
+                if (in_array($status, ['present', 'late'], true)) $minutes += $duration;
+            }
+        }
+
+        return (int) round(max(0, $minutes) * $rate / 60);
+    }
+
+    public function missedCheckout(?TeacherSessionAttendance $scan): bool
+    {
+        return $scan?->scanned_at && ! $scan->checked_out_at
+            && now()->gt($scan->scheduled_end ?? $scan->date->copy()->endOfDay());
+    }
+
+    public function verifiedEveningMinutes(EmployeeSalaryProfile $profile, Carbon $month, Carbon $through, Collection $scans, Collection $overrides): array
+    {
+        if (! $profile->evening_sessions) return [];
+        $teacher = User::find($profile->teacher_id);
+        if (! collect($teacher?->teacher_session_programs)->keys()->contains(fn ($slot) => str_starts_with($slot, 'evening_'))) return [];
+
+        $through = $through->copy()->min(today());
+        $marks = $scans->concat($overrides)->filter(fn ($mark) => in_array($mark->session, ['Evening', 'All'], true)
+            && $mark->date->isWeekday() && $mark->date->isSameMonth($month)
+            && $mark->date->gte($profile->service_started_on) && $mark->date->lte($through));
+        $attendance = app(TeachingAttendance::class);
+        $verified = [];
+        foreach ($marks->groupBy(fn ($mark) => $mark->date->toDateString()) as $date => $dayMarks) {
+            $manual = $dayMarks->filter(fn ($mark) => $mark instanceof EmployeeSalaryAttendance)->keyBy('session');
+            $status = $manual->get('Evening')?->status ?? $manual->get('All')?->status
+                ?? $dayMarks->first(fn ($mark) => $mark instanceof TeacherSessionAttendance && $mark->scanned_at)?->status;
+            if (! in_array($status, ['present', 'late'], true) || app(SchoolHolidayClosure::class)->holiday($date)) continue;
+
+            $day = \Illuminate\Support\Carbon::parse($date);
+            $ownLessons = $attendance->periods($teacher, $day)->get();
+            $periods = collect($attendance->assignedSessionPrograms($teacher, $day))
+                ->filter(fn ($assignment) => $assignment['session'] === 'Evening'
+                    && $assignment['attendanceStartsOn'] && $assignment['attendanceStartsOn'] <= $date)
+                ->pluck('classLessons')->flatten(1)->reject(fn ($lesson) => $ownLessons->contains(fn ($own) =>
+                    TeacherManagementService::overlaps($own->starts_at, $own->ends_at, $lesson->starts_at, $lesson->ends_at)));
+            $minutes = TeacherManagementService::workingMinutes($periods->map(fn ($lesson) => [
+                'weekday' => $lesson->day, 'start_time' => $lesson->starts_at, 'end_time' => $lesson->ends_at, 'unavailable' => false,
+            ]));
+            if ($minutes) $verified[$date] = min($profile->evening_sessions * 60, $minutes);
+        }
+
+        return $verified;
     }
 
     public function earnings(EmployeeSalaryProfile $profile, Carbon $month, Carbon $through): ?array
@@ -38,6 +137,8 @@ class TeacherWeekdaySalary
         $daily = $records(TeacherAttendance::class);
         $scans = $records(TeacherSessionAttendance::class);
         $overrides = $records(EmployeeSalaryAttendance::class);
+        $verifiedEvening = $settings->type === 'hourly'
+            ? $this->verifiedEveningMinutes($profile, $month, $through, $scans->collapse(), $overrides->collapse()) : [];
         $holidays = app(SchoolHolidayClosure::class);
         $closedDates = $holidays->enabled() ? array_flip($holidays->calendarDates()) : [];
 
@@ -85,7 +186,7 @@ class TeacherWeekdaySalary
             $custom = $overrides->get($key, collect())->keyBy('session');
             $day = $daily->get($key)?->first();
             $sessions = $scans->get($key, collect())->keyBy('session');
-            $paidMinutes = 0;
+            $paidMinutes = $verifiedEvening[$key] ?? 0;
             foreach ($minutesBySession as $session => $minutes) {
                 $status = $custom->get($session)?->status ?? $custom->get('All')?->status
                     ?? $day?->status ?? $sessions->get($session)?->status;

@@ -5,6 +5,37 @@
 
     const status = document.querySelector('[data-teacher-report-status]');
     const refreshButton = document.querySelector('[data-refresh-teacher-reports]');
+    const calculatorButton = document.querySelector('[data-report-salary-calculator]');
+    calculatorButton?.addEventListener('click', async () => {
+        const month = document.getElementById('teacher-payroll-report-results').dataset.referenceMonth;
+        const url = new URL(form.action);
+        url.searchParams.set('month', month);
+        calculatorButton.disabled = true;
+        try {
+            const response = await fetch(url, {
+                headers: { 'X-Requested-With': 'XMLHttpRequest', 'X-Salary-Calculator': '1' },
+                cache: 'no-store',
+            });
+            if (!response.ok || response.redirected) throw new Error('Calculator unavailable');
+            const html = new DOMParser().parseFromString(await response.text(), 'text/html');
+            const calculator = html.getElementById('salary-calculator');
+            if (!calculator) throw new Error('Calculator unavailable');
+            document.getElementById('salary-calculator')?.remove();
+            calculatorButton.closest('main').append(calculator);
+            const teacher = calculator.querySelector('#salary-weekday-teacher');
+            const selected = form.elements.teacher?.value;
+            if (selected && teacher && [...teacher.options].some(option => option.value === selected)) {
+                teacher.value = selected;
+            }
+            calculator.dispatchEvent(new Event('salary-calculator-mounted', { bubbles: true }));
+            if (!calculator.open) calculator.showModal();
+            calculator.addEventListener('close', () => calculatorButton.focus(), { once: true });
+        } catch {
+            status.textContent = 'Could not open the salary calculator. Try again.';
+        } finally {
+            calculatorButton.disabled = false;
+        }
+    });
     const advancesModal = document.getElementById('outstanding-advances-modal');
     if (advancesModal) document.body.append(advancesModal);
     advancesModal?.addEventListener('show.bs.modal', () => update(true));

@@ -226,6 +226,10 @@ class ClassGroupController extends Controller
             if ($classGroup->program === 'Japan' && $attributes['program'] === 'Japan') {
                 app(\App\Services\JapanClassTeacherService::class)->assign($classGroup,
                     isset($attributes['teacher_id']) ? (int) $attributes['teacher_id'] : null);
+            } elseif ($classGroup->program !== 'Khmer' && $classGroup->program === $attributes['program']
+                && ! empty($attributes['teacher_id']) && (int) $attributes['teacher_id'] !== (int) $classGroup->teacher_id) {
+                app(\App\Services\ClassTeacherSwapService::class)->replace($classGroup,
+                    $classGroup->teacher_id ? (int) $classGroup->teacher_id : null, (int) $attributes['teacher_id']);
             }
             $classGroup->update($attributes);
             $this->syncSessions($classGroup, createMissing: $classGroup->wasChanged('program'));
@@ -246,11 +250,12 @@ class ClassGroupController extends Controller
             'target_teacher_id' => ['required', 'integer'],
         ]);
         $target = ClassGroup::findOrFail($data['swap_class_group_id']);
-        app(\App\Services\ClassTeacherSwapService::class)->swap($classGroup, $target,
+        $lessonsMoved = app(\App\Services\ClassTeacherSwapService::class)->swap($classGroup, $target,
             (int) $data['source_teacher_id'], (int) $data['target_teacher_id']);
 
         return redirect()->route('class-groups.edit', $classGroup)
-            ->with('success', "Class teachers were swapped between {$classGroup->display_name} and {$target->display_name}.");
+            ->with('success', "Class teachers were swapped between {$classGroup->display_name} and {$target->display_name}. "
+                .trans_choice('{0} There were no scheduled lessons assigned directly to either teacher in these classes.|{1} :count scheduled lesson was transferred.|[2,*] :count scheduled lessons were transferred.', $lessonsMoved));
     }
 
     public function swapSubjectTeacher(Request $request, ClassGroup $classGroup): RedirectResponse

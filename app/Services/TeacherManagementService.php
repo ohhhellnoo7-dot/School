@@ -71,7 +71,33 @@ class TeacherManagementService
     }
     public function managed(int $id): bool { return DB::table('teacher_profiles')->where('teacher_id', $id)->exists(); }
     public function subjectLimit(User $teacher): int { return blank($teacher->program) || $teacher->program === 'Khmer' ? 2 : PHP_INT_MAX; }
-    public function qualifications(User $teacher) { return DB::table('teacher_qualifications')->where('teacher_id', $teacher->id)->orderBy('slot')->pluck('subject_name'); }
+    public function primaryQualifications(User $teacher)
+    {
+        return DB::table('teacher_qualifications')->where('teacher_id', $teacher->id)->orderBy('slot')->pluck('subject_name');
+    }
+
+    public function qualifications(User $teacher)
+    {
+        $secondary = collect($teacher->secondary_teacher_qualifications ?? [])->only($teacher->teachingPrograms())->flatten();
+
+        return $this->primaryQualifications($teacher)->merge($secondary)->unique()->values();
+    }
+
+    public function exceedsSubjectLimit(User $teacher, Subject $subject, iterable $lessons = []): bool
+    {
+        if ($subject->schoolClass?->program !== 'Khmer' && $teacher->teacher_session_programs) return false;
+        if ($this->subjectLimit($teacher) === PHP_INT_MAX && $subject->schoolClass?->program !== 'Khmer') return false;
+
+        $query = Subject::forTeaching()->where('teacher_id', $teacher->id)->whereKeyNot($subject->id ?: 0);
+        $scheduled = collect($lessons);
+        if ($teacher->teacher_session_programs) {
+            $query->whereHas('schoolClass', fn ($classes) => $classes->where('program', 'Khmer'));
+            $scheduled = $scheduled->filter(fn ($lesson) => ($lesson->schoolClass ?? $lesson->subject?->schoolClass)?->program === 'Khmer');
+        }
+
+        return $query->pluck('name')->concat($scheduled->pluck('subject.name'))->push($subject->name)->filter()->unique()->count()
+            > ($subject->schoolClass?->program === 'Khmer' ? 2 : $this->subjectLimit($teacher));
+    }
     public function periods(User $teacher) { return DB::table('teacher_working_periods')->where('teacher_id', $teacher->id)->get(); }
     public function breaks(User $teacher) { return DB::table('teacher_breaks')->join('teacher_break_plans', 'teacher_break_plans.id', '=', 'teacher_breaks.teacher_break_plan_id')->where('teacher_id', $teacher->id)->select('teacher_breaks.*')->orderBy('teacher_breaks.id')->get(); }
     public function lessons(User $teacher) { return Schedule::with('subject.schoolClass', 'schoolClass')->where('entry_type', 'academic')->where('teacher_id', $teacher->id)->get(); }
@@ -186,7 +212,7 @@ class TeacherManagementService
         if (! $subject->teacher_id) return;
         $teacher = User::findOrFail($subject->teacher_id);
         if ($teacher->role !== 'teacher' || $teacher->status !== 'active') $this->fail('Select an active teacher.');
-        if (Subject::forTeaching()->where('teacher_id', $teacher->id)->where('id', '!=', $subject->id ?: 0)->pluck('name')->push($subject->name)->unique()->count() > $this->subjectLimit($teacher)) $this->fail('A Khmer teacher cannot teach more than two distinct subjects. Review existing assignments.');
+        if ($this->exceedsSubjectLimit($teacher, $subject)) $this->fail('A Khmer teacher cannot teach more than two distinct subjects. Review existing assignments.');
         if (! $this->qualifications($teacher)->contains($subject->name)) $this->fail('Confirm this subject qualification in the teacher profile first.');
         $slots = Schedule::where('subject_id', $subject->id ?: 0)->get();
         $minutes = $this->lessons($teacher)->where('subject_id', '!=', $subject->id)->sum(fn ($s) => self::duration($s->starts_at, $s->ends_at));
@@ -219,7 +245,7 @@ class TeacherManagementService
         if (! $this->onDuty($teacher, $slot->day, $slot->starts_at, $slot->ends_at)
             && ! $this->canWorkAssignedSession($teacher, $class, $slot->day, $slot->starts_at, $slot->ends_at)) $this->fail('The teacher is not on duty or is unavailable during this time.');
         if (! $this->qualifications($teacher)->contains($subject->name)) $this->fail('The teacher is not qualified for this subject.');
-        if (Subject::forTeaching()->where('teacher_id', $teacher->id)->where('id', '!=', $subject->id ?: 0)->pluck('name')->push($subject->name)->unique()->count() > $this->subjectLimit($teacher)) $this->fail('Resolve the Khmer teacher’s two-subject limit violation before adding lessons.');
+        if ($this->exceedsSubjectLimit($teacher, $subject)) $this->fail('Resolve the Khmer teacher’s two-subject limit violation before adding lessons.');
         if ($this->breaks($teacher)->contains(fn ($b) => $b->weekday === $slot->day && self::overlaps($slot->starts_at, $slot->ends_at, $b->start_time, $b->end_time))) $this->fail('The teacher has a scheduled break during this time.');
         if (TimetableConflicts::exists($subject, $slot->day, $slot->starts_at, $slot->ends_at, $slot->room ?: '', $slot->id)) $this->fail('This time conflicts with a teacher, class, or classroom lesson.');
         if ($workload && $this->exceedsTeachingLimit($teacher, $this->lessons($teacher)->where('id', '!=', $slot->id), $slot->day, $slot->starts_at, $slot->ends_at)) $this->fail('The weekly teaching limit would be exceeded.');

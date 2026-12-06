@@ -102,7 +102,9 @@ class KhmerSubjectSwapService
             }
             foreach ([[$source, $targetTeacher], [$target, $sourceTeacher]] as [$subject, $teacherId]) {
                 Subject::whereKey($subject->id)->update(['teacher_id' => $teacherId]);
-                Schedule::where('subject_id', $subject->id)->update(['teacher_id' => $teacherId]);
+                Schedule::where('subject_id', $subject->id)->update([
+                    'teacher_id' => $teacherId, 'teacher_attendance_starts_on' => today()->toDateString(),
+                ]);
             }
             try {
                 foreach ([$source, $target] as $subject) {
@@ -110,8 +112,10 @@ class KhmerSubjectSwapService
                         app(TeacherManagementService::class)->validateSubject($subject->fresh());
                     }
                 }
+                $service = app(LessonManagementService::class);
                 foreach (Schedule::whereIn('subject_id', [$sourceId, $targetId])->get() as $lesson) {
-                    app(LessonManagementService::class)->validate($lesson);
+                    $service->validate($lesson);
+                    $service->startAttendanceForAssignment($lesson, $lesson->teacher);
                     if (ClassroomBooking::where('teacher_id', $lesson->teacher_id)->where('day_of_week', $lesson->day)
                         ->where('class_group_id', '!=', $lesson->schoolClass->class_group_id)
                         ->where('starts_at', '<', $lesson->ends_at)->where('ends_at', '>', $lesson->starts_at)->exists()) {

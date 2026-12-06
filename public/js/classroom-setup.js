@@ -272,15 +272,16 @@
     let manualBuildingChoice = false;
     const syncRoomSelection = () => {
         const room = (config.rooms || []).find(item => String(item.id) === availabilityClassroom.value);
-        form.elements.existing_classroom_id.value = room?.id || '';
+        const usingAnotherRoom = Boolean(room && String(room.id) !== originalClassroomId);
+        form.elements.existing_classroom_id.value = usingAnotherRoom ? room.id : '';
         root.dataset.classroomId = room ? String(room.id) : originalClassroomId;
         const details = document.querySelector('[aria-labelledby="room-details-heading"]');
-        details.querySelectorAll('input, select, textarea').forEach(control => { control.disabled = !!room; });
-        if (!room) syncBuilding();
+        details.querySelectorAll('input, select, textarea').forEach(control => { control.disabled = usingAnotherRoom; });
+        if (!usingAnotherRoom) syncBuilding();
         const editDetails = form.querySelector('[data-open-room-details]');
-        if (editDetails) editDetails.hidden = !!room;
+        if (editDetails) editDetails.hidden = usingAnotherRoom;
         const save = form.querySelector('.room-editor-actions button[type="submit"]');
-        save.textContent = room ? 'Save lessons' : originalClassroomId ? 'Save changes' : 'Create classroom';
+        save.textContent = usingAnotherRoom ? 'Save lessons' : originalClassroomId ? 'Save changes' : 'Create classroom';
         updateSummary();
     };
     const renderRoomAvailability = () => {

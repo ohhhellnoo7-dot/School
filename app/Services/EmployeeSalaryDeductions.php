@@ -12,6 +12,7 @@ use Illuminate\Support\Collection;
 class EmployeeSalaryDeductions
 {
     public const FIRST_CARRY_FORWARD_MONTH = '2026-12-01';
+    public const FORGOT_SCAN_START = '2026-12-01';
 
     public function attendanceMonth(Carbon $salaryMonth): Carbon
     {
@@ -34,7 +35,18 @@ class EmployeeSalaryDeductions
             return $withAllowances($salary + ['gross_cents' => $salary['total_cents'], 'deduction_cents' => 0, 'deduction_details' => []]);
         }
         $month = $this->attendanceMonth($salaryMonth);
-        $earnings = app(TeacherWeekdaySalary::class)->earnings($profile, $month, $asOf);
+        $weekdaySalary = app(TeacherWeekdaySalary::class);
+        $earnings = $weekdaySalary->earnings($profile, $month, $asOf);
+        $hourlyRate = app(EmployeeSalaryRates::class)->weekdayHourly($salaryMonth);
+        if ($earnings === null && ! $attendanceAlreadyCharged && $hourlyRate !== null) {
+            $minutes = array_sum($weekdaySalary->verifiedEveningMinutes($profile, $month, $asOf, $scans, $overrides));
+            if ($minutes > 0) {
+                $extra = (int) round($minutes * $hourlyRate / 60);
+                $salary['base_cents'] += $extra;
+                $salary['total_cents'] += $extra;
+                $salary['verified_evening_cents'] = $extra;
+            }
+        }
         if ($earnings !== null) {
             $weekdayBase = $attendanceAlreadyCharged ? 0 : $earnings['cents'];
             $difference = $weekdayBase - ($salary['base_cents'] - $salary['weekend_cents']);
@@ -67,7 +79,35 @@ class EmployeeSalaryDeductions
             $salary['total_cents'] = max(0, $salary['gross_cents'] - $salary['deduction_cents']);
         }
 
+        foreach ($this->forgotScanDeductions($profile, $salaryMonth, today(), $scans, $overrides) as $detail) {
+            $salary['deduction_cents'] += $detail['total_cents'];
+            $salary['deduction_details'][] = $detail;
+            $salary['total_cents'] = max(0, $salary['gross_cents'] - $salary['deduction_cents']);
+        }
+
         return $withAllowances($salary);
+    }
+
+    public function forgotScanDeductions(EmployeeSalaryProfile $profile, Carbon $month, Carbon $asOf, Collection $scans, Collection $overrides): Collection
+    {
+        $rate = app(EmployeeSalaryRates::class)->amounts()['forgot_scan'];
+        if (!$rate) {
+            return collect();
+        }
+        $weekdaySalary = app(TeacherWeekdaySalary::class);
+        $manual = $overrides->groupBy(fn ($mark) => $mark->date->toDateString());
+
+        return $scans->filter(fn ($scan) => $scan->date->isSameMonth($month) && $scan->date->isWeekday()
+            && $scan->date->toDateString() >= self::FORGOT_SCAN_START
+            && $scan->date->gte($profile->service_started_on) && $scan->date->lte($asOf)
+            && $weekdaySalary->missedCheckout($scan)
+            && ! $manual->get($scan->date->toDateString(), collect())->contains(
+                fn ($mark) => in_array($mark->session, [$scan->session, 'All'], true),
+            ))->map(fn ($scan) => [
+                'date' => $scan->date->toDateString(), 'statuses' => [$scan->session => 'forgot scan'],
+                'absence_cents' => 0, 'late_cents' => 0, 'excused_cents' => 0,
+                'forgot_scan_cents' => $rate, 'total_cents' => $rate,
+            ]);
     }
 
     public function counts(Collection $daily, Collection $scans, Collection $overrides): Collection

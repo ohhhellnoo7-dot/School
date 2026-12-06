@@ -19,6 +19,9 @@
         <div>
             <h2>{{ __('Teaching Sessions') }}</h2>
             <p>{{ __('Choose a program for each session. The teacher’s timetable shows lessons after a class is assigned and scheduled.') }}</p>
+            @if($record->exists && $record->role === 'teacher')
+                <a class="text-link" href="{{ route('teacher-management.edit', $record) }}">{{ __('Review verified teaching subjects') }}</a>
+            @endif
         </div>
     </div>
     @error('teacher_session_programs')<p class="text-danger small" role="alert">{{ $message }}</p>@enderror

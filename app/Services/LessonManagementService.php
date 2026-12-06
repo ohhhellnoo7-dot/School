@@ -34,8 +34,9 @@ class LessonManagementService
         $lessons = $this->subjectLessons($subject, $year, $days);
         $version = $this->assignmentVersion($lessons);
         $teachers = User::where('role', 'teacher')->where('status', 'active')
-            ->whereIn('id', DB::table('teacher_qualifications')->where('subject_name', $subject->name)->select('teacher_id'))
-            ->orderBy('name')->get();
+            ->where(fn ($query) => $query->whereIn('id', DB::table('teacher_qualifications')
+                ->where('subject_name', $subject->name)->select('teacher_id'))->orWhereNotNull('secondary_teacher_qualifications'))
+            ->orderBy('name')->get()->filter(fn (User $teacher) => $this->rules->qualifications($teacher)->contains($subject->name));
 
         $candidates = $teachers->map(function (User $teacher) use ($subject, $year, $days, $lessons, $version) {
             $status = 'Matches';
@@ -71,13 +72,16 @@ class LessonManagementService
             }
 
             $changed = $lessons->filter(fn (Schedule $lesson) => (int) $lesson->teacher_id !== $teacherId);
-            Schedule::whereKey($changed->modelKeys())->update(['teacher_id' => $teacherId]);
+            Schedule::whereKey($changed->modelKeys())->update([
+                'teacher_id' => $teacherId, 'teacher_attendance_starts_on' => today()->toDateString(),
+            ]);
             foreach ($lessons as $lesson) {
                 $lesson->teacher_id = $teacherId;
                 $this->validate($lesson);
             }
 
             $teacher = User::findOrFail($teacherId);
+            foreach ($changed as $lesson) $this->startAttendanceForAssignment($lesson, $teacher);
             if ($changed->isNotEmpty() && $this->rules->breaks($teacher)->isEmpty() && $this->rules->eligibleForBreaks($teacher)) {
                 $this->rules->saveBreaks($teacher, $this->rules->proposeBreaks($teacher));
             }
@@ -96,12 +100,22 @@ class LessonManagementService
             $subject = Subject::findOrFail($row['subject_id']);
             if ($subject->school_class_id !== $row['school_class_id']) $this->rules->fail('The subject must belong to this student cohort.');
             $lesson->fill($row + ['entry_type' => 'academic']);
+            if ($lesson->isDirty('teacher_id')) {
+                $lesson->teacher_attendance_starts_on = app(\App\Support\TeacherSessionPrograms::class)
+                    ->attendanceStartForLesson(User::findOrFail($lesson->teacher_id), $lesson);
+            }
             $this->validate($lesson);
             $lesson->saveQuietly();
             $teacher = User::findOrFail($lesson->teacher_id);
             if ($this->rules->breaks($teacher)->isEmpty() && $this->rules->eligibleForBreaks($teacher)) $this->rules->saveBreaks($teacher, $this->rules->proposeBreaks($teacher));
             return $lesson->refresh();
         });
+    }
+
+    public function startAttendanceForAssignment(Schedule $lesson, User $teacher): void
+    {
+        Schedule::whereKey($lesson->id)->update(['teacher_attendance_starts_on' =>
+            app(\App\Support\TeacherSessionPrograms::class)->attendanceStartForLesson($teacher, $lesson)]);
     }
 
     private function validated(array $data): array
@@ -201,7 +215,7 @@ class LessonManagementService
         if ($this->rules->breaks($teacher)->contains(fn ($b) => $b->weekday === $lesson->day && $this->rules::overlaps($lesson->starts_at, $lesson->ends_at, $b->start_time, $b->end_time))) $this->rules->fail('Teacher has a designated free period.');
         $others = Schedule::with('subject')->where('teacher_id', $teacher->id)->when($lesson->academic_year,fn ($q)=>$q->where(fn ($year)=>$year->where('academic_year',$lesson->academic_year)->orWhereNull('academic_year')))->when($lesson->id, fn ($q) => $q->where('id', '!=', $lesson->id))->get();
         if ($this->rules->exceedsTeachingLimit($teacher, $others, $lesson->day, $lesson->starts_at, $lesson->ends_at)) $this->rules->fail('Teacher weekly workload limit exceeded.');
-        if (Subject::where('teacher_id', $teacher->id)->pluck('name')->concat($others->pluck('subject.name'))->push($subject->name)->filter()->unique()->count() > $this->rules->subjectLimit($teacher)) $this->rules->fail('Khmer teacher exceeds the two-subject limit.');
+        if ($this->rules->exceedsSubjectLimit($teacher, $subject, $others)) $this->rules->fail('Khmer teacher exceeds the two-subject limit.');
     }
 
     public function saveRelaxation(array $data): Schedule

@@ -28,6 +28,12 @@
 </div>
 <div class="salary-two-columns">
     <section class="panel p-4"><div class="salary-section-title"><i class="bi bi-sliders" aria-hidden="true"></i><h2>Work sessions &amp; salary</h2></div>
+        @if($profile)
+            <p class="small text-secondary">{{ __('Current setup: :day daytime, :evening evening', ['day' => $profile->day_sessions, 'evening' => $profile->evening_sessions]) }}</p>
+        @endif
+        @if($scheduledWork && ($scheduledWork['day'] > ($profile?->day_sessions ?? 0) || $scheduledWork['evening'] > ($profile?->evening_sessions ?? 0)))
+            <div class="alert alert-light border small" role="status">{{ __('The current timetable includes :day daytime and :evening evening sessions. Review the salary settings below for the added sessions.', $scheduledWork) }}</div>
+        @endif
         <form method="post" action="{{ route('employee-salaries.update', $teacher) }}">@csrf @method('put')
             <label class="form-label" for="day-sessions">Daytime work hours per day</label><select id="day-sessions" class="form-select mb-3" name="day_sessions">@foreach([0 => 'None', 1 => '4 hours per day', 2 => '8 hours per day'] as $value => $label)<option value="{{ $value }}" @selected((int) old('day_sessions', $profile?->day_sessions ?? 0) === $value)>{{ $label }}</option>@endforeach</select>
             <label class="form-label" for="evening-sessions">Evening work per day</label><select id="evening-sessions" class="form-select mb-3" name="evening_sessions">@foreach([0 => 'None', 1 => '1 evening session per day', 2 => '2 evening sessions per day'] as $value => $label)<option value="{{ $value }}" @selected((int) old('evening_sessions', $profile?->evening_sessions ?? 0) === $value)>{{ $label }}</option>@endforeach</select>

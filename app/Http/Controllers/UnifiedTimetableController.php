@@ -151,6 +151,18 @@ class UnifiedTimetableController extends Controller
         $weeklyTeachingMinutes = null;
         $khmerTeacherSubjects = collect();
         $selectedTeacher = $view === 'teachers' ? $teachers->firstWhere('id', $selected) : null;
+        $classTimetableLessons = collect();
+        if ($selectedTeacher?->teacher_session_programs) {
+            $assignments = app(\App\Services\TeachingAttendance::class)->assignedSessionPrograms($selectedTeacher, academicYear: $academicYear);
+            $classTimetableLessons = collect($assignments)
+                ->filter(fn ($assignment) => (! $teacherSession || $assignment['session'] === $teacherSession)
+                    && (! $teacherId || ! $timetableProgram || $assignment['program'] === $timetableProgram))
+                ->pluck('classLessons')->flatten(1)->unique('id')
+                ->reject(fn (Schedule $reference) => $lessons->contains(fn (Schedule $lesson) => $lesson->day === $reference->day
+                    && TeacherManagementService::overlaps($lesson->starts_at, $lesson->ends_at, $reference->starts_at, $reference->ends_at)));
+        }
+        $classTimetableLessonIds = $classTimetableLessons->pluck('id')->flip();
+        $gridLessons = $lessons->concat($classTimetableLessons);
         if ($scheduleProgram && ! $selectedTeacher?->teacher_session_programs) {
             $configuredSessions = \App\Support\ProgramSessions::for($scheduleProgram);
             $periods = array_values(array_filter($periods, function ($period) use ($configuredSessions) {
@@ -210,7 +222,7 @@ class UnifiedTimetableController extends Controller
             }));
         }
         if ($selectedTeacher?->teacher_session_programs) {
-            foreach ($lessons as $lesson) {
+            foreach ($gridLessons as $lesson) {
                 $start = TeacherManagementService::minute($lesson->starts_at);
                 $end = TeacherManagementService::minute($lesson->ends_at);
                 for ($minute = $start; $minute < $end; $minute += 60) {
@@ -231,7 +243,7 @@ class UnifiedTimetableController extends Controller
             $excess = $subjects->filter(fn ($s)=>$s->required_weekly_minutes !== null && $lessons->where('subject_id',$s->id)->sum(fn ($entry)=>TeacherManagementService::duration($entry->starts_at,$entry->ends_at)) > $s->required_weekly_minutes)->pluck('name')->all();
             $curriculum = ['unknown'=>$unknown,'missing'=>array_values(array_unique($missing)), 'excess'=>array_values(array_unique($excess))];
         }
-        $grid = TimetableGrid::build($lessons, $periods);
+        $grid = TimetableGrid::build($gridLessons, $periods);
         $parentSchedule = null;
         if ($user->role === 'parent') {
             $today = \Carbon\CarbonImmutable::today('Asia/Phnom_Penh');
@@ -263,7 +275,7 @@ class UnifiedTimetableController extends Controller
             ];
         }
 
-        return compact('subjectSearch', 'subjectChoices', 'programs', 'timetableProgram', 'view', 'classes', 'teachers', 'rooms', 'selected', 'lessons', 'periods', 'breaks','roomIssues','curriculum','academicYear','studentClasses','teacherProgram','teacherSession','availableTeacherSessions','teacherId', 'parentSchedule', 'parentChildren', 'selectedChild', 'weeklyTeachingMinutes', 'khmerTeacherSubjects') + $grid;
+        return compact('subjectSearch', 'subjectChoices', 'programs', 'timetableProgram', 'view', 'classes', 'teachers', 'rooms', 'selected', 'lessons', 'periods', 'breaks','roomIssues','curriculum','academicYear','studentClasses','teacherProgram','teacherSession','availableTeacherSessions','teacherId', 'parentSchedule', 'parentChildren', 'selectedChild', 'weeklyTeachingMinutes', 'khmerTeacherSubjects', 'classTimetableLessonIds') + $grid;
     }
 
     public function index(Request $request)

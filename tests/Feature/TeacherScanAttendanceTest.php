@@ -11,6 +11,46 @@ class TeacherScanAttendanceTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_paid_evening_class_assignment_accepts_a_real_scan_without_generating_an_absence(): void
+    {
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-04 17:35'));
+        $admin = User::factory()->create(['role' => 'administrator']);
+        $period = \App\Models\EveningStudyPeriod::where('program', 'English')->orderBy('starts_at')->firstOrFail();
+        $teacher = User::factory()->create(['role' => 'teacher', 'program' => 'Khmer',
+            'teacher_session_programs' => ['evening_1' => ['program' => 'English', 'period' => $period->id, 'attendance_starts_on' => '2026-12-04']]]);
+        $other = User::factory()->create(['role' => 'teacher', 'program' => 'English']);
+        \App\Models\EmployeeSalaryProfile::create(['teacher_id' => $teacher->id, 'updated_by' => $admin->id,
+            'day_sessions' => 2, 'evening_sessions' => 1, 'service_started_on' => '2026-12-01']);
+        $class = SchoolClass::create(['name' => 'Grade 1', 'section' => 'A', 'program' => 'English', 'session' => 'Evening', 'teacher_id' => $teacher->id]);
+        $subject = Subject::create(['name' => 'English Reading', 'code' => 'ENG-R', 'school_class_id' => $class->id]);
+        Schedule::withoutEvents(fn () => Schedule::create(['school_class_id' => $class->id, 'subject_id' => $subject->id,
+            'teacher_id' => $other->id, 'day' => 'Friday', 'starts_at' => '17:30', 'ends_at' => '18:30', 'room' => 'E01']));
+
+        $service = app(TeacherScanAttendance::class);
+        $service->refresh($teacher, '2026-12-04');
+        $this->assertDatabaseMissing('teacher_session_attendances', ['teacher_id' => $teacher->id, 'session' => 'Evening']);
+        $this->assertSame('Evening', $service->scan($teacher)['session']);
+        $this->assertDatabaseHas('teacher_session_attendances', ['teacher_id' => $teacher->id, 'session' => 'Evening', 'status' => 'present']);
+
+        $profile = \App\Models\EmployeeSalaryProfile::where('teacher_id', $teacher->id)->sole();
+        $scans = \App\Models\TeacherSessionAttendance::where('teacher_id', $teacher->id)->get();
+        $payroll = app(\App\Services\EmployeeSalaryDeductions::class);
+        $salary = ['base_cents' => 10000, 'total_cents' => 10000, 'weekend_cents' => 0];
+        $calculated = $payroll->payroll($salary, $profile, collect(), $scans, collect(),
+            \Carbon\Carbon::parse('2027-01-01'), today(), false);
+        $this->assertSame(125, $calculated['verified_evening_cents']);
+        $this->assertSame(10125, $calculated['base_cents']);
+
+        $this->actingAs($admin)->get(route('timetables.index', [
+            'view' => 'teachers', 'teacher' => $teacher->id, 'academic_year' => '2026-2027',
+        ]))->assertOk()->assertSeeInOrder(['Evening schedule', 'English Reading', 'Class timetable']);
+
+        Schedule::where('school_class_id', $class->id)->update(['teacher_id' => $teacher->id]);
+        $calculated = $payroll->payroll($salary, $profile, collect(), $scans, collect(),
+            \Carbon\Carbon::parse('2027-01-01'), today(), false);
+        $this->assertArrayNotHasKey('verified_evening_cents', $calculated);
+    }
+
     public function test_monthly_status_can_be_filtered_to_a_specific_day(): void
     {
         $admin = User::factory()->create(['role' => 'administrator']);
@@ -41,6 +81,20 @@ class TeacherScanAttendanceTest extends TestCase
                 return $rows->count() === 1 && $rows->first()['teacher']->id === $teacher->id
                     && $rows->first()['session'] === 'Evening';
             });
+    }
+
+    public function test_monthly_grid_shows_the_planned_evening_start_before_any_scan(): void
+    {
+        $admin = User::factory()->create(['role' => 'administrator']);
+        $teacher = User::factory()->create(['role' => 'teacher', 'program' => 'Khmer', 'teacher_session_programs' => [
+            'evening_1' => ['program' => 'English', 'attendance_starts_on' => '2026-12-07'],
+        ]]);
+        \App\Models\TeacherAttendance::create(['teacher_id' => $teacher->id, 'date' => '2026-12-04',
+            'program' => 'Khmer', 'status' => 'present', 'recorded_by' => $admin->id]);
+
+        $this->actingAs($admin)->get(route('teacher-attendance.monthly', ['month' => '2026-12', 'session' => 'Evening']))
+            ->assertOk()->assertSee('Starts 07 Dec 2026')->assertSee('First day of this session')
+            ->assertSee('Before session start')->assertDontSee('Administrator daily mark');
     }
 
     public function test_monthly_two_session_teacher_has_two_rows(): void

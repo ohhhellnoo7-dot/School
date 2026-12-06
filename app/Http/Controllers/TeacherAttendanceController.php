@@ -38,9 +38,15 @@ class TeacherAttendanceController extends Controller
         $rows = collect();
         $sessionOrder = array_flip(AttendanceSession::OPTIONS);
         foreach ($teachers as $teacher) {
+            $plannedStarts = collect($teacher->teacher_session_programs ?? [])
+                ->filter(fn (array $assignment) => ! empty($assignment['attendance_starts_on']) && $assignment['attendance_starts_on'] < $until)
+                ->groupBy(fn (array $assignment, string $slot) => str_starts_with($slot, 'evening_') ? 'Evening' : $slot)
+                ->map(fn ($assignments) => $assignments->min('attendance_starts_on'));
+            $teacherLessons = $lessons[$teacher->id] ?? collect();
             $assigned = $teacher->classes->pluck('session')
                 ->merge($teacher->subjects->map(fn ($subject) => $subject->schoolClass?->session))
-                ->merge(($lessons[$teacher->id] ?? collect())->map(fn ($lesson) => $lesson->schoolClass?->session))
+                ->merge($teacherLessons->map(fn ($lesson) => $lesson->schoolClass?->session))
+                ->merge($plannedStarts->keys())
                 ->filter()->unique()->sortBy(fn ($session) => $sessionOrder[$session] ?? count($sessionOrder))->values();
             $sessions = $assigned->merge($records->where('teacher_id', $teacher->id)->pluck('session'))
                 ->unique()->sortBy(fn ($session) => $sessionOrder[$session] ?? count($sessionOrder));
@@ -53,11 +59,20 @@ class TeacherAttendanceController extends Controller
                 if (($filters['session'] ?? null) && $filters['session'] !== $session) continue;
                 $marks = $records->where('teacher_id', $teacher->id)->where('session', $session)->keyBy(fn ($record) => $record->date->day);
                 $scanMarks = clone $marks;
+                $sessionLessons = $teacherLessons->filter(fn ($lesson) => $lesson->schoolClass?->session === $session);
+                $startsOn = $plannedStarts->get($session);
+                if ($sessionLessons->contains(fn ($lesson) => $lesson->teacher_attendance_starts_on === null)) {
+                    $startsOn = null;
+                } elseif ($sessionLessons->isNotEmpty()) {
+                    $lessonStart = $sessionLessons->min('teacher_attendance_starts_on');
+                    $startsOn = $startsOn ? min($startsOn, $lessonStart) : $lessonStart;
+                }
                 // Match the overview: explicit administrator marks take precedence.
                 foreach ($dailyRecords[$teacher->id] ?? collect() as $daily) {
+                    if ($startsOn && $daily->date->toDateString() < $startsOn) continue;
                     if ($daily->recorded_by !== $teacher->id) $marks->put($daily->date->day, $daily);
                 }
-                $rows->push(['teacher' => $teacher, 'session' => $session, 'assigned' => $assigned, 'marks' => $marks, 'scan_marks' => $scanMarks]);
+                $rows->push(['teacher' => $teacher, 'session' => $session, 'assigned' => $assigned, 'marks' => $marks, 'scan_marks' => $scanMarks, 'starts_on' => $startsOn]);
             }
         }
         if (! empty($filters['status'])) {
@@ -241,6 +256,12 @@ class TeacherAttendanceController extends Controller
         $population = $scheduledByDate
             ? AttendanceSession::teachersForDate(User::where('role', 'teacher'), $reportDay, $session)
             : AttendanceSession::teachers(User::where('role', 'teacher'), $session);
+        if ($session) {
+            $population = User::where('role', 'teacher')->where(fn ($teachers) => $teachers
+                ->whereIn('users.id', $population->select('users.id'))
+                ->orWhereIn('users.id', \App\Models\TeacherSessionAttendance::whereDate('date', $date)
+                    ->where('session', $session)->select('teacher_id')));
+        }
         $sessionTeacherIds = (clone $population)->select('users.id');
         $records = TeacherAttendance::whereDate('date', $date)
             ->when($session, fn ($q) => $q->whereIn('teacher_id', clone $sessionTeacherIds))

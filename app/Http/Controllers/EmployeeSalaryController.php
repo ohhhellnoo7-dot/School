@@ -74,7 +74,7 @@ class EmployeeSalaryController extends Controller
         $deductions = app(EmployeeSalaryDeductions::class);
         $attendanceMonth = $deductions->attendanceMonth($month);
         $from = $attendanceMonth->toDateString();
-        $until = $attendanceMonth->copy()->addMonth()->toDateString();
+        $until = $month->copy()->addMonth()->toDateString();
 
         $salary = $deductions->payroll(
             $calculator->calculate($profile, $this->assessmentDate($month), $assignedMinutes,
@@ -155,10 +155,21 @@ class EmployeeSalaryController extends Controller
             ->whereDate('salary_month', $month)->pluck('teacher_id')->all());
         $recorded->paid_count += $earlyOnly->count();
         $recorded->paid_cents += $earlyPayments->sum();
+        return view('school.salaries.index', compact('month', 'teachers', 'rows', 'asOf', 'teacherCount', 'recorded', 'payday') + [
+            'weekendOptions' => $this->weekendCalculatorOptions($calculator),
+            'weekdayOptions' => $this->weekdayCalculatorOptions($calculator, $month, (clone $teacherPopulation)->orderBy('name')->pluck('name', 'id')),
+            'salaryRates' => collect([5, 10, 20, 40, 50])->mapWithKeys(
+                fn ($hours) => [$hours => $calculator->estimatedWeekdayBaseCents($hours * 60, $month)],
+            ),
+        ]);
+    }
+
+    private function weekendCalculatorOptions(EmployeeSalaryCalculator $calculator): Collection
+    {
         $weekendPeriods = $calculator->weekendWorkPeriods();
-        $weekendTeachers = (clone $teacherPopulation)->whereIn('id', $weekendPeriods->keys())->orderBy('name')->get(['id', 'name']);
+        $weekendTeachers = User::where('role', 'teacher')->whereIn('id', $weekendPeriods->keys())->orderBy('name')->get(['id', 'name']);
         $weekendSettings = app(\App\Services\TeacherWeekendSalary::class)->settingsFor($weekendTeachers->modelKeys(), today());
-        $weekendOptions = $weekendTeachers->map(function (User $teacher) use ($weekendPeriods, $weekendSettings) {
+        return $weekendTeachers->map(function (User $teacher) use ($weekendPeriods, $weekendSettings) {
             $setting = $weekendSettings->get($teacher->id);
             $dailyMinutes = $weekendPeriods[$teacher->id]->groupBy('weekday')
                 ->map(fn ($periods) => TeacherManagementService::workingMinutes($periods))->max();
@@ -171,13 +182,6 @@ class EmployeeSalaryController extends Controller
             ];
         });
 
-        return view('school.salaries.index', compact('month', 'teachers', 'rows', 'asOf', 'teacherCount', 'recorded', 'payday') + [
-            'weekendOptions' => $weekendOptions,
-            'weekdayOptions' => $this->weekdayCalculatorOptions($calculator, $month, (clone $teacherPopulation)->orderBy('name')->pluck('name', 'id')),
-            'salaryRates' => collect([5, 10, 20, 40, 50])->mapWithKeys(
-                fn ($hours) => [$hours => $calculator->estimatedWeekdayBaseCents($hours * 60, $month)],
-            ),
-        ]);
     }
 
     private function weekdayCalculatorOptions(EmployeeSalaryCalculator $calculator, Carbon $month, Collection $names): Collection
@@ -257,7 +261,8 @@ class EmployeeSalaryController extends Controller
         $advances = $advanceService->outstanding($teachers->modelKeys(), $asOf->min(today()), $month);
         $coverage = app(CombinedClassPay::class)->totals($teachers->modelKeys(), $month);
         return $teachers->map(function ($teacher) use ($profiles, $payments, $attendance, $calculator, $asOf, $scans, $overrides, $teaching, $teachingMinutes, $weeklyLimits, $workPeriods, $weekendSettings, $weekendMonth, $settledWeekend, $stops, $stopHistory, $month, $advanceService, $advances, $deductions, $legacy, $earlyPayments, $coverage) {
-            $profile = $profiles->get($teacher->id);
+            $currentWorkProfile = $profiles->get($teacher->id);
+            $profile = $currentWorkProfile;
             $payment = $payments->get($teacher->id);
             [$attendanceProfile] = $stops->payrollAt($stopHistory->get($teacher->id, collect()), $deductions->attendanceMonth($month), $profile, 0);
             [$profile, $assignedMinutes] = $stops->payrollAt($stopHistory->get($teacher->id, collect()), $month, $profile, $teachingMinutes->get($teacher->id, 0));
@@ -276,7 +281,7 @@ class EmployeeSalaryController extends Controller
                 $coverage->get($teacher->id, 0),
             ), $advances->get($teacher->id, collect())) : null);
 
-            return ['teacher' => $teacher, 'profile' => $profile, 'payment' => $payment,
+            return ['teacher' => $teacher, 'profile' => $profile, 'payment' => $payment, 'current_work_profile' => $currentWorkProfile,
                 'paid_early' => $earlyPayments->has($teacher->id) && !isset($salary['weekday_earnings_cents']),
                 'weekly_hours' => $assignedMinutes / 60,
                 'weekly_work_hours' => $weeklyHours,
@@ -308,6 +313,15 @@ class EmployeeSalaryController extends Controller
             $selectedYear = (int) $filters['year'];
             $month = today()->setDate($selectedYear, $selectedYear === today()->year ? today()->month : 12, 1);
         }
+        if ($request->ajax() && $request->header('X-Salary-Calculator') === '1') {
+            $names = User::where('role', 'teacher')->orderBy('name')->pluck('name', 'id');
+
+            return response()->view('school.salaries._calculator', [
+                'month' => $month,
+                'weekdayOptions' => $this->weekdayCalculatorOptions($calculator, $month, $names),
+                'weekendOptions' => $this->weekendCalculatorOptions($calculator),
+            ])->header('Cache-Control', 'private, no-store');
+        }
         $asOf = $this->assessmentDate($month);
         $year = [$month->copy()->startOfYear()->toDateString(), $month->copy()->endOfYear()->toDateString()];
         $teacherOptions = User::where('role', 'teacher')->orderBy('name')->orderBy('id')->get(['id', 'name', 'profile_number']);
@@ -337,7 +351,7 @@ class EmployeeSalaryController extends Controller
                 });
             })
             ->when($filters['teacher'] ?? null, fn ($query, $teacherId) => $query->whereKey($teacherId))
-            ->when($filters['program'] ?? null, fn ($query, $program) => $query->where('program', $program))
+            ->when($filters['program'] ?? null, fn ($query, $program) => $query->withTeachingProgram($program, $filters['session']))
             ->when($search !== '', fn ($query) => $query->whereRaw('LOWER(name) LIKE ?', ['%'.$search.'%']))
             ->when($filters['report'] !== 'leave', fn ($query) => $query->orderByRaw(
                 'COALESCE(('.$latestPayment->toSql().'), 0) DESC',
@@ -389,6 +403,11 @@ class EmployeeSalaryController extends Controller
             $id = $teacher->id;
             $profile = $profiles->get($id);
             $payment = $payments->get($id);
+            $currentWeeklyHours = $profile ? $calculator->weeklyWorkHours($profile->day_sessions, $profile->evening_sessions) : null;
+            $referenceMinutes = $teacher->teacher_session_programs
+                ? app(\App\Services\TeachingAttendance::class)->additionalWeekdayTimetableMinutes($teacher, \App\Support\AcademicYear::current())
+                : 0;
+            $currentTimetableMinutes = $minutes->get($id, 0) + $referenceMinutes;
             $history = $stopHistory->get($id, collect());
             [$salaryProfile, $salaryMinutes] = $stops->payrollAt($history, $month, $profile, $minutes->get($id, 0));
             $byMonth = fn ($record) => $record->date->month;
@@ -412,12 +431,22 @@ class EmployeeSalaryController extends Controller
             $weekendDaysWorked = $weekendCounts->get('worked', 0);
             $weekdayMarks = array_map(fn ($records) => $records->reject(fn ($record) => $record->date->isWeekend()), $marks);
             $workedDays = 0;
+            $earnedThisMonth = null;
+            $forgotScanThisMonth = 0;
             if ($showWeekday) {
                 $through = today();
                 $salaryMonthMarks = array_map(fn ($records) => $records->get($id, collect())->filter(
                     fn ($record) => $record->date->isSameMonth($month) && $record->date->isWeekday() && $record->date->lte($through),
                 ), [$daily, $sessions, $overrides]);
                 $workedDays = $deductions->slipCounts(...[...$salaryMonthMarks, $payment ?? $salaryProfile])->get('worked');
+                if ($salaryProfile) {
+                    $forgotScanThisMonth = $deductions->forgotScanDeductions(
+                        $salaryProfile, $month, $through, $salaryMonthMarks[1], $salaryMonthMarks[2],
+                    )->sum('forgot_scan_cents');
+                    $earnedThisMonth = app(TeacherWeekdaySalary::class)->completedSessionPay(
+                        $teacher, $salaryProfile, $month, ...$salaryMonthMarks,
+                    );
+                }
             }
             $salary = $salaryProfile && !$payment ? $advanceService->apply($deductions->payroll(
                 $calculator->calculate($salaryProfile, $asOf, $salaryMinutes, $settledWeekend->has($id) ? collect() : $weekendPeriods->get($id), weekendMonth: $attendanceMonth), $attendanceProfile,
@@ -432,6 +461,19 @@ class EmployeeSalaryController extends Controller
                     ? $weekendCounts
                     : $deductions->slipCounts($weekdayMarks[0], $weekdayMarks[1], $weekdayMarks[2], $attendanceMonth->isSameMonth($month) ? ($payment ?? $salaryProfile) : $attendanceProfile),
                 'work' => $this->reportWork($payment ?? $salaryProfile, $salaryMinutes, $calculator, $asOf, $requiredMonths),
+                'currentSessionCount' => $profile ? $profile->day_sessions + $profile->evening_sessions : null,
+                'currentWeeklyHours' => $currentWeeklyHours,
+                'currentFullSalaryEstimate' => $payment && $profile
+                    && $currentWeeklyHours !== $calculator->weeklyWorkHours($payment->day_sessions, $payment->evening_sessions)
+                        ? $calculator->estimatedWeekdayBaseCents($currentWeeklyHours * 60, $month) : null,
+                'currentScheduledHours' => round($currentTimetableMinutes / 60, 2),
+                'timetableSalaryEstimate' => $showWeekday && $profile && $referenceMinutes > 0
+                    && app(EmployeeSalaryRates::class)->weekdayHourly($month) !== null
+                        ? $calculator->estimatedWeekdayBaseCents($currentTimetableMinutes, $month) : null,
+                'hasClassTimetableHours' => $referenceMinutes > 0,
+                'completedSessionPay' => $earnedThisMonth,
+                'pendingForgotScanCents' => $payment
+                    ? max(0, $forgotScanThisMonth - collect($payment->deduction_details)->sum('forgot_scan_cents')) : 0,
                 'weekendWork' => $weekendSummary,
                 'weekendDays' => $showWeekend ? $this->reportWeekendDays(
                     $weekendSummary, $attendanceMonth, $weekendAttendanceFrom,
@@ -532,8 +574,21 @@ class EmployeeSalaryController extends Controller
         $weekdaySalary = app(TeacherWeekdaySalary::class);
         $weekdaySettings = $weekdaySalary->settings($teacher->id, today());
         $accrued = $salaryProfile ? $weekdaySalary->earnings($salaryProfile, $month, today()) : null;
+        $scheduledWork = null;
+        if ($teacher->teacher_session_programs) {
+            $weekdayLessons = \App\Models\Schedule::forTeachingTimetable($teacher)->forAcademicYear(\App\Support\AcademicYear::current())
+                ->whereIn('day', TeacherWeekdaySalary::DAYS)->whereNotNull('subject_id')->with('schoolClass')->get()
+                ->map(fn ($lesson) => (object) [
+                    'weekday' => $lesson->day, 'start_time' => $lesson->starts_at, 'end_time' => $lesson->ends_at,
+                    'unavailable' => false, 'session' => $lesson->schoolClass?->session,
+                ]);
+            $scheduledWork = app(\App\Services\EmployeeSalarySetup::class)->sessions($weekdayLessons);
+            $eveningMinutes = $weekdayLessons->where('session', 'Evening')->groupBy('weekday')
+                ->map(fn ($periods) => \App\Services\TeacherManagementService::workingMinutes($periods))->max();
+            $scheduledWork['evening'] = (int) ceil($eveningMinutes / 60);
+        }
 
-        return view('school.salaries.show', compact('teacher', 'month', 'profile', 'salary', 'payment', 'history', 'attendance', 'scans', 'asOf', 'overrides', 'counts', 'coverageStudies', 'weekdaySettings', 'accrued'));
+        return view('school.salaries.show', compact('teacher', 'month', 'profile', 'salary', 'payment', 'history', 'attendance', 'scans', 'asOf', 'overrides', 'counts', 'coverageStudies', 'weekdaySettings', 'accrued', 'scheduledWork'));
     }
 
     private function reportWeekendWork(Collection $periods): Collection
@@ -617,6 +672,7 @@ class EmployeeSalaryController extends Controller
             $rules["rates.$session"][0] = 'required_without:rates.weekday_hourly';
         }
         $rules['rates.weekend_hourly'][0] = 'sometimes';
+        array_unshift($rules['rates.forgot_scan'], 'sometimes');
         $data = $request->validateWithBag('salaryRates', $rules + [
             'rates' => 'required|array:'.implode(',', array_keys(EmployeeSalaryRates::DEFAULTS)).',weekday_hourly',
         ]);
@@ -742,6 +798,7 @@ class EmployeeSalaryController extends Controller
                 'day_sessions' => $profile->day_sessions, 'evening_sessions' => $profile->evening_sessions,
                 'service_started_on' => $profile->service_started_on,
                 'base_cents' => $salary['base_cents'], 'full_salary_cents' => $salary['full_salary_cents'],
+                'verified_evening_cents' => $salary['verified_evening_cents'] ?? 0,
                 'weekend_cents' => $salary['weekend_cents'],
                 'homeroom_cents' => $salary['homeroom_cents'],
                 'raise_cents' => $salary['raise_cents'], 'total_cents' => $salary['total_cents'],

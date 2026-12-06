@@ -2,7 +2,8 @@
 @section('title', $teacher->exists ? 'Edit Teacher' : 'Add Teacher')
 @section('content')
 @php
-    $qualified = $teacher->exists ? $service->qualifications($teacher) : collect();
+    $qualified = $teacher->exists ? $service->primaryQualifications($teacher) : collect();
+    $secondaryPrograms = array_diff($teacher->teachingPrograms(), [$teacher->program]);
     $periods = $teacher->exists ? $service->periods($teacher) : collect();
 @endphp
 <div class="page-heading"><div><div class="eyebrow">School workspace</div><h1>@if($teacher->exists)@include('school.partials.avatar', ['person' => $teacher, 'teacherIcon' => true])@endif{{ $teacher->exists ? 'Edit Teacher' : 'Add Teacher' }}</h1><p>Confirm the teacher’s subjects and working hours.</p></div><a href="{{ route('modules.index', 'teachers') }}" class="btn btn-outline-secondary">Back to Teachers</a></div>
@@ -59,6 +60,25 @@
 <div class="col-md-6"><label class="form-label" for="part_time_start">English part-time start time</label><input type="time" id="part_time_start" name="part_time_start" class="form-control" value="{{ old('part_time_start', '07:00') }}"><small class="text-secondary">Two hours each weekday within morning, afternoon, or evening hours. Full-time hours are 07:00-11:00 and 13:00-17:00.</small></div>
 <div class="col-md-6"><label for="status" class="form-label">{{ __('Status') }}</label><select id="status" name="status" class="form-select">@foreach(['active', 'inactive'] as $status)<option @selected(old('status', $teacher->status) === $status)>{{ $status }}</option>@endforeach</select></div>
 </div>
+@if($secondaryPrograms)
+    <fieldset class="border-top pt-3 mt-4">
+        <legend class="h6">{{ __('Verified subjects for additional programs') }}</legend>
+        <input type="hidden" name="update_secondary_qualifications" value="1">
+        <div class="row g-3">
+            @foreach($secondaryPrograms as $program)
+                <div class="col-md-6">
+                    <label class="form-label" for="secondary-subjects-{{ $loop->index }}">{{ __($program) }}</label>
+                    <select multiple class="form-select" id="secondary-subjects-{{ $loop->index }}" name="secondary_qualifications[{{ $program }}][]">
+                        @foreach($programOptions[$program]['subjects'] ?? [] as $name)
+                            <option value="{{ $name }}" @selected(in_array($name, old('secondary_qualifications.'.$program, $teacher->secondary_teacher_qualifications[$program] ?? []), true))>{{ $name }}</option>
+                        @endforeach
+                    </select>
+                </div>
+            @endforeach
+        </div>
+        @error('secondary_qualifications')<p class="text-danger small mt-2">{{ $message }}</p>@enderror
+    </fieldset>
+@endif
 <details class="my-4" @if($periods->isNotEmpty()) open @endif><summary>Custom working hours and unavailable periods</summary><p class="small text-secondary mt-2">Select Custom weekly hours above to use these windows. Each checked row records duty hours or an unavailable period.</p>
 @php
     $custom = collect(old('periods', $periods->whereIn('weekday', \App\Services\TeacherManagementService::DAYS)->map(fn ($p) => (array) $p)->all()))->values();

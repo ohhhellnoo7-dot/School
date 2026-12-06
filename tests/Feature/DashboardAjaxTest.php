@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Assignment;
 use App\Models\Attendance;
+use App\Models\ClassGroup;
 use App\Models\Classroom;
 use App\Models\Fee;
 use App\Models\Schedule;
@@ -209,6 +210,24 @@ class DashboardAjaxTest extends TestCase
         $this->get('/dashboard/teaching-schedule?date=2026-11-29')
             ->assertOk()->assertSee('Sunday, November 29, 2026')->assertSee('teacher-weekend-sunday.png')
             ->assertDontSee('Other teacher weekend room')->assertDontSee('Saturday preview room');
+    }
+
+    public function test_saved_program_without_lessons_shows_assignment_status_without_fake_periods(): void
+    {
+        $evening = \App\Models\EveningStudyPeriod::where('program', 'English')->orderBy('starts_at')->firstOrFail();
+        $teacher = User::factory()->create(['role' => 'teacher', 'program' => 'Khmer',
+            'teacher_session_programs' => ['evening_1' => ['program' => 'English', 'period' => $evening->id]]]);
+        $url = '/dashboard/teaching-schedule?date=2026-11-03';
+
+        $this->actingAs($teacher)->get($url)->assertOk()
+            ->assertSeeInOrder(['English program', 'Evening 1', '17:30–18:30', 'No class assigned yet.'])->assertDontSee('Period 1');
+
+        $group = ClassGroup::create(['name' => 'Grade 6', 'grade' => 6, 'program' => 'English']);
+        $group->update(['teacher_id' => $teacher->id]);
+        SchoolClass::create(['name' => 'Grade 6', 'section' => 'B', 'program' => 'English',
+            'session' => 'Afternoon', 'class_group_id' => $group->id]);
+        $this->get($url)->assertOk()->assertSeeInOrder(['English program', 'Class assigned. No teaching lessons assigned to you yet.'])
+            ->assertDontSee('No class assigned yet.')->assertDontSee('Period 1');
     }
 
     public function test_teacher_dashboard_replaces_scheduled_periods_with_the_calendar_holiday(): void

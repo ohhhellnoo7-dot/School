@@ -18,7 +18,7 @@
         <div class="d-grid gap-3">
         @foreach([
             __('Weekday pay') => ['weekday_hourly' => 'Hourly pay (USD)'],
-            __('Attendance deductions') => ['late' => 'Late per day', 'excused' => 'Excused per day after the first free excuse', 'absence_one' => 'One daytime session missed (two assigned)', 'absence_two' => 'Both daytime sessions missed', 'absence_single_session' => 'Only assigned session missed'],
+            __('Attendance deductions') => ['late' => 'Late per day', 'excused' => 'Excused per day after the first free excuse', 'absence_one' => 'One daytime session missed (two assigned)', 'absence_two' => 'Both daytime sessions missed', 'absence_single_session' => 'Only assigned session missed', 'forgot_scan' => 'Forgot scan'],
         ] as $heading => $fields)
             <fieldset @if($loop->first) id="salary-weekday" @endif>
                 <legend class="h6 mb-2">{{ $heading }}</legend>

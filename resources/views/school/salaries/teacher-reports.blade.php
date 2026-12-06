@@ -14,6 +14,9 @@
             <button type="button" class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="#outstanding-advances-modal" aria-haspopup="dialog">
                 <i class="bi bi-wallet2 me-1" aria-hidden="true"></i>{{ __('Outstanding advances') }}
             </button>
+            <button type="button" class="btn btn-outline-primary" data-report-salary-calculator aria-haspopup="dialog" aria-controls="salary-calculator">
+                <i class="bi bi-calculator me-1" aria-hidden="true"></i>{{ __('Salary calculator') }}
+            </button>
         </nav>
     </div>
     <div class="d-flex flex-wrap gap-2">
@@ -153,5 +156,6 @@
 @endsection
 
 @push('scripts')
+<script src="{{ asset('js/salary-calculator.js') }}?v={{ filemtime(public_path('js/salary-calculator.js')) }}" defer></script>
 <script src="{{ asset('js/teacher-payroll-reports.js') }}?v={{ filemtime(public_path('js/teacher-payroll-reports.js')) }}" defer></script>
 @endpush

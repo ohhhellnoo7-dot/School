@@ -2,7 +2,7 @@
 
 namespace App\Services;
 
-use App\Models\{Schedule, TeacherAttendance, TeacherSessionAttendance, User};
+use App\Models\{EmployeeSalaryProfile, EveningStudyPeriod, Schedule, TeacherAttendance, TeacherSessionAttendance, User};
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -12,7 +12,7 @@ class TeacherScanAttendance
     public function scanState(User $teacher): array
     {
         $now = now();
-        $sessions = $this->sessions($teacher, $now->toDateString())->sortBy('start');
+        $sessions = $this->sessionsForScan($teacher, $now)->sortBy('start');
         $session = $sessions->filter(fn ($times) => $times['start']->lte($now))->keys()->last()
             ?? $sessions->keys()->first();
         $record = $session ? TeacherSessionAttendance::where('teacher_id', $teacher->id)
@@ -34,18 +34,28 @@ class TeacherScanAttendance
 
         $day = Carbon::parse($date);
         $settings = \App\Models\AttendanceSessionSetting::where('updated_at', '<=', $day->copy()->endOfDay())->get()->keyBy('session');
+        $eveningIds = array_filter(array_column($teacher->teacher_session_programs ?? [], 'period'));
+        $eveningPeriods = $eveningIds ? EveningStudyPeriod::whereKey($eveningIds)->get() : collect();
         $sessions = Schedule::with('schoolClass')->where('teacher_id', $teacher->id)
             ->where('day', $day->format('l'))
+            ->forTeacherAttendanceOn($date)
             ->where(fn ($q) => $q->whereNull('entry_type')->orWhere('entry_type', Schedule::TYPE_ACADEMIC))
             ->when($day->isWeekend(), fn ($query) => $query->forAcademicYear($day->year.'-'.($day->year + 1)))
             ->get()->filter(fn ($lesson) => $lesson->schoolClass?->session)
             ->groupBy(fn ($lesson) => $lesson->schoolClass->session)
-            ->map(function ($lessons, $session) use ($date, $day, $settings) {
+            ->map(function ($lessons, $session) use ($date, $day, $settings, $eveningPeriods) {
                 $setting = $settings->get($session);
                 $hours = $day->isWeekend() ? null : $setting;
+                $periods = $session === 'Evening' ? $eveningPeriods->filter(fn ($period) => $lessons->contains(fn ($lesson) =>
+                    $lesson->schoolClass?->program === $period->program
+                    && TeacherManagementService::overlaps($period->starts_at, $period->ends_at, $lesson->starts_at, $lesson->ends_at))) : collect();
+                $starts = $periods->isNotEmpty() ? min($periods->min('starts_at'), $lessons->min('starts_at'))
+                    : ($hours?->starts_at ?? $lessons->min('starts_at'));
+                $ends = $periods->isNotEmpty() ? max($periods->max('ends_at'), $lessons->max('ends_at'))
+                    : ($hours?->ends_at ?? $lessons->max('ends_at'));
                 return [
-                    'start' => Carbon::parse($date.' '.($hours?->starts_at ?? $lessons->min('starts_at'))),
-                    'end' => Carbon::parse($date.' '.($hours?->ends_at ?? $lessons->max('ends_at'))),
+                    'start' => Carbon::parse($date.' '.$starts),
+                    'end' => Carbon::parse($date.' '.$ends),
                     'grace_minutes' => $setting?->grace_minutes ?? 10,
                 ];
             });
@@ -70,7 +80,7 @@ class TeacherScanAttendance
     public function scan(User $teacher): array
     {
         $now = now();
-        $sessions = $this->sessions($teacher, $now->toDateString());
+        $sessions = $this->sessionsForScan($teacher, $now);
         // A scan belongs to the ongoing session, or the next session when arriving early.
         $session = $sessions->sortBy('start')->filter(fn ($times) => $times['end']->gte($now))->keys()->first();
         if (! $session) {
@@ -94,6 +104,34 @@ class TeacherScanAttendance
             'late_minutes' => $record->status === 'late' ? (int) floor(($record->scheduled_start ?? $sessions[$session]['start'])->diffInMinutes($record->scanned_at, false)) : 0,
             'attendance' => TeacherAttendance::where('teacher_id', $teacher->id)->whereDate('date', $now)->firstOrFail(),
             'message' => 'Scan successful. '.$session.' attendance: '.$record->status.'.'];
+    }
+
+    private function sessionsForScan(User $teacher, Carbon $now): Collection
+    {
+        $date = $now->toDateString();
+        $sessions = $this->sessions($teacher, $date);
+        if ($now->isWeekend() || $sessions->has('Evening') || app(SchoolHolidayClosure::class)->holiday($date)
+            || empty($teacher->teacher_session_programs)) {
+            return $sessions;
+        }
+
+        $paidPeriods = EmployeeSalaryProfile::where('teacher_id', $teacher->id)
+            ->whereDate('service_started_on', '<=', $date)->value('evening_sessions');
+        if (! $paidPeriods) return $sessions;
+
+        // Class timetable assignments can be scanned without generating absences for unscanned reference lessons.
+        $evening = collect(app(TeachingAttendance::class)->assignedSessionPrograms($teacher, $now))
+            ->filter(fn ($assignment) => $assignment['session'] === 'Evening' && $assignment['start']
+                && ($assignment['attendanceStartsOn'] === null || $date >= $assignment['attendanceStartsOn'])
+                && $assignment['classLessons']->isNotEmpty())
+            ->sortBy('start')->take($paidPeriods);
+        if ($evening->isEmpty()) return $sessions;
+
+        return $sessions->put('Evening', [
+            'start' => Carbon::parse($date.' '.$evening->min('start')),
+            'end' => Carbon::parse($date.' '.$evening->max('end')),
+            'grace_minutes' => \App\Models\AttendanceSessionSetting::where('session', 'Evening')->value('grace_minutes') ?? 10,
+        ]);
     }
 
     public function refresh(User $teacher, string $date): void

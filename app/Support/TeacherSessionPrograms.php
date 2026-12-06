@@ -9,6 +9,7 @@ use App\Models\SchoolClass;
 use App\Models\Subject;
 use App\Models\User;
 use App\Services\TeacherManagementService;
+use Illuminate\Support\Carbon;
 use Illuminate\Validation\ValidationException;
 
 class TeacherSessionPrograms
@@ -35,7 +36,7 @@ class TeacherSessionPrograms
         return $slots;
     }
 
-    public function assignments(array $input): ?array
+    public function assignments(array $input, array $previous = []): ?array
     {
         $slots = $this->slots();
         $assignments = [];
@@ -44,7 +45,17 @@ class TeacherSessionPrograms
             if (! is_string($program) || ! isset($slots[$slot][$program])) {
                 throw ValidationException::withMessages(['teacher_session_programs' => __('Choose a program offered during the selected session.')]);
             }
-            $assignments[$slot] = ['program' => $program, 'period' => $slots[$slot][$program]['period']];
+            $period = $slots[$slot][$program]['period'];
+            $existing = $previous[$slot] ?? [];
+            $startsOn = today();
+            if ($startsOn->isWeekend()) $startsOn->nextWeekday();
+            $assignments[$slot] = [
+                'program' => $program,
+                'period' => $period,
+                'attendance_starts_on' => ($existing['program'] ?? null) === $program && ($existing['period'] ?? null) === $period
+                    ? ($existing['attendance_starts_on'] ?? $startsOn->toDateString())
+                    : $startsOn->toDateString(),
+            ];
         }
 
         return $assignments ?: null;
@@ -96,5 +107,23 @@ class TeacherSessionPrograms
 
         return $periodIds->isNotEmpty() && EveningStudyPeriod::whereIn('id', $periodIds)
             ->where('program', $class->program)->where('starts_at', '<=', $start)->where('ends_at', '>=', $end)->exists();
+    }
+
+    public function attendanceStartForLesson(User $teacher, Schedule $lesson): string
+    {
+        $class = $lesson->schoolClass;
+        $assignments = collect($teacher->teacher_session_programs ?? [])->where('program', $class?->program);
+        if ($class?->session === 'Evening') {
+            $periods = EveningStudyPeriod::whereKey($assignments->pluck('period')->filter()->all())
+                ->where('starts_at', '<=', $lesson->starts_at)->where('ends_at', '>=', $lesson->ends_at)->pluck('id')->all();
+            $configured = $assignments->whereIn('period', $periods)->min('attendance_starts_on');
+        } else {
+            $configured = data_get($assignments->get($class?->session), 'attendance_starts_on');
+        }
+
+        $date = Carbon::parse(max(today()->toDateString(), $configured ?? ''));
+        if ($date->englishDayOfWeek !== $lesson->day) $date->next($lesson->day);
+
+        return $date->toDateString();
     }
 }

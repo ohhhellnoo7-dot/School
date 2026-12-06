@@ -17,7 +17,8 @@ class JapanClassTeacherService
                 $this->fail('Choose a class teacher while this class has lessons or reservations.');
             }
             if ($teacherId) {
-                if (!User::whereKey($teacherId)->where('role', 'teacher')->where('program', 'Japan')->where('status', 'active')->exists()) {
+                $teacher = User::whereKey($teacherId)->where('role', 'teacher')->where('status', 'active')->first();
+                if (! $teacher || ! in_array('Japan', $teacher->teachingPrograms(), true)) {
                     $this->fail('Choose an active Japanese teacher.');
                 }
                 if (ClassGroup::where('program', 'Japan')->whereKeyNot($group->id)->where('teacher_id', $teacherId)->exists() ||
@@ -28,12 +29,16 @@ class JapanClassTeacherService
             $previousTeachers = $group->schoolClasses()->pluck('teacher_id')->push($group->teacher_id)->filter()->unique();
             SchoolClass::whereIn('id', $classIds)->update(['teacher_id' => $teacherId]);
             Subject::whereIn('school_class_id', $classIds)->whereIn('teacher_id', $previousTeachers)->update(['teacher_id' => $teacherId]);
-            $lessons->update(['teacher_id' => $teacherId]);
+            $changed = (clone $lessons)->where(fn ($query) => $query->where('teacher_id', '!=', $teacherId)->orWhereNull('teacher_id'));
+            $changedIds = $changed->pluck('id');
+            $changed->update(['teacher_id' => $teacherId, 'teacher_attendance_starts_on' => today()->toDateString()]);
             $bookings->update(['teacher_id' => $teacherId]);
             $group->update(['teacher_id' => $teacherId]);
             try {
+                $service = app(LessonManagementService::class);
                 foreach ($lessons->get() as $lesson) {
-                    app(LessonManagementService::class)->validate($lesson);
+                    $service->validate($lesson);
+                    if ($changedIds->contains($lesson->id)) $service->startAttendanceForAssignment($lesson, $lesson->teacher);
                 }
                 foreach ($bookings->get() as $booking) {
                     app(ClassroomBookingService::class)->update($booking, $booking->only([

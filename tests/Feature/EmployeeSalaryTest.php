@@ -12,6 +12,92 @@ class EmployeeSalaryTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_teacher_report_earned_pay_rises_as_each_session_is_completed(): void
+    {
+        $this->travelTo(Carbon::parse('2026-12-07 19:00'));
+        $admin = User::factory()->create(['role' => 'administrator']);
+        $teacher = $this->employee();
+        $this->profile($teacher, $admin)->update(['day_sessions' => 2, 'evening_sessions' => 1, 'service_started_on' => '2026-12-01']);
+        $url = route('employee-salaries.teacher-reports', ['teacher' => $teacher->id, 'month' => '2026-12']);
+        $this->actingAs($admin);
+        $assertEarned = fn (string $amount) => $this->get($url, ['X-Requested-With' => 'XMLHttpRequest'])
+            ->assertOk()->assertSee('data-completed-session-pay><strong>$'.$amount.' USD</strong>', false);
+        $complete = function (string $date, string $session, string $start, string $end) use ($teacher): void {
+            $mark = TeacherSessionAttendance::create(['teacher_id' => $teacher->id, 'date' => $date, 'session' => $session,
+                'status' => 'present', 'scanned_at' => "$date $start", 'scheduled_start' => "$date $start",
+                'scheduled_end' => "$date $end"]);
+            $mark->update(['checked_out_at' => "$date $end"]);
+        };
+        $assertEarned('0.00');
+        $morning = TeacherSessionAttendance::create(['teacher_id' => $teacher->id, 'date' => '2026-12-07',
+            'session' => 'Morning', 'status' => 'present', 'scanned_at' => '2026-12-07 07:00',
+            'scheduled_start' => '2026-12-07 07:00', 'scheduled_end' => '2026-12-07 11:00']);
+        $assertEarned('0.00');
+        $morning->update(['checked_out_at' => '2026-12-07 11:00']);
+        $assertEarned('5.00');
+        $complete('2026-12-07', 'Afternoon', '13:00', '17:00');
+        $assertEarned('10.00');
+        $complete('2026-12-07', 'Evening', '17:30', '18:30');
+        $assertEarned('11.25');
+        $this->travelTo(Carbon::parse('2026-12-08 19:00'));
+        foreach (['Morning' => ['07:00', '11:00'], 'Afternoon' => ['13:00', '17:00'], 'Evening' => ['17:30', '18:30']] as $session => [$start, $end]) {
+            $complete('2026-12-08', $session, $start, $end);
+        }
+        $assertEarned('22.50');
+        $this->travelTo(Carbon::parse('2026-12-09 19:00'));
+        TeacherSessionAttendance::create(['teacher_id' => $teacher->id, 'date' => '2026-12-09',
+            'session' => 'Morning', 'status' => 'late', 'scanned_at' => '2026-12-09 10:08',
+            'scheduled_start' => '2026-12-09 07:00', 'scheduled_end' => '2026-12-09 11:00']);
+        $assertEarned('18.75');
+        $this->get($url, ['X-Requested-With' => 'XMLHttpRequest'])->assertOk()
+            ->assertSee('ប្រាក់រកបានក្នុងខែនេះ')
+            ->assertSee('ភ្លេចស្កេនចេញ')
+            ->assertSee('<td class="payroll-strip-deduction">$1.00 USD</td>', false);
+        $rates = array_map(\App\Support\Money::decimal(...), \App\Services\EmployeeSalaryRates::DEFAULTS);
+        $this->put(route('employee-salaries.salary-rates.update'), [
+            'rates' => array_replace($rates, ['forgot_scan' => '2.50']),
+        ])->assertRedirect()->assertSessionHasNoErrors();
+        $this->get($url, ['X-Requested-With' => 'XMLHttpRequest'])->assertOk()
+            ->assertSee('<td class="payroll-strip-deduction">$2.50 USD</td>', false);
+        $this->assertDatabaseCount('employee_salary_payments', 0);
+    }
+
+    public function test_teacher_report_earned_pay_counts_staff_confirmed_workdays(): void
+    {
+        $this->travelTo(Carbon::parse('2026-12-05 12:00'));
+        $admin = User::factory()->create(['role' => 'administrator']);
+        $teacher = $this->employee();
+        $this->profile($teacher, $admin)->update([
+            'day_sessions' => 0, 'evening_sessions' => 2, 'service_started_on' => '2026-12-01',
+        ]);
+
+        foreach (['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04'] as $date) {
+            TeacherAttendance::create([
+                'teacher_id' => $teacher->id, 'date' => $date, 'program' => $teacher->program,
+                'status' => 'present', 'recorded_by' => $admin->id,
+            ]);
+            TeacherSessionAttendance::create([
+                'teacher_id' => $teacher->id, 'date' => $date, 'session' => 'Evening', 'status' => 'absent',
+            ]);
+        }
+
+        $this->actingAs($admin)->get(route('employee-salaries.teacher-reports', [
+            'teacher' => $teacher->id, 'month' => '2026-12',
+        ]), ['X-Requested-With' => 'XMLHttpRequest'])->assertOk()
+            ->assertSee('data-completed-session-pay><strong>$10.00 USD</strong>', false);
+    }
+
+    public function test_teacher_reports_can_load_the_salary_calculator_for_the_selected_month(): void
+    {
+        $this->actingAs(User::factory()->create(['role' => 'administrator']));
+        $url = route('employee-salaries.teacher-reports', ['month' => '2027-02']);
+        $this->get($url)->assertOk()->assertSee('data-report-salary-calculator', false);
+        $this->get($url, ['X-Requested-With' => 'XMLHttpRequest', 'X-Salary-Calculator' => '1'])
+            ->assertOk()->assertSee('id="salary-calculator-weekday"', false)
+            ->assertSee('id="salary-calculator-weekend"', false)
+            ->assertSee('20 days')->assertDontSee('teacher-payroll-report-results');
+    }
+
     public function test_individual_weekday_pay_accrues_before_payday_and_is_only_recorded_on_confirmation(): void
     {
         $this->travelTo(Carbon::parse('2026-12-02 12:00'));
@@ -218,7 +304,7 @@ class EmployeeSalaryTest extends TestCase
         $this->assertDatabaseCount('school_expenses', 0);
         $approvedReport = $this->get(route('employee-salaries.teacher-reports', ['month' => '2026-11', 'report' => 'salary']))
             ->assertOk()->assertSee('Early salary awaiting payout')->assertSee('payroll-strip-early-paid', false);
-        $this->assertSame(5, substr_count($approvedReport->getContent(), '<td class="payroll-strip-deduction"></td>'));
+        $this->assertSame(6, preg_match_all('/<td class="payroll-strip-deduction">\s*<\/td>/', $approvedReport->getContent()));
         $this->post($payout)->assertSessionHasNoErrors()->assertRedirect();
         $this->post($payout)->assertSessionHasNoErrors()->assertRedirect();
         $this->assertDatabaseCount('school_expenses', 1);
@@ -1018,7 +1104,8 @@ class EmployeeSalaryTest extends TestCase
         $profile->update(['day_sessions' => 1, 'evening_sessions' => 0]);
         \App\Models\Schedule::where('teacher_id', $teacher->id)->delete();
         $this->get(route('employee-salaries.show', ['teacher' => $teacher, 'month' => '2026-11']))->assertOk()->assertSee('$327.50')->assertSee('Bank transfer 123');
-        $this->get(route('employee-salaries.index', ['month' => '2026-11']))->assertOk()->assertSee('$327.50')->assertSee('Paid');
+        $this->get(route('employee-salaries.index', ['month' => '2026-11']))->assertOk()->assertSee('$327.50')->assertSee('Paid')
+            ->assertSee('Current setup: 1 daytime, 0 evening');
         $slip = ['teacher' => $teacher, 'month' => '2026-11', 'slip' => 'salary'];
         $this->get(route('employee-salaries.show', $slip))
             ->assertOk()->assertSee(['Salary slip', '312.50 USD', '327.50 USD', 'Bank transfer 123']);
@@ -1244,13 +1331,13 @@ class EmployeeSalaryTest extends TestCase
                 && $reports->first()['workedDays'] === 1
                 && $reports->first()['counts']->get('absent_partial') === 1)
             ->assertSee('Sessions marked present')
-            ->assertSee('Attendance adjustments are from November 2026.')
+            ->assertDontSee('Attendance adjustments are from November 2026.')
             ->assertSeeInOrder(['<td>23</td>', '<td>1</td>', '<td>3</td>'], false);
 
         $this->get(route('employee-salaries.teacher-reports', ['month' => '2027-01', 'report' => 'salary']), [
             'X-Requested-With' => 'XMLHttpRequest',
         ])->assertOk()
-            ->assertSee('Attendance adjustments are from December 2026.')
+            ->assertDontSee('Attendance adjustments are from December 2026.')
             ->assertSee('<td>21</td>', false);
     }
 

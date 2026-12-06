@@ -59,6 +59,12 @@ class Schedule extends Model
         return $query->where(fn ($lessons) => $lessons->where('academic_year', $year)->orWhereNull('academic_year'));
     }
 
+    public function scopeForTeacherAttendanceOn($query, string $date)
+    {
+        return $query->where(fn ($lessons) => $lessons->whereNull('teacher_attendance_starts_on')
+            ->orWhere('teacher_attendance_starts_on', '<=', $date));
+    }
+
     public function scopeForTeachingTimetable($query, User $teacher)
     {
         return $query->where('schedules.teacher_id', $teacher->id)

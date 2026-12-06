@@ -10,15 +10,9 @@
 @endphp
 @if($slip === 'salary')
     @php
-        $attendanceMonth = app(\App\Services\EmployeeSalaryDeductions::class)->attendanceMonth($month);
         $salaryMonthStart = $month->copy()->startOfMonth();
         $workingDays = $salaryMonthStart->diffInWeekdays($salaryMonthStart->copy()->addMonth());
     @endphp
-    @if(!$attendanceMonth->isSameMonth($month))
-        <p class="small text-secondary mb-2">{{ __('Payday :payday. Attendance adjustments are from :attendanceMonth.', [
-            'payday' => $month->translatedFormat('j F Y'), 'attendanceMonth' => $attendanceMonth->translatedFormat('F Y'),
-        ]) }}</p>
-    @endif
     <div class="table-responsive mb-3">
         <table class="payroll-slip-table payroll-slip-table-salary" lang="km" aria-label="{{ __('Salary slip') }}">
             <colgroup>
@@ -37,10 +31,13 @@
                 <col class="payroll-strip-col-days">
             </colgroup>
             <colgroup>
+                @if($isBatch && !empty($weekdayOnly))
+                    <col class="payroll-strip-col-salary">
+                @endif
                 <col class="payroll-strip-col-salary" span="4">
                 <col class="payroll-strip-col-homeroom">
             </colgroup>
-            <colgroup><col class="payroll-strip-col-deduction" span="5"></colgroup>
+            <colgroup><col class="payroll-strip-col-deduction" span="6"></colgroup>
             <colgroup><col class="payroll-strip-col-net"></colgroup>
             <thead>
                 <tr>
@@ -51,8 +48,8 @@
                         <th scope="colgroup" colspan="2" title="{{ __('Current weekly schedule') }}">ការងារចុងសប្តាហ៍<br><small>វេន / ម៉ោង</small></th>
                     @endempty
                     <th scope="colgroup" colspan="7">ចំនួនថ្ងៃ</th>
-                    <th scope="colgroup" colspan="5">ប្រាក់ខែ</th>
-                    <th scope="colgroup" colspan="5">ប្រាក់កាត់</th>
+                    <th scope="colgroup" colspan="{{ $isBatch && !empty($weekdayOnly) ? 6 : 5 }}">ប្រាក់ខែ</th>
+                    <th scope="colgroup" colspan="6">ប្រាក់កាត់</th>
                     <th scope="col" rowspan="2">ប្រាក់សរុប</th>
                 </tr>
                 <tr>
@@ -67,6 +64,9 @@
                     <th scope="col" class="payroll-strip-wrap-heading" title="{{ __('Full-day absence') }}">អវត្តមាន<br>ពេញថ្ងៃ</th>
                     <th scope="col" class="payroll-strip-wrap-heading" title="{{ __('Partial absence') }}">អវត្តមាន<br>តាមវេន</th>
                     <th scope="col" title="Excused">មាន<wbr>ច្បាប់</th>
+                    @if($isBatch && !empty($weekdayOnly))
+                        <th scope="col" class="payroll-strip-wrap-heading" title="{{ __('Pay for completed weekday sessions in :month', ['month' => $month->translatedFormat('F Y')]) }}">{{ __('Earned this month', [], 'km') }}</th>
+                    @endif
                     <th scope="col" title="Monthly salary at configured weekly hours">ប្រាក់ខែ<br>ពេញ</th>
                     <th scope="col" title="Base salary based on scheduled teaching hours">ប្រាក់ខែ<br>តាមម៉ោង</th>
                     <th scope="col" title="Salary increase">ដំឡើង</th>
@@ -74,6 +74,7 @@
                     <th scope="col" class="payroll-strip-homeroom" title="ប្រាក់ឧបត្ថម្ភគ្រូប្រចាំថ្នាក់">គ្រូប្រចាំថ្នាក់<br><small>ចំនួនវេន / ប្រាក់ឧបត្ថម្ភ</small></th>
                     <th scope="col" title="Absence deduction">អវត្តមាន</th>
                     <th scope="col" title="Late deduction">មកយឺត</th>
+                    <th scope="col" class="payroll-strip-wrap-heading">{{ __('Forgot scan', [], 'km') }}</th>
                     <th scope="col" title="Excused deduction">មាន<wbr>ច្បាប់</th>
                     <th scope="col" class="payroll-strip-wrap-heading" title="{{ __('Employee advance') }}">ប្រាក់ខ្ចី</th>
                     <th scope="col" title="Total deductions">សរុប</th>

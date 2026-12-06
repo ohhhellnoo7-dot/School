@@ -39,6 +39,7 @@ class DashboardController extends Controller
             'teachingScheduleDate' => $date,
             'todayTeachingPeriods' => $attendance->periods($request->user(), $date)->get(),
             'todayTeacherExcuse' => null,
+            'assignedSessionPrograms' => $attendance->assignedSessionPrograms($request->user(), $date),
         ])->header('Cache-Control', 'private, no-store');
     }
 
@@ -100,6 +101,7 @@ class DashboardController extends Controller
         return [
             'todayTeachingPeriods' => $todayPeriods,
             'todayTeacherExcuse' => $todayTeacherExcuse,
+            'assignedSessionPrograms' => $attendance->assignedSessionPrograms($request->user(), $today),
             'classAttendanceDate' => $dateString,
             'classAttendanceDayType' => $date->isWeekend() ? 'Weekend' : 'Weekday',
             'classAttendanceDayDates' => $date->isWeekend()

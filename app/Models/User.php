@@ -30,6 +30,17 @@ class User extends Authenticatable
         ])));
     }
 
+    public function scopeWithTeachingProgram($query, string $program, ?string $session = null)
+    {
+        return $query->where(function ($teachers) use ($program, $session) {
+            $teachers->where('users.program', $program)
+                ->orWhereIn('users.id', Schedule::whereNotNull('subject_id')
+                    ->whereHas('schoolClass', fn ($classes) => $classes->where('program', $program)
+                        ->when($session, fn ($classes) => $classes->where('session', $session)))
+                    ->select('teacher_id'));
+        });
+    }
+
     public function requiresTeacherConfirmation(): bool
     {
         return $this->teacher_record_source === 'generated_unverified' && $this->employee_confirmed_at === null;
@@ -138,6 +149,7 @@ class User extends Authenticatable
         return [
             'teacher_planned_grades' => 'array',
             'teacher_session_programs' => 'array',
+            'secondary_teacher_qualifications' => 'array',
             'employee_confirmed_at' => 'datetime',
             'hire_date' => 'date', 'salary' => 'decimal:2',
             'email_verified_at' => 'datetime',

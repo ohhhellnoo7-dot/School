@@ -3,7 +3,9 @@
 namespace App\Services;
 
 use App\Models\ClassAttendance;
+use App\Models\EveningStudyPeriod;
 use App\Models\Schedule;
+use App\Models\SchoolClass;
 use App\Models\Student;
 use App\Models\StudentExcuse;
 use App\Models\User;
@@ -22,8 +24,68 @@ class TeachingAttendance
             ->where('teacher_id', $teacher->id)
             ->whereNotNull('subject_id')
             ->where('day', $date->format('l'))
+            ->forTeacherAttendanceOn($date->toDateString())
             ->forAcademicYear($date->year.'-'.($date->year + 1))
             ->orderBy('starts_at')->orderBy('id');
+    }
+
+    public function assignedSessionPrograms(User $teacher, ?Carbon $date = null, ?string $academicYear = null): array
+    {
+        $assignments = $teacher->teacher_session_programs ?? [];
+        $programs = array_unique(array_column($assignments, 'program'));
+        if ($programs === []) return [];
+        $academicYear ??= $date ? $date->year.'-'.($date->year + 1) : \App\Support\AcademicYear::current();
+
+        $teacherLessons = fn ($lessons) => $lessons->where('teacher_id', $teacher->id)
+            ->whereNotNull('subject_id')->forAcademicYear($academicYear);
+        $scheduled = $date ? SchoolClass::withoutGlobalScope('unmerged')->whereIn('program', $programs)
+            ->whereHas('schedules', $teacherLessons)->distinct()->pluck('program')->flip() : collect();
+        $assigned = $date ? SchoolClass::withoutGlobalScope('unmerged')->whereIn('program', $programs)
+            ->where(fn ($classes) => $classes->where('teacher_id', $teacher->id)
+                ->orWhereHas('classGroup', fn ($groups) => $groups->where('teacher_id', $teacher->id))
+                ->orWhereHas('subjects', fn ($subjects) => $subjects->forTeaching()->where('teacher_id', $teacher->id))
+                ->orWhereHas('schedules', $teacherLessons))
+            ->distinct()->pluck('program')->flip() : collect();
+
+        $periodIds = array_filter(array_column($assignments, 'period'));
+        $periods = $periodIds ? EveningStudyPeriod::whereKey($periodIds)->get()->keyBy('id') : collect();
+
+        $classIds = SchoolClass::withoutGlobalScope('unmerged')->whereIn('program', $programs)
+            ->where(fn ($classes) => $classes->where('teacher_id', $teacher->id)
+                ->orWhereHas('classGroup', fn ($groups) => $groups->where('teacher_id', $teacher->id)))
+            ->get()->map(fn (SchoolClass $class) => $class->timetableOwnerId())->unique();
+        $classLessons = $classIds->isEmpty() ? collect() : Schedule::with(['schoolClass.classGroup', 'subject', 'classroom.buildingRecord'])
+            ->whereIn('school_class_id', $classIds)->whereNotNull('subject_id')
+            ->where(fn ($lessons) => $lessons->whereNull('teacher_id')->orWhere('teacher_id', '!=', $teacher->id))
+            ->when($date, fn ($lessons) => $lessons->where('day', $date->format('l')))->forAcademicYear($academicYear)
+            ->orderBy('starts_at')->orderBy('id')->get()
+            ->filter(fn (Schedule $lesson) => ($lesson->schoolClass?->classGroup?->class_days === 'weekend')
+                === in_array($lesson->day, TeacherManagementService::WEEKEND_DAYS, true));
+
+        return collect($assignments)->map(function (array $assignment, string $slot) use ($periods, $scheduled, $assigned, $classLessons) {
+            $program = $assignment['program'];
+            $period = $periods->get($assignment['period'] ?? null);
+            $evening = str_starts_with($slot, 'evening_');
+            $session = $evening ? 'Evening' : $slot;
+
+            return [
+                'program' => $program,
+                'session' => $session,
+                'label' => $evening ? __('Evening :number', ['number' => substr($slot, 8)]) : __($slot),
+                'start' => $period ? substr($period->starts_at, 0, 5) : null,
+                'end' => $period ? substr($period->ends_at, 0, 5) : null,
+                'attendanceStartsOn' => $assignment['attendance_starts_on'] ?? null,
+                'classLessons' => $classLessons->filter(fn (Schedule $lesson) =>
+                    $lesson->schoolClass?->program === $program && $lesson->schoolClass?->session === $session
+                    && (! $evening || ($period && substr($lesson->starts_at, 0, 5) >= substr($period->starts_at, 0, 5)
+                        && substr($lesson->ends_at, 0, 5) <= substr($period->ends_at, 0, 5)))),
+                'status' => match (true) {
+                    $scheduled->has($program) => __('No lessons scheduled for this session on this date.'),
+                    $assigned->has($program) => __('Class assigned. No teaching lessons assigned to you yet.'),
+                    default => __('No class assigned yet.'),
+                },
+            ];
+        })->values()->all();
     }
 
     public function matchesClassDays(Schedule $period, Carbon $date): bool
@@ -31,6 +93,22 @@ class TeachingAttendance
         $class = $period->schoolClass ?? $period->subject?->schoolClass;
 
         return $class !== null && ($class->classGroup?->class_days === 'weekend') === $date->isWeekend();
+    }
+
+    public function additionalWeekdayTimetableMinutes(User $teacher, string $academicYear): int
+    {
+        $referenceLessons = collect($this->assignedSessionPrograms($teacher, academicYear: $academicYear))
+            ->pluck('classLessons')->flatten(1)->whereIn('day', TeacherManagementService::DAYS);
+        if ($referenceLessons->isEmpty()) return 0;
+
+        $assigned = Schedule::where('teacher_id', $teacher->id)->whereIn('day', TeacherManagementService::DAYS)
+            ->whereNotNull('subject_id')->forAcademicYear($academicYear)->get()->groupBy('day');
+        $visible = $referenceLessons->reject(fn (Schedule $lesson) => $assigned->get($lesson->day, collect())
+            ->contains(fn (Schedule $own) => TeacherManagementService::overlaps($own->starts_at, $own->ends_at, $lesson->starts_at, $lesson->ends_at)));
+
+        return TeacherManagementService::workingMinutes($visible->map(fn (Schedule $lesson) => [
+            'weekday' => $lesson->day, 'start_time' => $lesson->starts_at, 'end_time' => $lesson->ends_at, 'unavailable' => false,
+        ]));
     }
 
     public function roster(Schedule $period)

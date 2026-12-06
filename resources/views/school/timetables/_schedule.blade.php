@@ -4,9 +4,12 @@
     <a class="btn {{ $view === 'teachers' ? 'btn-primary' : 'btn-outline-secondary' }}" href="{{ route('timetables.index', ['view'=>'teachers','academic_year'=>$academicYear,'subject'=>$subjectSearch]) }}" @if($view === 'teachers') aria-current="page" @endif><i class="bi bi-person-workspace" aria-hidden="true"></i> {{ __('Teacher schedule') }}</a>
     @elseif(!in_array(auth()->user()->role, ['student','parent']))
     <div class="dropdown" data-teacher-program-menu>
-        <button type="button" class="btn dropdown-toggle {{ $view === 'teachers' ? 'btn-primary' : 'btn-outline-secondary' }}" id="teacher-program-button" data-bs-toggle="dropdown" aria-expanded="false"><i class="bi bi-person-workspace" aria-hidden="true"></i> {{ $teacherProgram ? __($teacherProgram).' · '.__('Teachers') : __('Teachers') }}</button>
+        <button type="button" class="btn dropdown-toggle {{ $view === 'teachers' ? 'btn-primary' : 'btn-outline-secondary' }}" id="teacher-program-button" data-bs-toggle="dropdown" aria-expanded="false"><i class="bi bi-person-workspace" aria-hidden="true"></i> {{ $teacherProgram ? __($teacherProgram).' · '.__('Teachers') : ($view === 'teachers' ? __('All teachers') : __('Teachers')) }}</button>
         <ul class="dropdown-menu" aria-labelledby="teacher-program-button">
-            @foreach($programs as $program)
+        <li><a @class(['dropdown-item', 'active' => $view === 'teachers' && ! $teacherProgram])
+            href="{{ route('timetables.index', ['view' => 'teachers', 'academic_year' => $academicYear]) }}"
+            @if($view === 'teachers' && ! $teacherProgram) aria-current="page" @endif>{{ __('All teachers') }}</a></li>
+        @foreach($programs as $program)
             <li><a class="dropdown-item {{ $teacherProgram === $program ? 'active' : '' }}" href="{{ route('timetables.index', ['view'=>'teachers','program'=>$program,'academic_year'=>$academicYear]) }}" @if($teacherProgram === $program) aria-current="page" @endif>{{ __($program) }} · {{ __('Teachers') }}</a></li>
             @endforeach
         </ul>

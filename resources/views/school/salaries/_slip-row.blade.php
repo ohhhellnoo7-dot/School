@@ -43,6 +43,19 @@
         'other' => 'ផ្សេងទៀត',
         default => 'មិនបានបញ្ជាក់',
     };
+    $statementSessions = $work['sessions'] ?? null;
+    $showCurrentSessions = $isBatch && $payment && isset($currentSessionCount) && $currentSessionCount !== $statementSessions;
+    $showCurrentHours = $isBatch && ($payment || ($hasClassTimetableHours ?? false)) && isset($currentWeeklyHours)
+        && ($currentWeeklyHours !== ($work['weeklyHours'] ?? null) || $currentScheduledHours !== $work['scheduledHours']);
+    if ($slip === 'salary' && !empty($pendingForgotScanCents) && $displaySalary) {
+        $displaySalary['deduction_cents'] += $pendingForgotScanCents;
+        $netSalary = $netSalary === null ? null : max(0, $netSalary - $pendingForgotScanCents);
+    }
+    $showTimetableEstimate = $isBatch && ! $earlySalary && isset($timetableSalaryEstimate)
+        && $baseSalary !== null && $netSalary !== null;
+    $estimatedNet = $showTimetableEstimate
+        ? max(0, $timetableSalaryEstimate + ($netSalary - $baseSalary) + $outstandingHomeroomCents)
+        : null;
 @endphp
 <tr>
     <th scope="row" title="{{ $teacher->name }}">
@@ -54,8 +67,16 @@
     </th>
     <td>{{ $gender }}</td>
     @if($slip === 'salary')
-        <td>{{ $work['sessions'] ?? '—' }}</td>
-        <td>{{ $work['scheduledHours'] }}/{{ $work['weeklyHours'] ?? '—' }} ម៉ោង</td>
+        <td>@if($showCurrentSessions)
+                <strong>{{ $currentSessionCount }}</strong>
+            @else{{ $statementSessions ?? '—' }}@endif</td>
+        <td>
+            @if($showCurrentHours)
+                <strong class="text-nowrap">{{ $currentScheduledHours }}/{{ $currentWeeklyHours }}</strong>
+            @else
+                {{ $work['scheduledHours'] }}/{{ $work['weeklyHours'] ?? '—' }} ម៉ោង
+            @endif
+        </td>
         @empty($weekdayOnly)
             @foreach(\App\Services\EmployeeSalaryCalculator::WEEKEND_DAYS as $day)
                 @php
@@ -69,9 +90,21 @@
         @foreach(['present', 'late', 'absent_full', 'absent_partial', 'excused'] as $status)
             <td>{{ $counts->get($status, 0) }}</td>
         @endforeach
-        <td class="payroll-strip-amount">{{ $money($fullSalary) }}</td>
+        @if($isBatch && !empty($weekdayOnly))
+            <td class="payroll-strip-amount" data-completed-session-pay><strong>{{ $money($completedSessionPay ?? null) }}</strong></td>
+        @endif
         <td class="payroll-strip-amount">
-            @if($baseSalary !== null && (!empty($weekdayOnly) || empty($weekendCents))
+            @if($showCurrentHours && isset($currentFullSalaryEstimate) && $currentWeeklyHours !== ($work['weeklyHours'] ?? null))
+                <strong>{{ $money($currentFullSalaryEstimate) }}</strong>
+            @else
+                {{ $money($fullSalary) }}
+            @endif
+        </td>
+        <td class="payroll-strip-amount">
+            @if($showTimetableEstimate)
+                <strong title="{{ __('Timetable estimate') }}"><span class="visually-hidden">{{ __('Timetable estimate') }} </span>{{ $money($timetableSalaryEstimate) }}</strong>
+            @elseif($baseSalary !== null && (!empty($weekdayOnly) || empty($weekendCents))
+                && empty($salary['verified_evening_cents'])
                 && (isset($work['weekdayEstimate']) || (($salary['uses_weekday_hourly_rate'] ?? false) && !isset($salary['weekday_earnings_cents']) && !$payment))
                 && ($work['scheduledHours'] ?? 0) > 0)
                 <a href="{{ route('employee-salaries.index', ['month' => $month->format('Y-m'), 'calculator_teacher' => $teacher->id]) }}"
@@ -82,6 +115,9 @@
                     title="{{ __('Open calculator with this teacher’s schedule') }}">{{ $money($baseSalary) }}</a>
             @else
                 {{ $money($baseSalary) }}
+            @endif
+            @if($verifiedEvening = ($payment?->verified_evening_cents ?? $salary['verified_evening_cents'] ?? 0))
+                <small class="d-block">{{ __('Includes :amount verified evening pay', ['amount' => $money($verifiedEvening)]) }}</small>
             @endif
         </td>
         <td class="payroll-strip-amount">{{ $money($displaySalary['raise_cents'] ?? null) }}</td>
@@ -94,8 +130,13 @@
                 —
             @endif
         </td>
-        @foreach(['absence_cents', 'late_cents', 'excused_cents'] as $field)
-            <td class="payroll-strip-deduction">@unless($earlySalary){{ $money($displaySalary && ($deductions->isNotEmpty() || !($displaySalary['deduction_cents'] ?? 0)) ? $deductions->sum($field) : null) }}@endunless</td>
+        @foreach(['absence_cents', 'late_cents', 'forgot_scan_cents', 'excused_cents'] as $field)
+            @php
+                $deductionAmount = !$earlySalary && $displaySalary && ($deductions->isNotEmpty() || !($displaySalary['deduction_cents'] ?? 0))
+                    ? $deductions->sum($field) : null;
+                $pendingAmount = $field === 'forgot_scan_cents' ? ($pendingForgotScanCents ?? 0) : 0;
+            @endphp
+            <td class="payroll-strip-deduction">@unless($earlySalary){{ $money($pendingAmount ? ($deductionAmount ?? 0) + $pendingAmount : $deductionAmount) }}@endunless</td>
         @endforeach
         <td class="payroll-strip-deduction">@unless($earlySalary){{ $money($displaySalary ? ($payment?->advance_cents ?? $salary['advance_cents'] ?? 0) : null) }}@endunless</td>
         <td class="payroll-strip-deduction">@unless($earlySalary){{ $money($displaySalary['deduction_cents'] ?? null) }}@endunless</td>
@@ -103,13 +144,20 @@
             @if($earlySalary)
                 {{ $money($baseSalary ?? (empty($weekdayOnly) && $earlyPayout ? \App\Support\Money::cents($earlyPayout->amount) : null)) }}
                 <small class="d-block">{{ $earlyPayout ? __('Paid early') : __('Early salary awaiting payout') }}</small>
+            @elseif($showTimetableEstimate)
+                <strong title="{{ __('Estimated net') }}"><span class="visually-hidden">{{ __('Estimated net') }} </span>{{ $money($estimatedNet) }}</strong>
+                @if($payment)
+                    <span class="visually-hidden">{{ __('Recorded paid: :amount', ['amount' => $money($payment->total_cents)]) }}</span>
+                @endif
             @else
                 {{ $money($netSalary === null ? null : $netSalary + $outstandingHomeroomCents) }}
             @endif
         </td>
     @else
         <td>គ្រូបង្រៀន</td>
-        <td>{{ $work['sessions'] ?? '—' }}</td>
+        <td>@if($showCurrentSessions)
+                <strong>{{ $currentSessionCount }}</strong>
+            @else{{ $statementSessions ?? '—' }}@endif</td>
         <td class="payroll-strip-amount">{{ $money($displaySalary['base_cents'] ?? null) }}</td>
         <td class="payroll-strip-amount">{{ $money($displaySalary['raise_cents'] ?? null) }}</td>
         <td class="payroll-strip-amount">{{ $money($displaySalary ? $displaySalary['base_cents'] + $displaySalary['raise_cents'] : null) }}</td>

@@ -66,6 +66,30 @@ class ClassTeacherSwapTest extends TestCase
         }
     }
 
+    public function test_replacing_class_teacher_moves_the_lesson_to_the_incoming_teacher_dashboard(): void
+    {
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-05'));
+        $cohort = $this->cohort(3);
+        $period = \App\Models\EveningStudyPeriod::where('program', 'Chinese')->orderBy('starts_at')->firstOrFail();
+        $incoming = User::factory()->create(['role' => 'teacher', 'program' => 'English', 'status' => 'active',
+            'teacher_session_programs' => ['evening_1' => ['program' => 'Chinese', 'period' => $period->id]]]);
+        $incoming->forceFill(['secondary_teacher_qualifications' => ['Chinese' => ['Writing']]])->save();
+        app(TeacherManagementService::class)->saveProfile($incoming, [], 1200, []);
+
+        $this->actingAs(User::factory()->create(['role' => 'administrator']))
+            ->put(route('class-groups.update', $cohort['group']), [
+                'name' => $cohort['group']->name, 'grade' => 3, 'program' => 'Chinese',
+                'teacher_id' => $incoming->id, 'capacity' => 30, 'status' => 'active',
+            ])->assertSessionHasNoErrors();
+
+        $this->assertEquals($incoming->id, $cohort['lesson']->fresh()->teacher_id);
+        $this->actingAs($incoming)->get(route('dashboard.teaching-schedule', ['date' => '2026-11-30']))
+            ->assertOk()->assertDontSee('Writing');
+        $url = route('dashboard.teaching-schedule', ['date' => '2026-12-07']);
+        $this->actingAs($incoming)->get($url)->assertOk()->assertSee('Writing')->assertSee('Period 1');
+        $this->actingAs($cohort['teacher'])->get($url)->assertOk()->assertDontSee('Writing');
+    }
+
     public function test_stale_assignments_and_non_admin_requests_are_rejected(): void
     {
         $a = $this->cohort(3);

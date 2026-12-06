@@ -13,6 +13,7 @@ class ClassroomSetupTest extends TestCase
 
     public function test_teacher_account_session_program_appears_in_schedule_only_after_a_class_lesson_is_saved(): void
     {
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-05'));
         $f = $this->fixture('Japan', 'Evening');
         $teacher = $f['teacher'];
         \App\Models\Program::updateOrCreate(['name' => 'Japan'], ['sessions' => ['Evening']]);
@@ -24,7 +25,9 @@ class ClassroomSetupTest extends TestCase
             );
         }
         $teacher->update(['program' => 'Khmer']);
-        app(TeacherManagementService::class)->saveProfile($teacher, [$f['subject']->name], 1200, [
+        $khmerClass = SchoolClass::create(['name' => 'Khmer Grade 7', 'section' => 'A', 'program' => 'Khmer', 'session' => 'Morning']);
+        Subject::create(['name' => 'History', 'code' => 'KH-HISTORY', 'school_class_id' => $khmerClass->id]);
+        app(TeacherManagementService::class)->saveProfile($teacher, ['History'], 1200, [
             ['weekday' => 'Monday', 'start_time' => '07:00', 'end_time' => '11:00', 'unavailable' => false],
         ]);
         $editUrl = route('modules.edit', ['users', $teacher->id]);
@@ -36,6 +39,11 @@ class ClassroomSetupTest extends TestCase
         ])->assertSessionHasNoErrors()->assertRedirect();
         $this->assertSame($period->id, $teacher->fresh()->teacher_session_programs['evening_3']['period']);
         $this->get($editUrl)->assertOk()->assertSee('data-session-program-label >Japan</small>', false);
+        $this->put(route('teacher-management.update', $teacher), [
+            'name' => $teacher->name, 'email' => $teacher->email, 'gender' => 'other', 'program' => 'Khmer', 'status' => 'active',
+            'subject1' => 'History', 'working_sessions' => 'Morning', 'weekly_hours' => 20,
+            'update_secondary_qualifications' => 1, 'secondary_qualifications' => ['Japan' => [$f['subject']->name]],
+        ])->assertSessionHasNoErrors();
         $schedule = route('teachers.schedule', $teacher);
         $this->get($schedule)->assertOk()->assertViewHas('lessons', fn ($lessons) => $lessons->isEmpty())
             ->assertViewHas('programs', []);
@@ -47,6 +55,15 @@ class ClassroomSetupTest extends TestCase
         $this->post(route('classrooms.store'), $data)->assertSessionHasNoErrors();
         $this->get($schedule)->assertOk()->assertViewHas('programs', ['Japan'])
             ->assertViewHas('lessons', fn ($lessons) => $lessons->count() === 1 && $lessons->first()->teacher_id === $teacher->id);
+        $attendance = app(\App\Services\TeacherScanAttendance::class);
+        $this->assertFalse($attendance->sessions($teacher->fresh(), '2026-11-30')->has('Evening'));
+        $evening = $attendance->sessions($teacher->fresh(), '2026-12-07')->get('Evening');
+        $this->assertSame('19:30', $evening['start']->format('H:i'));
+        $this->assertSame('20:30', $evening['end']->format('H:i'));
+        $this->get(route('employee-salaries.teacher-reports', ['program' => 'Japan', 'session' => 'Evening']))
+            ->assertOk()->assertSee($teacher->name);
+        $this->get(route('employee-salaries.show', $teacher))->assertOk()
+            ->assertSee('The current timetable includes 0 daytime and 1 evening sessions.');
     }
 
     public function test_japan_class_can_have_different_teachers_in_separate_evening_periods(): void
