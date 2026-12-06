@@ -671,7 +671,7 @@
 .salary-report-teacher > .table-responsive { margin-bottom: .6rem !important; }
 .attendance-record-grid {
     width: 100%;
-    min-width: 86rem;
+    min-width: 64rem;
     table-layout: fixed;
     border-collapse: collapse;
     background: #e9e9e4;
@@ -706,7 +706,6 @@
     line-height: 1.14;
 }
 .attendance-record-grid .attendance-record-blank { background: #eeeade; }
-.attendance-record-grid .attendance-record-blank.attendance-record-weekend { background: #e4e3da; }
 .attendance-record-grid time { display: block; white-space: nowrap; }
 @media print {
     .attendance-record-grid { min-width: 0; font-size: 7pt; break-inside: avoid; print-color-adjust: exact; }

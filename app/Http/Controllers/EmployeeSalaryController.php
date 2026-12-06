@@ -329,15 +329,26 @@ class EmployeeSalaryController extends Controller
         $latestPayment = EmployeeSalaryPayment::select('id')->whereColumn('teacher_id', 'users.id')
             ->whereDate('salary_month', $month)->orderByDesc('id')->limit(1);
         $attendanceRecord = $filters['report'] === 'attendance';
+        $monthStart = $month->toDateString();
+        $nextMonth = $month->copy()->addMonth()->toDateString();
+        $weekdays = collect(range(1, $month->daysInMonth))
+            ->map(fn ($day) => $month->copy()->day($day))
+            ->filter(fn (Carbon $date) => $date->isWeekday());
+        $recordedScans = TeacherSessionAttendance::query()
+            ->whereIn('date', $weekdays->map->toDateString())
+            ->when($filters['session'], fn ($query, $session) => $query->where('session', $session))
+            ->where(fn ($query) => $query->whereNotNull('scanned_at')->orWhere('admin_confirmed', true));
+        $teacherHasScan = (clone $recordedScans)->whereColumn('teacher_id', 'users.id')->selectRaw('1')->toBase();
+        $adminPresent = TeacherAttendance::query()
+            ->where('date', '>=', $monthStart)->where('date', '<', $nextMonth)
+            ->where('status', 'present')
+            ->whereIn('recorded_by', User::where('role', 'administrator')->select('id'));
         $teacherQuery = AttendanceSession::teachers(User::where('role', 'teacher'), $attendanceRecord ? null : $filters['session'])
-            ->when($attendanceRecord && $filters['session'], function ($query) use ($filters, $month) {
+            ->when($attendanceRecord && $filters['session'], function ($query) use ($filters, $recordedScans) {
                 $session = $filters['session'];
-                $query->where(function ($teachers) use ($session, $month) {
-                    AttendanceSession::teachers($teachers, $session)->orWhereIn('users.id', TeacherSessionAttendance::query()
-                        ->where('session', $session)
-                        ->where('date', '>=', $month->toDateString())
-                        ->where('date', '<', $month->copy()->addMonth()->toDateString())
-                        ->whereNotNull('scanned_at')->select('teacher_id'));
+                $query->where(function ($teachers) use ($session, $recordedScans) {
+                    AttendanceSession::teachers($teachers, $session)
+                        ->orWhereIn('users.id', (clone $recordedScans)->select('teacher_id'));
                 });
             })
             ->when($filters['report'] === 'weekend', function ($query) use ($month, $calculator) {
@@ -368,6 +379,10 @@ class EmployeeSalaryController extends Controller
                 'COALESCE(('.$latestPayment->toSql().'), 0) DESC',
                 $latestPayment->getBindings(),
             ))
+            ->when($attendanceRecord, fn ($query) => $query->orderByRaw(
+                'CASE WHEN EXISTS ('.$teacherHasScan->toSql().') THEN 0 ELSE 1 END',
+                $teacherHasScan->getBindings(),
+            ))
             ->orderBy('name')->orderBy('id');
         $stops = app(TeacherSessionStops::class);
         if (isset($filters['weekly_hours'])) {
@@ -384,14 +399,27 @@ class EmployeeSalaryController extends Controller
         $teachers = $teacherQuery->paginate(25)->withQueryString();
         $ids = $teachers->modelKeys();
         if ($attendanceRecord) {
-            $scans = TeacherSessionAttendance::query()->whereIn('teacher_id', $ids)
-                ->where('date', '>=', $month->toDateString())
-                ->where('date', '<', $month->copy()->addMonth()->toDateString())
-                ->when($filters['session'], fn ($query, $session) => $query->where('session', $session))
-                ->whereNotNull('scanned_at')->orderBy('scanned_at')->get()->groupBy([
-                    'teacher_id', fn (TeacherSessionAttendance $scan) => $scan->date->day,
-                ]);
-            $view = view('school.salaries.teacher-reports', compact('month', 'teachers', 'scans', 'filters', 'teacherOptions'));
+            $scans = $recordedScans->whereIn('teacher_id', $ids)
+                ->orderBy('scanned_at')->get();
+            $teachersById = $teachers->getCollection()->keyBy('id');
+            $scanAttendance = app(\App\Services\TeacherScanAttendance::class);
+            $scansBySession = $scans->keyBy(fn ($scan) => $scan->teacher_id.'|'.$scan->date->toDateString().'|'.$scan->session);
+            foreach ($adminPresent->whereIn('teacher_id', $ids)->get() as $mark) {
+                if ($mark->date->isWeekend()) continue;
+                $date = $mark->date->toDateString();
+                foreach ($scanAttendance->sessions($teachersById->get($mark->teacher_id), $date) as $session => $times) {
+                    if ($filters['session'] && $filters['session'] !== $session) continue;
+                    $key = $mark->teacher_id.'|'.$date.'|'.$session;
+                    if ($scansBySession->has($key)) continue;
+                    $scansBySession->put($key, new TeacherSessionAttendance([
+                        'teacher_id' => $mark->teacher_id, 'date' => $date, 'session' => $session,
+                        'scheduled_start' => $times['start'], 'scheduled_end' => $times['end'],
+                        'admin_confirmed' => true, 'from_present_mark' => true,
+                    ]));
+                }
+            }
+            $scans = $scansBySession->groupBy(['teacher_id', fn (TeacherSessionAttendance $scan) => $scan->date->day]);
+            $view = view('school.salaries.teacher-reports', compact('month', 'teachers', 'scans', 'filters', 'teacherOptions', 'weekdays'));
 
             return $this->teacherReportResponse($request, $view);
         }

@@ -173,17 +173,18 @@ $cellDate = $month->copy()->day($day)->toDateString();
     @continue
 @endif
 @php
-$arrival = $scan?->scanned_at;
-$departure = $arrival ? $scan->checked_out_at : null;
+$arrival = $scan?->recordedStart();
+$departure = $scan?->recordedEnd();
 $missingCheckout = $arrival && !$departure && now()->gt($scan->scheduled_end ?? $month->copy()->day($day)->endOfDay());
 $manualCompletion = !$arrival && in_array($status, ['present', 'late'], true);
 $outComplete = (bool) $departure || $manualCompletion;
 $outState = $missingCheckout ? 'missing' : ($outComplete ? 'complete' : 'pending');
 $outLabel = ['missing' => 'Missing scan-out', 'complete' => 'Scanned out', 'pending' => 'No scan-out yet'][$outState];
 if ($manualCompletion) $outLabel = 'Administrator-marked attendance: departure treated as complete; no scan time recorded';
-$lateMinutes = $scan?->status === 'late' && $arrival && $scan->scheduled_start
+if ($departure && !$scan->checked_out_at) $outLabel = __('Confirmed by admin');
+$lateMinutes = $scan?->status === 'late' && $scan->scanned_at && $scan->scheduled_start
     ? max(0, (int) floor($scan->scheduled_start->diffInMinutes($arrival, false))) : null;
-$timingDescription = $arrival ? ' | In '.$arrival->format('H:i').($lateMinutes !== null ? ' | '.$lateMinutes.' min late' : '') : '';
+$timingDescription = $arrival ? ' | In '.$arrival->format('H:i').($scan->scanned_at ? '' : ' ('.__('Confirmed by admin').')').($lateMinutes !== null ? ' | '.$lateMinutes.' min late' : '') : '';
 $symbol = ['present' => '✓', 'late' => 'L', 'absent' => 'X', 'excused' => 'E'][$status] ?? '—';
 $checkoutDescription = $departure ? ' | Out '.$departure->format('H:i') : ($arrival ? ' | Out: Not scanned' : '');
 $adminMark = $record instanceof \App\Models\TeacherAttendance && $record->recorded_by !== $row['teacher']->id;
@@ -195,7 +196,7 @@ if ($status === 'excused' && $record->notes) $description .= ' · '.$record->not
 <span class="attendance-scan-label">Scan in</span>
 @if($status)
 <div class="attendance-status"><span aria-hidden="true">{{ $symbol }}</span><span class="visually-hidden">{{ ucfirst($status) }}</span></div>
-@if($arrival)<div class="attendance-detail">In {{ $arrival->format('H:i') }}</div>@endif
+@if($arrival)<div class="attendance-detail" @unless($scan->scanned_at) title="{{ __('Confirmed by admin') }}" @endunless>In {{ $arrival->format('H:i') }}</div>@endif
 @if($lateMinutes !== null)
 <div class="attendance-detail">{{ $lateMinutes }} min late</div>
 @endif

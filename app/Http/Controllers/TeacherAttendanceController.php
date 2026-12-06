@@ -145,10 +145,14 @@ class TeacherAttendanceController extends Controller
                 TeacherAttendance::whereDate('date', today())->select('id'))->pluck('teacher_attendance_id')->flip();
             $date = today()->toDateString();
             $approvedExcuses = TeacherExcuse::where('status', 'approved')->overlapping($date, $date)->pluck('teacher_id')->flip();
+            $scans = app(\App\Services\TeacherScanAttendance::class);
             $saved = 0;
             foreach ($teachers as $index => $teacher) {
                 $existing = TeacherAttendance::where('teacher_id', $teacher->id)->whereDate('date', today())->first();
                 if ($existing?->status === 'excused' && $approvedExcuses->has($teacher->id)) continue;
+                if ($action === 'all-present') {
+                    $scans->confirmScheduledAttendance($teacher, today(), $session);
+                }
                 if ($action === 'all-present' && $existing && (
                     $scannedTeachers->has($teacher->id) || (! $session && $checkedInRecords->has($existing->id))
                 )) continue;
@@ -156,10 +160,12 @@ class TeacherAttendanceController extends Controller
                     : ($index < $present + $late ? 'late' : ($index < $present + $late + $absent ? 'absent' : 'excused'));
                 if ($action === 'all-present') {
                     if ($session) {
-                        \App\Models\TeacherSessionAttendance::updateOrCreate(
+                        $record = \App\Models\TeacherSessionAttendance::firstOrNew(
                             ['teacher_id' => $teacher->id, 'date' => today()->toDateString(), 'session' => $session],
-                            ['status' => 'present']
                         );
+                        if (!$record->scanned_at) {
+                            $record->fill(['status' => 'present'])->save();
+                        }
                         // Keep the daily summary derived from each session, so a morning
                         // bulk mark cannot mark the afternoon present as well.
                         $statuses = \App\Models\TeacherSessionAttendance::where('teacher_id', $teacher->id)

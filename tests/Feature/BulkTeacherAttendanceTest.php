@@ -48,6 +48,44 @@ class BulkTeacherAttendanceTest extends TestCase
         $this->get('/teacher-attendance?session=Morning')->assertViewHas('counts', fn ($counts) => $counts->get('late') === 1);
     }
 
+    public function test_mark_all_present_confirms_scheduled_times_and_preserves_real_scans(): void
+    {
+        $admin = User::factory()->create(['role' => 'administrator']);
+        $unscanned = User::factory()->create(['role' => 'teacher', 'status' => 'active']);
+        $scanned = User::factory()->create(['role' => 'teacher', 'status' => 'active']);
+        foreach ([$scanned, $unscanned] as $index => $teacher) {
+            $class = \App\Models\SchoolClass::create([
+                'name' => 'Grade '.($index + 1), 'section' => 'A', 'session' => 'Morning', 'teacher_id' => $teacher->id,
+            ]);
+            \App\Models\Schedule::create([
+                'school_class_id' => $class->id, 'teacher_id' => $teacher->id, 'day' => 'Friday',
+                'starts_at' => '08:00', 'ends_at' => '11:15', 'room' => 'A',
+            ]);
+        }
+        $scan = \App\Models\TeacherSessionAttendance::create([
+            'teacher_id' => $scanned->id, 'date' => today(), 'session' => 'Morning', 'status' => 'late',
+            'scanned_at' => today()->setTime(8, 23), 'checked_out_at' => today()->setTime(11, 21),
+        ]);
+        $this->actingAs($admin)->post(route('dashboard.teacher-attendance.bulk', 'all-present'))->assertRedirect();
+        $confirmed = \App\Models\TeacherSessionAttendance::where('teacher_id', $unscanned->id)->sole();
+        $this->assertTrue($confirmed->admin_confirmed);
+        $this->assertNull($confirmed->scanned_at);
+        $this->assertNull($confirmed->checked_out_at);
+        $this->assertSame('08:00', $confirmed->recordedStart()->format('H:i'));
+        $this->assertSame('11:15', $confirmed->recordedEnd()->format('H:i'));
+        $scan->refresh();
+        $this->assertSame('late', $scan->status);
+        $this->assertSame('08:23', $scan->recordedStart()->format('H:i'));
+        $this->assertSame('11:21', $scan->recordedEnd()->format('H:i'));
+        $this->get(route('employee-salaries.teacher-reports', ['report' => 'attendance', 'month' => '2026-11']))
+            ->assertOk()->assertSee(['08:00', '11:15', '08:23', '11:21', 'Confirmed by admin']);
+        $confirmed->update(['admin_confirmed' => false, 'scheduled_start' => null, 'scheduled_end' => null]);
+        $this->get(route('employee-salaries.teacher-reports', [
+            'report' => 'attendance', 'month' => '2026-11', 'teacher' => $unscanned->id,
+        ]))->assertOk()->assertSee(['08:00', '11:15', 'Scheduled time from present mark']);
+        $this->assertFalse($confirmed->fresh()->admin_confirmed);
+    }
+
     public function test_mark_all_present_preserves_self_scans_and_marks_unscanned_teachers(): void
     {
         $admin = User::factory()->create(['role' => 'administrator']);

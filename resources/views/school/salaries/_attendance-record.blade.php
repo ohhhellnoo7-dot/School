@@ -2,6 +2,11 @@
     <h2 class="h5 mb-3" id="teacher-attendance-record-title">
         {{ __('Attendance record') }} &middot; {{ $month->translatedFormat('F Y') }}
     </h2>
+    @if($scans->isEmpty())
+        <p class="text-secondary mb-3">{{ __('No scan times were recorded for these teachers this month. Attendance checkmarks can also come from manual entries.') }}</p>
+    @elseif($scans->flatten(2)->contains('from_present_mark', true))
+        <p class="text-secondary mb-3">{{ __('Older administrator present marks show scheduled times where available.') }}</p>
+    @endif
     <div class="table-responsive attendance-record-scroll" role="region" aria-labelledby="teacher-attendance-record-title" tabindex="0">
         @foreach($teachers as $teacher)
             @php
@@ -11,7 +16,7 @@
                 <caption class="visually-hidden">{{ $teacher->name }} &middot; {{ $month->translatedFormat('F Y') }}</caption>
                 <thead>
                     <tr>
-                        <th colspan="{{ $month->daysInMonth }}">
+                        <th colspan="{{ $weekdays->count() }}">
                             <div class="attendance-record-identity">
                                 <span>{{ __('ID') }}: <b>{{ $teacher->profile_number ?: $teacher->id }}</b></span>
                                 <span>{{ __('Name') }}: <b>{{ $teacher->name }}</b></span>
@@ -22,25 +27,27 @@
                 </thead>
                 <tbody>
                     <tr>
-                        @for($day = 1; $day <= $month->daysInMonth; $day++)
+                        @foreach($weekdays as $date)
                             @php
-                                $date = $month->copy()->day($day);
-                                $punches = collect($teacherScans->get($day))->flatMap(fn ($scan) => [
-                                    ['time' => $scan->scanned_at, 'session' => $scan->session, 'action' => __('In')],
-                                    ['time' => $scan->checked_out_at, 'session' => $scan->session, 'action' => __('Out')],
+                                $punches = collect($teacherScans->get($date->day))->flatMap(fn ($scan) => [
+                                    ['time' => $scan->recordedStart(), 'session' => $scan->session, 'action' => __('In'), 'confirmed' => !$scan->scanned_at, 'scheduled' => $scan->from_present_mark],
+                                    ['time' => $scan->recordedEnd(), 'session' => $scan->session, 'action' => __('Out'), 'confirmed' => !$scan->checked_out_at, 'scheduled' => $scan->from_present_mark],
                                 ])->filter(fn ($punch) => $punch['time'])->sortBy('time');
                             @endphp
-                            <td @class(['attendance-record-blank' => $punches->isEmpty(), 'attendance-record-weekend' => $date->isWeekend()])
+                            <td @class(['attendance-record-blank' => $punches->isEmpty()])
                                 title="{{ $date->translatedFormat('l, j F') }}">
                                 <span class="visually-hidden">{{ $date->translatedFormat('l, j F') }}</span>
                                 @foreach($punches as $punch)
-                                    <time datetime="{{ $punch['time']->toIso8601String() }}" title="{{ __($punch['session']) }} · {{ $punch['action'] }}">
-                                        <span class="visually-hidden">{{ __($punch['session']) }} {{ $punch['action'] }}</span>
+                                    @php
+                                        $source = $punch['scheduled'] ? __('Scheduled time from present mark') : ($punch['confirmed'] ? __('Confirmed by admin') : '');
+                                    @endphp
+                                    <time datetime="{{ $punch['time']->toIso8601String() }}" title="{{ __($punch['session']) }} · {{ $punch['action'] }}@if($source) · {{ $source }}@endif">
+                                        <span class="visually-hidden">{{ __($punch['session']) }} {{ $punch['action'] }} {{ $source }}</span>
                                         {{ $punch['time']->format('H:i') }}
                                     </time>
                                 @endforeach
                             </td>
-                        @endfor
+                        @endforeach
                     </tr>
                 </tbody>
             </table>

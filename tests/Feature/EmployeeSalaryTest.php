@@ -102,11 +102,15 @@ class EmployeeSalaryTest extends TestCase
     {
         $admin = User::factory()->create(['role' => 'administrator']);
         $teacher = User::factory()->create(['role' => 'teacher', 'name' => 'Dara Teacher']);
-        User::factory()->create(['role' => 'teacher', 'name' => 'Teacher Without Scans']);
+        $manualTeacher = User::factory()->create(['role' => 'teacher', 'name' => 'Abby Without Scans']);
+        TeacherSessionAttendance::create([
+            'teacher_id' => $manualTeacher->id, 'date' => '2026-12-04', 'session' => 'Evening', 'status' => 'present',
+        ]);
 
         foreach ([
             ['2026-12-04', 'Morning', '07:12:00', '11:32:00'],
             ['2026-12-04', 'Afternoon', '12:22:00', null],
+            ['2026-12-05', 'Morning', '08:43:00', '11:49:00'],
             ['2026-11-30', 'Morning', '07:59:00', null],
         ] as [$date, $session, $in, $out]) {
             TeacherSessionAttendance::create([
@@ -119,12 +123,18 @@ class EmployeeSalaryTest extends TestCase
         $url = route('employee-salaries.teacher-reports', $query);
         $this->actingAs($admin)->get($url)->assertOk()
             ->assertSee('data-teacher-report-type="attendance"', false)
-            ->assertSee(['December 2026', 'Dara Teacher', 'Teacher Without Scans', '07:12', '11:32', '12:22'])
-            ->assertDontSee('07:59');
+            ->assertSee(['December 2026', 'Dara Teacher', 'Abby Without Scans', '07:12', '11:32', '12:22'])
+            ->assertSeeInOrder(['07:12', '11:32', '12:22', 'Abby Without Scans &middot;'], false)
+            ->assertDontSee(['07:59', '08:43', '11:49', 'Saturday, 5 December']);
         $this->get(route('employee-salaries.teacher-reports', $query + ['session' => 'Morning']), [
             'X-Requested-With' => 'XMLHttpRequest',
         ])->assertOk()->assertSee(['Dara Teacher', '07:12', '11:32'])
-            ->assertDontSee(['12:22', 'Teacher Without Scans']);
+            ->assertDontSee(['12:22', 'Abby Without Scans']);
+        $this->get(route('teacher-attendance.monthly', ['month' => '2026-12']))
+            ->assertOk()->assertSee(['In 07:12', 'Out 11:32', 'Administrator-marked attendance']);
+        $manualReport = $this->get(route('employee-salaries.teacher-reports', $query + ['teacher' => $manualTeacher->id]))
+            ->assertOk()->assertSee('No scan times were recorded for these teachers this month.');
+        $manualReport->assertDontSee('<time datetime=', false);
         $this->actingAs($teacher)->get($url)->assertForbidden();
     }
 

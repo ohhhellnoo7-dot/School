@@ -99,7 +99,7 @@
                     </select>
                     <button type="submit" class="btn btn-primary w-100"><i class="bi bi-check2-all me-2" aria-hidden="true"></i>Mark all present today</button>
                 </form>
-                <small class="attendance-action-note">Marks active teachers in the selected session. Existing scans keep their present or late status.</small>
+                <small class="attendance-action-note">{{ __('Marks active teachers present and confirms scheduled start and end times for the selected sessions. Actual scans are preserved.') }}</small>
                 <form method="post" action="{{ route('dashboard.teacher-attendance.bulk', 'scan-in') }}" class="mt-3">
                     @csrf
                     <label for="teacher-scan-session" class="form-label">Scan in / out session</label>

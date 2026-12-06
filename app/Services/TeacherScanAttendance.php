@@ -77,6 +77,23 @@ class TeacherScanAttendance
         ]]);
     }
 
+    public function confirmScheduledAttendance(User $teacher, Carbon $day, ?string $session): void
+    {
+        foreach ($this->sessionsForScan($teacher, $day) as $name => $times) {
+            if ($session !== null && $name !== $session) continue;
+
+            $record = TeacherSessionAttendance::firstOrNew([
+                'teacher_id' => $teacher->id, 'date' => $day->toDateString(), 'session' => $name,
+            ]);
+            $record->fill([
+                'status' => $record->scanned_at ? $record->status : 'present',
+                'scheduled_start' => $record->scheduled_start ?? $times['start'],
+                'scheduled_end' => $record->scheduled_end ?? $times['end'],
+                'admin_confirmed' => true,
+            ])->save();
+        }
+    }
+
     public function scan(User $teacher): array
     {
         $now = now();

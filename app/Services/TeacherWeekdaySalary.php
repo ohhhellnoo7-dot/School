@@ -66,7 +66,7 @@ class TeacherWeekdaySalary
                     $minutes -= min($duration, $lateHours * 60);
                     continue;
                 }
-                if ($status === null && $scan && (! $scan->scanned_at || $scan->checked_out_at)) {
+                if ($status === null && $scan && (! $scan->scanned_at || $scan->recordedEnd())) {
                     $status = $scan->status;
                     if ($scan->scheduled_start && $scan->scheduled_end) {
                         $duration = min($duration, (int) $scan->scheduled_start->diffInMinutes($scan->scheduled_end));
@@ -81,7 +81,7 @@ class TeacherWeekdaySalary
 
     public function missedCheckout(?TeacherSessionAttendance $scan): bool
     {
-        return $scan?->scanned_at && ! $scan->checked_out_at
+        return $scan?->scanned_at && ! $scan->recordedEnd()
             && now()->gt($scan->scheduled_end ?? $scan->date->copy()->endOfDay());
     }
 
