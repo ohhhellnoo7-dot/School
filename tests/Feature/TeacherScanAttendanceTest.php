@@ -506,6 +506,28 @@ class TeacherScanAttendanceTest extends TestCase
         $this->assertNull($scan['encouragement']);
     }
 
+    public function test_timecard_highlights_only_arrivals_after_the_configured_allowance(): void
+    {
+        $this->travelTo(now()->setDate(2026, 11, 11)->setTime(6, 50));
+        $teacher = $this->teacher();
+        \App\Models\AttendanceSessionSetting::create(['session' => 'Morning', 'starts_at' => '06:40', 'grace_minutes' => 10]);
+        $service = app(TeacherScanAttendance::class);
+        $this->assertSame('present', $service->scan($teacher)['status']);
+
+        $this->travelTo(now()->addWeek()->addMinute());
+        $this->assertSame('late', $service->scan($teacher)['status']);
+        $this->travelTo(now()->setTime(11, 30));
+        $this->assertTrue($service->checkout($teacher, [])['success']);
+
+        $response = $this->actingAs(User::factory()->create(['role' => 'administrator']))
+            ->get(route('employee-salaries.teacher-reports', [
+                'report' => 'attendance', 'month' => '2026-11', 'teacher' => $teacher->id,
+            ]))->assertOk();
+        $response->assertSee(['06:50', '06:51', '11:30']);
+        $this->assertMatchesRegularExpression('/<time class="attendance-record-late" datetime="[^"]*T06:51:00/', $response->getContent());
+        $this->assertSame(1, substr_count($response->getContent(), '<time class="attendance-record-late"'));
+    }
+
     public function test_verified_scan_updates_directory_and_records_each_session_check_in_once(): void
     {
         $this->travelTo(now()->setDate(2026, 11, 11)->setTime(7, 11));

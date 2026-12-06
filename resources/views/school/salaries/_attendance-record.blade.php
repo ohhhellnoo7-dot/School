@@ -5,6 +5,7 @@
     <ul class="attendance-record-legend list-unstyled">
         <li><span class="attendance-record-weekend" aria-hidden="true"></span>{{ __('Weekend') }}</li>
         <li><span class="attendance-record-holiday" aria-hidden="true"></span>{{ __('School holiday') }}</li>
+        <li><span class="attendance-record-late" aria-hidden="true"></span>{{ __('Late scan-in') }}</li>
     </ul>
     @if($scans->isEmpty())
         <p class="text-secondary mb-3">{{ __('No scan times were recorded for these teachers this month. Attendance checkmarks can also come from manual entries.') }}</p>
@@ -44,8 +45,8 @@
                         @foreach($calendarDays as $date)
                             @php
                                 $punches = collect($teacherScans->get($date->day))->flatMap(fn ($scan) => [
-                                    ['time' => $scan->recordedStart(), 'session' => $scan->session, 'action' => __('In'), 'confirmed' => !$scan->scanned_at, 'scheduled' => $scan->from_present_mark],
-                                    ['time' => $scan->recordedEnd(), 'session' => $scan->session, 'action' => __('Out'), 'confirmed' => !$scan->checked_out_at, 'scheduled' => $scan->from_present_mark],
+                                    ['time' => $scan->recordedStart(), 'session' => $scan->session, 'action' => __('In'), 'confirmed' => !$scan->scanned_at, 'scheduled' => $scan->from_present_mark, 'late' => $scan->scanned_at && $scan->status === 'late'],
+                                    ['time' => $scan->recordedEnd(), 'session' => $scan->session, 'action' => __('Out'), 'confirmed' => !$scan->checked_out_at, 'scheduled' => $scan->from_present_mark, 'late' => false],
                                 ])->filter(fn ($punch) => $punch['time'])->sortBy('time');
                             @endphp
                             <td @class([
@@ -57,9 +58,14 @@
                                 <span class="visually-hidden">{{ $date->translatedFormat('l, j F') }}</span>
                                 @foreach($punches as $punch)
                                     @php
-                                        $source = $punch['scheduled'] ? __('Scheduled time from present mark') : ($punch['confirmed'] ? __('Confirmed by admin') : '');
+                                        $source = match (true) {
+                                            $punch['late'] => __('Late scan-in'),
+                                            (bool) $punch['scheduled'] => __('Scheduled time from present mark'),
+                                            $punch['confirmed'] => __('Confirmed by admin'),
+                                            default => '',
+                                        };
                                     @endphp
-                                    <time datetime="{{ $punch['time']->toIso8601String() }}" title="{{ __($punch['session']) }} · {{ $punch['action'] }}@if($source) · {{ $source }}@endif">
+                                    <time @class(['attendance-record-late' => $punch['late']]) datetime="{{ $punch['time']->toIso8601String() }}" title="{{ __($punch['session']) }} · {{ $punch['action'] }}@if($source) · {{ $source }}@endif">
                                         <span class="visually-hidden">{{ __($punch['session']) }} {{ $punch['action'] }} {{ $source }}</span>
                                         {{ $punch['time']->format('H:i') }}
                                     </time>
