@@ -209,9 +209,41 @@ class EmployeeSalaryTest extends TestCase
         $closure = \App\Models\SchoolDayOff::sole();
         $cancel = route('attendance-settings.days-off.cancel', $closure);
         $this->actingAs($teacher)->patch($cancel)->assertForbidden();
-        $this->actingAs($admin)->patch($cancel)->assertRedirect(route('attendance-settings.edit'));
+        $this->actingAs($admin)->patchJson($cancel)->assertOk()->assertJsonPath('message', 'School day off cancelled.');
         $this->assertNotNull($closure->fresh()->cancelled_at);
         $this->assertSame(1, TeacherSessionAttendance::where('teacher_id', $teacher->id)->count());
+        $this->get(route('employee-salaries.teacher-reports', ['report' => 'attendance', 'month' => '2026-12', 'teacher' => $teacher->id]), [
+            'X-Requested-With' => 'XMLHttpRequest',
+        ])->assertOk()->assertDontSee('Special school closure');
+    }
+
+    public function test_school_day_off_announcements_reach_all_roles_and_disappear_on_expiry_or_cancellation(): void
+    {
+        $this->travelTo(Carbon::parse('2026-12-07 09:00'));
+        $admin = User::factory()->create(['role' => 'administrator']);
+        $student = User::factory()->create(['role' => 'student']);
+        $url = route('school.days-off.announcements');
+        $this->get($url)->assertRedirect(route('login'));
+        $this->actingAs($admin)->post(route('attendance-settings.days-off.store'), [
+            'starts_on' => '2026-12-07', 'days' => 3, 'reason' => 'School event closure',
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        foreach ([$admin, $student, User::factory()->create(['role' => 'teacher']), User::factory()->create(['role' => 'parent'])] as $user) {
+            $this->actingAs($user)->get($url)->assertOk()->assertSee(['School event closure', '07 Dec 2026', '09 Dec 2026']);
+        }
+        $this->actingAs($admin)->get(route('attendance-settings.edit'))->assertOk()
+            ->assertSeeInOrder(['Work session times', 'data-school-day-off-announcements=', 'id="school-day-off-announcement-', 'class="page-footer"'], false);
+        $this->travelTo(Carbon::parse('2026-12-09 23:59'));
+        $this->actingAs($student)->get($url)->assertOk()->assertSee('School event closure');
+        $this->travelTo(Carbon::parse('2026-12-10 00:00'));
+        $this->get($url)->assertOk()->assertDontSee('School event closure');
+
+        $this->travelTo(Carbon::parse('2026-12-08 10:00'));
+        $closure = \App\Models\SchoolDayOff::sole();
+        $this->actingAs($admin)->patchJson(route('attendance-settings.days-off.cancel', $closure))->assertOk();
+        $this->actingAs($student)->get($url)->assertOk()->assertDontSee('School event closure');
+        $this->get($url.'?dashboard=1')->assertOk()->assertSee('No school day-off announcements right now.')
+            ->assertSee('images/excuse-calendar.webp');
     }
 
     public function test_paid_excuse_approval_preserves_scheduled_pay_and_lists_days_separately(): void

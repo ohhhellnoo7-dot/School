@@ -52,6 +52,18 @@
                             <label for="day-off-days" class="form-label">{{ __('Calendar days') }}</label>
                             <input type="number" class="form-control" id="day-off-days" name="days" value="{{ old('days', 1) }}" min="1" max="365" required>
                         </div>
+                        <div class="col-12" id="day-off-preview" aria-live="polite" hidden>
+                            <dl class="row g-2 mb-0 rounded-3 bg-body-tertiary p-2">
+                                <div class="col-sm-6">
+                                    <dt class="small text-secondary">{{ __('Last day off') }}</dt>
+                                    <dd class="mb-0 fw-semibold" id="day-off-last-date"></dd>
+                                </div>
+                                <div class="col-sm-6">
+                                    <dt class="small text-secondary">{{ __('Return date') }}</dt>
+                                    <dd class="mb-0 fw-semibold" id="day-off-return-date"></dd>
+                                </div>
+                            </dl>
+                        </div>
                         <div class="col-12">
                             <label for="day-off-reason" class="form-label">{{ __('Reason') }}</label>
                             <input type="text" class="form-control" id="day-off-reason" name="reason" value="{{ old('reason') }}" maxlength="255" required>
@@ -59,7 +71,9 @@
                     </div>
                     <button class="btn btn-primary" type="submit">{{ __('Save day off') }}</button>
                 </form>
+                <p class="small mt-3 mb-0" data-day-off-status aria-live="polite"></p>
                 @if($daysOff->isNotEmpty())
+                    <section data-saved-days-off>
                     <h3 class="h6 mt-4">{{ __('Saved days off') }}</h3>
                     <ul class="list-group list-group-flush">
                         @foreach($daysOff as $dayOff)
@@ -69,22 +83,95 @@
                                     <div class="small text-secondary">
                                         {{ $dayOff->starts_on->translatedFormat('d M Y') }}@if(!$dayOff->starts_on->isSameDay($dayOff->ends_on)) &ndash; {{ $dayOff->ends_on->translatedFormat('d M Y') }}@endif
                                     </div>
+                                    <div class="small text-secondary">{{ __('Return date') }} &middot; {{ $dayOff->ends_on->addDay()->translatedFormat('d M Y') }}</div>
                                 </div>
-                                <form method="post" action="{{ route('attendance-settings.days-off.cancel', $dayOff) }}">
+                                <form method="post" action="{{ route('attendance-settings.days-off.cancel', $dayOff) }}" data-cancel-day-off data-error="{{ __('Could not cancel the school day off. Please try again.') }}">
                                     @csrf @method('PATCH')
                                     <button class="btn btn-sm btn-outline-danger text-nowrap" type="submit">{{ __('Cancel day off') }}</button>
                                 </form>
                             </li>
                         @endforeach
                     </ul>
+                    </section>
                 @endif
             </div>
         </div>
     </div>
 </div>
-@if($errors->dayOff->any())
-    @push('scripts')
-        <script>bootstrap.Modal.getOrCreateInstance(document.getElementById('school-days-off')).show();</script>
-    @endpush
-@endif
+@push('scripts')
+<script>
+(() => {
+    const modal = document.getElementById('school-days-off');
+    const start = document.getElementById('day-off-start');
+    const days = document.getElementById('day-off-days');
+    const preview = document.getElementById('day-off-preview');
+    const lastDate = document.getElementById('day-off-last-date');
+    const returnDate = document.getElementById('day-off-return-date');
+    const format = new Intl.DateTimeFormat(document.documentElement.lang || undefined, {
+        dateStyle: 'medium', timeZone: 'UTC',
+    });
+
+    function updateDates() {
+        const firstDay = start.valueAsDate;
+        const count = days.valueAsNumber;
+        preview.hidden = !firstDay || !days.validity.valid || !Number.isInteger(count);
+        if (preview.hidden) return;
+
+        firstDay.setUTCDate(firstDay.getUTCDate() + count - 1);
+        lastDate.textContent = format.format(firstDay);
+        firstDay.setUTCDate(firstDay.getUTCDate() + 1);
+        returnDate.textContent = format.format(firstDay);
+    }
+
+    start.addEventListener('input', updateDates);
+    days.addEventListener('input', updateDates);
+    updateDates();
+
+    modal.addEventListener('submit', async event => {
+        const form = event.target;
+        if (!form.matches('[data-cancel-day-off]')) return;
+        event.preventDefault();
+        const button = form.querySelector('button[type="submit"]');
+        if (button.disabled) return;
+
+        const status = modal.querySelector('[data-day-off-status]');
+        button.disabled = true;
+        status.textContent = '';
+        try {
+            const response = await fetch(form.action, {
+                method: 'POST',
+                headers: { Accept: 'application/json' },
+                body: new FormData(form),
+            });
+            if (!response.ok || response.redirected) throw new Error('Cancellation failed');
+            const result = await response.json();
+            const list = form.closest('[data-saved-days-off]');
+            const row = form.closest('li');
+            const nextButton = (row.nextElementSibling ?? row.previousElementSibling)?.querySelector('button');
+            row.remove();
+            if (!list.querySelector('li')) list.remove();
+            (nextButton ?? start).focus();
+            status.classList.remove('text-danger');
+            status.classList.add('text-success');
+            status.textContent = result.message;
+            document.dispatchEvent(new Event('school-day-off-changed'));
+            try {
+                localStorage.setItem('school-day-off-changed', String(Date.now()));
+            } catch {
+                // The attendance report still refreshes on its regular interval.
+            }
+        } catch {
+            status.classList.remove('text-success');
+            status.classList.add('text-danger');
+            status.textContent = form.dataset.error;
+        } finally {
+            button.disabled = false;
+        }
+    });
+    @if($errors->dayOff->any())
+        bootstrap.Modal.getOrCreateInstance(modal).show();
+    @endif
+})();
+</script>
+@endpush
 @endsection

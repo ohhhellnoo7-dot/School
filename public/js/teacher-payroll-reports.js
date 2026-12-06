@@ -106,12 +106,17 @@
             }
             if (background) {
                 const changed = current.innerHTML !== updated.innerHTML;
-                const canReplace = !current.contains(document.activeElement) && !bonusDialog.open;
+                const currentGrid = current.querySelector('.attendance-record-scroll');
+                const gridFocused = currentGrid === document.activeElement;
+                const canReplace = (!current.contains(document.activeElement) || (manual && gridFocused)) && !bonusDialog.open;
                 if (changed && canReplace) {
-                    const scrollLeft = current.querySelector('.attendance-record-scroll')?.scrollLeft ?? 0;
+                    const scrollLeft = currentGrid?.scrollLeft ?? 0;
                     current.replaceWith(updated);
                     const updatedGrid = updated.querySelector('.attendance-record-scroll');
-                    if (updatedGrid) updatedGrid.scrollLeft = scrollLeft;
+                    if (updatedGrid) {
+                        if (gridFocused) updatedGrid.focus({ preventScroll: true });
+                        updatedGrid.scrollLeft = scrollLeft;
+                    }
                 }
                 if (canReplace && (manual || changed || status.dataset.refreshFailed)) status.textContent = 'Teacher reports are up to date.';
                 delete status.dataset.refreshFailed;
@@ -188,6 +193,9 @@
     });
 
     refreshButton.addEventListener('click', () => update(true, true));
+    window.addEventListener('storage', event => {
+        if (event.key === 'school-day-off-changed' && form.elements.report.value === 'attendance') update(true, true);
+    });
     payments?.addEventListener('message', event => {
         if (!document.hidden && event.data === form.elements.month.value) update(true);
     });

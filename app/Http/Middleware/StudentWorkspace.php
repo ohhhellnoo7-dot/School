@@ -45,6 +45,7 @@ class StudentWorkspace
             'timetables.index', 'timetables.data', 'classes.timetable',
             'fees.qr', 'fees.pay', 'fees.checkout', 'fees.status',
             'finance.invoice', 'finance.receipt',
+            'school.days-off.announcements',
         ], true), 403);
 
         return $next($request);

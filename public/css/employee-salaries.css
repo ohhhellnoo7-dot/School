@@ -714,7 +714,7 @@
 .attendance-record-grid .attendance-record-dates th { padding: .15rem 0; text-align: center; }
 .attendance-record-weekend { --attendance-day-background: #f8d2d4; --attendance-day-text: #8b1c27; }
 .attendance-record-holiday { --attendance-day-background: #ffe4a0; --attendance-day-text: #684600; }
-.attendance-record-day-off { --attendance-day-background: #cbb6f5; --attendance-day-text: #38166b; }
+.attendance-record-day-off { --attendance-day-background: #cdd9e5; --attendance-day-text: #243d56; }
 .attendance-record-late { --attendance-day-background: #ffeb3b; --attendance-day-text: #302700; }
 .attendance-record-grid :is(th, td):is(.attendance-record-weekend, .attendance-record-holiday, .attendance-record-day-off) {
     background: var(--attendance-day-background);

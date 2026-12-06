@@ -195,6 +195,10 @@ a.attendance-status-tile:hover, a.attendance-status-tile:focus-visible { outline
         @if($errors->any())<div class="alert alert-danger" role="alert"><strong>{{ __('Please check the following:') }}</strong><ul class="mb-0">@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
         @include('school.students.enrollment-accounts')
         @yield('content')
+        <div class="d-print-none" data-school-day-off-announcements="{{ route('school.days-off.announcements', request()->routeIs('dashboard') ? ['dashboard' => 1] : []) }}" aria-live="polite">
+            @include('school.partials.school-day-off-announcements', ['showEmpty' => request()->routeIs('dashboard')])
+        </div>
+        @yield('after-announcements')
         <footer class="page-footer"><span>© {{ now()->year }} Scholar. Made for better school days.</span><span>Greenfield Academy <i class="bi bi-heart-fill text-success ms-1"></i></span></footer>
     </main>
 </div>
@@ -210,6 +214,7 @@ a.attendance-status-tile:hover, a.attendance-status-tile:focus-visible { outline
 <script src="{{ asset('js/school-map.js') }}?v={{ filemtime(public_path('js/school-map.js')) }}" defer></script>
 @endif
 <script src="{{ asset('vendor/bootstrap/bootstrap.bundle.min.js') }}"></script>
+<script src="{{ asset('js/school-day-off-announcements.js') }}?v={{ filemtime(public_path('js/school-day-off-announcements.js')) }}" defer></script>
 
 @if(auth()->user()->role !== 'student' || request()->routeIs('students.index'))
     <script src="{{ asset('js/student-excuses.js') }}?v={{ filemtime(public_path('js/student-excuses.js')) }}" defer></script>

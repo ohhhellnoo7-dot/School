@@ -46,11 +46,21 @@ class AttendanceSessionSettingController extends Controller
         return redirect()->route('attendance-settings.edit')->with('success', __('School day off saved.'));
     }
 
-    public function cancelDayOff(SchoolDayOff $dayOff)
+    public function cancelDayOff(Request $request, SchoolDayOff $dayOff)
     {
         SchoolDayOff::active()->whereKey($dayOff->id)->update(['cancelled_at' => now()]);
 
+        if ($request->expectsJson()) {
+            return response()->json(['message' => __('School day off cancelled.')]);
+        }
+
         return redirect()->route('attendance-settings.edit')->with('success', __('School day off cancelled.'));
+    }
+
+    public function dayOffAnnouncements(Request $request)
+    {
+        return response()->view('school.partials.school-day-off-announcements', ['showEmpty' => $request->boolean('dashboard')])
+            ->header('Cache-Control', 'private, no-store');
     }
 
     public function update(Request $request)

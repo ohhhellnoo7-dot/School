@@ -90,10 +90,6 @@
         </div>
     </div>
 @endif
-<div class="dashboard-sync d-flex flex-wrap align-items-center justify-content-end gap-2 mt-3">
-    <span id="dashboard-sync-status" class="small text-secondary" role="status" aria-live="polite">Live data &middot; refreshes every 30 seconds</span>
-    <button type="button" id="dashboard-refresh" class="btn btn-outline-secondary"><i class="bi bi-arrow-clockwise me-1"></i>Refresh</button>
-</div>
 @php($dashboardInitial = ['charts' => $charts, 'showRevenue' => auth()->user()->role === 'administrator'])
 <script type="application/json" id="dashboard-initial-data">@json($dashboardInitial)</script>
 @if(auth()->user()->role === 'teacher')
@@ -108,6 +104,12 @@
         <div data-announcement-content data-loading="{{ __('Loading…') }}" data-error="{{ __('Could not load the announcement form. Try again.') }}"></div>
     </dialog>
 @endif
+@endsection
+@section('after-announcements')
+<div class="dashboard-sync d-flex flex-wrap align-items-center justify-content-end gap-2 mt-3">
+    <span id="dashboard-sync-status" class="small text-secondary" role="status" aria-live="polite">Live data &middot; refreshes every 30 seconds</span>
+    <button type="button" id="dashboard-refresh" class="btn btn-outline-secondary"><i class="bi bi-arrow-clockwise me-1"></i>Refresh</button>
+</div>
 @endsection
 @push('scripts')
 <script src="{{ asset('vendor/chart/chart.umd.min.js') }}" defer></script>
