@@ -1,28 +1,45 @@
 @php
-    $announcedDaysOff = \App\Models\SchoolDayOff::active()
-        ->where('ends_on', '>=', today()->toDateString())->orderBy('starts_on')->orderBy('id')->get();
+    $announcedDaysOff = \App\Models\SchoolDayOff::announced()
+        ->with('creator:id,name,role,gender,profile_photo_path')->orderBy('starts_on')->orderBy('id')->get();
 @endphp
 @if($showEmpty || $announcedDaysOff->isNotEmpty())
-    <section class="panel mt-3 p-3 p-md-4" aria-labelledby="school-announcement-heading">
-        <header class="d-flex align-items-center gap-3">
-            <img src="{{ asset('images/excuse-calendar.webp') }}" alt="" width="72" height="72" decoding="async">
-            <div>
-                <h2 class="h4 mb-1" id="school-announcement-heading">{{ __('Announcements') }}</h2>
-                @if($announcedDaysOff->isEmpty())
-                    <p class="text-secondary mb-0">{{ __('No school day-off announcements right now.') }}</p>
-                @endif
+    <section class="school-announcement-panel" aria-labelledby="school-announcement-heading">
+        <header class="school-announcement-header">
+            <div class="school-announcement-calendar" aria-hidden="true">
+                <i class="bi bi-calendar3"></i>
+                <i class="bi bi-mortarboard-fill"></i>
             </div>
+            <h2 id="school-announcement-heading">{{ __('School Announcement') }}</h2>
         </header>
+        @if($announcedDaysOff->isEmpty())
+            <p class="school-announcement-empty">{{ __('No school day-off announcements right now.') }}</p>
+        @endif
         @foreach($announcedDaysOff as $closure)
-            <article class="alert alert-info mt-3 mb-0" aria-labelledby="school-day-off-announcement-{{ $closure->id }}">
-            <h2 class="h6 mb-1" id="school-day-off-announcement-{{ $closure->id }}">{{ __('School day off') }}</h2>
-            <div>
-                <time datetime="{{ $closure->starts_on->toDateString() }}">{{ $closure->starts_on->translatedFormat('d M Y') }}</time>
-                @unless($closure->starts_on->isSameDay($closure->ends_on))
-                    &ndash; <time datetime="{{ $closure->ends_on->toDateString() }}">{{ $closure->ends_on->translatedFormat('d M Y') }}</time>
-                @endunless
-            </div>
-            <p class="mb-0 text-break">{{ $closure->reason }}</p>
+            <article class="school-announcement-item" aria-labelledby="school-day-off-announcement-{{ $closure->id }}">
+                <div class="school-announcement-symbol" aria-hidden="true"><i class="bi bi-megaphone-fill"></i></div>
+                <div class="school-announcement-content">
+                    <div class="school-announcement-line">
+                        <h3 id="school-day-off-announcement-{{ $closure->id }}">{{ __('School day off') }}</h3>
+                        <div class="school-announcement-detail">
+                            <i class="bi bi-calendar-event" aria-hidden="true"></i>
+                            <span>
+                                <time datetime="{{ $closure->starts_on->toDateString() }}">{{ $closure->starts_on->translatedFormat('d M Y') }}</time>
+                                @unless($closure->starts_on->isSameDay($closure->ends_on))
+                                    &ndash; <time datetime="{{ $closure->ends_on->toDateString() }}">{{ $closure->ends_on->translatedFormat('d M Y') }}</time>
+                                @endunless
+                            </span>
+                        </div>
+                    </div>
+                    <div class="school-announcement-line school-announcement-byline">
+                        <p class="school-announcement-reason">{{ $closure->reason }}</p>
+                        @if($closure->creator)
+                            <div class="school-announcement-author">
+                                <img src="{{ $closure->creator->profile_photo_url }}" alt="" width="24" height="24" loading="lazy" decoding="async">
+                                <span>{{ $closure->creator->name }}</span>
+                            </div>
+                        @endif
+                    </div>
+                </div>
             </article>
         @endforeach
     </section>

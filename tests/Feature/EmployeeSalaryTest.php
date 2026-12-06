@@ -220,7 +220,8 @@ class EmployeeSalaryTest extends TestCase
     public function test_school_day_off_announcements_reach_all_roles_and_disappear_on_expiry_or_cancellation(): void
     {
         $this->travelTo(Carbon::parse('2026-12-07 09:00'));
-        $admin = User::factory()->create(['role' => 'administrator']);
+        $admin = User::factory()->create(['role' => 'administrator', 'name' => 'School Admin', 'profile_photo_path' => 'profiles/school-admin.png']);
+        \Illuminate\Support\Facades\Storage::fake('local')->put($admin->profile_photo_path, file_get_contents(public_path('images/excuse-calendar.webp')));
         $student = User::factory()->create(['role' => 'student']);
         $url = route('school.days-off.announcements');
         $this->get($url)->assertRedirect(route('login'));
@@ -229,21 +230,24 @@ class EmployeeSalaryTest extends TestCase
         ])->assertRedirect()->assertSessionHasNoErrors();
 
         foreach ([$admin, $student, User::factory()->create(['role' => 'teacher']), User::factory()->create(['role' => 'parent'])] as $user) {
-            $this->actingAs($user)->get($url)->assertOk()->assertSee(['School event closure', '07 Dec 2026', '09 Dec 2026']);
+            $this->actingAs($user)->get($url)->assertOk()
+                ->assertSee(['School Announcement', 'School event closure', '07 Dec 2026', '09 Dec 2026', 'School Admin', route('users.photo', $admin)]);
         }
+        $this->actingAs($student)->get(route('users.photo', $admin))->assertOk();
         $this->actingAs($admin)->get(route('attendance-settings.edit'))->assertOk()
             ->assertSeeInOrder(['Work session times', 'data-school-day-off-announcements=', 'id="school-day-off-announcement-', 'class="page-footer"'], false);
         $this->travelTo(Carbon::parse('2026-12-09 23:59'));
         $this->actingAs($student)->get($url)->assertOk()->assertSee('School event closure');
         $this->travelTo(Carbon::parse('2026-12-10 00:00'));
         $this->get($url)->assertOk()->assertDontSee('School event closure');
+        $this->get(route('users.photo', $admin))->assertForbidden();
 
         $this->travelTo(Carbon::parse('2026-12-08 10:00'));
         $closure = \App\Models\SchoolDayOff::sole();
         $this->actingAs($admin)->patchJson(route('attendance-settings.days-off.cancel', $closure))->assertOk();
         $this->actingAs($student)->get($url)->assertOk()->assertDontSee('School event closure');
         $this->get($url.'?dashboard=1')->assertOk()->assertSee('No school day-off announcements right now.')
-            ->assertSee('images/excuse-calendar.webp');
+            ->assertSee('school-announcement-calendar');
     }
 
     public function test_paid_excuse_approval_preserves_scheduled_pay_and_lists_days_separately(): void

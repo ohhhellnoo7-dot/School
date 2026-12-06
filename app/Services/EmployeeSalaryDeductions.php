@@ -6,6 +6,7 @@ use App\Models\EmployeeSalaryPayment;
 use App\Models\EmployeeSalaryProfile;
 use App\Models\TeacherAttendance;
 use App\Models\User;
+use App\Support\AttendanceSession;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 
@@ -104,7 +105,7 @@ class EmployeeSalaryDeductions
             && ! $paidDates->has($scan->date->toDateString())
             && $weekdaySalary->missedCheckout($scan)
             && ! $manual->get($scan->date->toDateString(), collect())->contains(
-                fn ($mark) => in_array($mark->session, [$scan->session, 'All'], true),
+                fn ($mark) => in_array($mark->session, [$scan->session, AttendanceSession::baseScanName($scan->session), 'All'], true),
             ))->map(fn ($scan) => [
                 'date' => $scan->date->toDateString(), 'statuses' => [$scan->session => 'forgot scan'],
                 'absence_cents' => 0, 'late_cents' => 0, 'excused_cents' => 0,
@@ -122,7 +123,7 @@ class EmployeeSalaryDeductions
 
     public function slipCounts(Collection $daily, Collection $scans, Collection $overrides, EmployeeSalaryProfile|EmployeeSalaryPayment|null $settings): Collection
     {
-        $assigned = ['Morning', 'Afternoon', 'Evening'];
+        $assigned = ['Morning', 'Afternoon', ...AttendanceSession::scanNames('Evening')];
         if ($settings && $settings->day_sessions + $settings->evening_sessions > 0) {
             $assigned = match ($settings->day_sessions) {
                 2 => ['Morning', 'Afternoon'],
@@ -130,7 +131,7 @@ class EmployeeSalaryDeductions
                 default => [],
             };
             if ($settings->evening_sessions) {
-                $assigned[] = 'Evening';
+                $assigned = [...$assigned, ...AttendanceSession::scanNames('Evening')];
             }
         }
 
@@ -208,9 +209,14 @@ class EmployeeSalaryDeductions
             $record = $daily->first(fn ($r) => $r->date->toDateString() === $date);
             $marks = $overrides->filter(fn ($r) => $r->date->toDateString() === $date)->keyBy('session');
             $sessionRecords = $scans->filter(fn ($r) => $r->date->toDateString() === $date)->keyBy('session');
-            return collect(['Morning', 'Afternoon', 'Evening'])->mapWithKeys(fn ($s) => [
+            $evenings = $sessionRecords->whereIn('session', ['Evening 1', 'Evening 2'])->keys()->all() ?: ['Evening'];
+
+            return collect(['Morning', 'Afternoon', ...$evenings])->mapWithKeys(fn ($s) => [
                 $s => $record?->isPaidExcuse() ? 'paid_excuse'
-                    : ($marks->get($s)?->status ?? $marks->get('All')?->status ?? $record?->status ?? $sessionRecords->get($s)?->status),
+                    : ($marks->get($s)?->status ?? $marks->get(AttendanceSession::baseScanName($s))?->status
+                        ?? $marks->get('All')?->status
+                        ?? (str_starts_with($s, 'Evening ') && $record?->recorded_by === $record?->teacher_id ? null : $record?->status)
+                        ?? $sessionRecords->get($s)?->status),
             ]);
         });
     }
@@ -258,14 +264,24 @@ class EmployeeSalaryDeductions
             foreach (['Morning', 'Afternoon', 'Evening'] as $session) {
                 if ($session === 'Evening' && ! $profile->evening_sessions) continue;
                 if ($session !== 'Evening' && ! $profile->day_sessions) continue;
+                $split = $sessions->whereIn('session', ['Evening 1', 'Evening 2']);
+                if ($session === 'Evening' && $split->isNotEmpty() && !$custom->has('Evening') && !$custom->has('All')
+                    && ($day === null || $day->recorded_by === $profile->teacher_id)) {
+                    foreach ($split as $name => $record) {
+                        $statuses[$name] = $record->status;
+                    }
+                    continue;
+                }
+                $scan = $session === 'Evening' ? AttendanceSession::eveningScan($sessions) : $sessions->get($session);
                 $statuses[$session] = $custom->get($session)?->status ?? $custom->get('All')?->status
-                    ?? $day?->status ?? $sessions->get($session)?->status;
+                    ?? $day?->status ?? $scan?->status;
             }
             $absent = $profile->day_sessions === 2 ? count(array_filter([
                 $statuses['Morning'] ?? null, $statuses['Afternoon'] ?? null,
             ], fn ($status) => $status === 'absent')) : 0;
             $absence = $absent === 2 ? $rates['absence_two'] : ($absent === 1 ? $rates['absence_one'] : 0);
-            if ($singleSession !== null && ($statuses[$singleSession] ?? null) === 'absent') {
+            if ($singleSession !== null && collect(AttendanceSession::scanNames($singleSession))
+                ->contains(fn ($name) => ($statuses[$name] ?? null) === 'absent')) {
                 $absence = $rates['absence_single_session'];
             }
             $late = in_array('late', $statuses, true) ? $rates['late'] : 0;
@@ -332,7 +348,9 @@ class EmployeeSalaryDeductions
                 'Evening' => [config('classrooms.sessions.Evening.starts_at'), '24:00'],
             ]);
         } else {
-            $windows = $windows->map(fn ($window) => [$window['start']->format('H:i'), $window['end']->format('H:i')]);
+            $windows = $windows->map(fn ($window) => [
+                ($window['work_start'] ?? $window['start'])->format('H:i'), ($window['work_end'] ?? $window['end'])->format('H:i'),
+            ]);
         }
 
         $statuses = [];
@@ -349,7 +367,7 @@ class EmployeeSalaryDeductions
             }
             $sessionEnd = $sessionPeriods->where('unavailable', false)->max('end_time');
             $missingStatus = $inferAbsence && $date.' '.$sessionEnd <= now()->format('Y-m-d H:i') ? 'absent' : null;
-            $status = $day?->isPaidExcuse() ? 'paid_excuse' : ($overrides->get($session)?->status ?? $overrides->get('Weekend')?->status ?? $overrides->get('All')?->status
+            $status = $day?->isPaidExcuse() ? 'paid_excuse' : ($overrides->get($session)?->status ?? $overrides->get(AttendanceSession::baseScanName($session))?->status ?? $overrides->get('Weekend')?->status ?? $overrides->get('All')?->status
                 ?? ($day?->recorded_by !== $teacher->id ? $day?->status : null)
                 ?? $scans->get($session)?->status ?? $scans->get('Weekend')?->status ?? $missingStatus);
             $statuses[$session] = $status;

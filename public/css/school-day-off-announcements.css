@@ -1,0 +1,146 @@
+.school-announcement-panel {
+    --announcement-ink: var(--ink, var(--text-primary));
+    --announcement-muted: var(--muted, var(--text-secondary));
+    --announcement-surface: var(--card-bg, var(--surface));
+    --announcement-accent: var(--primary);
+    --announcement-rule: color-mix(in srgb, var(--announcement-accent) 50%, var(--announcement-surface));
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    margin-top: 1rem;
+    padding: clamp(.65rem, 1.2vw, 1.15rem);
+    border: 1px solid var(--border, var(--border-color));
+    border-radius: var(--card-radius, 1.5rem);
+    background: var(--announcement-surface);
+    color: var(--announcement-ink);
+    box-shadow: 0 9px 22px var(--shadow-color, #0002);
+}
+
+.school-announcement-panel::before,
+.school-announcement-panel::after {
+    position: absolute;
+    z-index: -1;
+    right: -3%;
+    content: "";
+    pointer-events: none;
+    border-radius: 50%;
+}
+
+.school-announcement-panel::before {
+    top: -3.1rem;
+    width: 38%;
+    height: 7rem;
+    transform: rotate(5deg);
+    background: linear-gradient(110deg, transparent, color-mix(in srgb, var(--accent) 24%, transparent));
+}
+
+.school-announcement-panel::after {
+    top: -4.4rem;
+    width: 25%;
+    height: 7.6rem;
+    transform: rotate(-12deg);
+    background: linear-gradient(115deg, transparent 25%, color-mix(in srgb, var(--announcement-accent) 32%, transparent) 80%);
+}
+
+.school-announcement-header,
+.school-announcement-item {
+    display: flex;
+    align-items: center;
+    gap: clamp(.65rem, 1vw, 1rem);
+}
+
+.school-announcement-header {
+    padding: .05rem .3rem;
+}
+
+.school-announcement-header h2,
+.school-announcement-content h3 {
+    margin: 0;
+    color: var(--announcement-ink);
+    font-weight: 750;
+    line-height: 1.15;
+}
+
+.school-announcement-header h2 {
+    padding-block: .2rem;
+    padding-inline-start: clamp(.65rem, 1vw, 1rem);
+    border-inline-start: 3px solid var(--announcement-rule);
+    font-size: clamp(1.2rem, 1.7vw, 1.8rem);
+}
+
+.school-announcement-calendar {
+    position: relative;
+    display: grid;
+    flex: 0 0 auto;
+    place-items: center;
+    width: clamp(2.1rem, 3.6vw, 3.4rem);
+    height: clamp(2.1rem, 3.6vw, 3.4rem);
+    color: var(--announcement-accent);
+    font-size: clamp(1.7rem, 3vw, 2.75rem);
+    line-height: 1;
+    filter: drop-shadow(0 2px 2px color-mix(in srgb, var(--announcement-accent) 25%, transparent));
+}
+
+.school-announcement-calendar .bi-mortarboard-fill {
+    position: absolute;
+    inset-inline-end: 0;
+    bottom: 3%;
+    color: color-mix(in srgb, var(--announcement-accent) 75%, var(--announcement-ink));
+    font-size: .57em;
+    -webkit-text-stroke: .025em var(--announcement-surface);
+}
+
+.school-announcement-item {
+    margin-top: .65rem;
+    padding: .65rem .8rem;
+    border-radius: clamp(.9rem, 1.4vw, 1.5rem);
+    background: linear-gradient(110deg, var(--surface-tint), color-mix(in srgb, var(--accent) 15%, var(--announcement-surface)));
+}
+
+.school-announcement-symbol {
+    display: grid;
+    flex: 0 0 auto;
+    place-items: center;
+    width: clamp(2.1rem, 3.6vw, 3.25rem);
+    aspect-ratio: 1;
+    border-radius: 27%;
+    background: radial-gradient(ellipse at 45% 35%, var(--announcement-surface) 8%, var(--surface-tint) 66%, var(--announcement-rule));
+    box-shadow: 0 3px 8px color-mix(in srgb, var(--announcement-accent) 18%, transparent);
+    color: var(--announcement-accent);
+    font-size: clamp(1.1rem, 1.8vw, 1.65rem);
+    text-shadow: 0 2px 2px color-mix(in srgb, var(--announcement-accent) 25%, transparent);
+}
+
+.school-announcement-content {
+    min-width: 0;
+    padding-inline-start: clamp(.65rem, 1vw, 1rem);
+    border-inline-start: 3px solid var(--announcement-rule);
+}
+
+.school-announcement-content h3 { font-size: clamp(1.05rem, 1.45vw, 1.4rem); }
+.school-announcement-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .2rem .9rem;
+}
+.school-announcement-byline { margin-top: .25rem; }
+.school-announcement-detail,
+.school-announcement-author {
+    display: flex;
+    align-items: center;
+    gap: .55rem;
+    color: var(--announcement-muted);
+}
+
+.school-announcement-detail { font-weight: 600; }
+.school-announcement-reason { margin: 0; overflow-wrap: anywhere; }
+.school-announcement-author { font-weight: 600; overflow-wrap: anywhere; }
+.school-announcement-author img {
+    flex: 0 0 auto;
+    border-radius: 50%;
+    object-fit: cover;
+}
+
+.school-announcement-empty { margin: .8rem .7rem 0; color: var(--announcement-muted); }
+

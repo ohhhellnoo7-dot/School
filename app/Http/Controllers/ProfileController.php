@@ -67,6 +67,7 @@ class ProfileController extends Controller
         $viewer = $request->user();
         $students = \App\Models\Student::visibleTo($viewer);
         $visible = $viewer->id === $user->id || $viewer->role === 'administrator'
+            || ($user->role === 'administrator' && \App\Models\SchoolDayOff::announced()->where('created_by', $user->id)->exists())
             || (in_array($viewer->role, \App\Models\User::STAFF_ROLES, true) && $viewer->children()->where('user_id', $user->id)->exists())
             || (clone $students)->where(fn ($q) => $q->where('user_id', $user->id)->orWhere('parent_id', $user->id))->exists()
             || ($user->role === 'teacher' && (

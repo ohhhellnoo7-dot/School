@@ -81,7 +81,9 @@ class EmployeeAttendanceBonus
                     $status = $overrides->get($date)?->get($session)?->status
                         ?? $overrides->get($date)?->get('All')?->status
                         ?? $manualStatus
-                        ?? $scans->get($date)?->get($session)?->status;
+                        ?? ($session === 'Evening'
+                            ? \App\Support\AttendanceSession::eveningScan($scans->get($date, collect()))?->status
+                            : $scans->get($date)?->get($session)?->status);
                     if (in_array($status, ['absent', 'excused'], true)) {
                         $qualifies = false;
                         break 2;

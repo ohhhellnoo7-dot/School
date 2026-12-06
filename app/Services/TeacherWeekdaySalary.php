@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\{EmployeeSalaryAttendance, EmployeeSalaryProfile, Schedule, TeacherAttendance, TeacherSessionAttendance, User};
+use App\Support\AttendanceSession;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -59,6 +60,11 @@ class TeacherWeekdaySalary
                 }
                 $scan = $scanned->get($session);
                 $status = $manual->get($session)?->status ?? $manual->get('All')?->status ?? $confirmedDay?->status;
+                $split = $scanned->whereIn('session', ['Evening 1', 'Evening 2']);
+                if ($session === 'Evening' && $status === null && $split->isNotEmpty()) {
+                    $minutes += $this->paidSplitMinutes($split, $duration, requireCheckout: true);
+                    continue;
+                }
                 if ($date >= EmployeeSalaryDeductions::FORGOT_SCAN_START && $duration > 0
                     && $this->missedCheckout($scan) && $scan->status === 'late'
                     && $scan->scheduled_start && ! $manual->has($session) && ! $manual->has('All')) {
@@ -85,6 +91,16 @@ class TeacherWeekdaySalary
             && now()->gt($scan->scheduled_end ?? $scan->date->copy()->endOfDay());
     }
 
+    private function paidSplitMinutes(Collection $marks, int $maximum, bool $requireCheckout = false): int
+    {
+        $minutes = $marks->filter(fn ($mark) => in_array($mark->status, ['present', 'late'], true)
+            && (!$requireCheckout || !$mark->scanned_at || $mark->recordedEnd()))
+            ->sum(fn ($mark) => $mark->scheduled_start && $mark->scheduled_end
+                ? max(0, (int) $mark->scheduled_start->diffInMinutes($mark->scheduled_end, false)) : 60);
+
+        return min($maximum, $minutes);
+    }
+
     public function verifiedEveningMinutes(EmployeeSalaryProfile $profile, Carbon $month, Carbon $through, Collection $scans, Collection $overrides, Collection $daily): array
     {
         if (! $profile->evening_sessions) return [];
@@ -93,7 +109,7 @@ class TeacherWeekdaySalary
 
         $through = $through->copy()->min(today());
         $marks = $scans->concat($overrides)->concat($daily->filter->isPaidExcuse())->filter(
-            fn ($mark) => ($mark instanceof TeacherAttendance || in_array($mark->session, ['Evening', 'All'], true))
+            fn ($mark) => ($mark instanceof TeacherAttendance || in_array($mark->session, [...AttendanceSession::scanNames('Evening'), 'All'], true))
             && $mark->date->isWeekday() && $mark->date->isSameMonth($month)
             && $mark->date->gte($profile->service_started_on) && $mark->date->lte($through));
         $attendance = app(TeachingAttendance::class);
@@ -109,10 +125,12 @@ class TeacherWeekdaySalary
         foreach ($byDate->keys()->merge($paidDates)->unique() as $date) {
             $dayMarks = $byDate->get($date, collect());
             $manual = $dayMarks->filter(fn ($mark) => $mark instanceof EmployeeSalaryAttendance)->keyBy('session');
+            $split = $dayMarks->whereIn('session', ['Evening 1', 'Evening 2'])->keyBy('session');
+            $paidDayOff = $paidDates->contains($date);
             $status = $manual->get('Evening')?->status ?? $manual->get('All')?->status
                 ?? $dayMarks->first(fn ($mark) => $mark instanceof TeacherSessionAttendance && $mark->scanned_at)?->status;
             $paidExcuse = $dayMarks->contains(fn ($mark) => $mark instanceof TeacherAttendance);
-            if (!$paidDates->contains($date)
+            if (!$paidDayOff
                 && ((!$paidExcuse && !in_array($status, ['present', 'late'], true)) || $holidays->holiday($date))) continue;
 
             $day = \Illuminate\Support\Carbon::parse($date);
@@ -120,6 +138,12 @@ class TeacherWeekdaySalary
             $periods = collect($attendance->assignedSessionPrograms($teacher, $day))
                 ->filter(fn ($assignment) => $assignment['session'] === 'Evening'
                     && $assignment['attendanceStartsOn'] && $assignment['attendanceStartsOn'] <= $date)
+                ->filter(function ($assignment) use ($split, $manual, $paidDayOff, $paidExcuse) {
+                    if ($split->isEmpty() || $manual->isNotEmpty() || $paidDayOff || $paidExcuse) return true;
+                    $scan = $split->get('Evening '.substr($assignment['slot'], -1));
+
+                    return $scan?->scanned_at && in_array($scan->status, ['present', 'late'], true);
+                })
                 ->pluck('classLessons')->flatten(1)->reject(fn ($lesson) => $ownLessons->contains(fn ($own) =>
                     TeacherManagementService::overlaps($own->starts_at, $own->ends_at, $lesson->starts_at, $lesson->ends_at)));
             $minutes = TeacherManagementService::workingMinutes($periods->map(fn ($lesson) => [
@@ -208,6 +232,14 @@ class TeacherWeekdaySalary
             foreach ($minutesBySession as $session => $minutes) {
                 $status = $custom->get($session)?->status ?? $custom->get('All')?->status
                     ?? $day?->status ?? $sessions->get($session)?->status;
+                $split = $sessions->whereIn('session', ['Evening 1', 'Evening 2']);
+                if ($session === 'Evening' && $split->isNotEmpty() && !$paidDayOff && !$day?->isPaidExcuse()
+                    && !($holiday && $settings->paid_holidays) && !$custom->has('Evening') && !$custom->has('All')
+                    && ($day === null || (int) $day->recorded_by === $profile->teacher_id)) {
+                    $paidMinutes += $this->paidSplitMinutes($split, $minutes);
+                    if ($minutes > 0 && $split->contains('status', 'late')) $lateDates[$key] = true;
+                    continue;
+                }
                 if ($paidDayOff || $day?->isPaidExcuse() || in_array($status, ['present', 'late'], true)
                     || ($holiday && $settings->paid_holidays)
                     || ($status === 'excused' && $settings->paid_leave)) {

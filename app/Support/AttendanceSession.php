@@ -15,6 +15,26 @@ class AttendanceSession
 {
     public const OPTIONS = ['Morning', 'Afternoon', 'Evening'];
 
+    public static function scanNames(string $session): array
+    {
+        return $session === 'Evening' ? ['Evening', 'Evening 1', 'Evening 2'] : [$session];
+    }
+
+    public static function baseScanName(string $session): string
+    {
+        return in_array($session, ['Evening 1', 'Evening 2'], true) ? 'Evening' : $session;
+    }
+
+    public static function eveningScan(Collection $records)
+    {
+        $records = $records->whereIn('session', self::scanNames('Evening'));
+        foreach (['absent', 'late', 'excused', 'present'] as $status) {
+            if ($record = $records->firstWhere('status', $status)) return $record;
+        }
+
+        return null;
+    }
+
     public static function selected(Request $request, string $key = 'session'): ?string
     {
         return $request->validate([$key => ['nullable', Rule::in(self::OPTIONS)]])[$key] ?? null;

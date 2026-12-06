@@ -12,10 +12,21 @@ use Illuminate\Validation\ValidationException;
 
 class AttendanceSessionSettingController extends Controller
 {
-    public function edit()
+    public function edit(Request $request)
     {
+        $schedule = $request->validate(['schedule' => 'nullable|in:weekday,weekend'])['schedule'] ?? 'weekday';
+        $saved = AttendanceSessionSetting::all()->keyBy('session');
         return view('school.attendance.session-settings', [
-            'settings' => AttendanceSessionSetting::all()->keyBy('session'),
+            'schedule' => $schedule,
+            'sessions' => AttendanceSessionSetting::workSessions($schedule),
+            'settings' => collect(AttendanceSessionSetting::workSessions($schedule))->mapWithKeys(fn ($session) => [
+                $session => $saved->get(AttendanceSessionSetting::settingKey($schedule, $session))
+                    ?? ($schedule === 'weekday' && $session === 'Evening 1' && $saved->has('Evening')
+                        ? (clone $saved->get('Evening'))->fill([
+                            'ends_at' => substr((string) $saved->get('Evening')->ends_at, 0, 5) <= config('classrooms.chinese_evening_periods.2.starts_at')
+                                ? $saved->get('Evening')->ends_at : null,
+                        ]) : null),
+            ]),
             'daysOff' => SchoolDayOff::active()->orderByDesc('starts_on')->get(),
         ]);
     }
@@ -65,8 +76,11 @@ class AttendanceSessionSettingController extends Controller
 
     public function update(Request $request)
     {
-        $rules = ['sessions' => 'required|array:Morning,Afternoon,Evening'];
-        foreach (AttendanceSession::OPTIONS as $session) {
+        $schedule = $request->validate(['schedule' => 'nullable|in:weekday,weekend'])['schedule'] ?? 'weekday';
+        $sessions = !$request->filled('schedule') && $request->has('sessions.Evening')
+            ? AttendanceSession::OPTIONS : AttendanceSessionSetting::workSessions($schedule);
+        $rules = ['sessions' => 'required|array:'.implode(',', $sessions)];
+        foreach ($sessions as $session) {
             $rules["sessions.$session"] = 'required|array:starts_at,ends_at,grace_minutes';
             $rules["sessions.$session.starts_at"] = 'nullable|date_format:H:i';
             $rules["sessions.$session.ends_at"] = 'nullable|date_format:H:i';
@@ -76,11 +90,19 @@ class AttendanceSessionSettingController extends Controller
             $rules["sessions.$session.grace_minutes"] = 'required|integer|between:0,120';
         }
         $data = $request->validate($rules);
-        DB::transaction(function () use ($data) {
-            foreach (AttendanceSession::OPTIONS as $session) {
-                AttendanceSessionSetting::updateOrCreate(['session' => $session], $data['sessions'][$session]);
+        $firstEnd = $data['sessions']['Evening 1']['ends_at'] ?? null;
+        $secondStart = $data['sessions']['Evening 2']['starts_at'] ?? null;
+        if ($firstEnd && $secondStart && $firstEnd > $secondStart) {
+            throw ValidationException::withMessages(['sessions.Evening 2.starts_at' => __('Evening 2 must start at or after Evening 1 finishes.')]);
+        }
+        DB::transaction(function () use ($data, $sessions, $schedule) {
+            foreach ($sessions as $session) {
+                AttendanceSessionSetting::updateOrCreate([
+                    'session' => AttendanceSessionSetting::settingKey($schedule, $session),
+                ], $data['sessions'][$session]);
             }
         });
-        return redirect()->route('attendance-settings.edit')->with('success', 'Session start times saved. New scans will use these settings.');
+        return redirect()->route('attendance-settings.edit', $schedule === 'weekend' ? ['schedule' => $schedule] : [])
+            ->with('success', 'Session start times saved. New scans will use these settings.');
     }
 }

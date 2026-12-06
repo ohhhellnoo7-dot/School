@@ -8,6 +8,7 @@
     <link href="{{ asset('vendor/bootstrap/bootstrap.min.css') }}" rel="stylesheet">
     <link href="{{ asset('vendor/bootstrap-icons/bootstrap-icons.min.css') }}" rel="stylesheet">
     <link href="{{ asset('css/school.css') }}?v={{ filemtime(public_path('css/school.css')) }}" rel="stylesheet">
+    <link href="{{ asset('css/school-day-off-announcements.css') }}?v={{ filemtime(public_path('css/school-day-off-announcements.css')) }}" rel="stylesheet">
     @include('school.partials.school-fonts')
     <link href="{{ asset('css/dashboard-breakdowns.css') }}?v={{ filemtime(public_path('css/dashboard-breakdowns.css')) }}" rel="stylesheet">
 @include('school.partials.theme-head')

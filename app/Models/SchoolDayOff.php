@@ -13,6 +13,11 @@ class SchoolDayOff extends Model
     protected $guarded = [];
     protected $casts = ['starts_on' => 'immutable_date', 'ends_on' => 'immutable_date', 'cancelled_at' => 'datetime'];
 
+    public function creator()
+    {
+        return $this->belongsTo(User::class, 'created_by');
+    }
+
     protected function startsOn(): Attribute
     {
         return Attribute::set(fn ($date) => CarbonImmutable::parse($date)->toDateString());
@@ -26,5 +31,10 @@ class SchoolDayOff extends Model
     public function scopeActive(Builder $query): Builder
     {
         return $query->whereNull('cancelled_at');
+    }
+
+    public function scopeAnnounced(Builder $query): Builder
+    {
+        return $query->active()->where('ends_on', '>=', today()->toDateString());
     }
 }

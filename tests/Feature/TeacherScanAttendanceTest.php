@@ -385,6 +385,54 @@ class TeacherScanAttendanceTest extends TestCase
         $this->getJson($url)->assertJsonPath('label', 'Work finished')->assertJsonPath('finished', true);
     }
 
+    public function test_weekday_evening_slots_and_weekend_cutoffs_are_configured_separately(): void
+    {
+        $this->travelTo(now()->setDate(2026, 11, 11)->setTime(17, 35));
+        $admin = User::factory()->create(['role' => 'administrator']);
+        $teacher = User::factory()->create(['role' => 'teacher', 'program' => 'Chinese']);
+        $evening = SchoolClass::create(['name' => 'Grade 3', 'section' => 'A', 'program' => 'Chinese', 'session' => 'Evening']);
+        $morning = SchoolClass::create(['name' => 'Grade 4', 'section' => 'A', 'program' => 'Khmer', 'session' => 'Morning']);
+        foreach ([['17:30', '18:30'], ['18:30', '19:30']] as [$start, $end]) {
+            Schedule::withoutEvents(fn () => Schedule::create([
+                'teacher_id' => $teacher->id, 'school_class_id' => $evening->id, 'day' => 'Wednesday',
+                'starts_at' => $start, 'ends_at' => $end, 'room' => 'E01',
+            ]));
+        }
+        Schedule::withoutEvents(fn () => Schedule::create([
+            'teacher_id' => $teacher->id, 'school_class_id' => $morning->id,
+            'day' => 'Saturday', 'starts_at' => '07:00', 'ends_at' => '11:00', 'room' => 'A01',
+        ]));
+        $this->actingAs($admin)->get(route('attendance-settings.edit'))->assertOk()
+            ->assertSee(['Weekday', 'Weekend', 'Evening 1', 'Evening 2']);
+        $save = function (string $schedule, array $times) {
+            $sessions = [];
+            foreach (\App\Models\AttendanceSessionSetting::workSessions($schedule) as $session) {
+                [$start, $end, $grace] = $times[$session] ?? [null, null, 10];
+                $sessions[$session] = ['starts_at' => $start, 'ends_at' => $end, 'grace_minutes' => $grace];
+            }
+            $this->put(route('attendance-settings.update'), compact('schedule', 'sessions'))
+                ->assertRedirect()->assertSessionHasNoErrors();
+        };
+        $save('weekday', ['Morning' => ['06:40', '11:00', 10], 'Evening 1' => ['17:30', '18:30', 10], 'Evening 2' => ['18:30', '19:30', 0]]);
+        $save('weekend', ['Morning' => ['07:30', '11:15', 5]]);
+        $service = app(TeacherScanAttendance::class);
+        $this->assertSame('Evening 1', $service->scan($teacher)['session']);
+        $this->travelTo(now()->setTime(18, 30));
+        $this->assertSame('check_out', $service->scanState($teacher)['action']);
+        $this->assertSame('Evening 1', $service->checkout($teacher, [])['session']);
+        $this->travelTo(now()->addMinute());
+        $scan = $service->scan($teacher);
+        $this->assertSame('Evening 2', $scan['session']);
+        $this->assertSame('late', $scan['status']);
+        $this->travelTo(now()->setDate(2026, 11, 14)->setTime(7, 36));
+        $scan = $service->scan($teacher);
+        $this->assertSame('Morning', $scan['session']);
+        $this->assertSame('late', $scan['status']);
+        $this->assertSame('07:30', \Carbon\Carbon::parse($scan['scheduled_start'])->format('H:i'));
+        $this->get(route('teacher-attendance.monthly', ['month' => '2026-11', 'session' => 'Evening']))
+            ->assertOk()->assertSee(['Evening 1', 'Evening 2', 'In 17:35', 'Out 18:30', 'In 18:31']);
+    }
+
     public function test_administrator_can_configure_each_session_and_other_roles_cannot(): void
     {
         $admin = User::factory()->create(['role' => 'administrator']);

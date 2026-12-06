@@ -69,6 +69,7 @@ class TeachingAttendance
             $session = $evening ? 'Evening' : $slot;
 
             return [
+                'slot' => $slot,
                 'program' => $program,
                 'session' => $session,
                 'label' => $evening ? __('Evening :number', ['number' => substr($slot, 8)]) : __($slot),

@@ -335,7 +335,7 @@ class EmployeeSalaryController extends Controller
         $weekdays = $calendarDays->filter(fn (Carbon $date) => $date->isWeekday());
         $recordedScans = TeacherSessionAttendance::query()
             ->whereIn('date', $weekdays->map->toDateString())
-            ->when($filters['session'], fn ($query, $session) => $query->where('session', $session))
+            ->when($filters['session'], fn ($query, $session) => $query->whereIn('session', AttendanceSession::scanNames($session)))
             ->where(fn ($query) => $query->whereNotNull('scanned_at')->orWhere('admin_confirmed', true));
         $teacherHasScan = (clone $recordedScans)->whereColumn('teacher_id', 'users.id')->selectRaw('1')->toBase();
         $adminPresent = TeacherAttendance::query()
@@ -407,7 +407,7 @@ class EmployeeSalaryController extends Controller
                 if ($mark->date->isWeekend()) continue;
                 $date = $mark->date->toDateString();
                 foreach ($scanAttendance->sessions($teachersById->get($mark->teacher_id), $date) as $session => $times) {
-                    if ($filters['session'] && $filters['session'] !== $session) continue;
+                    if ($filters['session'] && !in_array($session, AttendanceSession::scanNames($filters['session']), true)) continue;
                     $key = $mark->teacher_id.'|'.$date.'|'.$session;
                     if ($scansBySession->has($key)) continue;
                     $scansBySession->put($key, new TeacherSessionAttendance([

@@ -48,7 +48,11 @@ class TeacherAttendanceController extends Controller
                 ->merge($teacherLessons->map(fn ($lesson) => $lesson->schoolClass?->session))
                 ->merge($plannedStarts->keys())
                 ->filter()->unique()->sortBy(fn ($session) => $sessionOrder[$session] ?? count($sessionOrder))->values();
-            $sessions = $assigned->merge($records->where('teacher_id', $teacher->id)->pluck('session'))
+            $teacherScans = $records->where('teacher_id', $teacher->id);
+            $focusedSessions = $teacherScans->whereIn('session', ['Evening 1', 'Evening 2'])->pluck('session');
+            $assignedRows = $focusedSessions->isNotEmpty() && !$teacherScans->contains('session', 'Evening')
+                ? $assigned->reject(fn ($name) => $name === 'Evening') : $assigned;
+            $sessions = $assignedRows->merge($teacherScans->pluck('session'))
                 ->unique()->sortBy(fn ($session) => $sessionOrder[$session] ?? count($sessionOrder));
             // Keep a daily row for teachers without any session rows.
             if (empty($filters['session']) && $sessions->isEmpty()) {
@@ -56,11 +60,12 @@ class TeacherAttendanceController extends Controller
                     'marks' => ($dailyRecords[$teacher->id] ?? collect())->keyBy(fn ($record) => $record->date->day)]);
             }
             foreach ($sessions as $session) {
-                if (($filters['session'] ?? null) && $filters['session'] !== $session) continue;
+                if (($filters['session'] ?? null) && !in_array($session, AttendanceSession::scanNames($filters['session']), true)) continue;
                 $marks = $records->where('teacher_id', $teacher->id)->where('session', $session)->keyBy(fn ($record) => $record->date->day);
                 $scanMarks = clone $marks;
-                $sessionLessons = $teacherLessons->filter(fn ($lesson) => $lesson->schoolClass?->session === $session);
-                $startsOn = $plannedStarts->get($session);
+                $baseSession = AttendanceSession::baseScanName($session);
+                $sessionLessons = $teacherLessons->filter(fn ($lesson) => $lesson->schoolClass?->session === $baseSession);
+                $startsOn = $plannedStarts->get($baseSession);
                 if ($sessionLessons->contains(fn ($lesson) => $lesson->teacher_attendance_starts_on === null)) {
                     $startsOn = null;
                 } elseif ($sessionLessons->isNotEmpty()) {
@@ -145,7 +150,7 @@ class TeacherAttendanceController extends Controller
             $late = min($total - $present, (int) round($total * .15));
             $absent = min($total - $present - $late, (int) round($total * .1));
             $scannedTeachers = \App\Models\TeacherSessionAttendance::whereDate('date', today())
-                ->when($session, fn ($q) => $q->where('session', $session))
+                ->when($session, fn ($q) => $q->whereIn('session', AttendanceSession::scanNames($session)))
                 ->whereNotNull('scanned_at')->pluck('teacher_id')->flip();
             $checkedInRecords = DB::table('school_location_check_ins')->whereIn('teacher_attendance_id',
                 TeacherAttendance::whereDate('date', today())->select('id'))->pluck('teacher_attendance_id')->flip();
@@ -169,7 +174,9 @@ class TeacherAttendanceController extends Controller
                         $record = \App\Models\TeacherSessionAttendance::firstOrNew(
                             ['teacher_id' => $teacher->id, 'date' => today()->toDateString(), 'session' => $session],
                         );
-                        if (!$record->scanned_at) {
+                        $hasSplitEvening = $session === 'Evening' && \App\Models\TeacherSessionAttendance::where('teacher_id', $teacher->id)
+                            ->whereDate('date', today())->whereIn('session', ['Evening 1', 'Evening 2'])->exists();
+                        if (!$record->scanned_at && !$hasSplitEvening) {
                             $record->fill(['status' => 'present'])->save();
                         }
                         // Keep the daily summary derived from each session, so a morning
@@ -209,7 +216,7 @@ class TeacherAttendanceController extends Controller
                 if ($action === 'scan-in') {
                     if ($excusedTeachers->has($teacher->id)) continue;
                     foreach ($service->sessions($teacher, today()->toDateString()) as $name => $times) {
-                        if (($session && $session !== $name) || now()->lt($times['start']) || now()->gt($times['end'])) continue;
+                        if (($session && !in_array($name, AttendanceSession::scanNames($session), true)) || now()->lt($times['start']) || now()->gt($times['end'])) continue;
                         $record = \App\Models\TeacherSessionAttendance::firstOrNew([
                             'teacher_id' => $teacher->id, 'date' => today()->toDateString(), 'session' => $name,
                         ]);
@@ -221,7 +228,7 @@ class TeacherAttendanceController extends Controller
                     }
                 } else {
                     $records = \App\Models\TeacherSessionAttendance::where('teacher_id', $teacher->id)->whereDate('date', today())
-                        ->when($session, fn ($q) => $q->where('session', $session))
+                        ->when($session, fn ($q) => $q->whereIn('session', AttendanceSession::scanNames($session)))
                         ->whereNotNull('scanned_at')->whereNull('checked_out_at')->lockForUpdate()->get();
                     foreach ($records as $record) {
                         $end = $record->scheduled_end ?? ($service->sessions($teacher, today()->toDateString())->get($record->session)['end'] ?? null);
@@ -272,7 +279,7 @@ class TeacherAttendanceController extends Controller
             $population = User::where('role', 'teacher')->where(fn ($teachers) => $teachers
                 ->whereIn('users.id', $population->select('users.id'))
                 ->orWhereIn('users.id', \App\Models\TeacherSessionAttendance::whereDate('date', $date)
-                    ->where('session', $session)->select('teacher_id')));
+                    ->whereIn('session', AttendanceSession::scanNames($session))->select('teacher_id')));
         }
         $sessionTeacherIds = (clone $population)->select('users.id');
         $records = TeacherAttendance::whereDate('date', $date)
@@ -288,7 +295,8 @@ class TeacherAttendanceController extends Controller
         $records = $records->only($teachers->pluck('id')->all());
         if ($session) {
             $sessionRecords = \App\Models\TeacherSessionAttendance::whereDate('date', $date)
-                ->where('session', $session)->whereIn('teacher_id', $teachers->pluck('id'))->get();
+                ->whereIn('session', AttendanceSession::scanNames($session))->whereIn('teacher_id', $teachers->pluck('id'))->get()
+                ->groupBy('teacher_id')->map(fn ($scans) => $session === 'Evening' ? AttendanceSession::eveningScan($scans) : $scans->first())->filter();
             foreach ($sessionRecords as $record) {
                 $daily = $records->get($record->teacher_id);
                 if ($daily && $daily->recorded_by !== $record->teacher_id) continue;

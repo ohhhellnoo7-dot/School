@@ -9,21 +9,30 @@
     </div>
 </div>
 <section class="panel p-4">
+<nav class="d-flex gap-2 mb-3" aria-label="{{ __('Work schedule') }}">
+    @foreach(['weekday' => __('Weekday'), 'weekend' => __('Weekend')] as $key => $label)
+        <a href="{{ route('attendance-settings.edit', ['schedule' => $key]) }}"
+            @class(['btn', 'btn-primary' => $schedule === $key, 'btn-outline-primary' => $schedule !== $key])
+            @if($schedule === $key) aria-current="page" @endif>{{ $label }}</a>
+    @endforeach
+</nav>
 <p>Times use the school timezone: <strong>{{ config('app.timezone') }}</strong>. A scan after the start time plus the allowance is late. For a 7:15 AM cutoff, enter 07:15 with a 0-minute allowance.</p>
 <p class="text-secondary small">Leave a start time empty to use each teacher's first scheduled lesson. These settings apply to new scans in scheduled teaching sessions. Existing scan results are preserved.</p>
 <form method="post" action="{{ route('attendance-settings.update') }}">
 @csrf @method('put')
+<input type="hidden" name="schedule" value="{{ $schedule }}">
 <div class="row g-3">
-@foreach(\App\Support\AttendanceSession::OPTIONS as $session)
+@foreach($sessions as $session)
 @php($setting = $settings->get($session))
-<div class="col-md-4"><fieldset class="border rounded-4 p-3 h-100"><legend class="float-none w-auto px-2 fs-5">{{ $session }}</legend>
-<label for="start-{{ $session }}" class="form-label">Work start time</label>
-<input type="time" id="start-{{ $session }}" name="sessions[{{ $session }}][starts_at]" class="form-control mb-3" value="{{ old('sessions.'.$session.'.starts_at', $setting?->starts_at ? substr($setting->starts_at, 0, 5) : '') }}">
-<label for="end-{{ $session }}" class="form-label">Work finish time</label>
-<input type="time" id="end-{{ $session }}" name="sessions[{{ $session }}][ends_at]" class="form-control mb-3" value="{{ old('sessions.'.$session.'.ends_at', $setting?->ends_at ? substr($setting->ends_at, 0, 5) : '') }}">
+@php($fieldId = \Illuminate\Support\Str::slug($session))
+<div class="col-md-6"><fieldset class="border rounded-4 p-3 h-100"><legend class="float-none w-auto px-2 fs-5">{{ $session === 'Weekend' ? __('Weekend work plan') : __($session) }}</legend>
+<label for="start-{{ $fieldId }}" class="form-label">Work start time</label>
+<input type="time" id="start-{{ $fieldId }}" name="sessions[{{ $session }}][starts_at]" class="form-control mb-3" value="{{ old('sessions.'.$session.'.starts_at', $setting?->starts_at ? substr($setting->starts_at, 0, 5) : '') }}">
+<label for="end-{{ $fieldId }}" class="form-label">Work finish time</label>
+<input type="time" id="end-{{ $fieldId }}" name="sessions[{{ $session }}][ends_at]" class="form-control mb-3" value="{{ old('sessions.'.$session.'.ends_at', $setting?->ends_at ? substr($setting->ends_at, 0, 5) : '') }}">
 <p class="small text-secondary">Leave empty to use the last scheduled lesson's end. Finish work scans are allowed at or after this time.</p>
-<label for="grace-{{ $session }}" class="form-label">Late allowance (minutes)</label>
-<input type="number" id="grace-{{ $session }}" name="sessions[{{ $session }}][grace_minutes]" class="form-control" min="0" max="120" required value="{{ old('sessions.'.$session.'.grace_minutes', $setting?->grace_minutes ?? 10) }}">
+<label for="grace-{{ $fieldId }}" class="form-label">Late allowance (minutes)</label>
+<input type="number" id="grace-{{ $fieldId }}" name="sessions[{{ $session }}][grace_minutes]" class="form-control" min="0" max="120" required value="{{ old('sessions.'.$session.'.grace_minutes', $setting?->grace_minutes ?? 10) }}">
 </fieldset></div>
 @endforeach
 </div><button class="btn btn-primary mt-4">Save session times</button>
