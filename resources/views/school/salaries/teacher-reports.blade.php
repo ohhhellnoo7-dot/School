@@ -6,7 +6,7 @@
     <div class="d-flex flex-wrap align-items-center gap-3">
         <div><h1>{{ __('Teacher reports') }}</h1><p>{{ __('Salary slips and annual leave records') }}</p></div>
         <nav class="d-flex flex-wrap gap-2" aria-label="{{ __('Report type') }}">
-            @foreach(['leave' => __('Leave record'), 'all' => __('Weekday and leave')] as $type => $label)
+            @foreach(['salary' => __('Salary slip'), 'leave' => __('Leave record'), 'all' => __('Show both')] as $type => $label)
                 <a @class(['btn', 'btn-primary' => $filters['report'] === $type, 'btn-outline-primary' => $filters['report'] !== $type])
                     href="{{ route('employee-salaries.teacher-reports', array_replace(request()->except(['page', 'year', 'month']), ['report' => $type], $type === 'leave' ? ['year' => $month->year] : ['month' => $month->format('Y-m')])) }}" data-teacher-report-type="{{ $type }}"
                     @if($filters['report'] === $type) aria-current="true" @endif>{{ $label }}</a>
