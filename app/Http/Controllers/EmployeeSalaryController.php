@@ -331,9 +331,8 @@ class EmployeeSalaryController extends Controller
         $attendanceRecord = $filters['report'] === 'attendance';
         $monthStart = $month->toDateString();
         $nextMonth = $month->copy()->addMonth()->toDateString();
-        $weekdays = collect(range(1, $month->daysInMonth))
-            ->map(fn ($day) => $month->copy()->day($day))
-            ->filter(fn (Carbon $date) => $date->isWeekday());
+        $calendarDays = collect(range(1, $month->daysInMonth))->map(fn ($day) => $month->copy()->day($day));
+        $weekdays = $calendarDays->filter(fn (Carbon $date) => $date->isWeekday());
         $recordedScans = TeacherSessionAttendance::query()
             ->whereIn('date', $weekdays->map->toDateString())
             ->when($filters['session'], fn ($query, $session) => $query->where('session', $session))
@@ -419,7 +418,9 @@ class EmployeeSalaryController extends Controller
                 }
             }
             $scans = $scansBySession->groupBy(['teacher_id', fn (TeacherSessionAttendance $scan) => $scan->date->day]);
-            $view = view('school.salaries.teacher-reports', compact('month', 'teachers', 'scans', 'filters', 'teacherOptions', 'weekdays'));
+            $calendar = app(SchoolHolidayClosure::class);
+            $holidayNames = $calendarDays->mapWithKeys(fn (Carbon $date) => [$date->day => $calendar->calendarHoliday($date)]);
+            $view = view('school.salaries.teacher-reports', compact('month', 'teachers', 'scans', 'filters', 'teacherOptions', 'calendarDays', 'holidayNames'));
 
             return $this->teacherReportResponse($request, $view);
         }

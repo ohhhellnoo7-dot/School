@@ -671,7 +671,7 @@
 .salary-report-teacher > .table-responsive { margin-bottom: .6rem !important; }
 .attendance-record-grid {
     width: 100%;
-    min-width: 64rem;
+    min-width: 86rem;
     table-layout: fixed;
     border-collapse: collapse;
     background: #e9e9e4;
@@ -706,6 +706,26 @@
     line-height: 1.14;
 }
 .attendance-record-grid .attendance-record-blank { background: #eeeade; }
+.attendance-record-grid .attendance-record-dates th { padding: .15rem 0; text-align: center; }
+.attendance-record-weekend { --attendance-day-background: #f8d2d4; --attendance-day-text: #8b1c27; }
+.attendance-record-holiday { --attendance-day-background: #dcc1fa; --attendance-day-text: #3f1464; }
+.attendance-record-grid :is(th, td):is(.attendance-record-weekend, .attendance-record-holiday) {
+    background: var(--attendance-day-background);
+    color: var(--attendance-day-text);
+}
+.attendance-record-grid .attendance-record-dates .attendance-record-holiday {
+    background: #5c2786;
+    color: #fff;
+}
+.attendance-record-legend { display: flex; flex-wrap: wrap; gap: .4rem 1rem; }
+.attendance-record-legend li { display: flex; align-items: center; gap: .4rem; }
+.attendance-record-legend span {
+    width: .8rem;
+    height: .8rem;
+    background: var(--attendance-day-background);
+    border: 1px solid var(--attendance-day-text);
+    print-color-adjust: exact;
+}
 .attendance-record-grid time { display: block; white-space: nowrap; }
 @media print {
     .attendance-record-grid { min-width: 0; font-size: 7pt; break-inside: avoid; print-color-adjust: exact; }

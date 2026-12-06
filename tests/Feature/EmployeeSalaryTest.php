@@ -125,7 +125,10 @@ class EmployeeSalaryTest extends TestCase
             ->assertSee('data-teacher-report-type="attendance"', false)
             ->assertSee(['December 2026', 'Dara Teacher', 'Abby Without Scans', '07:12', '11:32', '12:22'])
             ->assertSeeInOrder(['07:12', '11:32', '12:22', 'Abby Without Scans &middot;'], false)
-            ->assertDontSee(['07:59', '08:43', '11:49', 'Saturday, 5 December']);
+            ->assertSee('class="attendance-record-weekend"', false)
+            ->assertSee('class="attendance-record-holiday"', false)
+            ->assertSee('Saturday, 5 December')
+            ->assertDontSee(['07:59', '08:43', '11:49']);
         $this->get(route('employee-salaries.teacher-reports', $query + ['session' => 'Morning']), [
             'X-Requested-With' => 'XMLHttpRequest',
         ])->assertOk()->assertSee(['Dara Teacher', '07:12', '11:32'])
