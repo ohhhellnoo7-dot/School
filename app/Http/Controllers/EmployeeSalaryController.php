@@ -395,7 +395,7 @@ class EmployeeSalaryController extends Controller
             });
             $teacherQuery->whereIn('users.id', $matchingIds);
         }
-        $teachers = $teacherQuery->paginate(25)->withQueryString();
+        $teachers = $teacherQuery->paginate($attendanceRecord ? 30 : 25)->withQueryString();
         $ids = $teachers->modelKeys();
         if ($attendanceRecord) {
             $scans = $recordedScans->whereIn('teacher_id', $ids)

@@ -669,7 +669,10 @@
 .salary-report-book { padding: clamp(.85rem, 2vw, 1.4rem); margin-bottom: 1rem; }
 .salary-report-teacher + .salary-report-teacher { padding-top: .65rem; border-top: 1px solid var(--border-color); }
 .salary-report-teacher > .table-responsive { margin-bottom: .6rem !important; }
-.attendance-record-scroll { container-type: inline-size; }
+.attendance-record-scroll {
+    container-type: inline-size;
+    overflow-x: auto;
+}
 .attendance-record-grid {
     width: 100%;
     min-width: 56rem;
@@ -681,7 +684,7 @@
     font-variant-numeric: tabular-nums;
     font-size: clamp(.6875rem, 1.04cqi, .9rem);
 }
-.attendance-record-grid + .attendance-record-grid { margin-top: .85rem; }
+.attendance-record-grid + .attendance-record-grid { margin-top: .5rem; }
 .attendance-record-grid :is(th, td) {
     border: 1px solid #33332e;
 }
@@ -701,8 +704,8 @@
 .attendance-record-identity b { margin-left: .25em; font-weight: normal; }
 .attendance-record-identity > span { min-width: 0; overflow-wrap: anywhere; }
 .attendance-record-grid td {
-    height: 4.3rem;
-    padding: .25rem .1rem;
+    height: 2.6rem;
+    padding: .2rem .1rem;
     text-align: center;
     vertical-align: top;
     line-height: 1.14;
@@ -733,7 +736,7 @@
     color: var(--attendance-day-text);
 }
 @media print {
-    .attendance-record-scroll { container-type: normal; }
+    .attendance-record-scroll { container-type: normal; overflow: visible; }
     .attendance-record-grid { min-width: 0; font-size: 7pt; break-inside: avoid; print-color-adjust: exact; }
     .attendance-record-identity { font-size: 9pt; padding: .5mm 1mm; }
     .attendance-record-grid td { height: 12mm; padding: .5mm .25mm; }

@@ -122,6 +122,7 @@ class EmployeeSalaryTest extends TestCase
         $query = ['month' => '2026-12', 'report' => 'attendance'];
         $url = route('employee-salaries.teacher-reports', $query);
         $this->actingAs($admin)->get($url)->assertOk()
+            ->assertViewHas('teachers', fn ($teachers) => $teachers->perPage() === 30)
             ->assertSee('data-teacher-report-type="attendance"', false)
             ->assertSee(['December 2026', 'Dara Teacher', 'Abby Without Scans', '07:12', '11:32', '12:22'])
             ->assertSeeInOrder(['07:12', '11:32', '12:22', 'Abby Without Scans &middot;'], false)

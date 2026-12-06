@@ -108,10 +108,10 @@
                 const changed = current.innerHTML !== updated.innerHTML;
                 const canReplace = !current.contains(document.activeElement) && !bonusDialog.open;
                 if (changed && canReplace) {
-                    const scrollLeft = current.querySelector('.attendance-record-scroll')?.scrollLeft;
+                    const scrollLeft = current.querySelector('.attendance-record-scroll')?.scrollLeft ?? 0;
                     current.replaceWith(updated);
                     const updatedGrid = updated.querySelector('.attendance-record-scroll');
-                    if (updatedGrid && scrollLeft !== undefined) updatedGrid.scrollLeft = scrollLeft;
+                    if (updatedGrid) updatedGrid.scrollLeft = scrollLeft;
                 }
                 if (canReplace && (manual || changed || status.dataset.refreshFailed)) status.textContent = 'Teacher reports are up to date.';
                 delete status.dataset.refreshFailed;
