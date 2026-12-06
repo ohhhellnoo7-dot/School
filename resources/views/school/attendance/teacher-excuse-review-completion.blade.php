@@ -2,7 +2,7 @@
     $approved = $review['status'] === 'approved';
     $forTeacher = isset($seenUrl);
     $symbol = $approved ? 'bi-check-lg' : 'bi-x-lg';
-    $status = $approved ? __('Approved') : __('Rejected');
+    $status = ($review['paid_excuse'] ?? false) ? __('Approved with pay') : ($approved ? __('Approved') : __('Rejected'));
     $art = asset($approved ? 'images/excuse-review-approved.webp' : 'images/excuse-review-rejected.webp');
     $rows = [
         ['bi-calendar4', __('Requested Date'), $review['date']],

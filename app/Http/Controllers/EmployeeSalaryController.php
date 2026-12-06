@@ -441,7 +441,7 @@ class EmployeeSalaryController extends Controller
                 $workedDays = $deductions->slipCounts(...[...$salaryMonthMarks, $payment ?? $salaryProfile])->get('worked');
                 if ($salaryProfile) {
                     $forgotScanThisMonth = $deductions->forgotScanDeductions(
-                        $salaryProfile, $month, $through, $salaryMonthMarks[1], $salaryMonthMarks[2],
+                        $salaryProfile, $month, $through, $salaryMonthMarks[1], $salaryMonthMarks[2], $salaryMonthMarks[0],
                     )->sum('forgot_scan_cents');
                     $earnedThisMonth = app(TeacherWeekdaySalary::class)->completedSessionPay(
                         $teacher, $salaryProfile, $month, ...$salaryMonthMarks,
@@ -455,6 +455,10 @@ class EmployeeSalaryController extends Controller
             ), $advances->get($id, collect())) : null;
 
             $report = compact('teacher', 'payment', 'salary', 'workedDays') + [
+                'paidExcuseDays' => $daily->get($id, collect())->filter(
+                    fn (TeacherAttendance $record) => $record->date->isSameMonth($month)
+                        && $record->date->isWeekday() && $record->isPaidExcuse(),
+                )->count(),
                 'earlyPayout' => $earlyPayouts->get($id),
                 'earlyPayoutAwaiting' => $approvedEarlyRequests->has($id),
                 'counts' => $showWeekend
@@ -529,6 +533,7 @@ class EmployeeSalaryController extends Controller
 
         if ($slip) {
             $workedDays = 0;
+            $paidExcuseDays = $attendance->filter->isPaidExcuse()->count();
             if ($slip === 'salary') {
                 $deductions = app(EmployeeSalaryDeductions::class);
                 $marks = [$attendance->values(), $scans->flatten(1), $overrides->flatten(1)];
@@ -547,7 +552,7 @@ class EmployeeSalaryController extends Controller
             }
             $requiredMonths = app(EmployeeAttendanceBonus::class)->requiredServiceMonths();
             $work = $this->reportWork($payment ?? $salaryProfile, $salaryMinutes, $calculator, $asOf, $requiredMonths);
-            $data = compact('slip', 'teacher', 'month', 'profile', 'salary', 'payment', 'counts', 'work', 'workedDays');
+            $data = compact('slip', 'teacher', 'month', 'profile', 'salary', 'payment', 'counts', 'work', 'workedDays', 'paidExcuseDays');
             if ($slip === 'salary') {
                 $advances = app(EmployeeSalaryAdvances::class);
                 $data['weekendWork'] = $this->reportWeekendWork($calculator->weekendWorkPeriods([$teacher->id])->get($teacher->id, collect()));

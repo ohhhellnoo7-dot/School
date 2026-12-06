@@ -21,7 +21,7 @@
                         @endif
                         <td>{{ $excuse->starts_on->translatedFormat('M j, Y') }}@if($excuse->starts_on->ne($excuse->ends_on)) – {{ $excuse->ends_on->translatedFormat('M j, Y') }}@endif</td>
                         <td class="text-break">{{ $excuse->reason }}</td>
-                        <td><span class="badge {{ match ($excuse->status) { 'approved' => 'text-bg-success', 'rejected' => 'text-bg-danger', default => 'text-bg-warning' } }}">{{ __(ucfirst($excuse->status)) }}</span></td>
+                        <td><span class="badge {{ match ($excuse->status) { 'approved' => 'text-bg-success', 'rejected' => 'text-bg-danger', default => 'text-bg-warning' } }}">{{ $excuse->paid_excuse ? __('Approved with pay') : __(ucfirst($excuse->status)) }}</span></td>
                         @if($isAdmin)
                             <td>
                                 @if($excuse->status === 'pending')
@@ -30,6 +30,7 @@
                                         @method('PATCH')
                                         <button type="submit" name="status" value="approved" class="btn btn-sm btn-primary">{{ __('Approve') }}</button>
                                         <button type="submit" name="status" value="rejected" class="btn btn-sm btn-outline-danger">{{ __('Reject') }}</button>
+                                        <button type="submit" name="status" value="approved_with_pay" class="btn btn-sm btn-outline-primary">{{ __('Approve with pay') }}</button>
                                     </form>
                                 @endif
                             </td>

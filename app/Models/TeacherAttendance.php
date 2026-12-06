@@ -7,8 +7,13 @@ class TeacherAttendance extends Model {
     use ExcludesSchoolHolidayAttendance;
 
     protected $guarded = [];
-    protected function casts(): array { return ['date' => 'date']; }
+    protected function casts(): array { return ['date' => 'date', 'paid_excuse' => 'boolean']; }
     public function teacher() { return $this->belongsTo(User::class, 'teacher_id'); }
+
+    public function isPaidExcuse(): bool
+    {
+        return $this->status === 'excused' && $this->paid_excuse;
+    }
 
     public function scopeExcusedOn(Builder $query, string $date): Builder
     {

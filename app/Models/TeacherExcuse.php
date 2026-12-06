@@ -11,7 +11,7 @@ class TeacherExcuse extends Model
 
     protected function casts(): array
     {
-        return ['starts_on' => 'immutable_date', 'ends_on' => 'immutable_date', 'reviewed_at' => 'datetime'];
+        return ['starts_on' => 'immutable_date', 'ends_on' => 'immutable_date', 'reviewed_at' => 'datetime', 'paid_excuse' => 'boolean'];
     }
 
     public function teacher()

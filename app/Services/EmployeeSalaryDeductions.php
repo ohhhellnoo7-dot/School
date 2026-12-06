@@ -39,7 +39,7 @@ class EmployeeSalaryDeductions
         $earnings = $weekdaySalary->earnings($profile, $month, $asOf);
         $hourlyRate = app(EmployeeSalaryRates::class)->weekdayHourly($salaryMonth);
         if ($earnings === null && ! $attendanceAlreadyCharged && $hourlyRate !== null) {
-            $minutes = array_sum($weekdaySalary->verifiedEveningMinutes($profile, $month, $asOf, $scans, $overrides));
+            $minutes = array_sum($weekdaySalary->verifiedEveningMinutes($profile, $month, $asOf, $scans, $overrides, $daily));
             if ($minutes > 0) {
                 $extra = (int) round($minutes * $hourlyRate / 60);
                 $salary['base_cents'] += $extra;
@@ -79,7 +79,7 @@ class EmployeeSalaryDeductions
             $salary['total_cents'] = max(0, $salary['gross_cents'] - $salary['deduction_cents']);
         }
 
-        foreach ($this->forgotScanDeductions($profile, $salaryMonth, today(), $scans, $overrides) as $detail) {
+        foreach ($this->forgotScanDeductions($profile, $salaryMonth, today(), $scans, $overrides, $daily) as $detail) {
             $salary['deduction_cents'] += $detail['total_cents'];
             $salary['deduction_details'][] = $detail;
             $salary['total_cents'] = max(0, $salary['gross_cents'] - $salary['deduction_cents']);
@@ -88,7 +88,7 @@ class EmployeeSalaryDeductions
         return $withAllowances($salary);
     }
 
-    public function forgotScanDeductions(EmployeeSalaryProfile $profile, Carbon $month, Carbon $asOf, Collection $scans, Collection $overrides): Collection
+    public function forgotScanDeductions(EmployeeSalaryProfile $profile, Carbon $month, Carbon $asOf, Collection $scans, Collection $overrides, Collection $daily): Collection
     {
         $rate = app(EmployeeSalaryRates::class)->amounts()['forgot_scan'];
         if (!$rate) {
@@ -96,10 +96,12 @@ class EmployeeSalaryDeductions
         }
         $weekdaySalary = app(TeacherWeekdaySalary::class);
         $manual = $overrides->groupBy(fn ($mark) => $mark->date->toDateString());
+        $paidDates = $daily->filter->isPaidExcuse()->keyBy(fn ($mark) => $mark->date->toDateString());
 
         return $scans->filter(fn ($scan) => $scan->date->isSameMonth($month) && $scan->date->isWeekday()
             && $scan->date->toDateString() >= self::FORGOT_SCAN_START
             && $scan->date->gte($profile->service_started_on) && $scan->date->lte($asOf)
+            && ! $paidDates->has($scan->date->toDateString())
             && $weekdaySalary->missedCheckout($scan)
             && ! $manual->get($scan->date->toDateString(), collect())->contains(
                 fn ($mark) => in_array($mark->session, [$scan->session, 'All'], true),
@@ -113,6 +115,7 @@ class EmployeeSalaryDeductions
     public function counts(Collection $daily, Collection $scans, Collection $overrides): Collection
     {
         return $this->attendanceStatuses($daily, $scans, $overrides)
+            ->map(fn ($statuses) => $statuses->map(fn ($status) => $status === 'paid_excuse' ? 'excused' : $status))
             ->map(fn ($statuses) => collect(['absent', 'late', 'excused', 'present'])->first(fn ($status) => $statuses->contains($status)))
             ->filter()->countBy();
     }
@@ -153,7 +156,7 @@ class EmployeeSalaryDeductions
             return $absences === $statuses->count() ? 'absent_full' : 'absent_partial';
         }
 
-        return collect(['late', 'excused', 'present'])->first(fn ($status) => $statuses->contains($status));
+        return collect(['late', 'excused', 'paid_excuse', 'present'])->first(fn ($status) => $statuses->contains($status));
     }
 
     public function weekendSlipCounts(User $teacher, Collection $periods, Collection $daily, Collection $scans, Collection $overrides, Carbon $asOf, ?Carbon $from = null): Collection
@@ -195,7 +198,7 @@ class EmployeeSalaryDeductions
     public function usesLeaveAllowance(Collection $daily, Collection $scans, Collection $overrides): bool
     {
         return $this->attendanceStatuses($daily, $scans, $overrides)
-            ->contains(fn ($statuses) => $statuses->contains('absent') || $statuses->contains('excused'));
+            ->contains(fn ($statuses) => $statuses->contains('absent') || $statuses->contains('excused') || $statuses->contains('paid_excuse'));
     }
 
     private function attendanceStatuses(Collection $daily, Collection $scans, Collection $overrides): Collection
@@ -206,7 +209,8 @@ class EmployeeSalaryDeductions
             $marks = $overrides->filter(fn ($r) => $r->date->toDateString() === $date)->keyBy('session');
             $sessionRecords = $scans->filter(fn ($r) => $r->date->toDateString() === $date)->keyBy('session');
             return collect(['Morning', 'Afternoon', 'Evening'])->mapWithKeys(fn ($s) => [
-                $s => $marks->get($s)?->status ?? $marks->get('All')?->status ?? $record?->status ?? $sessionRecords->get($s)?->status,
+                $s => $record?->isPaidExcuse() ? 'paid_excuse'
+                    : ($marks->get($s)?->status ?? $marks->get('All')?->status ?? $record?->status ?? $sessionRecords->get($s)?->status),
             ]);
         });
     }
@@ -234,6 +238,7 @@ class EmployeeSalaryDeductions
         foreach ($days as $date) {
             if ($date > $asOf->toDateString() || $date < $profile->service_started_on->toDateString()) continue;
             $day = $daily->first(fn ($r) => $r->date->toDateString() === $date);
+            if ($day?->isPaidExcuse()) continue;
             $custom = $overrides->filter(fn ($r) => $r->date->toDateString() === $date)->keyBy('session');
             $sessions = $scans->filter(fn ($r) => $r->date->toDateString() === $date)->keyBy('session');
             if (Carbon::parse($date)->isWeekend()) {
@@ -344,9 +349,9 @@ class EmployeeSalaryDeductions
             }
             $sessionEnd = $sessionPeriods->where('unavailable', false)->max('end_time');
             $missingStatus = $inferAbsence && $date.' '.$sessionEnd <= now()->format('Y-m-d H:i') ? 'absent' : null;
-            $status = $overrides->get($session)?->status ?? $overrides->get('Weekend')?->status ?? $overrides->get('All')?->status
+            $status = $day?->isPaidExcuse() ? 'paid_excuse' : ($overrides->get($session)?->status ?? $overrides->get('Weekend')?->status ?? $overrides->get('All')?->status
                 ?? ($day?->recorded_by !== $teacher->id ? $day?->status : null)
-                ?? $scans->get($session)?->status ?? $scans->get('Weekend')?->status ?? $missingStatus;
+                ?? $scans->get($session)?->status ?? $scans->get('Weekend')?->status ?? $missingStatus);
             $statuses[$session] = $status;
             if ($status !== null) {
                 $minutesByStatus[$status] = ($minutesByStatus[$status] ?? 0) + $minutes;

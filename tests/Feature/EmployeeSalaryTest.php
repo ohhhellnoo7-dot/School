@@ -134,6 +134,47 @@ class EmployeeSalaryTest extends TestCase
         $this->assertDatabaseHas('employee_salary_payments', ['teacher_id' => $teacher->id, 'base_cents' => 5000, 'total_cents' => 4900]);
     }
 
+    public function test_paid_excuse_approval_preserves_scheduled_pay_and_lists_days_separately(): void
+    {
+        $this->travelTo(Carbon::parse('2026-12-01 08:00'));
+        $admin = User::factory()->create(['role' => 'administrator']);
+        $teacher = $this->employee();
+        $this->profile($teacher, $admin)->update(['service_started_on' => '2026-12-01', 'evening_sessions' => 0]);
+
+        $this->actingAs($teacher)->post(route('teacher-excuses.store'), [
+            'starts_on' => '2026-12-01', 'days' => 2, 'reason' => 'Personal appointment',
+        ])->assertRedirect()->assertSessionHasNoErrors();
+        $excuse = \App\Models\TeacherExcuse::sole();
+        $review = route('teacher-excuses.review', $excuse);
+        $this->patch($review, ['status' => 'approved_with_pay'])->assertForbidden();
+
+        $this->actingAs($admin)->put(route('employee-salaries.weekday-settings.update', $teacher), [
+            'type' => 'daily', 'daily_rate' => '20.00', 'daily_hours' => '8',
+            'days' => ['Tuesday', 'Wednesday'], 'paid_leave' => 0, 'paid_holidays' => 0,
+        ])->assertRedirect()->assertSessionHasNoErrors();
+        $this->get(route('teacher-excuses.index'))->assertOk()->assertSee('Approve with pay');
+        $this->patch($review, ['status' => 'approved_with_pay'])
+            ->assertRedirect(route('teacher-excuses.index'))->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('teacher_excuses', ['id' => $excuse->id, 'status' => 'approved', 'paid_excuse' => true]);
+        $this->assertSame(2, TeacherAttendance::where('teacher_id', $teacher->id)
+            ->where('status', 'excused')->where('paid_excuse', true)->count());
+        $this->actingAs($teacher)->get(route('teacher-excuses.index'))->assertOk()->assertSee('Approved with pay');
+
+        $this->actingAs($admin)->get(route('employee-salaries.teacher-reports', [
+            'teacher' => $teacher->id, 'month' => '2026-12', 'report' => 'salary',
+        ]), ['X-Requested-With' => 'XMLHttpRequest'])
+            ->assertOk()->assertSee('<td data-paid-excuse-days>2</td>', false);
+        $this->get(route('employee-salaries.show', [
+            'teacher' => $teacher, 'month' => '2026-12', 'slip' => 'salary',
+        ]))->assertOk()->assertSee('<td data-paid-excuse-days>2</td>', false);
+
+        $this->travelTo(Carbon::parse('2027-01-01 08:00'));
+        $this->actingAs($admin)->get(route('employee-salaries.show', [
+            'teacher' => $teacher, 'month' => '2027-01', 'slip' => 'salary',
+        ]))->assertOk()->assertSee('<td data-paid-excuse-days>0</td>', false)
+            ->assertViewHas('salary', fn ($salary) => $salary['total_cents'] === 4000 && $salary['deduction_cents'] === 0);
+    }
+
     public function test_individual_hourly_pay_uses_scheduled_teaching_time_for_verified_sessions(): void
     {
         $this->travelTo(Carbon::parse('2026-12-04 12:00'));
@@ -728,21 +769,23 @@ class EmployeeSalaryTest extends TestCase
         $marks = collect();
         foreach ([['2026-11-02', 'Morning', 'absent'], ['2026-11-02', 'Afternoon', 'present'],
             ['2026-11-03', 'Morning', 'absent'], ['2026-11-03', 'Afternoon', 'absent'],
-            ['2026-11-04', 'All', 'late'], ['2026-11-05', 'All', 'excused'],
+            ['2026-11-04', 'All', 'late'], ['2026-11-04', 'Morning', 'excused'], ['2026-11-05', 'All', 'excused'],
             ['2026-11-06', 'Morning', 'excused'], ['2026-11-06', 'Afternoon', 'excused'],
             ['2026-12-01', 'All', 'excused']] as [$date, $session, $status]) {
             $marks->push(new \App\Models\EmployeeSalaryAttendance(compact('date', 'session', 'status')));
         }
+        $paid = collect([new TeacherAttendance(['date' => '2026-11-04', 'status' => 'excused', 'paid_excuse' => true])]);
         $salary = app(\App\Services\EmployeeSalaryDeductions::class)->apply(
-            ['total_cents' => 31250], $profile, collect(), collect(), $marks, Carbon::parse('2026-12-16'));
-        $this->assertSame(3100, $salary['deduction_cents']);
-        $this->assertSame(28150, $salary['total_cents']);
-        $this->assertSame([1000, 1500, 100, 0, 500, 0], array_column($salary['deduction_details'], 'total_cents'));
+            ['total_cents' => 31250], $profile, $paid, collect(), $marks, Carbon::parse('2026-12-16'));
+        $this->assertSame(3000, $salary['deduction_cents']);
+        $this->assertSame(28250, $salary['total_cents']);
+        $this->assertSame([1000, 1500, 0, 500, 0], array_column($salary['deduction_details'], 'total_cents'));
 
         $profile->evening_sessions = 0;
-        $counts = app(\App\Services\EmployeeSalaryDeductions::class)->slipCounts(collect(), collect(), $marks, $profile);
+        $counts = app(\App\Services\EmployeeSalaryDeductions::class)->slipCounts($paid, collect(), $marks, $profile);
         $this->assertSame(1, $counts->get('absent_full'));
         $this->assertSame(1, $counts->get('absent_partial'));
+        $this->assertSame(1, $counts->get('paid_excuse'));
     }
 
     public function test_deduction_sources_do_not_double_count_records_and_skip_future_missing_and_evening_absence(): void

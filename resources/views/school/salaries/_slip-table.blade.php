@@ -5,6 +5,7 @@
         'earlyPayout' => $earlyPayout ?? null,
         'earlyPayoutAwaiting' => $earlyPayoutAwaiting ?? false,
         'weekendWork' => $weekendWork ?? collect(),
+        'paidExcuseDays' => $paidExcuseDays ?? 0,
     ]];
     $khmerMonths = ['មករា', 'កុម្ភៈ', 'មីនា', 'មេសា', 'ឧសភា', 'មិថុនា', 'កក្កដា', 'សីហា', 'កញ្ញា', 'តុលា', 'វិច្ឆិកា', 'ធ្នូ'];
 @endphp
@@ -28,7 +29,7 @@
                 <col class="payroll-strip-col-working-days" span="2">
                 <col class="payroll-strip-col-days" span="2">
                 <col class="payroll-strip-col-absence" span="2">
-                <col class="payroll-strip-col-days">
+                <col class="payroll-strip-col-days" span="2">
             </colgroup>
             <colgroup>
                 @if($isBatch && !empty($weekdayOnly))
@@ -47,7 +48,7 @@
                     @empty($weekdayOnly)
                         <th scope="colgroup" colspan="2" title="{{ __('Current weekly schedule') }}">ការងារចុងសប្តាហ៍<br><small>វេន / ម៉ោង</small></th>
                     @endempty
-                    <th scope="colgroup" colspan="7">ចំនួនថ្ងៃ</th>
+                    <th scope="colgroup" colspan="8">ចំនួនថ្ងៃ</th>
                     <th scope="colgroup" colspan="{{ $isBatch && !empty($weekdayOnly) ? 6 : 5 }}">ប្រាក់ខែ</th>
                     <th scope="colgroup" colspan="6">ប្រាក់កាត់</th>
                     <th scope="col" rowspan="2">ប្រាក់សរុប</th>
@@ -64,6 +65,7 @@
                     <th scope="col" class="payroll-strip-wrap-heading" title="{{ __('Full-day absence') }}">អវត្តមាន<br>ពេញថ្ងៃ</th>
                     <th scope="col" class="payroll-strip-wrap-heading" title="{{ __('Partial absence') }}">អវត្តមាន<br>តាមវេន</th>
                     <th scope="col" title="Excused">មាន<wbr>ច្បាប់</th>
+                    <th scope="col" class="payroll-strip-wrap-heading" title="{{ __('Paid excuse days in :month', ['month' => $month->translatedFormat('F Y')]) }}">ច្បាប់<br>មានប្រាក់ខែ</th>
                     @if($isBatch && !empty($weekdayOnly))
                         <th scope="col" class="payroll-strip-wrap-heading" title="{{ __('Pay for completed weekday sessions in :month', ['month' => $month->translatedFormat('F Y')]) }}">{{ __('Earned this month', [], 'km') }}</th>
                     @endif

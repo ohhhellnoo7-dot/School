@@ -53,6 +53,10 @@ class TeacherWeekdaySalary
 
             foreach ($sessionMinutes as $session => $duration) {
                 if (($assignments->get($session)['attendance_starts_on'] ?? $date) > $date) continue;
+                if ($confirmedDay?->isPaidExcuse()) {
+                    $minutes += $duration;
+                    continue;
+                }
                 $scan = $scanned->get($session);
                 $status = $manual->get($session)?->status ?? $manual->get('All')?->status ?? $confirmedDay?->status;
                 if ($date >= EmployeeSalaryDeductions::FORGOT_SCAN_START && $duration > 0
@@ -81,14 +85,15 @@ class TeacherWeekdaySalary
             && now()->gt($scan->scheduled_end ?? $scan->date->copy()->endOfDay());
     }
 
-    public function verifiedEveningMinutes(EmployeeSalaryProfile $profile, Carbon $month, Carbon $through, Collection $scans, Collection $overrides): array
+    public function verifiedEveningMinutes(EmployeeSalaryProfile $profile, Carbon $month, Carbon $through, Collection $scans, Collection $overrides, Collection $daily): array
     {
         if (! $profile->evening_sessions) return [];
         $teacher = User::find($profile->teacher_id);
         if (! collect($teacher?->teacher_session_programs)->keys()->contains(fn ($slot) => str_starts_with($slot, 'evening_'))) return [];
 
         $through = $through->copy()->min(today());
-        $marks = $scans->concat($overrides)->filter(fn ($mark) => in_array($mark->session, ['Evening', 'All'], true)
+        $marks = $scans->concat($overrides)->concat($daily->filter->isPaidExcuse())->filter(
+            fn ($mark) => ($mark instanceof TeacherAttendance || in_array($mark->session, ['Evening', 'All'], true))
             && $mark->date->isWeekday() && $mark->date->isSameMonth($month)
             && $mark->date->gte($profile->service_started_on) && $mark->date->lte($through));
         $attendance = app(TeachingAttendance::class);
@@ -97,7 +102,8 @@ class TeacherWeekdaySalary
             $manual = $dayMarks->filter(fn ($mark) => $mark instanceof EmployeeSalaryAttendance)->keyBy('session');
             $status = $manual->get('Evening')?->status ?? $manual->get('All')?->status
                 ?? $dayMarks->first(fn ($mark) => $mark instanceof TeacherSessionAttendance && $mark->scanned_at)?->status;
-            if (! in_array($status, ['present', 'late'], true) || app(SchoolHolidayClosure::class)->holiday($date)) continue;
+            $paidExcuse = $dayMarks->contains(fn ($mark) => $mark instanceof TeacherAttendance);
+            if ((!$paidExcuse && !in_array($status, ['present', 'late'], true)) || app(SchoolHolidayClosure::class)->holiday($date)) continue;
 
             $day = \Illuminate\Support\Carbon::parse($date);
             $ownLessons = $attendance->periods($teacher, $day)->get();
@@ -138,7 +144,7 @@ class TeacherWeekdaySalary
         $scans = $records(TeacherSessionAttendance::class);
         $overrides = $records(EmployeeSalaryAttendance::class);
         $verifiedEvening = $settings->type === 'hourly'
-            ? $this->verifiedEveningMinutes($profile, $month, $through, $scans->collapse(), $overrides->collapse()) : [];
+            ? $this->verifiedEveningMinutes($profile, $month, $through, $scans->collapse(), $overrides->collapse(), $daily->collapse()) : [];
         $holidays = app(SchoolHolidayClosure::class);
         $closedDates = $holidays->enabled() ? array_flip($holidays->calendarDates()) : [];
 
@@ -190,12 +196,12 @@ class TeacherWeekdaySalary
             foreach ($minutesBySession as $session => $minutes) {
                 $status = $custom->get($session)?->status ?? $custom->get('All')?->status
                     ?? $day?->status ?? $sessions->get($session)?->status;
-                if (in_array($status, ['present', 'late'], true)
+                if ($day?->isPaidExcuse() || in_array($status, ['present', 'late'], true)
                     || ($holiday && $settings->paid_holidays)
                     || ($status === 'excused' && $settings->paid_leave)) {
                     $paidMinutes += $minutes;
                 }
-                if ($minutes > 0 && $status === 'late') {
+                if (!$day?->isPaidExcuse() && $minutes > 0 && $status === 'late') {
                     $lateDates[$key] = true;
                 }
             }

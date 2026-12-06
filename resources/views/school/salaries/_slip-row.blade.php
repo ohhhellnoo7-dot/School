@@ -90,6 +90,7 @@
         @foreach(['present', 'late', 'absent_full', 'absent_partial', 'excused'] as $status)
             <td>{{ $counts->get($status, 0) }}</td>
         @endforeach
+        <td data-paid-excuse-days>{{ $paidExcuseDays ?? 0 }}</td>
         @if($isBatch && !empty($weekdayOnly))
             <td class="payroll-strip-amount" data-completed-session-pay><strong>{{ $money($completedSessionPay ?? null) }}</strong></td>
         @endif

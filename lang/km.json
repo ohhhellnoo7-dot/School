@@ -1,4 +1,8 @@
 {
+  "Approve with pay": "អនុម័តដោយមានប្រាក់ខែ",
+  "Approved with pay": "បានអនុម័តដោយមានប្រាក់ខែ",
+  "Paid excuse days": "ចំនួនថ្ងៃច្បាប់មានប្រាក់ខែ",
+  "Paid excuse days in :month": "ចំនួនថ្ងៃច្បាប់មានប្រាក់ខែក្នុងខែ :month",
   "Earned this month": "ប្រាក់រកបានក្នុងខែនេះ",
   "Forgot scan": "ភ្លេចស្កេនចេញ",
   "Weekday": "ថ្ងៃធ្វើការ",

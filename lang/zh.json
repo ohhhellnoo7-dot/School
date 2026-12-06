@@ -1,4 +1,8 @@
 {
+  "Approve with pay": "批准带薪请假",
+  "Approved with pay": "已批准带薪请假",
+  "Paid excuse days": "带薪请假天数",
+  "Paid excuse days in :month": ":month的带薪请假天数",
   "Language": "语言",
   "Workspace": "工作区",
   "Overview": "概览",

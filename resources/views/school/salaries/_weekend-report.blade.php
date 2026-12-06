@@ -4,7 +4,7 @@
     <table class="payroll-slip-table" lang="km" aria-label="ប័ណ្ណប្រាក់ខែចុងសប្ដាហ៍">
         <colgroup><col span="2"></colgroup>
         <colgroup><col span="4"></colgroup>
-        <colgroup><col span="6"></colgroup>
+        <colgroup><col span="7"></colgroup>
         <colgroup><col></colgroup>
         <colgroup><col span="4"></colgroup>
         <colgroup><col></colgroup>
@@ -13,7 +13,7 @@
                 <th scope="col" rowspan="2">ឈ្មោះ</th>
                 <th scope="col" rowspan="2">ភេទ</th>
                 <th scope="colgroup" colspan="4">ការងារចុងសប្ដាហ៍ប្រចាំសប្ដាហ៍</th>
-                <th scope="colgroup" colspan="6">ចំនួនថ្ងៃ</th>
+                <th scope="colgroup" colspan="7">ចំនួនថ្ងៃ</th>
                 <th scope="colgroup">ប្រាក់ខែ</th>
                 <th scope="colgroup" colspan="4">ប្រាក់កាត់</th>
                 <th scope="col" rowspan="2">ប្រាក់សរុបត្រូវទទួល</th>
@@ -29,6 +29,7 @@
                 <th scope="col" class="payroll-strip-wrap-heading" title="{{ __('Full-day absence') }}">អវត្តមាន<br>ពេញថ្ងៃ</th>
                 <th scope="col" class="payroll-strip-wrap-heading" title="{{ __('Partial absence') }}">អវត្តមាន<br>តាមវេន</th>
                 <th scope="col" title="Excused">មាន<wbr>ច្បាប់</th>
+                <th scope="col" title="{{ __('Paid excuse days') }}">ច្បាប់<br>មានប្រាក់ខែ</th>
                 <th scope="col">ប្រាក់ខែតាមម៉ោង</th>
                 <th scope="col" title="Absence deduction">អវត្តមាន</th>
                 <th scope="col" title="Late deduction">មកយឺត</th>
@@ -65,7 +66,7 @@
                     <td>{{ $weekendWork->sum('sessions') }}</td>
                     <td>{{ round($weekendWork->sum('hours'), 2) }}</td>
                     <td>{{ $report['weekendDaysWorked'] }} / {{ $report['weekendDays'] }}</td>
-                    @foreach(['present', 'late', 'absent_full', 'absent_partial', 'excused'] as $status)
+                    @foreach(['present', 'late', 'absent_full', 'absent_partial', 'excused', 'paid_excuse'] as $status)
                         <td>{{ $report['counts']->get($status, 0) }}</td>
                     @endforeach
                     <td class="payroll-strip-amount">{{ $money($weekendCents) }}</td>

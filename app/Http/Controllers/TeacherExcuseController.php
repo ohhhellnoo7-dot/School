@@ -97,9 +97,11 @@ class TeacherExcuseController extends Controller
 
     public function review(Request $request, TeacherExcuse $excuse, SchoolHolidayClosure $holidays)
     {
-        $status = $request->validate(['status' => 'required|in:approved,rejected'])['status'];
+        $decision = $request->validate(['status' => 'required|in:approved,rejected,approved_with_pay'])['status'];
+        $paidExcuse = $decision === 'approved_with_pay';
+        $status = $paidExcuse ? 'approved' : $decision;
 
-        $reviewed = DB::transaction(function () use ($request, $excuse, $status, $holidays) {
+        $reviewed = DB::transaction(function () use ($request, $excuse, $status, $paidExcuse, $holidays) {
             $teacher = User::whereKey($excuse->teacher_id)->lockForUpdate()->firstOrFail();
             $excuse = TeacherExcuse::lockForUpdate()->findOrFail($excuse->id);
             if ($excuse->status !== 'pending') {
@@ -113,13 +115,19 @@ class TeacherExcuseController extends Controller
                     $attendance->fill([
                         'program' => $attendance->program ?? $teacher->program,
                         'status' => 'excused',
+                        'paid_excuse' => $paidExcuse,
                         'notes' => $excuse->reason,
                         'recorded_by' => $request->user()->id,
                     ])->save();
                 }
             }
 
-            $excuse->update(['status' => $status, 'reviewed_by' => $request->user()->id, 'reviewed_at' => now()]);
+            $excuse->update([
+                'status' => $status,
+                'paid_excuse' => $paidExcuse,
+                'reviewed_by' => $request->user()->id,
+                'reviewed_at' => now(),
+            ]);
 
             return $excuse->setRelation('teacher', $teacher);
         }, 3);
@@ -158,6 +166,7 @@ class TeacherExcuseController extends Controller
     {
         return [
             'status' => $reviewed->status,
+            'paid_excuse' => $reviewed->paid_excuse,
             'teacher' => $reviewed->teacher->name,
             'photo' => $reviewed->teacher->profile_photo_url,
             'date' => $reviewed->starts_on->translatedFormat('M j, Y'),
