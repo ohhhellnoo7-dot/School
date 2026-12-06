@@ -178,7 +178,7 @@ class TeacherExcuseController extends Controller
 
     private function attendanceDates(CarbonImmutable $start, CarbonImmutable $end, SchoolHolidayClosure $holidays): array
     {
-        $closedDates = $holidays->enabled() ? array_flip($holidays->calendarDates()) : [];
+        $closedDates = array_flip($holidays->closedDates());
         $dates = [];
         for ($day = $start; $day <= $end; $day = $day->addDay()) {
             $date = $day->toDateString();

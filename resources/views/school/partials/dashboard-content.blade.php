@@ -202,7 +202,12 @@
     <div class="row g-3 dashboard-feature-row teacher-dashboard-features">
         <div class="col-xl-6 teaching-holiday-slot" data-calendar-holiday-slot>
             <div class="h-100" data-calendar-holiday-default data-date="{{ today()->toDateString() }}">
-                @if($teachingHoliday)
+                @if($teachingDayOff)
+                    <section class="panel p-4 h-100" aria-labelledby="teaching-day-off-title">
+                        <h2 id="teaching-day-off-title" class="h4">{{ $teachingDayOff }}</h2>
+                        <p class="mb-0">{{ __('No classes or attendance are required today.') }}</p>
+                    </section>
+                @elseif($teachingHoliday)
                     <section @class(['panel teaching-holiday h-100', 'teaching-holiday--water-festival' => $teachingHoliday === 'water_festival']) aria-labelledby="teaching-holiday-title">
                         <div class="teaching-holiday-copy">
                             <span class="teaching-holiday-label"><i @class(['bi', 'bi-water' => $teachingHoliday === 'water_festival', 'bi-flag-fill' => $teachingHoliday !== 'water_festival']) aria-hidden="true"></i> {{ __('Public holiday') }}</span>

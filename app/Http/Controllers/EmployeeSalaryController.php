@@ -420,7 +420,8 @@ class EmployeeSalaryController extends Controller
             $scans = $scansBySession->groupBy(['teacher_id', fn (TeacherSessionAttendance $scan) => $scan->date->day]);
             $calendar = app(SchoolHolidayClosure::class);
             $holidayNames = $calendarDays->mapWithKeys(fn (Carbon $date) => [$date->day => $calendar->calendarHoliday($date)]);
-            $view = view('school.salaries.teacher-reports', compact('month', 'teachers', 'scans', 'filters', 'teacherOptions', 'calendarDays', 'holidayNames'));
+            $daysOff = $calendar->daysOff();
+            $view = view('school.salaries.teacher-reports', compact('month', 'teachers', 'scans', 'filters', 'teacherOptions', 'calendarDays', 'holidayNames', 'daysOff'));
 
             return $this->teacherReportResponse($request, $view);
         }

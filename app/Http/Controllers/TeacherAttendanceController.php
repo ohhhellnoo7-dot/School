@@ -109,6 +109,12 @@ class TeacherAttendanceController extends Controller
                 ->mapWithKeys(fn ($name, $date) => [(int) explode('-', $date)[1] => __('khmer-calendar.holidays.'.$name)])
                 ->sortKeys();
         }
+        foreach (app(SchoolHolidayClosure::class)->daysOff() as $date => $reason) {
+            if (str_starts_with($date, $month->format('Y-m').'-')) {
+                $holidayDays->put((int) substr($date, -2), $reason);
+            }
+        }
+        $holidayDays = $holidayDays->sortKeys();
 
         $activeHoliday = $summaryDate->isSameMonth($month) ? $holidayDays->get($summaryDate->day) : null;
         $activeHolidayDays = $activeHoliday ? $holidayDays->filter(fn ($name) => $name === $activeHoliday)->keys() : collect();

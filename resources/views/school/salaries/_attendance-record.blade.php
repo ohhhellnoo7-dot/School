@@ -5,6 +5,7 @@
     <ul class="attendance-record-legend list-unstyled">
         <li><span class="attendance-record-weekend" aria-hidden="true"></span>{{ __('Weekend') }}</li>
         <li><span class="attendance-record-holiday" aria-hidden="true"></span>{{ __('School holiday') }}</li>
+        <li><span class="attendance-record-day-off" aria-hidden="true"></span>{{ __('School day off') }}</li>
         <li><span class="attendance-record-late" aria-hidden="true"></span>{{ __('Late scan-in') }}</li>
     </ul>
     @if($scans->isEmpty())
@@ -32,10 +33,11 @@
                     <tr class="attendance-record-dates">
                         @foreach($calendarDays as $date)
                             @php
-                                $holiday = $holidayNames->get($date->day);
+                                $dayOff = $daysOff[$date->toDateString()] ?? null;
+                                $holiday = $dayOff ?? $holidayNames->get($date->day);
                                 $dateLabel = $date->translatedFormat('l, j F').($holiday ? ' · '.$holiday : '');
                             @endphp
-                            <th scope="col" @class(['attendance-record-weekend' => $date->isWeekend(), 'attendance-record-holiday' => $holiday])
+                            <th scope="col" @class(['attendance-record-weekend' => $date->isWeekend(), 'attendance-record-holiday' => $holiday && !$dayOff, 'attendance-record-day-off' => $dayOff])
                                 title="{{ $dateLabel }}" aria-label="{{ $dateLabel }}">{{ $date->day }}</th>
                         @endforeach
                     </tr>
@@ -52,7 +54,8 @@
                             <td @class([
                                 'attendance-record-blank' => $punches->isEmpty(),
                                 'attendance-record-weekend' => $date->isWeekend(),
-                                'attendance-record-holiday' => $holidayNames->get($date->day),
+                                'attendance-record-holiday' => $holidayNames->get($date->day) && !isset($daysOff[$date->toDateString()]),
+                                'attendance-record-day-off' => isset($daysOff[$date->toDateString()]),
                             ])
                                 title="{{ $date->translatedFormat('l, j F') }}">
                                 <span class="visually-hidden">{{ $date->translatedFormat('l, j F') }}</span>

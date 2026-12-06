@@ -41,6 +41,8 @@ Route::middleware('guest')->group(function () {
 Route::middleware(['auth', 'role:administrator,teacher,student,parent', \App\Http\Middleware\StudentWorkspace::class])->group(function () {
     Route::get('/attendance-settings', [\App\Http\Controllers\AttendanceSessionSettingController::class, 'edit'])->middleware('role:administrator')->name('attendance-settings.edit');
     Route::put('/attendance-settings', [\App\Http\Controllers\AttendanceSessionSettingController::class, 'update'])->middleware('role:administrator')->name('attendance-settings.update');
+    Route::post('/attendance-settings/days-off', [\App\Http\Controllers\AttendanceSessionSettingController::class, 'storeDayOff'])->middleware('role:administrator')->name('attendance-settings.days-off.store');
+    Route::patch('/attendance-settings/days-off/{dayOff}/cancel', [\App\Http\Controllers\AttendanceSessionSettingController::class, 'cancelDayOff'])->middleware('role:administrator')->name('attendance-settings.days-off.cancel');
     Route::get('/school/map', [\App\Http\Controllers\SchoolMapController::class, 'index'])->name('school.map');
     Route::post('/school/map/locations', [\App\Http\Controllers\SchoolMapController::class, 'store'])->middleware('role:administrator')->name('school.map.locations.store');
     Route::post('/school/map/set-location', [\App\Http\Controllers\SchoolMapController::class, 'setFromMap'])->middleware('role:administrator')->name('school.map.set-location');

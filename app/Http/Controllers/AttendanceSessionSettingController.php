@@ -3,15 +3,54 @@
 namespace App\Http\Controllers;
 
 use App\Models\AttendanceSessionSetting;
+use App\Models\SchoolDayOff;
 use App\Support\AttendanceSession;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class AttendanceSessionSettingController extends Controller
 {
     public function edit()
     {
-        return view('school.attendance.session-settings', ['settings' => AttendanceSessionSetting::all()->keyBy('session')]);
+        return view('school.attendance.session-settings', [
+            'settings' => AttendanceSessionSetting::all()->keyBy('session'),
+            'daysOff' => SchoolDayOff::active()->orderByDesc('starts_on')->get(),
+        ]);
+    }
+
+    public function storeDayOff(Request $request)
+    {
+        $data = $request->validateWithBag('dayOff', [
+            'starts_on' => 'required|date_format:Y-m-d',
+            'days' => 'required|integer|between:1,365',
+            'reason' => 'required|string|max:255',
+        ]);
+        $start = CarbonImmutable::parse($data['starts_on']);
+        $end = $start->addDays((int) $data['days'] - 1);
+        DB::transaction(function () use ($start, $end, $data, $request) {
+            DB::table('school_holiday_settings')->where('id', 1)->lockForUpdate()->first();
+            if (SchoolDayOff::active()->where('starts_on', '<=', $end->toDateString())
+                ->where('ends_on', '>=', $start->toDateString())->exists()) {
+                throw ValidationException::withMessages([
+                    'starts_on' => __('These dates overlap an existing school day off.'),
+                ])->errorBag('dayOff');
+            }
+            SchoolDayOff::create([
+                'starts_on' => $start->toDateString(), 'ends_on' => $end->toDateString(),
+                'reason' => $data['reason'], 'created_by' => $request->user()->id,
+            ]);
+        });
+
+        return redirect()->route('attendance-settings.edit')->with('success', __('School day off saved.'));
+    }
+
+    public function cancelDayOff(SchoolDayOff $dayOff)
+    {
+        SchoolDayOff::active()->whereKey($dayOff->id)->update(['cancelled_at' => now()]);
+
+        return redirect()->route('attendance-settings.edit')->with('success', __('School day off cancelled.'));
     }
 
     public function update(Request $request)

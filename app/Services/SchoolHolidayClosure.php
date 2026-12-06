@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\SchoolDayOff;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
@@ -34,9 +35,37 @@ class SchoolHolidayClosure
 
     public function holiday(CarbonInterface|string $date): ?string
     {
+        if ($dayOff = $this->dayOff($date)) {
+            return $dayOff;
+        }
         $holiday = $this->calendarHoliday($date);
 
         return $holiday && $this->enabled() ? $holiday : null;
+    }
+
+    public function dayOff(CarbonInterface|string $date): ?string
+    {
+        $day = is_string($date) ? CarbonImmutable::parse($date)->toDateString() : $date->toDateString();
+        $reason = SchoolDayOff::active()->where('starts_on', '<=', $day)->where('ends_on', '>=', $day)->value('reason');
+
+        return $reason !== null ? __('School day off: :reason', ['reason' => $reason]) : null;
+    }
+
+    public function daysOff(): array
+    {
+        $dates = [];
+        foreach (SchoolDayOff::active()->get(['starts_on', 'ends_on', 'reason']) as $closure) {
+            for ($day = $closure->starts_on; $day->lte($closure->ends_on); $day = $day->addDay()) {
+                $dates[$day->toDateString()] = __('School day off: :reason', ['reason' => $closure->reason]);
+            }
+        }
+
+        return $dates;
+    }
+
+    public function closedDates(): array
+    {
+        return array_merge($this->enabled() ? $this->calendarDates() : [], array_keys($this->daysOff()));
     }
 
     public function calendarHoliday(CarbonInterface|string $date): ?string

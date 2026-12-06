@@ -27,7 +27,7 @@ class EmployeeAttendanceBonus
 
     public function closedDates(SchoolHolidayClosure $closure): array
     {
-        return $closure->enabled() ? array_fill_keys($closure->calendarDates(), true) : [];
+        return array_fill_keys($closure->closedDates(), true);
     }
 
     public function forYear(

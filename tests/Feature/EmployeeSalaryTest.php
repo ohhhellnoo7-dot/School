@@ -178,6 +178,42 @@ class EmployeeSalaryTest extends TestCase
         $this->assertDatabaseHas('employee_salary_payments', ['teacher_id' => $teacher->id, 'base_cents' => 5000, 'total_cents' => 4900]);
     }
 
+    public function test_admin_school_day_off_marks_the_calendar_preserves_pay_and_can_be_cancelled(): void
+    {
+        $this->travelTo(Carbon::parse('2026-12-01 08:00'));
+        $admin = User::factory()->create(['role' => 'administrator']);
+        $teacher = $this->employee();
+        $profile = $this->profile($teacher, $admin);
+        $profile->update(['service_started_on' => '2026-12-01', 'evening_sessions' => 0]);
+        $store = route('attendance-settings.days-off.store');
+        $payload = ['starts_on' => '2026-12-01', 'days' => 2, 'reason' => 'Special school closure'];
+        $this->actingAs($teacher)->post($store, $payload)->assertForbidden();
+        $this->actingAs($admin)->put(route('employee-salaries.weekday-settings.update', $teacher), [
+            'type' => 'daily', 'daily_rate' => '20.00', 'daily_hours' => '8',
+            'days' => ['Tuesday', 'Wednesday'], 'paid_leave' => 0, 'paid_holidays' => 0,
+        ])->assertRedirect()->assertSessionHasNoErrors();
+        TeacherSessionAttendance::create([
+            'teacher_id' => $teacher->id, 'date' => '2026-12-01', 'session' => 'Morning', 'status' => 'absent',
+        ]);
+        $this->post($store, $payload)->assertRedirect(route('attendance-settings.edit'))->assertSessionHasNoErrors();
+        $this->post($store, $payload)->assertSessionHasErrorsIn('dayOff', 'starts_on');
+        $this->postJson(route('dashboard.teacher-attendance.bulk', 'all-present'))->assertUnprocessable();
+        $this->assertSame(0, TeacherSessionAttendance::where('teacher_id', $teacher->id)->count());
+        $this->get(route('attendance-settings.edit'))->assertOk()->assertSee(['Special school closure', 'Cancel day off']);
+        $this->get(route('employee-salaries.teacher-reports', ['report' => 'attendance', 'month' => '2026-12', 'teacher' => $teacher->id]))
+            ->assertOk()->assertSee('class="attendance-record-day-off"', false)->assertSee('Special school closure');
+
+        $this->travelTo(Carbon::parse('2027-01-01 08:00'));
+        $this->get(route('employee-salaries.show', ['teacher' => $teacher, 'month' => '2027-01', 'slip' => 'salary']))
+            ->assertOk()->assertViewHas('salary', fn ($salary) => $salary['total_cents'] === 4000 && $salary['deduction_cents'] === 0);
+        $closure = \App\Models\SchoolDayOff::sole();
+        $cancel = route('attendance-settings.days-off.cancel', $closure);
+        $this->actingAs($teacher)->patch($cancel)->assertForbidden();
+        $this->actingAs($admin)->patch($cancel)->assertRedirect(route('attendance-settings.edit'));
+        $this->assertNotNull($closure->fresh()->cancelled_at);
+        $this->assertSame(1, TeacherSessionAttendance::where('teacher_id', $teacher->id)->count());
+    }
+
     public function test_paid_excuse_approval_preserves_scheduled_pay_and_lists_days_separately(): void
     {
         $this->travelTo(Carbon::parse('2026-12-01 08:00'));

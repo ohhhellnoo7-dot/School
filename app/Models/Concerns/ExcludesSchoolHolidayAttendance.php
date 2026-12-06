@@ -11,10 +11,6 @@ trait ExcludesSchoolHolidayAttendance
     {
         static::addGlobalScope('school-holiday', function (Builder $query): void {
             $dates = app(SchoolHolidayClosure::class)->calendarDates();
-            if ($dates === []) {
-                return;
-            }
-
             $connection = $query->getQuery()->getConnection();
             $date = $query->qualifyColumn('date');
             if ($connection->getDriverName() === 'sqlite') {
@@ -23,10 +19,13 @@ trait ExcludesSchoolHolidayAttendance
                 $date = $connection->raw("date({$column})");
             }
 
-            $closed = $connection->table('school_holiday_settings')
-                ->where('id', 1)->where('enabled', true)->whereIn($date, $dates);
-
-            $query->whereNotExists($closed);
+            if ($dates !== []) {
+                $query->whereNotExists($connection->table('school_holiday_settings')
+                    ->where('id', 1)->where('enabled', true)->whereIn($date, $dates));
+            }
+            $query->whereNotExists($connection->table('school_days_off')->whereNull('cancelled_at')
+                ->whereColumn('school_days_off.starts_on', '<=', $date)
+                ->whereColumn('school_days_off.ends_on', '>=', $date));
         });
     }
 }

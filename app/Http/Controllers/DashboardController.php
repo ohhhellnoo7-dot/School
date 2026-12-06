@@ -271,6 +271,7 @@ class DashboardController extends Controller
         $attendanceScope = $hasLinkedChildren ? ($validated['attendance_scope'] ?? 'students') : 'students';
         $today = today();
         $teachingHoliday = $user->role === 'teacher' ? app(SchoolHolidayClosure::class)->calendarHolidayKey($today) : null;
+        $teachingDayOff = $user->role === 'teacher' ? app(SchoolHolidayClosure::class)->dayOff($today) : null;
         $attendanceWeekStart = $today->copy()->startOfWeek(Carbon::MONDAY);
         $reportDate = Carbon::parse($validated['date'] ?? today()->toDateString())->startOfDay();
         $students = Student::visibleTo($user);
@@ -360,12 +361,13 @@ class DashboardController extends Controller
             'programBreakdowns' => $programBreakdowns,
             'todayClasses' => $user->role === 'student' && ! app(SchoolHolidayClosure::class)->holiday(today()) ? SchoolModules::query('schedules', $user)->with('subject')->where('day', today()->format('l'))->orderBy('starts_at')->get() : collect(),
             'teachingHoliday' => $teachingHoliday,
+            'teachingDayOff' => $teachingDayOff,
             'teachingHolidayArtwork' => match ($teachingHoliday) {
                 null => [],
                 'labour_and_visak' => ['labour', 'visak'],
                 default => [$teachingHoliday],
             },
-            ...$this->teachingAttendanceData($request, $today, (bool) $teachingHoliday),
+            ...$this->teachingAttendanceData($request, $today, (bool) ($teachingDayOff ?? $teachingHoliday)),
             'upcomingAssignments' => $user->role === 'student' ? SchoolModules::query('assignments', $user)->with('subject')->whereDate('due_date', '>=', today())->orderBy('due_date')->orderBy('id')->limit(5)->get() : collect(),
             'upcomingExams' => $user->role === 'student' ? SchoolModules::query('examinations', $user)->with('subject')->whereDate('date', '>=', today())->orderBy('date')->orderBy('id')->limit(3)->get() : collect(),
             'studentCount' => (clone $students)->count(),

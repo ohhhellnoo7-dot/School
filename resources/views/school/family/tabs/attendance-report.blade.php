@@ -3,6 +3,10 @@
     $days = collect(range(1, $month->daysInMonth))->map(fn ($number) => $month->day($number));
     $closure = app(\App\Services\SchoolHolidayClosure::class);
     $holidays = $closure->enabled() ? $days->mapWithKeys(fn ($day) => [$day->day => $closure->calendarHoliday($day)]) : collect();
+    $daysOff = $closure->daysOff();
+    foreach ($days as $day) {
+        if (isset($daysOff[$day->toDateString()])) $holidays->put($day->day, $daysOff[$day->toDateString()]);
+    }
     $reportClasses = $classes->isEmpty() ? [null] : $classes;
     $remarks = $records->filter(fn ($record) => filled($record->notes))->sortKeys();
 @endphp
