@@ -51,13 +51,18 @@ class ClassroomController extends Controller
         ]);
     }
 
-    public function homeroom(Request $request): View
+    public function homeroom(Request $request, \App\Services\TeachingAttendance $teachingAttendance): View
     {
-        $filters = $request->validate(['session' => ['nullable', 'integer', 'min:1']]);
+        $filters = $request->validate([
+            'session' => ['nullable', 'integer', 'min:1', 'prohibits:teaching_class'],
+            'teaching_class' => ['nullable', 'integer', 'min:1'],
+        ]);
         $homerooms = ClassGroup::currentHomeroomsFor($request->user())
             ->with('sessions')->orderBy('grade')->orderBy('section')->orderBy('name')->get();
 
         $selectedSession = null;
+        $selectedTeachingClass = null;
+        $sessionClasses = null;
         $students = collect();
         $viewableProfiles = collect();
         $roomNumbers = collect();
@@ -69,6 +74,21 @@ class ClassroomController extends Controller
 
             $sessionClasses = SchoolClass::where('class_group_id', $selectedSession->class_group_id)
                 ->where('session', $selectedSession->session)->select('school_classes.id');
+        } elseif (isset($filters['teaching_class'])) {
+            $referenceLessons = $teachingAttendance->classroomReferenceLessons($request->user());
+            $selectedTeachingClass = $teachingAttendance->englishClassroomOptions($request->user(), $referenceLessons)
+                ->findOrFail($filters['teaching_class']);
+            $sessionClasses = [$selectedTeachingClass->id];
+            $timetableIds = [$selectedTeachingClass->id, $selectedTeachingClass->timetableOwnerId()];
+            $roomNumbers = \App\Models\Schedule::forTeachingTimetable($request->user())
+                ->forAcademicYear(\App\Support\AcademicYear::current())
+                ->whereIn('school_class_id', $timetableIds)
+                ->whereNotNull('subject_id')->with('classroom:id,room_number')->get()
+                ->concat($referenceLessons->whereIn('school_class_id', $timetableIds))
+                ->map(fn ($lesson) => $lesson->classroom?->room_number ?: $lesson->room)
+                ->filter()->unique()->sort()->values();
+        }
+        if ($sessionClasses !== null) {
             $students = Student::enrolledIn($sessionClasses)->where('status', 'active')
                 ->with('user:id,role,gender,profile_photo_path')->orderBy('name')->orderBy('id')
                 ->get(['id', 'name', 'gender', 'student_number', 'photo', 'user_id', 'parent_id']);
@@ -78,7 +98,7 @@ class ClassroomController extends Controller
                 ->pluck('id')->flip();
         }
 
-        return view('school.classrooms.homeroom', compact('homerooms', 'selectedSession', 'students', 'viewableProfiles', 'roomNumbers'));
+        return view('school.classrooms.homeroom', compact('homerooms', 'selectedSession', 'selectedTeachingClass', 'students', 'viewableProfiles', 'roomNumbers'));
     }
 
     public function updateHolidayClosure(Request $request, SchoolHolidayClosure $closure): RedirectResponse

@@ -89,6 +89,25 @@ class TeachingAttendance
         })->values()->all();
     }
 
+    public function classroomReferenceLessons(User $teacher): \Illuminate\Support\Collection
+    {
+        return collect($this->assignedSessionPrograms($teacher))->pluck('classLessons')->flatten(1)->unique('id');
+    }
+
+    public function englishClassroomOptions(User $teacher, ?\Illuminate\Support\Collection $referenceLessons = null): \Illuminate\Database\Eloquent\Builder
+    {
+        $referenceClassIds = ($referenceLessons ?? $this->classroomReferenceLessons($teacher))->pluck('school_class_id')->unique();
+
+        return SchoolClass::where('school_classes.program', 'English')->where(function ($classes) use ($teacher, $referenceClassIds) {
+            $classes->scheduledForTeacher($teacher)
+                ->orWhere(fn ($assigned) => $assigned
+                    ->where(fn ($owners) => $owners->where('teacher_id', $teacher->id)
+                        ->orWhereHas('classGroup', fn ($groups) => $groups->where('teacher_id', $teacher->id)))
+                    ->where(fn ($timetables) => $timetables->whereIn('school_classes.id', $referenceClassIds)
+                        ->orWhereIn('shared_timetable_class_id', $referenceClassIds)));
+        });
+    }
+
     public function matchesClassDays(Schedule $period, Carbon $date): bool
     {
         $class = $period->schoolClass ?? $period->subject?->schoolClass;

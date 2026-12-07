@@ -23,6 +23,45 @@ class ClassroomManagementTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_cross_program_teaching_class_appears_in_the_homeroom_chooser(): void
+    {
+        $evening = \App\Models\EveningStudyPeriod::where('program', 'English')->orderBy('starts_at')->firstOrFail();
+        $teacher = User::factory()->create([
+            'role' => 'teacher', 'program' => 'Khmer',
+            'teacher_session_programs' => ['evening_1' => ['program' => 'English', 'period' => $evening->id]],
+        ]);
+        $class = SchoolClass::create(['name' => 'Grade 1', 'section' => '', 'program' => 'English', 'session' => 'Evening']);
+        $student = Student::factory()->create(['name' => 'English Evening Student', 'school_class_id' => $class->id]);
+        $subject = \App\Models\Subject::create(['name' => 'English Grammar', 'code' => 'EN-TEST', 'school_class_id' => $class->id]);
+        $lesson = \App\Models\Schedule::create([
+            'subject_id' => $subject->id, 'teacher_id' => $teacher->id, 'day' => 'Monday',
+            'starts_at' => '17:30', 'ends_at' => '18:30', 'room' => 'E01',
+        ]);
+        $url = route('classrooms.homeroom', ['teaching_class' => $class->id]);
+        $khmer = SchoolClass::create(['name' => 'Grade 8', 'section' => 'A', 'program' => 'Khmer', 'session' => 'Morning']);
+        $khmerSubject = \App\Models\Subject::create(['name' => 'Mathematics', 'code' => 'KM-TEST', 'school_class_id' => $khmer->id]);
+        \App\Models\Schedule::create([
+            'subject_id' => $khmerSubject->id, 'teacher_id' => $teacher->id, 'day' => 'Monday',
+            'starts_at' => '07:00', 'ends_at' => '09:00', 'room' => '8A',
+        ]);
+        $khmerUrl = route('classrooms.homeroom', ['teaching_class' => $khmer->id]);
+
+        $this->actingAs($teacher)->get(route('classrooms.index'))->assertOk()
+            ->assertSee(['English classes', 'Grade 1 · English · Evening', $url.'#homeroom-roster'])
+            ->assertDontSee($khmerUrl.'#homeroom-roster');
+        $this->get($khmerUrl)->assertNotFound();
+        $this->get($url)->assertOk()->assertSee(['Evening student roster', $student->name, $student->student_number, 'Classroom E01']);
+
+        $otherTeacher = User::factory()->create(['role' => 'teacher']);
+        $lesson->update(['teacher_id' => $otherTeacher->id]);
+        $class->update(['teacher_id' => $teacher->id]);
+        $this->get('/dashboard/teaching-schedule?date=2026-11-02')->assertOk()->assertSee(['Class timetable', 'E01']);
+        $this->get(route('classrooms.index'))->assertOk()->assertSee($url.'#homeroom-roster');
+        $this->get($url)->assertOk()->assertSee(['Evening student roster', $student->name, 'Classroom E01']);
+
+        $this->actingAs(User::factory()->create(['role' => 'teacher']))->get($url)->assertNotFound();
+    }
+
     public function test_homeroom_button_shows_only_the_signed_in_teachers_active_assignments(): void
     {
         $teacher = User::factory()->create(['role' => 'teacher']);
