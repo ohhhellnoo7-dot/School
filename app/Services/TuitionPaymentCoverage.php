@@ -33,9 +33,10 @@ class TuitionPaymentCoverage
         ]);
     }
 
-    public function forChildren(Collection $children, CarbonImmutable $today): Collection
+    public function forChildren(Collection $children, CarbonImmutable $today, array $excludeFeeIds = []): Collection
     {
-        $fees = Fee::whereIn('student_id', $children->pluck('id'))->where('paid', '>', 0)->with(['adjustments', 'payments'])->get()
+        $fees = Fee::whereIn('student_id', $children->pluck('id'))->where('paid', '>', 0)
+            ->whereNotIn('id', $excludeFeeIds)->with(['adjustments', 'payments'])->get()
             ->filter(fn (Fee $fee) => $fee->netCents() > 0 && $fee->balanceCents() <= 0);
         $feeIds = $fees->modelKeys();
         $periods = DB::table('invoice_periods as periods')->whereIn('periods.fee_id', $feeIds)
@@ -73,7 +74,7 @@ class TuitionPaymentCoverage
                 foreach ($datedPrograms as $program => $rows) {
                     foreach ($rows as $row) {
                         $due = CarbonImmutable::parse($row->starts_on)->startOfMonth()->addMonths((int) $row->month_index - 1)->day((int) $row->due_day);
-                        $calendar->push(['program' => $program, 'due' => $due, 'paidOn' => $start, 'bulk' => (bool) $run]);
+                        $calendar->push(['program' => $program, 'due' => $due, 'paidOn' => $start, 'bulk' => (bool) $run, 'feeId' => $fee->id]);
                     }
                 }
                 $programMonths = $programMonths->map(fn ($rows) => $rows->unique(fn ($period) => $period->academic_year.'|'.$period->month_index)->count());
@@ -89,13 +90,13 @@ class TuitionPaymentCoverage
                     $programMonths = $programMonths->except($datedPrograms->keys()->all());
                 }
 
-                return $programMonths->map(function ($months, $program) use ($run, $start, $today) {
+                return $programMonths->map(function ($months, $program) use ($fee, $run, $start, $today) {
                     $months = (int) ($run->months ?? $months);
                     $end = $run ? CarbonImmutable::parse($run->next_on)->startOfDay() : $start->addMonthsNoOverflow($months);
                     if (! $months || $end->lte($start)) {
                         return null;
                     }
-                    return $this->window($program, $start, $end, $months, $today, $start);
+                    return $this->window($program, $start, $end, $months, $today, $start, [$fee->id]);
                 })->filter()->values();
             });
 
@@ -117,11 +118,12 @@ class TuitionPaymentCoverage
                 $entry = $payments->firstWhere('bulk', false) ?? $payments->first();
                 $last = array_key_last($runs);
                 if ($last === null || $runs[$last]['last']->addMonthNoOverflow()->format('Y-m') !== $month) {
-                    $runs[] = ['first' => $entry['due'], 'last' => $entry['due'], 'months' => 1, 'paidOn' => $entry['paidOn'], 'hasIndividualPayment' => ! $entry['bulk']];
+                    $runs[] = ['first' => $entry['due'], 'last' => $entry['due'], 'months' => 1, 'paidOn' => $entry['paidOn'], 'hasIndividualPayment' => ! $entry['bulk'], 'feeIds' => [$entry['feeId']]];
                     continue;
                 }
                 $runs[$last]['last'] = $entry['due'];
                 $runs[$last]['months']++;
+                $runs[$last]['feeIds'][] = $entry['feeId'];
                 $runs[$last]['hasIndividualPayment'] = $runs[$last]['hasIndividualPayment'] || ! $entry['bulk'];
             }
 
@@ -133,15 +135,16 @@ class TuitionPaymentCoverage
                     $run['months'],
                     $today,
                     $run['paidOn'],
+                    array_values(array_unique($run['feeIds'])),
                 ));
         });
     }
 
-    private function window(string $program, CarbonImmutable $start, CarbonImmutable $end, int $months, CarbonImmutable $today, CarbonImmutable $paidOn): array
+    private function window(string $program, CarbonImmutable $start, CarbonImmutable $end, int $months, CarbonImmutable $today, CarbonImmutable $paidOn, array $feeIds): array
     {
         $daysLeft = max(0, (int) $today->diffInDays($end, false));
         $percent = min(100, round(100 * $daysLeft / $start->diffInDays($end), 2));
 
-        return compact('program', 'start', 'end', 'months', 'daysLeft', 'percent', 'paidOn');
+        return compact('program', 'start', 'end', 'months', 'daysLeft', 'percent', 'paidOn', 'feeIds');
     }
 }
