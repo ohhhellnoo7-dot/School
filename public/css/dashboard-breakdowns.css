@@ -224,12 +224,10 @@
 }
 .attendance-report-notice > i { width: 1.6rem; height: 1.6rem; border-radius: 50%; }
 
-@container (max-width: 420px) {
+@container (max-width: 360px) {
     .attendance-report-overview { grid-template-columns: minmax(0, 1fr); }
     .attendance-report-ring { width: min(56%, 10rem); }
     .attendance-report-breakdown { padding-inline-start: 0; border-inline-start: 0; }
-}
-@container (max-width: 360px) {
     .attendance-report-header { flex-wrap: wrap; }
 }
 @media print {
