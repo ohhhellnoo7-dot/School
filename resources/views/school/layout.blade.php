@@ -127,9 +127,9 @@ a.attendance-status-tile:hover, a.attendance-status-tile:focus-visible { outline
             @endif
         @endforeach
 <div class="nav-group-caption">{{ __('Workspace') }}</div>
-        @unless(auth()->user()->role === 'administrator')
-            <a class="{{ request()->routeIs('classrooms.*', 'classroom-bookings.*') ? 'active' : '' }}" href="{{ route('classrooms.index') }}"><i class="bi bi-door-open"></i><span class="nav-label">{{ auth()->user()->role === 'parent' ? __('My Class') : __('Classroom availability') }}</span></a>
-        @endunless
+        @if(auth()->user()->role === 'parent')
+            <a class="{{ request()->routeIs('classrooms.*', 'classroom-bookings.*') ? 'active' : '' }}" href="{{ route('classrooms.index') }}"><i class="bi bi-door-open"></i><span class="nav-label">{{ __('My Class') }}</span></a>
+        @endif
         @unless(auth()->user()->role === 'parent')
             <a class="{{ request()->routeIs('school.map') ? 'active' : '' }}" href="{{ route('school.map') }}"><i class="bi bi-geo-alt" aria-hidden="true"></i><span class="nav-label">{{ __('School map') }}</span></a>
         @endunless
