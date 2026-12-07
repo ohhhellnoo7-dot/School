@@ -1056,7 +1056,7 @@ html.pd-drawer-open {
 .finance-tuition-grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
-    align-items: start;
+    align-items: stretch;
     gap: .85rem;
     padding: 0 clamp(.75rem, 1.5vw, 1.5rem) 1rem;
 }
@@ -1064,6 +1064,8 @@ html.pd-drawer-open {
     --tuition-accent: #21853c;
     --tuition-art-row: 100%;
     --tuition-tint: color-mix(in srgb, var(--tuition-accent) 12%, var(--surface-raised));
+    display: flex;
+    flex-direction: column;
     overflow: hidden;
     border: 1px solid color-mix(in srgb, var(--tuition-accent) 23%, var(--border-color));
     border-radius: 1.25rem;
@@ -1073,6 +1075,14 @@ html.pd-drawer-open {
 .finance-tuition-card[data-tone="blue"] { --tuition-accent: #2568c4; --tuition-art-row: 33.333%; }
 .finance-tuition-card[data-tone="rose"] { --tuition-accent: #cc3054; --tuition-art-row: 0%; }
 .finance-tuition-card[data-tone="violet"] { --tuition-accent: #7249ba; --tuition-art-row: 66.667%; }
+@supports (grid-template-rows: subgrid) {
+    .finance-tuition-card {
+        display: grid;
+        grid-row: span 3;
+        grid-template-rows: subgrid;
+        row-gap: 0;
+    }
+}
 .finance-tuition-banner {
     --tuition-art-height: 5.25rem;
     position: relative;
@@ -1104,6 +1114,7 @@ html.pd-drawer-open {
     font-size: 1.25rem;
 }
 .finance-tuition-banner > div {
+    flex: 1;
     min-width: 0;
     padding: .35rem .55rem;
     border: 1px solid color-mix(in srgb, white 48%, transparent);
@@ -1115,8 +1126,14 @@ html.pd-drawer-open {
     box-shadow: inset 0 1px 0 #fff5, 0 3px 10px #15304b14;
 }
 .finance-tuition-banner h3 { margin: 0; font-size: 1.18rem; font-weight: 850; }
-.finance-tuition-banner p { margin: .15rem 0 0; color: var(--text-secondary); font-size: .76rem; font-weight: 650; }
+.finance-tuition-banner p { min-block-size: 2lh; margin: .15rem 0 0; color: var(--text-secondary); font-size: .76rem; font-weight: 650; }
 .finance-tuition-tier { padding: .75rem .9rem .85rem; }
+.finance-tuition-card > .finance-tuition-tier {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+}
+.finance-tuition-card > .finance-tuition-tier > .finance-tuition-actions { margin-top: auto; padding-top: .75rem; }
 .finance-tuition-tier h4 { margin: 0; font-size: .89rem; font-weight: 800; }
 .finance-tuition-tier h4 i, .finance-tuition-session dt i { color: var(--tuition-accent); margin-inline-end: .35rem; }
 .finance-tuition-tier > p { margin: .15rem 0 .4rem; color: var(--text-secondary); font-size: .73rem; }
@@ -1189,12 +1206,43 @@ html.pd-drawer-open {
 
 #invoice-list { scroll-margin-top: 6.5rem; }
 .invoice-transaction-reference { display: block; width: 17ch; max-width: 100%; overflow-wrap: anywhere; color: inherit; font-size: .8em; }
-.invoice-filters { align-items: end; }
+.panel > .invoice-list-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: .75rem;
+    padding-block: 1rem;
+    border-bottom: 1px solid var(--border-color);
+}
+.invoice-list-header h2 { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem; margin: 0; }
+.invoice-list-count {
+    padding: .15rem .5rem;
+    border: 1px solid var(--border-color);
+    border-radius: .375rem;
+    font-size: .75rem;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-secondary);
+}
+.panel > .invoice-list-toolbar {
+    padding-block: 1rem;
+    background: color-mix(in srgb, var(--surface) 94%, var(--ink, #123248));
+    border-bottom: 1px solid var(--border-color);
+}
+.invoice-filters { align-items: end; gap: .75rem; }
 .invoice-filters > div { min-width: 0; }
-.invoice-filters :is(.form-control, .form-select, .invoice-filter-reset) { min-height: 2.8rem; }
-.invoice-filter-reset { justify-self: start; }
+.invoice-filters .form-label { margin-bottom: .35rem; font-size: .8rem; font-weight: 650; }
+.invoice-list-header .invoice-list-export,
+.invoice-filters :is(.form-control, .form-select, .btn) { --control-radius: .5rem; border-radius: .5rem; }
+.invoice-filters :is(.form-control, .form-select, .btn) { min-height: 2.65rem; }
+.invoice-filter-actions { display: flex; flex-wrap: wrap; gap: .4rem; }
+.invoice-filter-note { margin-top: .65rem; }
+.invoice-list-toolbar [data-invoice-search-status]:empty { display: none; }
 @media (min-width: 1320px) {
-    .finance-filters.invoice-filters { grid-template-columns: repeat(6, minmax(0, 1fr)) auto; }
+    .finance-filters.invoice-filters { grid-template-columns: minmax(12rem, 1.6fr) minmax(7rem, 1fr) minmax(5rem, .7fr) repeat(3, minmax(7rem, 1fr)) auto; }
+}
+@media (max-width: 1319px) {
+    .invoice-filter-search { grid-column: 1 / -1; }
 }
 
 :root:root:root:root:root .scholar-workspace .main-content:has(> .parent-fees-page) { padding-block-start: .65rem; }

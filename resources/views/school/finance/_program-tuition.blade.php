@@ -83,8 +83,13 @@
                                 </footer>
                             @endif
                         </section>
-                        @if(!$loop->first)</details>@endif
+                        @if($loop->first)
+                            <div class="finance-tuition-levels">
+                        @else
+                            </details>
+                        @endif
                     @endforeach
+                    </div>
                 </article>
             @endforeach
         </div>

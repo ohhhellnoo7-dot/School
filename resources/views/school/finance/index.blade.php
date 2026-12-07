@@ -39,11 +39,18 @@
         <a class="btn btn-outline-primary" href="{{ $exportInvoicesUrl }}"><i class="bi bi-download" aria-hidden="true"></i> {{ __('Export Filtered Invoices (CSV)') }}</a>
     </header>
 @else
-<div class="panel-header"><h2>{{ request()->attributes->get('finance_archive') ? 'Archived invoices' : 'Invoices & balances' }} <small>({{ $fees->total() }})</small></h2><a class="btn btn-outline-primary" href="{{ $exportInvoicesUrl }}">Export filtered invoices (CSV)</a></div><div class="panel-body"><form method="get" action="{{ url()->current() }}#invoice-list" class="finance-filters invoice-filters" data-invoice-filters>
+<header class="panel-header invoice-list-header">
+    <h2>{{ request()->attributes->get('finance_archive') ? __('Archived invoices') : __('Invoices & balances') }} <span class="invoice-list-count">{{ number_format($fees->total()) }}</span></h2>
+    <a class="btn btn-outline-primary invoice-list-export" href="{{ $exportInvoicesUrl }}">
+        <i class="bi bi-download" aria-hidden="true"></i> {{ __('Export CSV') }}
+    </a>
+</header>
+<div class="panel-body invoice-list-toolbar">
+<form method="get" action="{{ url()->current() }}#invoice-list" class="finance-filters invoice-filters" data-invoice-filters>
 @foreach(request()->only(['report_scope', 'report_month', 'report_year']) as $key => $value)
     <input type="hidden" name="{{ $key }}" value="{{ $value }}">
 @endforeach
-<div><label class="form-label" for="search">{{ auth()->user()->role === 'administrator' ? 'Parent or student' : 'Student' }}</label><input class="form-control" type="search" id="search" name="search" value="{{ request('search') }}" placeholder="Name or student number" maxlength="100" enterkeyhint="search"></div>
+<div class="invoice-filter-search"><label class="form-label" for="search">{{ auth()->user()->role === 'administrator' ? __('Parent or student') : __('Student') }}</label><input class="form-control" type="search" id="search" name="search" value="{{ request('search') }}" placeholder="{{ __('Name or student ID') }}" maxlength="100" enterkeyhint="search"></div>
 <div><label class="form-label" for="program">Program</label><select class="form-select" id="program" name="program"><option value="">All programs</option>@foreach(['Khmer', 'English', 'Chinese', 'Japan'] as $program)<option value="{{ $program }}" @selected(request('program') === $program)>{{ $program === 'Japan' ? 'Japanese' : $program }}</option>@endforeach</select></div>
 <div><label class="form-label" for="grade">Grade</label><select class="form-select" id="grade" name="grade"><option value="">All grades</option>@foreach(range(1,12) as $grade)<option @selected((string) request('grade') === (string) $grade)>{{ $grade }}</option>@endforeach</select></div>
 <div><label class="form-label" for="academic_year">Academic year</label><input class="form-control" id="academic_year" name="academic_year" value="{{ request('academic_year') }}" placeholder="2026-2027" pattern="[0-9]{4}-[0-9]{4}"></div>
@@ -60,9 +67,14 @@
         @endif
     </select>
 </div>
-<a class="btn btn-light invoice-filter-reset" href="{{ url()->current() }}#invoice-list">{{ __('Reset') }}</a>
-<button type="submit" hidden>{{ __('Search invoices') }}</button>
-</form><p class="form-text mb-0">Summary cards follow the search, program, grade and academic year. Status and paid period filter the invoice list.</p><p class="form-text mb-0" data-invoice-search-status role="status"></p></div>
+<div class="invoice-filter-actions">
+    <button class="btn btn-primary" type="submit">{{ __('Apply') }}</button>
+    <a class="btn btn-outline-secondary" href="{{ url()->current() }}#invoice-list">{{ __('Reset') }}</a>
+</div>
+</form>
+<p class="form-text invoice-filter-note mb-0">{{ __('Status and paid period apply only to the invoice list.') }}</p>
+<p class="form-text mb-0" data-invoice-search-status role="status"></p>
+</div>
 @endif
 <div data-invoice-rows><div class="table-responsive"><table class="table"><thead><tr><th>{{ __("Invoice") }}</th><th>{{ __("Student") }}</th><th>{{ __("Transaction ID") }}</th><th>Program / year</th><th>Net billed</th><th>Paid</th><th>Balance</th><th class="text-nowrap">{{ __("Paid date & time") }}</th><th>Due date</th><th>Status</th><th>View</th></tr></thead><tbody>@forelse($fees as $fee)
 @php

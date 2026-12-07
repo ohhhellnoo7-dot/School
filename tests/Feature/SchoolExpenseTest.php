@@ -1,8 +1,11 @@
 <?php
 namespace Tests\Feature;
+use App\Jobs\SendTelegramSchoolBalance;
 use App\Models\{Fee, FeePayment, FinancialAdjustment, SchoolExpense, Student, User};
 use App\Services\SchoolCashReport;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 class SchoolExpenseTest extends TestCase {
@@ -15,12 +18,24 @@ class SchoolExpenseTest extends TestCase {
   return [$admin,$fee,$payment];
  }
  public function test_expenses_allow_optional_notes_and_update_daily_report_without_changing_fees(): void {
+  config(['services.telegram_payments' => ['token' => 'test-token', 'chat_id' => '12345']]);
+  Http::fake(['api.telegram.org/*' => Http::response(['ok' => true])]);
+  Queue::fake([SendTelegramSchoolBalance::class]);
   [$admin,$fee]=$this->funds();
   $data=['amount'=>'10.00','currency'=>'USD','spent_on'=>today()->toDateString(),'request_key'=>(string)Str::uuid()];
   $this->actingAs($admin)->post(route('reports.expenses.store'),$data)->assertRedirect();
   $this->post(route('reports.expenses.store'),$data)->assertRedirect();
   $this->assertDatabaseCount('school_expenses',1);
   $this->post(route('reports.expenses.store'),array_merge($data,['request_key'=>(string)Str::uuid(),'note'=>'New student chair']))->assertRedirect();
+  Http::assertSentCount(2);
+  Queue::assertPushed(SendTelegramSchoolBalance::class, 2);
+  Queue::assertPushed(SendTelegramSchoolBalance::class, fn ($job) => $job->currencies === ['USD']);
+  Http::assertSent(fn ($request) => str_ends_with($request->url(), '/sendMessage')
+   && str_contains($request['text'], 'School expense recorded')
+   && str_contains($request['text'], '10.00 USD')
+   && str_contains($request['text'], $admin->name)
+   && str_contains($request['text'], 'Recorded at:')
+   && str_contains($request['text'], 'New student chair'));
   $report=app(SchoolCashReport::class)->month(today()->toDateString());
   $this->assertSame(8000,$report['totals']['USD']['remaining']);
   $this->assertSame(2000,$report['days'][today()->toDateString()]['USD']['expenses']);

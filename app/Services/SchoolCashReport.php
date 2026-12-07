@@ -4,6 +4,21 @@ use App\Models\{EmployeeSalaryPayment, FeePayment, FinancialAdjustment, SchoolEx
 use App\Support\Money;
 use Carbon\Carbon;
 class SchoolCashReport {
+ public function netInvoiceReceiptsForMonth(Carbon $month, string $currency): int
+ {
+  $start = $month->copy()->startOfMonth();
+  $nextMonth = $start->copy()->addMonth();
+  $receipts = (int) FeePayment::where('currency', $currency)->whereHas('fee')
+   ->where('paid_on', '>=', $start->toDateString())->where('paid_on', '<', $nextMonth->toDateString())
+   ->selectRaw('SUM(ROUND(amount * 100)) AS cents')->value('cents');
+  $refunds = (int) FinancialAdjustment::join('fees', 'fees.id', '=', 'financial_adjustments.fee_id')
+   ->where('fees.currency', $currency)->whereNull('fees.deleted_at')->where('kind', 'refund')
+   ->where('financial_adjustments.created_at', '>=', $start)->where('financial_adjustments.created_at', '<', $nextMonth)
+   ->selectRaw('SUM(ROUND(financial_adjustments.amount * 100)) AS cents')->value('cents');
+
+  return $receipts - $refunds;
+ }
+
  public function currencyTotals(Carbon $month, string $currency): array
  {
   $start = $month->copy()->startOfMonth();

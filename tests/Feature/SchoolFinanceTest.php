@@ -198,7 +198,7 @@ class SchoolFinanceTest extends TestCase
             ->push(['responseCode' => 1, 'errorCode' => 1, 'data' => null])
             ->push(['responseCode' => 0, 'data' => array_replace($transaction, ['amount' => 24.0])])
             ->push(['responseCode' => 0, 'data' => $transaction]),
-            'api.telegram.org/*' => Http::response(['ok' => true])]);
+            'api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['message_id' => 101]])]);
 
         $url = route('finance.student-payment', ['student' => $student->id]);
         $checkout = route('finance.student-payment.bakong', $student);

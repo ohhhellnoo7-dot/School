@@ -1,5 +1,6 @@
 <?php
 namespace App\Http\Controllers;
+use App\Jobs\SendTelegramExpenseAlert;
 use App\Models\SchoolExpense;
 use App\Models\EmployeeSalaryPayment;
 use App\Models\TeacherAdvanceRequest;
@@ -146,10 +147,11 @@ class SchoolExpenseController extends Controller {
      throw ValidationException::withMessages(['requested_amount' => __('No early salary is available for :month.', ['month' => $month->translatedFormat('F Y')])]);
     }
    }
-   TeacherAdvanceRequest::create([
+   $advance = TeacherAdvanceRequest::create([
     'request_key' => $data['submission_key'], 'teacher_id' => $employee->id, 'amount_cents' => $amount,
     'repayment_months' => $months, 'salary_month' => $month?->toDateString(), 'reason' => $data['reason'],
    ]);
+   SendTelegramExpenseAlert::dispatchFor($advance);
   });
 
   return redirect()->route('dashboard')->with('success', $early ? __('Early salary request sent.') : 'Salary advance request sent for $'.Money::display($amount).'.');
@@ -283,6 +285,7 @@ class SchoolExpenseController extends Controller {
    if($amount>$total) throw ValidationException::withMessages(['amount'=>'Expense exceeds recorded receipts remaining for this month and currency.']);
    $expense=SchoolExpense::create($data+['recorded_by'=>$request->user()->id]);
    app(SchoolFinanceService::class)->audit($request->user(), isset($data['employee_id']) ? 'record_salary_advance' : 'record_expense', 'school_expense', $expense->id, $expense->getAttributes());
+   SendTelegramExpenseAlert::dispatchFor($expense);
    return $expense;
  }
 }

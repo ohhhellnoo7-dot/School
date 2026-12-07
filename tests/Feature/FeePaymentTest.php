@@ -61,7 +61,13 @@ class FeePaymentTest extends TestCase
     {
         config(['services.telegram_payments' => ['token' => 'test-token', 'chat_id' => '12345']]);
         Queue::fake([SendTelegramPaymentAlert::class]);
-        Http::fake(['api.telegram.org/*' => Http::response(['ok' => true])]);
+        $balanceMethod = extension_loaded('gd') ? 'sendAnimation' : 'sendMessage';
+        Http::fake([
+            'api.telegram.org/*/'.$balanceMethod => Http::sequence()
+                ->push(['ok' => true, 'result' => ['message_id' => 101]])
+                ->push(['ok' => true, 'result' => ['message_id' => 102]]),
+            'api.telegram.org/*' => Http::response(['ok' => true]),
+        ]);
         $admin = User::factory()->create(['role' => 'administrator']);
         $parent = User::factory()->create(['role' => 'parent', 'name' => 'Test Guardian']);
         $primary = SchoolClass::create(['name' => 'Grade 7', 'section' => 'A', 'program' => 'Khmer', 'session' => 'Morning']);
@@ -98,7 +104,37 @@ class FeePaymentTest extends TestCase
             && $request->hasFile('photo', null, 'scholar-school.jpg')
             && str_contains($request->body(), 'Test Guardian')
             && str_contains($request->body(), '51250.00 KHR')
+            && ! str_contains($request->body(), 'Net Receipts This Month')
             && str_contains($request->body(), 'Payment method: Cash'));
+        $this->assertSame(['sendPhoto', 'sendDocument', $balanceMethod], Http::recorded()
+            ->map(fn ($exchange) => basename($exchange[0]->url()))->all());
+        $balanceRequest = Http::recorded()->last()[0];
+        $balanceData = $balanceMethod === 'sendAnimation' ? collect($balanceRequest->data())->pluck('contents', 'name')->all() : $balanceRequest->data();
+        $balanceText = $balanceData['caption'] ?? $balanceData['text'];
+        $this->assertStringContainsString("Net Receipts This Month</b>\n51,250.00 KHR", $balanceText);
+        $this->assertStringContainsString("Money Available</b>\n51,250.00 KHR", $balanceText);
+        $this->assertNotEmpty($balanceData['disable_notification']);
+        if ($balanceMethod === 'sendAnimation') {
+            $this->assertInstanceOf(\GdImage::class, imagecreatefromstring($balanceData['animation']));
+            $this->assertSame(6, substr_count($balanceData['animation'], "\x21\xf9\x04\x04"));
+        }
+        if ($balanceMethod === 'sendAnimation') {
+            config(['services.telegram_payments.balance_gif_id' => 'telegram-test-gif']);
+        }
+        app()->call([new \App\Jobs\SendTelegramSchoolBalance(['KHR']), 'handle']);
+        if ($balanceMethod === 'sendAnimation') {
+            Http::assertSent(fn ($request) => str_ends_with($request->url(), '/sendAnimation')
+                && ($request->data()['animation'] ?? null) === 'telegram-test-gif');
+        }
+        Http::assertSent(fn ($request) => str_ends_with($request->url(), '/deleteMessage')
+            && $request['message_id'] === 101);
+        $this->assertSame([$balanceMethod, 'deleteMessage'], Http::recorded()->slice(-2)
+            ->map(fn ($exchange) => basename($exchange[0]->url()))->values()->all());
+        $cashReport = app(\App\Services\SchoolCashReport::class);
+        $this->travelTo(today()->addMonthNoOverflow()->startOfMonth(), function () use ($cashReport) {
+            $this->assertSame(0, $cashReport->netInvoiceReceiptsForMonth(today(), 'KHR'));
+            $this->assertSame(5125000, $cashReport->availableBalance('KHR'));
+        });
         Http::assertSent(function ($request) use ($fee) {
             $filename = $fee->payments()->sole()->receipt_number.'.pdf';
             $document = collect($request->data())->firstWhere('name', 'document');

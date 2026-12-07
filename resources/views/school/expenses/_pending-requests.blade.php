@@ -5,8 +5,8 @@
             @foreach($advanceRequests as $advanceRequest)
                 <li class="list-group-item px-0 d-flex flex-wrap align-items-center justify-content-between gap-2">
                     <div class="advance-request-person">
-                        @if($advanceRequest->teacher?->account_photo_url)
-                            <img class="advance-avatar object-fit-cover" src="{{ $advanceRequest->teacher->account_photo_url }}" alt="" width="40" height="40">
+                        @if($advanceRequest->teacher)
+                            <img class="advance-avatar object-fit-cover" src="{{ $advanceRequest->teacher->profile_photo_url }}" alt="" width="40" height="40">
                         @else
                             <span class="advance-avatar" aria-hidden="true"><i class="bi bi-person-fill"></i></span>
                         @endif

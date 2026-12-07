@@ -592,8 +592,12 @@ class EmployeeSalaryTest extends TestCase
 
     public function test_teacher_request_is_recorded_in_expenses_and_payroll_only_after_confirmation(): void
     {
+        config(['services.telegram_payments' => ['token' => 'test-token', 'chat_id' => '12345']]);
+        \Illuminate\Support\Facades\Http::fake(['api.telegram.org/*' => \Illuminate\Support\Facades\Http::response(['ok' => true])]);
+        \Illuminate\Support\Facades\Queue::fake([\App\Jobs\SendTelegramSchoolBalance::class]);
         $this->travelTo(Carbon::parse('2026-11-16 12:00:00'));
         $teacher = User::factory()->create(['role' => 'teacher', 'name' => 'Amara Teacher']);
+        $teacher->forceFill(['profile_photo_path' => 'profile-photos/amara.jpg'])->save();
         $admin = User::factory()->create(['role' => 'administrator']);
         $this->profile($teacher, $admin)->update(['service_started_on' => '2026-11-01', 'evening_sessions' => 0]);
         $this->assignHours($teacher, 2);
@@ -617,6 +621,15 @@ class EmployeeSalaryTest extends TestCase
         $this->post($store, $data)->assertRedirect(route('dashboard'));
         $this->assertDatabaseCount('teacher_advance_requests', 1);
         $this->assertDatabaseCount('school_expenses', 0);
+        $this->assertSame(10000, app(\App\Services\SchoolCashReport::class)->availableBalance('USD'));
+        \Illuminate\Support\Facades\Http::assertSentCount(1);
+        \Illuminate\Support\Facades\Queue::assertPushed(\App\Jobs\SendTelegramSchoolBalance::class, 1);
+        \Illuminate\Support\Facades\Http::assertSent(fn ($request) => str_contains($request['text'], 'Salary advance requested')
+            && str_contains($request['text'], 'Amara Teacher')
+            && str_contains($request['text'], '10.00 USD')
+            && str_contains($request['text'], '12:00 PM')
+            && str_contains($request['text'], 'Awaiting administrator confirmation')
+            && str_contains($request['text'], $data['reason']));
 
         $advance = \App\Models\TeacherAdvanceRequest::sole();
         $confirm = route('reports.expenses.advance-requests.confirm', $advance);
@@ -630,6 +643,7 @@ class EmployeeSalaryTest extends TestCase
         $liveExpenses = $this->get($history, $liveExpenseHeaders)->assertOk()
             ->assertHeader('Cache-Control', 'no-store, private')->assertJsonPath('pendingCount', 1)->json('html');
         $this->assertStringContainsString('Amara Teacher requested $10.00', $liveExpenses);
+        $this->assertStringContainsString('src="'.route('users.photo', $teacher).'"', $liveExpenses);
         $this->assertStringNotContainsString('id="advance-search"', $liveExpenses);
         $sidebarPage = $this->get(route('employee-salaries.index'))->assertOk();
         $this->assertMatchesRegularExpression('~<span class="nav-label">Reports</span>\s*<span[^>]+data-pending-advance-count\s*>.*?</span>1</span>~s', $sidebarPage->getContent());
@@ -638,6 +652,12 @@ class EmployeeSalaryTest extends TestCase
         $this->post($confirm)->assertRedirect($history);
         $this->assertDatabaseCount('school_expenses', 1);
         $this->assertDatabaseHas('school_expenses', ['employee_id' => $teacher->id, 'amount' => '10.00', 'recorded_by' => $admin->id]);
+        $this->assertSame(9000, app(\App\Services\SchoolCashReport::class)->availableBalance('USD'));
+        \Illuminate\Support\Facades\Http::assertSentCount(2);
+        \Illuminate\Support\Facades\Queue::assertPushed(\App\Jobs\SendTelegramSchoolBalance::class, 2);
+        \Illuminate\Support\Facades\Http::assertSent(fn ($request) => str_contains($request['text'], 'Employee payout recorded')
+            && str_contains($request['text'], 'Paid to:</b> Amara Teacher')
+            && str_contains($request['text'], $data['reason']));
         $this->get($history)->assertOk()->assertSee('Outstanding $10.00')->assertDontSee('Amara Teacher requested $10.00');
         $liveExpenses = $this->get($history, $liveExpenseHeaders)->assertOk()->assertJsonPath('pendingCount', 0)->json('html');
         $this->assertStringContainsString('Outstanding $10.00', $liveExpenses);

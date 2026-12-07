@@ -19,6 +19,7 @@ return [
     'telegram_payments' => [
         'token' => env('TELEGRAM_PAYMENT_BOT_TOKEN'),
         'chat_id' => env('TELEGRAM_PAYMENT_CHAT_ID'),
+        'balance_gif_id' => env('TELEGRAM_SCHOOL_BALANCE_GIF_ID'),
     ],
 
     'bakong' => [
