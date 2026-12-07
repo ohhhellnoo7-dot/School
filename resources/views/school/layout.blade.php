@@ -198,6 +198,14 @@ a.attendance-status-tile:hover, a.attendance-status-tile:focus-visible { outline
         @if(session('success'))<div class="alert alert-success alert-dismissible fade show" role="status">{{ session('success') }}<button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="{{ __('Close') }}"></button></div>@endif
         @if($errors->any())<div class="alert alert-danger" role="alert"><strong>{{ __('Please check the following:') }}</strong><ul class="mb-0">@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
         @include('school.students.enrollment-accounts')
+        @if(in_array(auth()->user()->role, ['student', 'parent'], true)
+            && (request()->routeIs('dashboard') || (request()->routeIs('modules.index') && request()->route('module') === 'announcements')))
+            <div class="d-print-none" data-tuition-announcements="{{ route('school.tuition.announcements') }}" aria-live="polite">
+                @include('school.partials.tuition-payment-notices', [
+                    'tuitionNotices' => app(\App\Services\TuitionPaymentNotices::class)->forUser(auth()->user()),
+                ])
+            </div>
+        @endif
         @yield('content')
         <div class="d-print-none" data-school-day-off-announcements="{{ route('school.days-off.announcements', request()->routeIs('dashboard') ? ['dashboard' => 1] : []) }}" aria-live="polite">
             @include('school.partials.school-day-off-announcements', ['showEmpty' => request()->routeIs('dashboard')])

@@ -1,14 +1,13 @@
 (() => {
-    let pending = false;
+    const pending = new WeakSet();
 
-    async function refresh() {
-        if (pending || document.hidden) return;
-        const notices = document.querySelector('[data-school-day-off-announcements]');
-        if (!notices) return;
+    async function refreshNotices(notices) {
+        if (pending.has(notices)) return;
 
-        pending = true;
+        pending.add(notices);
         try {
-            const response = await fetch(notices.dataset.schoolDayOffAnnouncements, {
+            const url = notices.dataset.schoolDayOffAnnouncements ?? notices.dataset.tuitionAnnouncements;
+            const response = await fetch(url, {
                 cache: 'no-store',
                 headers: { 'X-Requested-With': 'XMLHttpRequest' },
             });
@@ -19,8 +18,13 @@
         } catch {
             // Keep the last loaded announcements and retry on the next refresh.
         } finally {
-            pending = false;
+            pending.delete(notices);
         }
+    }
+
+    function refresh() {
+        if (document.hidden) return;
+        document.querySelectorAll('[data-school-day-off-announcements], [data-tuition-announcements]').forEach(refreshNotices);
     }
 
     window.setInterval(refresh, 30000);
