@@ -1440,14 +1440,14 @@ html.pd-drawer-open {
 .countdown-heading-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin-inline-start: auto; }
 .countdown-next-due { padding: .6rem 1rem; border-radius: 999px; background: #e5f7e7; color: #156739; font-weight: 700; }
 .countdown-next-due i { margin-inline-end: .35rem; }
-#countdown-filters { display: grid; grid-template-columns: minmax(12rem, 2.8fr) repeat(3, minmax(9rem, 1fr)) auto; gap: .75rem; align-items: center; }
+#countdown-filters { display: grid; grid-template-columns: minmax(12rem, 2.8fr) repeat(4, minmax(9rem, 1fr)) auto; gap: .75rem; align-items: center; }
 .countdown-select { position: relative; min-width: 0; }
 .countdown-select > i { position: absolute; inset-inline-start: 1rem; top: 50%; transform: translateY(-50%); color: #146839; pointer-events: none; }
 #countdown-filters .form-control, .payment-countdown .countdown-select .form-select { min-height: 46px; border-radius: 999px; }
 :root:root:root:root .payment-countdown .countdown-select .form-select { padding-inline-start: 2.35rem; }
 #countdown-clear { width: 46px; height: 46px; display: grid; place-items: center; padding: 0; border-radius: 50%; }
 #countdown-results-status:not(.visually-hidden) { margin-top: .75rem; }
-.payment-countdown .table { min-width: 820px; }
+.payment-countdown .table { min-width: 900px; }
 .payment-countdown .table > :not(caption) > * > * { padding: .65rem .8rem; }
 .payment-countdown .table thead th { background: #e1f4e5; color: #12392b; font-size: .88rem; font-weight: 800; text-transform: none; letter-spacing: normal; white-space: nowrap; }
 .payment-countdown .table thead th:first-child { border-start-start-radius: 1rem; border-end-start-radius: 1rem; }
@@ -1467,7 +1467,7 @@ html.pd-drawer-open {
 .countdown-status-pill[data-status="overdue"] { background: #ffe3e7; color: #a81837; }
 .countdown-status-pill[data-status="unrecorded"] { background: #eef1f4; color: #435160; }
 @media (max-width: 1199.98px) {
-    #countdown-filters { grid-template-columns: repeat(3, minmax(0, 1fr)) auto; }
+    #countdown-filters { grid-template-columns: repeat(4, minmax(0, 1fr)) auto; }
     .countdown-search { grid-column: 1 / -1; }
 }
 @media (max-width: 575.98px) {

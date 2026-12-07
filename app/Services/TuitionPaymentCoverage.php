@@ -11,6 +11,17 @@ use Illuminate\Support\Facades\DB;
 
 class TuitionPaymentCoverage
 {
+    public function receiptPeriodLabel(Collection $payments): string
+    {
+        return DB::table('invoice_periods')->whereIn('fee_id', $payments->pluck('fee_id')->unique())
+            ->get(['enrollment_key', 'academic_year', 'month_index'])
+            ->groupBy('enrollment_key')
+            ->map(fn ($periods) => $periods->unique(fn ($period) => $period->academic_year.'|'.$period->month_index)->count())
+            ->unique()->sort()
+            ->map(fn (int $months) => trans_choice(':count month|:count months', $months))
+            ->implode(' / ');
+    }
+
     public function feeTotals(Collection $children): Collection
     {
         return $children->mapWithKeys(fn (Student $child) => [

@@ -720,6 +720,11 @@
     background: var(--attendance-day-background);
     color: var(--attendance-day-text);
 }
+.attendance-record-excused { --attendance-day-background: #d4e2d8; --attendance-day-text: #294638; }
+.attendance-record-grid td.attendance-record-excused {
+    background: var(--attendance-day-background);
+    color: var(--attendance-day-text);
+}
 .attendance-record-legend { display: flex; flex-wrap: wrap; gap: .4rem 1rem; }
 .attendance-record-legend li { display: flex; align-items: center; gap: .4rem; }
 .attendance-record-legend span {

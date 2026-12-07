@@ -815,7 +815,7 @@ class UnifiedTimetableTest extends TestCase
         $this->assertSame(0, Schedule::count());
         $this->post(route('timetables.generate.confirm'), ['token' => $token, 'confirm' => 1])->assertRedirect()->assertSessionHasNoErrors();
         $this->post(route('timetables.generate.confirm'), ['token' => $token, 'confirm' => 1])->assertSessionHasErrors();
-        $page = $this->get(route('timetables.index'))->assertOk()->assertSee('unified-timetable-hero')->assertSee('Teachers')->assertSee('Students')->assertSee('Classrooms');
+        $page = $this->get(route('timetables.index'))->assertOk()->assertSee('timetable-page-header')->assertSee('Teachers')->assertSee('Students')->assertSee('Classrooms');
         foreach (['Light', 'Night', 'Relax', 'Cute'] as $theme) $page->assertSee($theme);
     }
 

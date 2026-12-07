@@ -418,10 +418,16 @@ class EmployeeSalaryController extends Controller
                 }
             }
             $scans = $scansBySession->groupBy(['teacher_id', fn (TeacherSessionAttendance $scan) => $scan->date->day]);
+            $excusedDays = TeacherAttendance::whereIn('teacher_id', $ids)
+                ->where('date', '>=', $monthStart)->where('date', '<', $nextMonth)
+                ->where('status', 'excused')
+                ->get(['teacher_id', 'date'])
+                ->groupBy('teacher_id')
+                ->map(fn ($marks) => $marks->keyBy(fn (TeacherAttendance $mark) => $mark->date->day));
             $calendar = app(SchoolHolidayClosure::class);
             $holidayNames = $calendarDays->mapWithKeys(fn (Carbon $date) => [$date->day => $calendar->calendarHoliday($date)]);
             $daysOff = $calendar->daysOff();
-            $view = view('school.salaries.teacher-reports', compact('month', 'teachers', 'scans', 'filters', 'teacherOptions', 'calendarDays', 'holidayNames', 'daysOff'));
+            $view = view('school.salaries.teacher-reports', compact('month', 'teachers', 'scans', 'excusedDays', 'filters', 'teacherOptions', 'calendarDays', 'holidayNames', 'daysOff'));
 
             return $this->teacherReportResponse($request, $view);
         }

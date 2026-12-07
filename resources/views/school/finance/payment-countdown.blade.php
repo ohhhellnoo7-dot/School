@@ -45,6 +45,7 @@
         </div>
         @foreach([
             'program' => [__('Program'), __('All Programs'), 'layers', $programOptions->mapWithKeys(fn ($value) => [$value => __($value)])],
+            'grade' => [__('Grade'), __('All Grades'), 'mortarboard', $gradeOptions->mapWithKeys(fn ($value) => [$value => __('Grade :grade', ['grade' => $value])])],
             'session' => [__('Session'), __('All Sessions'), 'calendar-event', $sessionOptions->mapWithKeys(fn ($value) => [$value => __($value)])],
             'status' => [__('Status'), __('All Statuses'), 'cash-stack', $statuses],
         ] as $field => [$label, $all, $icon, $options])
@@ -54,7 +55,7 @@
                 <select class="form-select" id="countdown-{{ $field }}" name="{{ $field }}">
                     <option value="">{{ $all }}</option>
                     @foreach($options as $value => $option)
-                        <option value="{{ $value }}" @selected(($filters[$field] ?? null) === $value)>{{ $option }}</option>
+                        <option value="{{ $value }}" @selected((string) ($filters[$field] ?? '') === (string) $value)>{{ $option }}</option>
                     @endforeach
                 </select>
             </div>
@@ -73,6 +74,7 @@
                     <th scope="col">#</th>
                     <th scope="col">{{ __('Student') }}</th>
                     <th scope="col">{{ __('Program') }}</th>
+                    <th scope="col">{{ __('Grade') }}</th>
                     <th scope="col">{{ __('Session') }}</th>
                     <th scope="col">{{ __('Next payment date') }}</th>
                     <th scope="col">{{ __('Days remaining') }}</th>
@@ -100,6 +102,7 @@
                             </div>
                         </td>
                         <td><span class="countdown-pill countdown-program" data-program="{{ strtolower($row['program']) }}"><i class="bi bi-book" aria-hidden="true"></i>{{ __($row['program']) }}</span></td>
+                        <td>{{ $row['grades']->map(fn ($grade) => __('Grade :grade', ['grade' => $grade]))->join(', ') ?: '—' }}</td>
                         <td>
                             @forelse($row['sessions'] as $session)
                                 <span class="countdown-session" data-session="{{ strtolower($session) }}"><i class="bi bi-{{ $session === 'Afternoon' ? 'sun-fill' : 'moon-stars-fill' }}" aria-hidden="true"></i>{{ __($session) }}</span>
@@ -127,7 +130,7 @@
                         <td><span class="countdown-pill countdown-status-pill" data-status="{{ $row['status'] }}"><i class="bi bi-{{ $row['status'] === 'pending' ? 'hourglass-split' : 'info-circle' }}" aria-hidden="true"></i>{{ $statuses[$row['status']] }}</span></td>
                     </tr>
                 @empty
-                    <tr><td colspan="7" class="text-center">{{ __('No student enrollments match your search.') }}</td></tr>
+                    <tr><td colspan="8" class="text-center">{{ __('No student enrollments match your search.') }}</td></tr>
                 @endforelse
             </tbody>
         </table>

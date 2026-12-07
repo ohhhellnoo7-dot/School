@@ -76,3 +76,109 @@
 @media(prefers-reduced-motion:no-preference) { html:has(.room-detail-page) { scroll-behavior:smooth; } }
 
 .room-context-grid .room-program-flag { display:block; width:32px; height:22px; object-fit:cover; border-radius:3px; box-shadow:0 0 0 1px var(--border-color); flex-shrink:0; }
+
+.room-program-detail + .room-program-detail {
+    margin-top: 1.5rem;
+    padding-top: 1.5rem;
+    border-top: 1px solid var(--border-color);
+}
+.room-program-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .75rem 1.5rem;
+    margin: .75rem 0 1rem;
+    padding-block-end: .85rem;
+    border-bottom: 1px solid var(--border-color);
+}
+.room-program-header h3 { margin: 0 0 .25rem; }
+.room-program-header p { margin: 0; color: var(--text-secondary); font-size: .8rem; }
+.room-program-details .room-detail-group h4 {
+    margin: 0 0 .5rem;
+    font-size: .85rem;
+    font-weight: 650;
+}
+.room-program-details h4 > span {
+    color: var(--text-secondary);
+    margin-inline-start: .25rem;
+}
+.room-teacher-directory {
+    container-type: inline-size;
+    padding: .85rem;
+    border: 1px solid var(--border-color);
+    border-radius: 1rem;
+    background: linear-gradient(var(--surface), var(--surface-tint));
+}
+.room-teacher-directory-heading { display: flex; align-items: center; justify-content: space-between; gap: .5rem; margin-bottom: .75rem; }
+.room-program-details .room-teacher-directory-heading h4 { margin: 0; font-size: clamp(.95rem, 2.4cqw, 1.3rem); }
+.room-teacher-directory-heading h4 > i { color: #388b32; margin-inline-end: .45rem; }
+.room-teacher-view { display: flex; gap: .2rem; padding: .2rem; border: 1px solid var(--border-color); border-radius: .75rem; background: var(--surface); }
+.room-teacher-view label { display: grid; place-items: center; width: 2.15rem; height: 1.8rem; position: relative; border-radius: .5rem; cursor: pointer; }
+.room-teacher-view input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.room-teacher-view label:has(:checked) { background: linear-gradient(#5ca936, #278027); color: white; }
+.room-teacher-view label:has(:focus-visible) { outline: 2px solid var(--primary); outline-offset: 2px; }
+.room-program-details .room-teacher-assignments { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .55rem; }
+@container (max-width: 64rem) {
+    .room-program-details .room-teacher-assignments { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@container (max-width: 48rem) {
+    .room-program-details .room-teacher-assignments { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container (max-width: 31rem) {
+    .room-program-details .room-teacher-assignments { grid-template-columns: minmax(0, 1fr); }
+}
+.room-teacher-directory:has(input[value="list"]:checked) .room-teacher-assignments { grid-template-columns: minmax(0, 1fr); }
+.room-program-details .room-teacher-assignments > li {
+    padding: .65rem;
+    border: 1px solid var(--border-color);
+    border-radius: .95rem;
+    background: var(--surface);
+    box-shadow: 0 3px 9px var(--shadow-color);
+}
+.room-teacher-assignments > li > details > summary {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: .6rem;
+    min-height: 3.3rem;
+    list-style: none;
+    cursor: pointer;
+}
+.room-teacher-assignments > li > details > summary::-webkit-details-marker { display: none; }
+.room-teacher-assignments > li > details[open] .room-teacher-chevron { transform: rotate(90deg); }
+.room-teacher-assignments .room-teacher-avatar img { width: 3.25rem; height: 3.25rem; background: #def2d5; }
+.room-teacher-assignments .room-teacher-crown {
+    inset-block-start: auto;
+    inset-block-end: calc(100% - 1px);
+    inset-inline-start: 50%;
+    z-index: 1;
+    font-size: 1rem;
+    transform: translateX(-50%);
+    pointer-events: none;
+}
+.room-teacher-assignments > li:has(.room-teacher-crown) > details > summary { padding-block-start: .4rem; }
+.room-teacher-identity { display: grid; justify-items: start; gap: .25rem; min-width: 0; }
+.room-teacher-identity > strong { font-size: .91rem; line-height: 1.2; }
+.room-teacher-chevron { color: var(--text-secondary); }
+.room-teacher-subject {
+    display: inline-flex;
+    align-items: center;
+    gap: .4rem;
+    padding: .22rem .56rem;
+    border-radius: 2rem;
+    background: color-mix(in srgb, var(--subject-color) 15%, white);
+    color: color-mix(in srgb, var(--subject-color) 45%, #0e1830);
+    font-size: .75rem;
+    font-weight: 600;
+}
+.room-teacher-subject i { color: var(--subject-color); font-size: .95rem; }
+.room-teacher-subject[data-tone="purple"] { --subject-color: #8538eb; }
+.room-teacher-subject[data-tone="sky"] { --subject-color: #008be1; }
+.room-teacher-subject[data-tone="orange"] { --subject-color: #dd6a00; }
+.room-teacher-subject[data-tone="green"] { --subject-color: #328c22; }
+.room-teacher-subject[data-tone="teal"] { --subject-color: #008e87; }
+.room-teacher-subject[data-tone="pink"] { --subject-color: #d92864; }
+.room-teacher-subject[data-tone="blue"] { --subject-color: #186ccb; }
+.room-teacher-subject[data-tone="yellow"] { --subject-color: #b97100; }
+.room-teacher-subject[data-tone="red"] { --subject-color: #cb262f; }
+.room-program-subjects { margin-bottom: 1rem; }

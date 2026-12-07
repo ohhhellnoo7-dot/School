@@ -70,21 +70,47 @@ const initializeDirectorySearch = () => {
         }, delay);
     };
     search.addEventListener('input', () => refresh(300));
+    const pageSize = form.querySelector('[data-account-page-size]');
+    if (pageSize) {
+        panel.addEventListener('change', event => {
+            if (event.target.matches('[data-account-page-limit]')) {
+                pageSize.value = event.target.value;
+                refresh();
+                return;
+            }
+            if (!event.target.matches('[data-account-select], [data-account-select-all]')) return;
+
+            const selectAll = panel.querySelector('[data-account-select-all]');
+            const choices = [...panel.querySelectorAll('[data-account-select]')];
+            if (event.target === selectAll) choices.forEach(choice => { choice.checked = selectAll.checked; });
+            const selected = choices.filter(choice => choice.checked).length;
+            selectAll.checked = choices.length > 0 && selected === choices.length;
+            selectAll.indeterminate = selected > 0 && selected < choices.length;
+            const count = panel.querySelector('[data-account-selection-count]');
+            count.hidden = selected === 0;
+            count.textContent = count.dataset.label.replace(':count', selected);
+        });
+    }
     if (liveFilters) {
         const accountProgramFilter = form.querySelector('[data-account-program-filter]');
         if (accountProgramFilter) {
+            const homeroomFilter = form.querySelector('[data-account-homeroom-filter]');
+            const homeroom = form.elements.namedItem('homeroom');
             const role = form.elements.namedItem('filter');
             const program = form.elements.namedItem('program');
-            const syncProgramFilter = () => {
+            const syncAccountFilters = () => {
                 const showProgram = ['student', 'teacher'].includes(role.value);
                 accountProgramFilter.hidden = program.disabled = !showProgram;
                 if (!showProgram) program.value = '';
+                homeroomFilter.hidden = homeroom.disabled = role.value !== 'teacher';
+                if (homeroom.disabled) homeroom.checked = false;
             };
-            syncProgramFilter();
-            role.addEventListener('change', syncProgramFilter);
+            syncAccountFilters();
+            role.addEventListener('change', syncAccountFilters);
+            form.addEventListener('homeroom-updated', () => refresh());
         }
         form.addEventListener('change', event => {
-            if (event.target.matches('select, input[type="date"], input[type="radio"]')) refresh();
+            if (event.target.matches('select, input[type="date"], input[type="radio"], #accounts-homeroom')) refresh();
         });
         search.addEventListener('keydown', event => {
             if (event.key === 'Enter' && !event.isComposing) {

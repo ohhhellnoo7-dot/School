@@ -52,14 +52,14 @@
 </nav>
 
 <section class="panel class-directory-panel">
-    <div class="panel-header">
-        <div><h2>Class directory <span class="badge text-bg-light">{{ $classGroups->total() }}</span></h2><p>Counts are class identities, not program/session entries.</p></div>
+    <div class="class-directory-toolbar">
+        <h2>Class directory <span class="badge text-bg-light">{{ $classGroups->total() }}</span></h2>
+        <nav class="d-flex flex-wrap gap-2" aria-label="Filter class groups by study days">
+            @foreach(['' => 'All days', 'weekday' => 'Weekday', 'weekend' => 'Weekend'] as $value => $label)
+                <a class="btn btn-sm {{ request('class_days', '') === $value ? 'btn-primary' : 'btn-outline-secondary' }}" @if(request('class_days', '') === $value) aria-current="page" @endif href="{{ route('class-groups.index', array_merge(request()->only('search', 'program', 'grade', 'session', 'status'), ['class_days' => $value ?: null])) }}">{{ $label }}</a>
+            @endforeach
+        </nav>
     </div>
-    <nav class="d-flex gap-2 px-3 py-2" aria-label="Filter class groups by study days">
-        @foreach(['' => 'All days', 'weekday' => 'Weekday', 'weekend' => 'Weekend'] as $value => $label)
-            <a class="btn {{ request('class_days', '') === $value ? 'btn-primary' : 'btn-outline-secondary' }}" @if(request('class_days', '') === $value) aria-current="page" @endif href="{{ route('class-groups.index', array_merge(request()->only('search', 'program', 'grade', 'session', 'status'), ['class_days' => $value ?: null])) }}">{{ $label }}</a>
-        @endforeach
-    </nav>
     <form class="class-group-filters" method="get" action="{{ route('class-groups.index') }}">
         <input type="hidden" name="class_days" value="{{ request('class_days') }}">
         <div class="filter-search">

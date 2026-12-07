@@ -11,6 +11,7 @@ use App\Models\Student;
 use App\Models\User;
 use App\Services\ParentPaymentSchedule;
 use App\Services\SchoolFinanceService;
+use App\Services\StudentTuitionPayment;
 use App\Services\TuitionPaymentCoverage;
 use App\Support\Money;
 use App\Support\SchoolModules;
@@ -27,11 +28,13 @@ class SchoolFinanceController extends Controller
         $filters = $request->validate([
             'search' => 'nullable|string|max:100',
             'program' => 'nullable|string|max:100',
+            'grade' => 'nullable|integer',
             'session' => 'nullable|string|max:100',
             'status' => 'nullable|in:pending,due,overdue,unrecorded',
             'sort' => 'nullable|in:asc,desc',
         ]);
         $program = $filters['program'] ?? null;
+        $grade = isset($filters['grade']) ? (int) $filters['grade'] : null;
         $session = $filters['session'] ?? null;
         $today = today()->toImmutable();
         $students = Student::where('status', 'active')
@@ -40,15 +43,17 @@ class SchoolFinanceController extends Controller
             ->whereHas('studyClasses', fn ($query) => $query
                 ->when($program, fn ($query) => $query->where('program', $program))
                 ->when($session, fn ($query) => $query->where('session', $session)))
-            ->with(['studyClasses', 'user'])->orderBy('name')->orderBy('id')->get();
+            ->with(['studyClasses.classGroup', 'user'])->orderBy('name')->orderBy('id')->get();
         $windows = $coverage->forChildren($students, $today);
         $programs = $students->toBase()->flatMap(fn (Student $student) => $student->studyClasses->toBase()
             ->filter(fn (SchoolClass $class) => $class->program
                 && ($program === null || $class->program === $program)
+                && ($grade === null || StudentTuitionPayment::level($class) === $grade)
                 && ($session === null || $class->session === $session))
             ->groupBy('program')->map(fn ($enrollments, string $name) => [
                 'student' => $student,
                 'program' => $name,
+                'grades' => $enrollments->map(StudentTuitionPayment::level(...))->whereNotNull()->unique()->sort(),
                 'sessions' => $enrollments->pluck('session')->filter()->unique()->sort(),
                 'coverage' => $windows[$student->id]->get($name),
             ])->values())
@@ -77,10 +82,11 @@ class SchoolFinanceController extends Controller
             return response($view->fragment('payment-countdown-results'))->header('Cache-Control', 'private, no-store');
         }
 
-        $classes = SchoolClass::query()->distinct()->get(['program', 'session']);
+        $classes = SchoolClass::with('classGroup')->get(['name', 'class_group_id', 'program', 'session']);
 
         return $view->with([
             'programOptions' => $classes->pluck('program')->filter()->unique()->sort(),
+            'gradeOptions' => $classes->toBase()->map(StudentTuitionPayment::level(...))->whereNotNull()->unique()->sort(),
             'sessionOptions' => $classes->pluck('session')->filter()->unique()->sort(),
         ]);
     }

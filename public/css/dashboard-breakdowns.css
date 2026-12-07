@@ -30,155 +30,206 @@
 .breakdown-track span { display: block; height: 100%; border-radius: inherit; background: var(--program-color); }
 @keyframes breakdown-appear { from { opacity: 0; transform: translateY(-5px); } to { opacity: 1; transform: translateY(0); } }
 @media (prefers-reduced-motion: reduce) { .stat-breakdown-trigger { transition: none; } .dashboard-metric .stat-breakdown:hover .stat-breakdown-menu { animation: none; } }
-.teacher-attendance-report {
-    display: flex;
-    flex-direction: column;
+.attendance-report-card {
+    --report-surface: var(--surface);
+    --report-accent: var(--primary);
+    --report-tint: color-mix(in srgb, var(--report-accent) 12%, var(--report-surface));
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
     overflow: hidden;
-    background: radial-gradient(ellipse at 85% 0%, #54c99f1c, transparent 44%), var(--surface, var(--bs-body-bg));
+    border: 1px solid color-mix(in srgb, var(--report-accent) 36%, var(--border));
+    border-radius: var(--card-radius, 1.5rem);
+    background: var(--report-surface);
+    box-shadow: 0 .65rem 1.5rem var(--shadow-color, #0002);
+    color: var(--ink);
 }
 
-.teacher-attendance-report .panel-header {
-    justify-content: flex-start;
-    gap: .8rem;
-}
-
-.teacher-attendance-report .panel-header h2 { font-size: clamp(1rem, 1.6vw, 1.5rem); }
-.teacher-attendance-report .panel-header .stat-icon { margin-inline-start: auto; }
-.teacher-report-emblem {
-    flex: 0 0 auto;
+.attendance-report-illustration {
     display: grid;
     place-items: center;
-    width: 2.8rem;
-    height: 2.8rem;
-    border-radius: .85rem;
-    color: #fff;
-    background: linear-gradient(155deg, #69cb54, #147e39);
-    box-shadow: 0 5px 12px #23894535;
-    font-size: 1.45rem;
+    min-height: 5.5rem;
+    overflow: hidden;
+    background:
+        radial-gradient(ellipse 90% 40% at 106% 107%, color-mix(in srgb, var(--report-accent) 38%, transparent) 98%, transparent),
+        radial-gradient(ellipse at 28% 14%, color-mix(in srgb, var(--accent) 45%, transparent), transparent 66%),
+        linear-gradient(160deg, var(--report-tint), color-mix(in srgb, var(--report-accent) 27%, var(--report-surface)));
 }
 
-.teacher-attendance-overview {
-    flex: 1 0 auto;
+.attendance-report-illustration img {
+    width: 5.25rem;
+    height: auto;
+    filter: drop-shadow(0 .6rem .65rem color-mix(in srgb, var(--report-accent) 25%, transparent));
+}
+
+.attendance-report-body {
+    container-type: inline-size;
+    display: flex;
+    flex-direction: column;
+    gap: .75rem;
+    min-width: 0;
+    padding: clamp(.8rem, 1.2vw, 1.2rem);
+}
+
+.attendance-report-header { display: flex; align-items: flex-start; gap: .65rem; min-width: 0; }
+.attendance-report-emblem,
+.attendance-report-row i,
+.attendance-report-notice > i {
+    display: grid;
+    flex: none;
+    place-items: center;
+    color: var(--on-action, #fff);
+    background: linear-gradient(150deg, color-mix(in srgb, var(--report-accent) 66%, var(--accent)), var(--action));
+}
+.attendance-report-emblem {
+    width: 2.65rem;
+    height: 2.65rem;
+    border-radius: .9rem;
+    font-size: 1.4rem;
+    box-shadow: 0 .24rem .55rem color-mix(in srgb, var(--report-accent) 28%, transparent);
+}
+.attendance-report-heading { flex: 1; min-width: 0; }
+.attendance-report-heading h2 {
+    margin: 0;
+    font-size: clamp(1.02rem, 4.1cqi, 1.75rem);
+    font-weight: 800;
+    line-height: 1.15;
+    text-transform: capitalize;
+}
+.attendance-report-heading p {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 1.25rem 2rem;
-    padding: 1rem clamp(1rem, 3vw, 2rem) 1.5rem;
+    gap: .15rem .35rem;
+    margin: .3rem 0 0;
+    color: var(--muted);
+    font-size: .82rem;
 }
-
-.teacher-attendance-report .teacher-attendance-overview .attendance-donut {
-    flex: 1 1 11rem;
-    min-width: 0;
-    margin: 0;
+.attendance-report-actions { display: flex; gap: .35rem; }
+.attendance-report-actions .btn {
+    display: grid;
+    width: 2rem;
+    height: 2rem;
+    place-items: center;
     padding: 0;
-    height: clamp(15rem, 20vw, 18rem);
+    border-color: color-mix(in srgb, var(--report-accent) 25%, var(--border));
+    border-radius: .65rem;
+    background: var(--report-tint);
+    color: var(--action);
 }
-
-.teacher-attendance-report .donut-label {
-    inset: 0;
-    gap: .35rem;
+.attendance-report-actions .btn:hover { background: var(--action); color: var(--on-action, #fff); }
+.attendance-report-filter { width: min(100%, 19rem); }
+.attendance-report-filter .form-label { font-weight: 750; color: var(--ink); }
+.attendance-report-select { position: relative; }
+.attendance-report-select > i {
+    position: absolute;
+    inset-inline-start: .8rem;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--action);
+    pointer-events: none;
 }
-
-.teacher-attendance-report .donut-label i {
-    color: #259855;
-    font-size: 1.55rem;
+#attendance-report-class {
+    min-height: 2.15rem;
+    padding-block: .3rem;
+    padding-inline-start: 2.15rem;
 }
+.attendance-report-filter [data-fragment-status]:not(:empty) { display: block; margin-top: .25rem; }
 
-.teacher-attendance-report .donut-label strong { font-size: clamp(2rem, 3vw, 3rem); line-height: 1; }
-.teacher-attendance-report .donut-label span {
-    padding: .18rem .75rem;
-    border-radius: 2rem;
-    background: color-mix(in srgb, #37b960 18%, transparent);
-    color: var(--ink);
-    font-weight: 600;
-}
-
-.teacher-attendance-breakdown {
-    flex: 1.5 1 16rem;
-    min-width: 0;
+.attendance-report-overview {
     display: grid;
-    gap: .65rem;
-}
-
-.teacher-attendance-summary-row {
-    display: grid;
-    grid-template-columns: minmax(5.5rem, 1fr) minmax(2ch, auto) 4ch minmax(1.5rem, .9fr);
+    grid-template-columns: minmax(0, .85fr) minmax(0, 1.4fr);
     align-items: center;
-    gap: .5rem;
-    padding: .6rem .75rem;
+    gap: .85rem;
+}
+.attendance-report-ring {
+    position: relative;
+    width: min(100%, 11.5rem);
+    aspect-ratio: 1;
+    margin-inline: auto;
+    border-radius: 50%;
+    box-shadow: 0 0 0 .35rem var(--report-tint);
+    background: radial-gradient(circle, var(--report-surface) 54%, transparent 55%),
+        conic-gradient(from 35deg, var(--report-accent), color-mix(in srgb, var(--report-accent) 55%, var(--accent)), var(--report-tint), var(--report-accent));
+}
+.attendance-report-ring > canvas { position: absolute; inset: 0; }
+.attendance-report-ring .donut-label {
+    z-index: 1;
+    inset: 0;
+    gap: .16rem;
+    color: var(--ink);
+}
+.attendance-report-ring .donut-label i { color: var(--action); font-size: clamp(.8rem, 4cqi, 1.6rem); }
+.attendance-report-ring .donut-label strong { font-size: clamp(1.45rem, 7cqi, 3.5rem); font-weight: 850; line-height: 1; }
+.attendance-report-ring .donut-label span {
+    padding: .14rem .55rem;
     border-radius: 2rem;
-    background: color-mix(in srgb, var(--status-accent) 9%, transparent);
+    background: var(--report-tint);
+    font-size: .75rem;
+    font-weight: 700;
+}
+
+.attendance-report-breakdown {
+    display: grid;
+    gap: .45rem;
+    min-width: 0;
+    padding-inline-start: .75rem;
+    border-inline-start: 1px solid var(--border);
+}
+#student-attendance-report .attendance-report-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(2ch, auto) minmax(3ch, auto) minmax(1rem, .45fr);
+    align-items: center;
+    gap: .35rem;
+    min-width: 0;
+    padding: .35rem .55rem;
+    border: 1px solid color-mix(in srgb, var(--status-accent) 24%, var(--border));
+    border-radius: 2rem;
+    background: linear-gradient(165deg, color-mix(in srgb, var(--status-light) 10%, var(--report-surface)),
+        color-mix(in srgb, var(--status-accent) 15%, var(--report-surface)));
     color: var(--ink);
     text-decoration: none;
     font-variant-numeric: tabular-nums;
 }
-
-.teacher-attendance-summary-row:is(:hover, :focus-visible) {
-    background: color-mix(in srgb, var(--status-accent) 16%, transparent);
-    color: var(--ink);
+#student-attendance-report .attendance-report-row:is(:hover, :focus-visible) {
+    border-color: color-mix(in srgb, var(--status-accent) 60%, var(--border));
 }
-
-.teacher-attendance-summary-row i {
-    display: inline-grid;
-    place-items: center;
-    width: 1.5rem;
-    height: 1.5rem;
-    margin-inline-end: .45rem;
+.attendance-report-status { display: flex; align-items: center; gap: .4rem; font-weight: 750; }
+.attendance-report-status > span { min-width: 0; overflow-wrap: anywhere; }
+.attendance-report-row i {
+    width: 1.55rem;
+    height: 1.55rem;
     border-radius: 50%;
     color: #fff;
-    background: linear-gradient(155deg, var(--status-light), var(--status-accent));
+    background: linear-gradient(150deg, var(--status-accent), color-mix(in srgb, var(--status-accent) 73%, #000));
+    box-shadow: 0 .13rem .28rem color-mix(in srgb, var(--status-accent) 27%, transparent);
 }
-
-.teacher-attendance-summary-row small { color: var(--muted); text-align: end; }
-.teacher-attendance-track {
-    height: .55rem;
+.attendance-report-row strong { font-size: 1.08rem; text-align: end; }
+.attendance-report-row small { text-align: end; }
+.attendance-report-track {
+    height: .45rem;
+    overflow: hidden;
     border-radius: 1rem;
-    background: color-mix(in srgb, var(--status-accent) 13%, transparent);
+    background: color-mix(in srgb, var(--status-light) 23%, var(--report-surface));
 }
-
-.teacher-attendance-track span {
-    display: block;
-    height: 100%;
-    border-radius: inherit;
-    background: linear-gradient(180deg, var(--status-light), var(--status-accent));
+.attendance-report-track > span { display: block; height: 100%; border-radius: inherit; background: var(--status-accent); }
+.attendance-report-notice {
+    display: flex;
+    align-items: center;
+    gap: .65rem;
+    margin: 0;
+    padding: .55rem .75rem;
+    border: 1px solid color-mix(in srgb, var(--report-accent) 16%, var(--border));
+    border-radius: .95rem;
+    background: linear-gradient(115deg, var(--report-tint), color-mix(in srgb, var(--accent) 18%, var(--report-surface)));
 }
+.attendance-report-notice > i { width: 1.6rem; height: 1.6rem; border-radius: 50%; }
 
-.teacher-report-total {
-    position: relative;
-    z-index: 1;
-    margin: 0 1.5rem;
-    padding-top: 1rem;
-    border-top: 1px solid var(--border);
-    text-align: center;
+@container (max-width: 360px) {
+    .attendance-report-overview { grid-template-columns: minmax(0, 1fr); }
+    .attendance-report-ring { width: min(56%, 10rem); }
+    .attendance-report-breakdown { padding-inline-start: 0; border-inline-start: 0; }
+    .attendance-report-header { flex-wrap: wrap; }
 }
-
-.teacher-report-total span {
-    display: inline-block;
-    padding: .45rem 1rem;
-    border-radius: 2rem;
-    background: color-mix(in srgb, #37b960 14%, transparent);
-    color: var(--ink);
-    font-weight: 700;
-}
-
-.teacher-report-total i { margin-inline-end: .35rem; color: #259855; }
-.teacher-report-landscape {
-    position: relative;
-    flex-shrink: 0;
-    height: clamp(3.5rem, 7vw, 6rem);
-    background: radial-gradient(ellipse 80% 105% at 96% 150%, #58c66dc9 0 97%, transparent 100%),
-        radial-gradient(ellipse 65% 85% at 100% 125%, #90dab3ab 0 97%, transparent 100%),
-        radial-gradient(ellipse 70% 105% at 14% 145%, #a8e4c3a6 0 97%, transparent 100%);
-}
-
-.teacher-report-landscape i { position: absolute; right: 8%; bottom: 1.15rem; color: #75baab; font-size: 1.65rem; line-height: 1; }
-.teacher-report-landscape i:first-child { right: 17%; bottom: .8rem; font-size: 1.1rem; }
-.teacher-report-landscape i::after {
-    content: "";
-    position: absolute;
-    top: 55%;
-    left: calc(50% - 1px);
-    width: 2px;
-    height: 1em;
-    background: currentColor;
+@media print {
+    .attendance-report-card { break-inside: avoid; }
 }

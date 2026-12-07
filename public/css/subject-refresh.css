@@ -1,43 +1,37 @@
 /* Subjects directory: semantic colors keep light, dark and cultural palettes aligned. */
 :root[data-theme]:root:root:root:root:root:root:root:root .subjects-page {
     & .subject-hero {
-        position:relative; isolation:isolate; min-height:238px; padding:28px 32px; margin-bottom:18px;
+        position:relative; isolation:isolate; min-height:0; padding:16px 22px; margin-bottom:12px;
         border-radius:26px; overflow:hidden; border:1px solid var(--border-color);
         background-image:linear-gradient(90deg,var(--surface) 0%,color-mix(in srgb,var(--surface) 92%,transparent) 30%,color-mix(in srgb,var(--surface) 10%,transparent) 75%),url('../images/subject-workspace.png');
         background-size:cover; background-position:center;
     }
     & .subject-hero::after { content:""; position:absolute; bottom:0; left:0; right:0; height:5px; background:linear-gradient(90deg,var(--primary),var(--accent),transparent); }
-    & .subject-hero .eyebrow { display:inline-flex; padding:7px 14px; border-radius:999px; background:var(--action); color:var(--on-action); font-size:10px; font-weight:750; letter-spacing:1px; }
-    & .subject-hero h1 { font-size:clamp(32px,3.5vw,50px); line-height:1.1; letter-spacing:-1.5px; color:var(--text-primary); margin:14px 0 10px; }
-    & .subject-hero p { font-size:15px; color:var(--text-primary); margin-bottom:0; }
-    & .subject-hero > .btn { align-self:flex-end; border-radius:18px; padding:12px 20px; }
-    & .subject-hero-features { gap:10px; margin-top:18px; }
-    & .subject-hero-features span { padding:10px 14px; border-radius:999px; background:var(--surface); border-color:var(--border-color); color:var(--text-primary); font-size:11px; box-shadow:0 3px 10px var(--shadow-color); }
-    & .subject-hero-features i { color:var(--primary); }
-    & .teacher-summary { gap:16px; margin-bottom:20px; }
-    & .teacher-stat { --tile:var(--primary); grid-template-columns:54px minmax(0,1fr); gap:6px 14px; padding:20px; min-height:126px; border-radius:22px; border:1px solid var(--border-color); color:var(--text-primary); background:linear-gradient(120deg,var(--surface),color-mix(in srgb,var(--tile) 10%,var(--surface))); box-shadow:0 5px 16px var(--shadow-color); }
+    & .subject-hero h1 { font-size:clamp(26px,2.6vw,36px); line-height:1.1; letter-spacing:-1.5px; color:var(--text-primary); margin:0; }
+    & .subject-hero-actions { display:flex; flex-wrap:wrap; gap:8px; }
+    & .teacher-summary { gap:10px; margin-bottom:12px; }
+    & .teacher-stat { --tile:var(--primary); grid-template-columns:36px minmax(0,1fr); align-items:center; gap:9px; padding:10px 12px; min-height:0; border-radius:14px; border:1px solid var(--border-color); color:var(--text-primary); background:linear-gradient(120deg,var(--surface),color-mix(in srgb,var(--tile) 10%,var(--surface))); box-shadow:0 5px 16px var(--shadow-color); }
     & .subject-stat-assigned { --tile:var(--violet); }
     & .subject-stat-unassigned { --tile:var(--warning); }
     & .subject-stat-classes { --tile:var(--success); }
-    & .teacher-stat::after { content:""; position:absolute; width:190px; height:65px; right:-30px; bottom:-42px; border-radius:50%; transform:rotate(-12deg); background:color-mix(in srgb,var(--tile) 23%,transparent); }
-    & .teacher-stat-icon { width:54px; height:54px; border-radius:50%; font-size:26px; color:var(--tile); background:color-mix(in srgb,var(--tile) 14%,var(--surface)); }
+    & .teacher-stat-icon { width:36px; height:36px; border-radius:10px; font-size:18px; color:var(--tile); background:color-mix(in srgb,var(--tile) 14%,var(--surface)); }
     & .teacher-stat h2 { font-size:11px; line-height:1.4; color:var(--text-primary); }
-    & .teacher-stat strong { font-size:30px; color:var(--text-primary); }
-    & .teacher-stat small { font-size:10px; color:var(--text-secondary); z-index:1; }
+    & .teacher-stat strong { font-size:23px; color:var(--text-primary); }
     & .teacher-stat-spark { display:none; }
     & .directory-panel { padding:6px; border-radius:26px; background:var(--surface); }
-    & .directory-panel .panel-header { padding:16px 24px; border:0; }
+    & .directory-panel .panel-header { padding:10px 14px; border:0; }
     & .panel-header h2 { font-size:21px; letter-spacing:-.6px; color:var(--text-primary); }
-    & .panel-header h2::after { content:""; display:block; width:48px; height:3px; border-radius:5px; margin-top:9px; background:var(--primary); }
     & .panel-header .badge { background:var(--surface-tint)!important; color:var(--primary)!important; border:1px solid var(--border-color); border-radius:999px; font-size:12px; margin-left:8px; vertical-align:middle; }
-    & .filter-grid { grid-template-columns:repeat(4,minmax(0,1fr)); gap:14px 18px!important; padding:0 24px 24px!important; }
+    & .filter-grid { grid-template-columns:minmax(0,1.6fr) repeat(4,minmax(0,1fr)) auto; align-items:end; gap:10px!important; padding:0 14px 12px!important; }
+    & .filter-grid > div { min-width:0; }
+    & .filter-grid > .directory-search-field { grid-column:auto; }
     & .filter-grid .form-label { color:var(--text-secondary); font-size:11px; }
     & .filter-grid :is(.form-control,.form-select) { min-height:40px; border-radius:14px; background-color:var(--surface); color:var(--text-primary); font-size:12px; }
     & .filter-grid .btn { min-height:40px; padding:9px 18px; border-radius:14px; background:var(--surface); color:var(--text-primary); border:1px solid var(--border-color); }
     & .filter-grid button[type], & .filter-grid button { background:var(--action); border-color:var(--action); color:var(--on-action); }
     & .directory-panel .table-responsive { margin:0 16px; border-radius:14px; }
-    & .table th { padding:12px 14px; color:var(--text-primary); background:var(--surface-tint); font-size:10px; border:0; }
-    & .table td { padding:12px 14px; color:var(--text-primary); font-size:12px; border-color:var(--border-color); }
+    & .table th { padding:8px 10px; color:var(--text-primary); background:var(--surface-tint); font-size:10px; border:0; }
+    & .table td { padding:8px 10px; color:var(--text-primary); font-size:12px; border-color:var(--border-color); }
     & .table tbody tr:nth-child(even) { background:color-mix(in srgb,var(--surface-tint) 28%,var(--surface)); }
     & .subject-name { display:inline-flex; align-items:center; gap:10px; font-weight:700; }
     & .subject-symbol { display:inline-grid; place-items:center; width:34px; height:34px; flex-shrink:0; border-radius:11px; background:var(--surface-tint); color:var(--primary); font-size:19px; }
@@ -53,13 +47,75 @@
 }
 @media(max-width:767px) {
     :root[data-theme]:root:root:root:root:root:root:root:root .subjects-page {
-        & .subject-hero { padding:24px; gap:18px; }
+        & .subject-hero { padding:14px; gap:10px; }
         & .subject-hero > div { max-width:100%; }
-        & .subject-hero-features span { padding:8px 10px; font-size:10px; }
-        & .teacher-stat { padding:16px; grid-template-columns:1fr; }
-        & .teacher-stat-icon { width:42px; height:42px; font-size:22px; }
-        & .filter-grid { grid-template-columns:repeat(2,minmax(0,1fr)); padding:0 16px 20px!important; }
+        & .teacher-stat { padding:8px; grid-template-columns:30px minmax(0,1fr); }
+        & .teacher-stat-icon { width:30px; height:30px; font-size:16px; }
+        & .filter-grid { grid-template-columns:repeat(2,minmax(0,1fr)); padding:0 12px 12px!important; }
+        & .filter-grid > .directory-search-field { grid-column:1/-1; }
         & .directory-panel .table-responsive { margin:0 8px; }
         & .table { min-width:780px; }
+    }
+}
+
+@media (min-width:768px) and (max-width:1199px) {
+    :root[data-theme]:root:root:root:root:root:root:root:root .subjects-page .filter-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
+/* The Subjects layout uses the active theme palette. */
+:root[data-theme]:root:root:root:root:root:root:root:root .subjects-page {
+    --subject-accent:var(--primary);
+    --subject-ink:var(--text-primary);
+    --subject-line:var(--border-color);
+    & .scholar-hero.subject-hero {
+        --hero-background-image:url('../images/school-hero.webp');
+        --hero-overlay-start:var(--surface);
+        --hero-overlay-middle:color-mix(in srgb,var(--surface) 94%,transparent);
+        --hero-overlay-end:color-mix(in srgb,var(--surface) 16%,transparent);
+        --hero-heading:var(--subject-ink);
+        --hero-subtitle:var(--subject-ink);
+        --hero-accent:var(--subject-accent);
+        --hero-button-bg:var(--action);
+        --hero-button-text:var(--on-action);
+        --hero-badge-bg:var(--surface);
+        --hero-badge-text:var(--subject-accent);
+        padding-inline:clamp(16px,3vw,42px);
+        min-height:116px !important;
+        border-radius:16px;
+        border-color:var(--subject-line);
+        background-position:right 52%;
+    }
+    & .subject-hero h1 i { color:var(--subject-accent); }
+    & .subject-hero p { margin:4px 0 0; }
+    & .subject-hero .btn-primary,
+    & .filter-grid button { background:var(--action); border-color:var(--action); color:var(--on-action); }
+    & .subject-hero .btn { border-radius:999px; }
+    & .teacher-stat { --tile:var(--primary); min-height:80px; border:1px solid color-mix(in srgb,var(--tile) 26%,var(--border-color)); background:linear-gradient(130deg,var(--surface),color-mix(in srgb,var(--tile) 16%,var(--surface))); color:var(--text-primary); }
+    & .subject-stat-assigned { --tile:var(--success); }
+    & .subject-stat-unassigned { --tile:var(--warning); }
+    & .subject-stat-classes { --tile:var(--info,var(--accent)); }
+    & .teacher-stat:has(.subject-stat-share) { grid-template-columns:36px minmax(0,1fr) auto; }
+    & .teacher-stat :is(h2,strong) { color:var(--text-primary); }
+    & .teacher-stat-icon,& .subject-stat-share { color:var(--tile); background:color-mix(in srgb,var(--tile) 16%,var(--surface)); }
+    & .subject-stat-share { align-self:end; padding:4px 8px; border-radius:999px; font-size:11px; font-weight:750; }
+    & .directory-panel { border-color:var(--subject-line); border-radius:18px; }
+    & .directory-panel .panel-header { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+    & .subject-view-toggle { display:flex; gap:2px; padding:2px; border:1px solid var(--subject-line); border-radius:12px; }
+    & .subject-view-toggle .btn { color:var(--subject-accent); padding:4px 11px; }
+    & .subject-view-toggle [aria-pressed="true"] { color:var(--on-action); background:var(--action); }
+    & .table .text-danger { color:var(--danger)!important; background:color-mix(in srgb,var(--danger) 9%,var(--surface)); border-color:color-mix(in srgb,var(--danger) 25%,var(--border-color)); }
+    & .table td { vertical-align:middle; }
+    & [data-subject-layout="grid"] .table { display:block; min-width:0; }
+    & [data-subject-layout="grid"] thead { position:absolute; clip-path:inset(50%); width:1px; height:1px; overflow:hidden; }
+    & [data-subject-layout="grid"] tbody { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr)); gap:10px; }
+    & [data-subject-layout="grid"] tr { display:flex; flex-direction:column; padding:8px; border:1px solid var(--subject-line); border-radius:12px; background:var(--surface); }
+    & [data-subject-layout="grid"] td { max-width:none!important; padding:4px 8px; border:0; overflow-wrap:anywhere; }
+}
+@media(max-width:767px) {
+    :root[data-theme]:root:root:root:root:root:root:root:root .subjects-page {
+        & .teacher-stat:has(.subject-stat-share) { grid-template-columns:30px minmax(0,1fr); }
+        & .subject-stat-share { grid-column:2; justify-self:start; }
     }
 }

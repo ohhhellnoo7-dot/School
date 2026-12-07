@@ -1,0 +1,178 @@
+.work-sessions {
+    --work-surface: var(--surface);
+    --work-accent: var(--action);
+    --work-tint: color-mix(in srgb, var(--primary) 10%, var(--work-surface));
+    --work-radius: var(--card-radius, 1.4rem);
+    --work-campus: var(--hero-background-image, url('../images/school-hero.webp'));
+    --work-campus-veil: color-mix(in srgb, var(--work-tint) 33%, transparent);
+}
+
+[data-theme="windy-breeze"] .work-sessions { --work-campus: url('../images/windy-breeze-campus.jpg'); }
+[data-theme="autumn"] .work-sessions { --work-campus: url('../images/autumn-school-hero.png'); }
+[data-theme="christmas"] .work-sessions { --work-campus: url('../images/christmas-school-hero.png'); }
+[data-bs-theme="dark"] .work-sessions { --work-campus-veil: color-mix(in srgb, var(--work-tint) 73%, transparent); }
+
+.work-sessions-hero {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    min-height: 8.2rem;
+    padding: clamp(1rem, 2.4vw, 2.2rem);
+    border-radius: var(--work-radius) var(--work-radius) 0 0;
+    background:
+        linear-gradient(90deg, var(--work-tint) 8%, color-mix(in srgb, var(--work-tint) 94%, transparent) 40%, var(--work-campus-veil) 77%),
+        var(--work-campus) center 57% / cover;
+}
+
+.work-sessions-heading, .work-sessions-actions, .work-sessions-tabs {
+    display: flex;
+    align-items: center;
+    gap: .8rem;
+}
+
+.work-sessions-actions, .work-sessions-tabs { flex-wrap: wrap; }
+.work-sessions-actions .btn-outline-primary, .work-sessions-tabs .btn-outline-primary {
+    background: var(--work-surface);
+}
+.work-sessions-heading h1 {
+    margin: 0;
+    color: var(--ink);
+    font-size: clamp(1.6rem, 3vw, 2.75rem);
+    font-weight: 850;
+    line-height: 1.1;
+}
+.work-sessions-heading p { margin: .3rem 0 0; color: var(--ink); }
+.work-sessions-emblem {
+    position: relative;
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: clamp(2.7rem, 4.15vw, 4.2rem);
+    aspect-ratio: 1;
+    color: var(--work-accent);
+    font-size: clamp(2.1rem, 3.4vw, 3.6rem);
+    line-height: 1;
+}
+.work-sessions-emblem .bi-clock-fill {
+    position: absolute;
+    inset-inline-end: -.08em;
+    bottom: -.1em;
+    padding: .13em;
+    border-radius: 50%;
+    background: var(--work-tint);
+    font-size: .51em;
+}
+
+.work-sessions-panel {
+    position: relative;
+    padding: clamp(.9rem, 2.25vw, 2rem);
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: var(--work-radius);
+    background:
+        radial-gradient(ellipse 44% 3.7rem at 9% 106%, color-mix(in srgb, var(--accent) 24%, transparent) 99%, transparent),
+        radial-gradient(ellipse 57% 4rem at 90% 106%, color-mix(in srgb, var(--primary) 12%, transparent) 99%, transparent),
+        var(--work-surface);
+    box-shadow: 0 .5rem 1.4rem var(--shadow-color, #0001);
+}
+.work-sessions-tabs { margin-bottom: .85rem; }
+.work-sessions-tabs .btn { min-width: 7.5rem; }
+
+.work-sessions-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: clamp(.8rem, 1.5vw, 1.35rem);
+}
+.work-session-card {
+    --session-color: var(--primary);
+    --session-hill: var(--accent);
+    padding: .3rem;
+    min-width: 0;
+    border: 1px solid var(--border);
+    border-radius: clamp(.9rem, 1.5vw, 1.4rem);
+    background: var(--work-surface);
+    box-shadow: 0 .2rem .55rem var(--shadow-color, #0001);
+}
+.work-session-afternoon {
+    --session-color: #ffbf44;
+    --session-hill: #8cc845;
+    --session-icon: #d78200;
+}
+.work-session-morning {
+    --session-color: #55bdf2;
+    --session-hill: #5cbf9c;
+}
+.work-session-evening-1 {
+    --session-color: #b192ed;
+    --session-hill: #8e6ed0;
+}
+.work-session-evening-2 {
+    --session-color: #738bd1;
+    --session-hill: #5774b6;
+}
+
+.work-session-banner {
+    display: flex;
+    align-items: center;
+    gap: .7rem;
+    min-height: 3.35rem;
+    padding: .4rem .7rem;
+    border-radius: 1rem 1rem .18rem .18rem;
+    background:
+        radial-gradient(ellipse 46% 48% at 94% 124%, color-mix(in srgb, var(--session-hill) 67%, transparent) 98%, transparent),
+        radial-gradient(ellipse 32% 52% at 73% 132%, color-mix(in srgb, var(--session-hill) 43%, transparent) 98%, transparent),
+        radial-gradient(circle at 85% 83%, color-mix(in srgb, var(--session-color) 77%, var(--work-surface)) 0 .95rem, transparent 1rem),
+        linear-gradient(105deg, var(--work-surface), color-mix(in srgb, var(--session-color) 37%, var(--work-surface)));
+}
+.work-session-banner > span {
+    position: relative;
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 2.55rem;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--session-color) 24%, var(--work-surface));
+    color: color-mix(in srgb, var(--session-icon, var(--session-color)) 78%, var(--ink));
+    font-size: 1.3rem;
+}
+.work-session-morning-sun,
+.work-session-morning-cloud { position: absolute; line-height: 1; }
+.work-session-morning-sun { inset-block-start: .49rem; inset-inline-start: .58rem; color: #f4a920; font-size: 1.03rem; }
+.work-session-morning-cloud { inset-block-end: .38rem; inset-inline-end: .38rem; color: #359bd7; font-size: 1.23rem; }
+.work-session-banner h2 {
+    margin: 0;
+    color: var(--ink);
+    font-size: clamp(1.07rem, 1.7vw, 1.45rem);
+    font-weight: 800;
+}
+.work-session-fields {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: .65rem;
+    padding: .8rem .7rem 1rem;
+}
+.work-session-fields > div { display: grid; align-content: end; min-width: 0; }
+.work-session-fields > div + div { padding-inline-start: .65rem; border-inline-start: 1px solid var(--border); }
+.work-session-fields label {
+    display: flex;
+    align-items: center;
+    gap: .35rem;
+    margin-bottom: .36rem;
+    color: var(--ink);
+    font-size: .83rem;
+    line-height: 1.2;
+}
+.work-session-fields label > i { flex: none; color: var(--work-accent); }
+.work-session-fields .form-control { font-weight: 650; min-width: 0; }
+.work-sessions-save { margin-top: 1rem; }
+
+@media (max-width: 1199px) {
+    .work-sessions-grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 480px) {
+    .work-session-fields { grid-template-columns: 1fr 1fr; }
+    .work-session-fields > :last-child { padding-inline-start: 0; border-inline-start: 0; }
+}

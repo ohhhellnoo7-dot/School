@@ -73,26 +73,25 @@
 .class-groups-workspace .program-selector a { display: inline-flex; align-items: center; gap: 9px; padding: 11px 18px; border-radius: 13px; font-size: 12px; }
 .class-groups-workspace .program-selector a i { font-size: 17px; }
 .class-groups-workspace .class-directory-panel { border-radius: 25px; overflow: hidden; }
-.class-groups-workspace .panel-header { padding: 23px 24px 16px; border-bottom: none; }
-.class-groups-workspace .panel-header h2 { font-size: 21px; font-weight: 800; letter-spacing: -.6px; color: var(--text-primary); }
-.class-groups-workspace .panel-header p { color: var(--text-secondary); margin: 7px 0 0; font-size: 11px; }
-.class-groups-workspace .class-group-filters { padding: 10px 24px 24px; gap: 14px; grid-template-columns: minmax(200px, 1.5fr) repeat(4, minmax(110px, 1fr)) auto; }
+.class-directory-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 14px 18px 8px; }
+.class-directory-toolbar h2 { margin: 0; font-size: 18px; font-weight: 800; color: var(--text-primary); }
+.class-groups-workspace .class-group-filters { padding: 4px 18px 14px; gap: 10px; grid-template-columns: minmax(180px, 1.5fr) repeat(4, minmax(100px, 1fr)) auto; }
 .class-groups-workspace .form-label { color: var(--text-secondary); font-size: 11px; margin-bottom: 7px; }
 .class-groups-workspace :is(.form-control, .form-select) { min-height: 43px; font-size: 11px; border-radius: 12px; }
 .class-search-input { position: relative; }
 .class-search-input > i { position: absolute; top: 12px; left: 13px; color: var(--primary); font-size: 15px; pointer-events: none; }
 .class-groups-workspace .class-search-input input { text-indent: 24px; }
 .class-groups-workspace .filter-actions .btn { min-height: 43px; border-radius: 13px; padding-inline: 14px; font-size: 11px; font-weight: 700; }
-.class-groups-workspace .class-groups-table { min-width: 1060px; margin: 0; }
-.class-groups-workspace .class-groups-table th { padding: 15px 13px; font-size: 9px; letter-spacing: .3px; text-transform: uppercase; }
-.class-groups-workspace .class-groups-table td { padding: 19px 13px; vertical-align: middle; color: var(--text-primary); font-size: 11px; border-color: var(--border-color); }
-.class-groups-workspace .class-groups-table :is(th, td):first-child { padding-left: 22px; }
-.class-groups-workspace .class-name-link { min-width: 160px; color: var(--text-primary); gap: 10px; }
+.class-groups-workspace .class-groups-table { width: 100%; min-width: 0; margin: 0; }
+.class-groups-workspace .class-groups-table th { padding: 10px 8px; font-size: 9px; letter-spacing: .3px; text-transform: uppercase; }
+.class-groups-workspace .class-groups-table td { padding: 9px 8px; vertical-align: middle; color: var(--text-primary); font-size: 11px; border-color: var(--border-color); }
+.class-groups-workspace .class-groups-table :is(th, td):first-child { padding-left: 14px; }
+.class-groups-workspace .class-name-link { min-width: 0; color: var(--text-primary); gap: 6px; }
 .class-groups-workspace .class-avatar { background: var(--surface-tint); color: var(--primary); border-radius: 12px; width: 34px; height: 36px; font-size: 11px; }
 .class-row-icon { color: var(--primary); font-size: 15px; }
 .class-groups-workspace .class-name-link .class-row-icon { font-size: 22px; }
-.class-groups-workspace .session-badges { flex-direction: column; align-items: flex-start; gap: 5px; }
-.class-groups-workspace .session-badges span { padding: 5px 9px; font-size: 10px; }
+.class-groups-workspace .session-badges { align-items: center; gap: 4px; }
+.class-groups-workspace .session-badges span { padding: 3px 6px; font-size: 10px; }
 .class-groups-workspace .session-badges .session-evening { color: var(--primary); background: var(--surface-tint); }
 .class-groups-workspace :is(.room-chip, .program-badge, .record-status) { padding: 6px 10px; font-size: 10px; }
 .class-groups-workspace .table-actions .btn { display: grid; place-items: center; width: 33px; height: 33px; border-radius: 12px; color: var(--primary); border: 1px solid var(--border-color); background: var(--surface); }
@@ -103,6 +102,7 @@
     .class-groups-workspace .class-group-filters { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (max-width: 850px) {
+    .class-groups-workspace .class-groups-table { min-width: 820px; }
     .class-groups-workspace .class-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .class-groups-workspace .class-groups-hero { padding: 24px; background-position: center, 60% center; }
     .class-groups-workspace .class-groups-hero { background-image: linear-gradient(90deg, var(--surface), color-mix(in srgb, var(--surface) 90%, transparent) 48%, color-mix(in srgb, var(--surface) 65%, transparent)), url('../images/school-hero.png'); }

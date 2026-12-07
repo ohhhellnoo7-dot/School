@@ -39,9 +39,8 @@
 .family-hero {
     overflow: hidden;
     display: flex;
-    min-height: clamp(11rem, 15vw, 14rem);
-    padding: clamp(.85rem, 1.4vw, 1.4rem) clamp(1.25rem, 3vw, 3.25rem);
-    --family-hero-mobile-image-height: 8rem;
+    padding: clamp(12px, 1.3vw, 16px) clamp(1.25rem, 3vw, 3.25rem);
+    --family-hero-mobile-image-height: 5rem;
     border-color: color-mix(in srgb, var(--family-primary) 42%, var(--family-border));
 }
 .family-hero-image {

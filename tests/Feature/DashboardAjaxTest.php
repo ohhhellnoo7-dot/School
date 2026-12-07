@@ -154,9 +154,13 @@ class DashboardAjaxTest extends TestCase
         $teacher = User::where('email', 'teacher@school.test')->firstOrFail();
         $period = Schedule::where('teacher_id', $teacher->id)->firstOrFail();
         Schedule::where('teacher_id', $teacher->id)->update(['day' => 'Monday']);
+        $evening = \App\Models\EveningStudyPeriod::where('program', 'English')->orderBy('starts_at')->firstOrFail();
+        $teacher->update(['teacher_session_programs' => ['evening_1' => ['program' => 'English', 'period' => $evening->id]]]);
 
         $this->actingAs($teacher)->get('/dashboard')->assertOk()
             ->assertSee('src="'.asset('images/teacher-weekend.png').'"', false)
+            ->assertDontSee('class="teacher-schedule-programs"', false)
+            ->assertDontSee('class="teacher-schedule-unscheduled"', false)
             ->assertSee('data-calendar-schedule-template', false)
             ->assertSee('data-selected-weekend', false);
         $html = $this->getJson('/dashboard/data')->assertOk()->json('html');

@@ -103,6 +103,10 @@ class EmployeeSalaryTest extends TestCase
         $admin = User::factory()->create(['role' => 'administrator']);
         $teacher = User::factory()->create(['role' => 'teacher', 'name' => 'Dara Teacher']);
         $manualTeacher = User::factory()->create(['role' => 'teacher', 'name' => 'Abby Without Scans']);
+        TeacherAttendance::create([
+            'teacher_id' => $teacher->id, 'date' => '2026-12-07', 'status' => 'excused',
+            'recorded_by' => $admin->id,
+        ]);
         TeacherSessionAttendance::create([
             'teacher_id' => $manualTeacher->id, 'date' => '2026-12-04', 'session' => 'Evening', 'status' => 'present',
         ]);
@@ -128,6 +132,8 @@ class EmployeeSalaryTest extends TestCase
             ->assertSeeInOrder(['07:12', '11:32', '12:22', 'Abby Without Scans &middot;'], false)
             ->assertSee('class="attendance-record-weekend"', false)
             ->assertSee('class="attendance-record-holiday"', false)
+            ->assertSee('attendance-record-blank attendance-record-excused')
+            ->assertSee('Monday, 7 December · Excused')
             ->assertSee('Saturday, 5 December')
             ->assertDontSee(['07:59', '08:43', '11:49']);
         $this->get(route('employee-salaries.teacher-reports', $query + ['session' => 'Morning']), [

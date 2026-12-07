@@ -75,35 +75,40 @@
 
 <div id="room-classes">
 @include('school.classrooms._class-levels')
-<section class="panel p-4 my-4" aria-label="Room program details">
-    <h2 class="h5">Programs and classes</h2>
+<section class="panel p-4 my-4 room-program-details" aria-labelledby="room-program-details-title">
+    <h2 class="h5" id="room-program-details-title">Programs and classes</h2>
     @forelse(collect(data_get($snapshot, 'programDetails', [])) as $programName => $details)
-        <article class="mb-4">
-            <h3 class="h6">{{ $programName }}</h3>
-            <p class="small text-secondary">{{ $details['students'] }} enrolled students &middot; {{ $classroom->capacity }} seats &middot; {{ $details['sessions']->join(', ') }}</p>
-            <div class="room-detail-group"><h3>Classes <span>{{ $details['classes']->count() }}</span></h3><ul>@forelse($details['classes'] as $item)<li>{{ $item }}</li>@empty<li>Not assigned yet</li>@endforelse</ul></div>
-            <div class="room-detail-group">
-                <h3>Teachers and subjects <span>{{ $details['teacher_assignments']->count() }}</span></h3>
+        <article class="room-program-detail">
+            <header class="room-program-header">
+                <div>
+                    <h3 class="h6">{{ $programName }}</h3>
+                    <p>{{ $details['students'] }} enrolled students &middot; {{ $classroom->capacity }} seats &middot; {{ $details['sessions']->join(', ') }}</p>
+                </div>
+                <div class="room-detail-group">
+                    <h4>Classes <span>{{ $details['classes']->count() }}</span></h4>
+                    <ul>@forelse($details['classes'] as $item)<li>{{ $item }}</li>@empty<li>Not assigned yet</li>@endforelse</ul>
+                </div>
+            </header>
+            <div class="room-detail-group room-teacher-directory">
+                <div class="room-teacher-directory-heading">
+                    <h4><i class="bi bi-people-fill" aria-hidden="true"></i> Teachers and Subjects <span>({{ $details['teacher_assignments']->count() }})</span></h4>
+                    <div class="room-teacher-view" role="group" aria-label="Teacher layout">
+                        <label title="Grid view"><input type="radio" name="teacher-layout-{{ $loop->index }}" value="grid" checked aria-label="Grid view"><i class="bi bi-grid" aria-hidden="true"></i></label>
+                        <label title="List view"><input type="radio" name="teacher-layout-{{ $loop->index }}" value="list" aria-label="List view"><i class="bi bi-list-ul" aria-hidden="true"></i></label>
+                    </div>
+                </div>
                 <ul class="room-teacher-assignments">
                     @forelse($details['teacher_assignments'] as $assignment)
-                        <li>
-                            @include('school.classrooms._teacher-students')
-                            @if($assignment['subjects']->isNotEmpty() || $assignment['homerooms']->isEmpty())
-                                <span>{{ $assignment['subjects']->join(', ') ?: 'No subject assigned' }}</span>
-                            @endif
-                            @if($assignment['homerooms']->isNotEmpty())
-                                <small>{{ $assignment['homerooms']->join(', ') }} · Morning and Afternoon</small>
-                            @endif
-                            @if($assignment['supervisor'])<small>Booking supervisor</small>@endif
-                        </li>
+                        <li>@include('school.classrooms._teacher-students')</li>
                     @empty
                         <li>No teachers assigned yet</li>
                     @endforelse
                 </ul>
             </div>
-            @foreach(['Subjects' => $details['subjects']] as $label => $items)
-                <div class="room-detail-group"><h3>{{ $label }} <span>{{ $items->count() }}</span></h3><ul>@forelse($items as $item)<li>{{ $item }}</li>@empty<li>Not assigned yet</li>@endforelse</ul></div>
-            @endforeach
+            <div class="room-detail-group room-program-subjects">
+                <h4>Subjects <span>{{ $details['subjects']->count() }}</span></h4>
+                <ul>@forelse($details['subjects'] as $subject)<li>{{ $subject }}</li>@empty<li>Not assigned yet</li>@endforelse</ul>
+            </div>
             @include('school.classrooms._student-roster', ['programStudents' => $roomStudents->filter(fn ($student) => $student->studyClasses->contains('program', $programName))])
         </article>
     @empty

@@ -15,6 +15,7 @@
     $sessionAssignments = collect($assignedSessionPrograms ?? []);
     $displayPeriods = $todayTeachingPeriods->concat($sessionAssignments->pluck('classLessons')->flatten(1))
         ->unique('id')->sortBy('starts_at')->values();
+    $weekendWithoutPeriods = $scheduleDate->isWeekend() && $displayPeriods->isEmpty();
     $schedulePrograms = $programsForPeriods($displayPeriods)->merge($sessionAssignments->pluck('program'))->unique();
     $sessionPrograms = $displayPeriods->groupBy($sessionForPeriod)->map($programsForPeriods);
     $pendingSessions = $sessionAssignments->reject(fn ($assignment) => $assignment['classLessons']->isNotEmpty() || $todayTeachingPeriods->contains(
@@ -30,7 +31,7 @@
             <div>
                 <h2 id="today-teaching-periods-title">{{ $isSchedulePreview ? __('Teaching schedule') : __('Today’s teaching schedule') }}</h2>
                 <p>{{ $scheduleDate->translatedFormat('l, F j, Y') }}</p>
-                @if($schedulePrograms->isNotEmpty())
+                @if(!$weekendWithoutPeriods && $schedulePrograms->isNotEmpty())
                     <div class="teacher-schedule-programs" aria-label="{{ __('Teaching programs') }}">
                         @foreach($schedulePrograms as $program)
                             <span class="teacher-schedule-program"><i class="bi bi-book" aria-hidden="true"></i> {{ __(':program program', ['program' => __($program)]) }}</span>
@@ -47,7 +48,7 @@
             @if($todayTeacherExcuse->notes)<span>· {{ $todayTeacherExcuse->notes }}</span>@endif
         </div>
     @endif
-    @if($displayPeriods->isEmpty() && !$todayTeacherExcuse && $scheduleDate->isWeekend())
+    @if($weekendWithoutPeriods && !$todayTeacherExcuse)
         @include('school.partials.teaching-weekend', ['sunday' => $scheduleDate->isSunday()])
     @elseif($displayPeriods->isEmpty())
         <p class="empty-state p-3 mb-0">{{ $isSchedulePreview ? __('You have no teaching periods scheduled for this date.') : __('You have no teaching periods scheduled today.') }}</p>
@@ -149,7 +150,7 @@
             </table>
         </div>
     @endif
-    @foreach($pendingSessions as $assignment)
+    @foreach($weekendWithoutPeriods ? [] : $pendingSessions as $assignment)
         <div class="teacher-schedule-unscheduled">
             <strong><i class="bi bi-clock me-1" aria-hidden="true"></i>{{ $assignment['label'] }}</strong>
             <span class="teacher-schedule-program">{{ __(':program program', ['program' => __($assignment['program'])]) }}</span>

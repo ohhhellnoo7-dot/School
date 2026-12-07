@@ -321,75 +321,76 @@
         <div class="col-12">@include('school.partials.family-announcements')</div>
     @else
     <div class="{{ $isTeacher ? 'col-12 col-lg-6' : 'col-lg-4' }}">
-        <section id="student-attendance-report" @class(['panel', 'h-100', 'teacher-attendance-report' => $isTeacher])>
-            <div class="panel-header">
-                @if($isTeacher)
-                    <span class="teacher-report-emblem" aria-hidden="true"><i class="bi bi-people-fill"></i></span>
-                @endif
-                <div>
-                    <h2>Student attendance report</h2>
-                    <p>{{ $reportDate->format('l, M d, Y') }} &middot; {{ $attendanceSession ?: 'All sessions' }}</p>
-                </div>
-                <span class="stat-icon tint-green"><i class="bi {{ $isTeacher ? 'bi-calendar-check' : 'bi-check2-circle' }}" aria-hidden="true"></i></span>
+        <section id="student-attendance-report" class="attendance-report-card" aria-labelledby="attendance-report-heading" data-report-date="{{ $reportDate->toDateString() }}">
+            <div class="attendance-report-illustration" aria-hidden="true">
+                <img src="{{ asset('images/excuse-calendar.webp') }}" alt="" width="512" height="512" decoding="async">
             </div>
+            <div class="attendance-report-body">
+                <header class="attendance-report-header">
+                    <span class="attendance-report-emblem" aria-hidden="true"><i class="bi bi-people-fill"></i></span>
+                    <div class="attendance-report-heading">
+                        <h2 id="attendance-report-heading">{{ __('Student attendance report') }}</h2>
+                        <p><i class="bi bi-calendar-check" aria-hidden="true"></i>
+                            <time datetime="{{ $reportDate->toDateString() }}">{{ $reportDate->translatedFormat('l, M d, Y') }}</time>
+                            <span aria-hidden="true">&middot;</span> <span data-report-session>{{ __($attendanceSession ?: 'All sessions') }}</span>
+                        </p>
+                    </div>
+                    <div class="attendance-report-actions">
+                        <button type="button" class="btn btn-outline-primary" data-attendance-report-filter aria-label="{{ __('Focus attendance filters') }}" title="{{ __('Focus attendance filters') }}"><i class="bi bi-funnel" aria-hidden="true"></i></button>
+                        <button type="button" class="btn btn-outline-primary" data-attendance-report-download aria-label="{{ __('Download attendance summary') }}" title="{{ __('Download attendance summary') }}"><i class="bi bi-download" aria-hidden="true"></i></button>
+                    </div>
+                </header>
             @if($attendanceClasses->isNotEmpty())
-                <form method="get" action="{{ route('dashboard') }}" class="px-3 pb-2" data-dashboard-fragment="student-attendance-report">
+                <form method="get" action="{{ route('dashboard') }}" class="attendance-report-filter" data-dashboard-fragment="student-attendance-report">
                     @foreach(array_filter(['date' => request('date'), 'session' => $attendanceSession]) + $weeklyQuery as $key => $value)
                         <input type="hidden" name="{{ $key }}" value="{{ $value }}">
                     @endforeach
                     <label for="attendance-report-class" class="form-label">{{ __('Class') }}</label>
-                    <div class="d-flex flex-wrap align-items-center gap-2">
-                        <select id="attendance-report-class" name="attendance_class" class="form-select w-auto mw-100">
+                    <div class="attendance-report-select">
+                        <i class="bi bi-layers" aria-hidden="true"></i>
+                        <select id="attendance-report-class" name="attendance_class" class="form-select">
                             <option value="">{{ __('All classes') }}</option>
                             @foreach($attendanceClasses as $class)
                                 <option value="{{ $class->id }}" @selected($attendanceClass?->id === $class->id)>{{ $class->label }}</option>
                             @endforeach
                         </select>
-                        <noscript><button type="submit" class="btn btn-outline-primary">{{ __('View report') }}</button></noscript>
-                        <span class="small text-secondary" role="status" data-fragment-status
-                            data-loading="{{ __('Loading attendance…') }}"
-                            data-error="{{ __('Could not load attendance. Change the class selection to try again.') }}"></span>
                     </div>
+                    <noscript><button type="submit" class="btn btn-outline-primary">{{ __('View report') }}</button></noscript>
+                    <span class="small text-secondary" role="status" data-fragment-status
+                        data-loading="{{ __('Loading attendance…') }}"
+                        data-error="{{ __('Could not load attendance. Change the class selection to try again.') }}"></span>
                 </form>
             @endif
-            <div @class(['teacher-attendance-overview' => $isTeacher])>
-            <div @class(['chart-wrap', 'attendance-donut', 'small' => !$isTeacher])>
+            <div class="attendance-report-overview">
+            <div class="attendance-report-ring">
                 <div class="donut-label">
-                    @if($isTeacher)<i class="bi bi-people-fill" aria-hidden="true"></i>@endif
+                    <i class="bi bi-people-fill" aria-hidden="true"></i>
                     <strong>{{ $attendanceCount ? round($presentCount / $attendanceCount * 100) : 0 }}%</strong>
                     <span>{{ __('Present') }}</span>
                 </div>
                 <canvas id="attendanceChart" role="img" aria-label="Attendance by status for {{ $reportDate->format('M d, Y') }}"></canvas>
             </div>
-            <div class="{{ $isTeacher ? 'teacher-attendance-breakdown' : 'chart-legend' }}">
-                @foreach(['present' => ['Present', 'check-circle'], 'absent' => ['Absent', 'x-circle'], 'late' => ['Late', 'clock'], 'excused' => ['Excused', 'shield-check']] as $status => [$label, $icon])
+            <div class="attendance-report-breakdown">
+                @foreach(['present' => ['Present', 'check-lg'], 'absent' => ['Absent', 'x-lg'], 'late' => ['Late', 'clock'], 'excused' => ['Excused', 'shield-check']] as $status => [$label, $icon])
                     @php($count = $charts['attendance'][$loop->index])
                     @php($share = $attendanceCount ? round($count / $attendanceCount * 100) : 0)
-                    <a class="{{ $isTeacher ? 'teacher-attendance-summary-row' : 'text-reset' }}" data-status="{{ $status }}" href="{{ route('attendance.people', array_filter(['kind' => 'students', 'status' => $status, 'date' => $reportDate->toDateString(), 'session' => $attendanceSession, 'attendance_class' => $attendanceClass?->id])) }}">
-                        @if($isTeacher)
-                            <span><i class="bi bi-{{ $icon }}" aria-hidden="true"></i>{{ __($label) }}</span>
+                    <a class="attendance-report-row" data-status="{{ $status }}" href="{{ route('attendance.people', array_filter(['kind' => 'students', 'status' => $status, 'date' => $reportDate->toDateString(), 'session' => $attendanceSession, 'attendance_class' => $attendanceClass?->id])) }}">
+                            <span class="attendance-report-status"><i class="bi bi-{{ $icon }}" aria-hidden="true"></i><span>{{ __($label) }}</span></span>
                             <strong>{{ $count }}</strong>
                             <small>{{ $share }}%</small>
-                            <span class="teacher-attendance-track" aria-hidden="true"><span style="width: {{ $share }}%"></span></span>
-                        @else
-                            <span><b>{{ $count }}</b> {{ $label }}</span>
-                        @endif
+                            <span class="attendance-report-track" aria-hidden="true"><span style="width: {{ $share }}%"></span></span>
                     </a>
                 @endforeach
             </div>
             </div>
-            @if($attendanceCount === 0)
-                <p class="text-secondary text-center small mt-2">{{ app(\App\Services\SchoolHolidayClosure::class)->holiday($reportDate) ? __('School holiday. No attendance required.') : __('No attendance recorded for this date.') }}</p>
-            @elseif($isTeacher)
-                <div class="teacher-report-total">
-                    <span><i class="bi bi-people-fill" aria-hidden="true"></i> {{ trans_choice(':count attendance record|:count attendance records', $attendanceCount) }}</span>
-                </div>
-            @endif
-            @if($isTeacher)
-                <div class="teacher-report-landscape" aria-hidden="true">
-                    <i class="bi bi-fan"></i><i class="bi bi-fan"></i>
-                </div>
-            @endif
+                <p class="attendance-report-notice">
+                    <i class="bi bi-info-lg" aria-hidden="true"></i>
+                    {{ $attendanceCount
+                        ? trans_choice(':count attendance record|:count attendance records', $attendanceCount)
+                        : (app(\App\Services\SchoolHolidayClosure::class)->holiday($reportDate)
+                            ? __('School holiday. No attendance required.') : __('No attendance recorded for this date.')) }}
+                </p>
+            </div>
         </section>
     </div>
     @endif
@@ -475,8 +476,8 @@
     </section></div>
     @endunless
     @if($isTeacher)
-        <div class="col-12 col-lg-6">
-            <section class="panel h-100" id="student-attendance-updates" aria-labelledby="student-attendance-updates-title">
+        <div class="col-12 col-lg-6 student-attendance-updates-column">
+            <section class="panel" id="student-attendance-updates" aria-labelledby="student-attendance-updates-title">
                 <div class="panel-header">
                     <div class="dashboard-panel-title">
                         <span aria-hidden="true"><i class="bi bi-calendar2-check"></i></span>

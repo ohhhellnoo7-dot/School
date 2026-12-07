@@ -136,7 +136,11 @@ class UnifiedTimetableController extends Controller
             $selected = $rooms->contains('id', $requestedRoom) ? $requestedRoom : $rooms->first()?->id;
             if ($selected) $query->where('classroom_id', $selected); else $query->whereRaw('1 = 0');
         } else {
-            $filtered = $classes->when($timetableProgram, fn ($c) => $c->where('program', $timetableProgram))->when($request->filled('grade'), fn ($c) => $c->filter(fn ($class) => (int) ($class->classGroup?->grade) === $request->integer('grade')))->when($request->filled('session'), fn ($c) => $c->where('session', $request->input('session')));
+            $filtered = $classes->loadMissing('classGroup')
+                ->reject(fn ($class) => $class->classGroup?->status === 'inactive')
+                ->when($timetableProgram, fn ($c) => $c->where('program', $timetableProgram))
+                ->when($request->filled('grade'), fn ($c) => $c->filter(fn ($class) => (int) ($class->classGroup?->grade) === $request->integer('grade')))
+                ->when($request->filled('session'), fn ($c) => $c->where('session', $request->input('session')));
             $requestedClass = $request->integer('class');
             abort_if($requestedClass && ! $classes->contains('id', $requestedClass), 404);
             $selected = $requestedClass && $filtered->contains('id', $requestedClass) ? $requestedClass : $filtered->first()?->id;

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Attendance;
+use App\Models\ClassGroup;
 use App\Models\Examination;
 use App\Models\Grade;
 use App\Models\Program;
@@ -36,6 +37,27 @@ class SchoolModuleController extends Controller
         if ($module === 'teachers' && $request->user()->role === 'administrator') return app(TeacherManagementController::class)->index($request, app(\App\Services\TeacherManagementService::class));
         $meta = SchoolModules::get($module);
         $query = SchoolModules::query($module, $request->user());
+        $accountSummary = null;
+        $perPage = 15;
+        if ($module === 'users') {
+            $accountFilters = $request->validate([
+                'status' => 'nullable|in:active,inactive',
+                'per_page' => 'nullable|in:5,10,15,25,50,100',
+            ]);
+            $perPage = max(50, (int) ($accountFilters['per_page'] ?? 50));
+            $roles = (clone $query)->selectRaw('role, count(*) as total')->groupBy('role')->pluck('total', 'role');
+            $total = $roles->sum();
+            $recent = (clone $query)->where('created_at', '>=', today()->subDays(30))->count();
+            $accountSummary = [
+                'total' => $total, 'student' => $roles->get('student', 0), 'teacher' => $roles->get('teacher', 0),
+                'parent' => $roles->get('parent', 0), 'staff' => $roles->get('administrator', 0),
+                'growth' => $recent > 0 && $total > $recent ? round(100 * $recent / ($total - $recent), 1) : null,
+            ];
+            $query->when($accountFilters['status'] ?? null, fn ($accounts, $status) => $accounts->where(
+                fn ($matching) => $matching->where('status', $status)
+                    ->when($status === 'active', fn ($active) => $active->orWhereNull('status')),
+            ));
+        }
         $subjectSummary = null;
         if ($module === 'subjects') {
             $subjectSummary = [
@@ -174,6 +196,9 @@ class SchoolModuleController extends Controller
                 foreach ($fields as $field) {
                     $q->orWhere($field, 'like', '%'.$request->search.'%');
                 }
+                if ($module === 'users' && preg_match('/^[0-9]{1,18}$/D', $search)) {
+                    $q->orWhere('id', (int) $search);
+                }
                 if ($module === 'subjects') {
                     $q->orWhereHas('teacher', fn ($teacher) => $teacher->where('name', 'like', '%'.$search.'%'));
                 }
@@ -191,6 +216,12 @@ class SchoolModuleController extends Controller
                 $query->where($field, $request->filter);
                 break;
             }
+        }
+        if ($module === 'users' && $request->input('filter') === 'teacher' && $request->boolean('homeroom')) {
+            $query->where('users.program', 'Khmer')
+                ->where(fn ($teachers) => $teachers
+                    ->whereIn('users.id', ClassGroup::forProgram('Khmer')->active()->select('homeroom_teacher_id'))
+                    ->orWhereIn('users.id', ClassGroup::forProgram('Khmer')->active()->select('second_homeroom_teacher_id')));
         }
         $accountPrograms = $module === 'users' ? Program::names() : [];
         if ($module === 'users' && in_array($request->input('filter'), ['student', 'teacher'], true)) {
@@ -272,10 +303,25 @@ class SchoolModuleController extends Controller
         }
         $sortable = array_merge(['id'], array_keys(array_filter($meta['fields'], fn ($type) => $type !== 'password')));
         $sort = in_array($request->input('sort'), $sortable, true) ? $request->input('sort') : 'id';
+        $direction = $request->input('direction', 'desc') ?: 'desc';
 
         $uniqueClassCount = $module === 'classes' ? (clone $query)->select('name', 'section')->distinct()->get()->count() : null;
 
-        return view('school.modules.index', ['module' => $module, 'meta' => $meta, 'accountPrograms' => $accountPrograms,
+        if ($module === 'users') {
+            $orders = collect($sortable)->flatMap(fn ($field) => [$field.':desc', $field.':asc'])->all();
+            $choice = $request->validate(['order' => ['nullable', Rule::in($orders)]])['order'] ?? null;
+            if ($choice !== null) {
+                [$sort, $direction] = explode(':', $choice);
+            }
+            return view('school.modules.user-accounts', [
+                'module' => $module, 'meta' => $meta, 'accountPrograms' => $accountPrograms,
+                'accountSummary' => $accountSummary, 'sortable' => $sortable, 'sortChoice' => $sort.':'.$direction,
+                'records' => $query->orderBy($sort, $direction)->orderBy('id')->paginate($perPage)
+                    ->appends(array_replace($request->query(), ['per_page' => $perPage])),
+            ]);
+        }
+
+        return view('school.modules.index', ['module' => $module, 'meta' => $meta,
             'attendanceClasses' => $attendanceClasses,
             'attendanceSummary' => $attendanceSummary,
             'uniqueClassCount' => $uniqueClassCount,

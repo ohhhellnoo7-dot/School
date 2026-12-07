@@ -1,7 +1,6 @@
 @extends('school.layout')
 @section('title', $meta['title'])
 @section('content')
-@if($module === 'subjects' && auth()->user()->role === 'administrator')<a class="btn btn-outline-primary mb-3" href="{{ route('khmer-curriculum.index') }}">Khmer curriculum by grade and stream</a>@endif
 @php
     $canWrite = \App\Support\SchoolModules::canWrite(auth()->user(), $module);
     $columns = array_filter($meta['fields'], fn ($type) => $type !== 'password');
@@ -54,13 +53,28 @@
 </div>
 @elseif($module === 'subjects')
 <x-scholar-hero tag="section" class="page-heading school-hero subject-hero" aria-labelledby="subject-heading">
-    <div><div class="eyebrow">{{ __('School workspace') }}</div><h1 id="subject-heading">{{ $meta['title'] }}</h1><p>{{ __('Explore and manage academic subjects.') }}</p>
-    <div class="subject-hero-features" aria-label="Subject management"><span><i class="bi bi-book-half" aria-hidden="true"></i>{{ __('Organize subjects') }}</span><span><i class="bi bi-people-fill" aria-hidden="true"></i>{{ __('Assign teachers') }}</span><span><i class="bi bi-calendar3" aria-hidden="true"></i>{{ __('Track classes') }}</span></div></div>
-    @if($canWrite)<a href="{{ route('modules.create', $module) }}" class="btn btn-primary"><i class="bi bi-plus-lg me-2" aria-hidden="true"></i>{{ __('Add subject') }}</a>@endif
+    <div>
+        <h1 id="subject-heading"><i class="bi bi-book me-2" aria-hidden="true"></i>{{ $meta['title'] }}</h1>
+        <p>{{ __('Manage school subjects, codes, teachers, and assignments') }}</p>
+    </div>
+    <div class="subject-hero-actions">
+        @if(auth()->user()->role === 'administrator')
+            <a class="btn btn-outline-secondary" href="{{ route('khmer-curriculum.index') }}"><i class="bi bi-journal-bookmark me-1" aria-hidden="true"></i>{{ __('Khmer curriculum by grade and stream') }}</a>
+        @endif
+        @if($canWrite)
+            <a href="{{ route('modules.create', $module) }}" class="btn btn-primary"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>{{ __('Add subject') }}</a>
+        @endif
+    </div>
 </x-scholar-hero>
 <div class="teacher-summary" aria-label="Subject overview">
-@foreach(['total' => ['Total subjects', 'book-half', 'Across your school workspace'], 'assigned' => ['With assigned teachers', 'mortarboard-fill', 'Ready for classroom learning'], 'unassigned' => ['Without assigned teachers', 'person-dash', 'Awaiting a teacher assignment'], 'classes' => ['Classes covered', 'building', 'Program and session entries']] as $key => [$label, $icon, $note])
-<article class="teacher-stat subject-stat-{{ $key }}"><span class="teacher-stat-icon"><i class="bi bi-{{ $icon }}" aria-hidden="true"></i></span><div><h2>{{ __($label) }}</h2><strong>{{ number_format($subjectSummary[$key]) }}</strong></div><small>{{ __($note) }}</small><svg class="teacher-stat-spark" viewBox="0 0 120 45" fill="none" aria-hidden="true"><path d="M2 38 Q16 14 28 26 T52 19 T76 16 T96 22 T118 25" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></article>
+@foreach(['total' => ['Total subjects', 'book-half'], 'assigned' => ['With assigned teachers', 'mortarboard-fill'], 'unassigned' => ['Without assigned teachers', 'person-dash'], 'classes' => ['Classes covered', 'building']] as $key => [$label, $icon])
+<article class="teacher-stat subject-stat-{{ $key }}">
+    <span class="teacher-stat-icon"><i class="bi bi-{{ $icon }}" aria-hidden="true"></i></span>
+    <div><h2>{{ __($label) }}</h2><strong>{{ number_format($subjectSummary[$key]) }}</strong></div>
+    @if(in_array($key, ['assigned', 'unassigned']) && $subjectSummary['total'])
+        <span class="subject-stat-share">{{ number_format(100 * $subjectSummary[$key] / $subjectSummary['total'], 1) }}%</span>
+    @endif
+</article>
 @endforeach
 </div>
 @elseif($module === 'parents')
@@ -77,7 +91,6 @@
  'assignments' => 'Organize lessons, activities, and coursework.',
  'schedules' => 'Keep every school day organized.',
  'announcements' => 'Keep the school community informed.',
- 'users' => 'Manage school community accounts.',
  default => 'Browse and manage your school records.'
 } }}</p></div>
 @if($canWrite)<a href="{{ route('modules.create', $module) }}" class="btn btn-primary"><i class="bi bi-plus-lg me-2" aria-hidden="true"></i>Add record</a>@endif</div>
@@ -92,10 +105,18 @@
         @if($canWrite)<a href="{{ route('modules.create', $module) }}" class="btn btn-primary"><i class="bi bi-plus-lg me-2" aria-hidden="true"></i>{{ __('Add record') }}</a>@endif
     </div>
 </div>
+@elseif($module === 'subjects')
+<div class="panel-header">
+    <h2>{{ __('Subjects') }} <span class="badge text-bg-light">{{ number_format($records->total()) }}</span></h2>
+    <div class="subject-view-toggle" role="group" aria-label="{{ __('Subject display') }}">
+        <button type="button" class="btn" data-subject-view="list" aria-pressed="true" aria-label="{{ __('List view') }}"><i class="bi bi-list-ul" aria-hidden="true"></i></button>
+        <button type="button" class="btn" data-subject-view="grid" aria-pressed="false" aria-label="{{ __('Grid view') }}"><i class="bi bi-grid" aria-hidden="true"></i></button>
+    </div>
+</div>
 @else
 <div class="panel-header"><h2>@if($module === 'parents')<i class="bi bi-people-fill" aria-hidden="true"></i> {{ __('Parents & guardians') }}@else{{ $meta['title'] }}@endif <span class="badge text-bg-light">{{ $module === 'classes' ? $uniqueClassCount : number_format($records->total()) }}</span></h2>@if($module === 'classes')<span class="small text-secondary">{{ $records->total() }} program / session entries · Classes counted by grade and section</span>@endif</div>
 @endif
-<form class="{{ $module === 'parents' ? 'parent-filter-toolbar' : 'filter-grid d-flex flex-wrap gap-2 px-4 pb-3' }}" method="get" @if($module === 'parents') id="parent-filters" aria-label="{{ __('Filter parents and guardians') }}" @elseif(isset($attendanceClasses)) id="attendance-filters" @elseif($module === 'users') data-live-filters @endif>
+<form class="{{ $module === 'parents' ? 'parent-filter-toolbar' : 'filter-grid d-flex flex-wrap gap-2 px-4 pb-3' }}" method="get" @if($module === 'parents') id="parent-filters" aria-label="{{ __('Filter parents and guardians') }}" @elseif(isset($attendanceClasses)) id="attendance-filters" @endif>
     @if($module === 'parents')
         <div class="parent-filter-search">
             <label for="search" class="form-label"><i class="bi bi-people" aria-hidden="true"></i>{{ __('Search') }}</label>
@@ -119,25 +140,11 @@
         <div><label for="teacher-class" class="form-label">{{ __('Class') }}</label><select class="form-select" id="teacher-class" name="class"><option value="">{{ __('All classes') }}</option>@foreach($teacherFilterClasses as $class)<option value="{{ $class->id }}" data-program="{{ $class->program }}" data-session="{{ $class->session }}" @selected(request('class') == $class->id)>{{ $class->label }}</option>@endforeach</select></div>
     @endif
     @unless($module === 'parents')
-        <div class="directory-search-field"><label for="search" class="form-label">Search</label><input class="form-control" id="search" type="search" name="search" value="{{ request('search') }}" placeholder="{{ $module === 'subjects' ? 'Search subjects, code, or teacher...' : (in_array($module, ['teachers', 'users']) ? 'Search name prefix or email' : 'Search records') }}"></div>
+        <div class="directory-search-field"><label for="search" class="form-label">Search</label><input class="form-control" id="search" type="search" name="search" value="{{ request('search') }}" placeholder="{{ $module === 'subjects' ? 'Search subjects, code, or teacher...' : ($module === 'teachers' ? 'Search name prefix or email' : 'Search records') }}"></div>
     @endunless
     @if($module === 'parents')<div><label for="parent-gender" class="form-label"><i class="bi bi-people-fill" aria-hidden="true"></i>{{ __('Gender') }}</label><select id="parent-gender" name="gender" class="form-select"><option value="">All genders</option>@foreach(['male' => 'Male', 'female' => 'Female', 'unspecified' => 'Other / not provided'] as $key => $label)<option value="{{ $key }}" @selected(request('gender') === $key)>{{ $label }}</option>@endforeach</select></div>@endif
     @if($module === 'classes')<div><label for="class-session" class="form-label">{{ __('Session') }}</label><select id="class-session" name="session" class="form-select"><option value="">{{ __('All sessions') }}</option>@foreach(['Morning', 'Afternoon', 'Evening'] as $session)<option value="{{ $session }}" @selected(request('session') === $session)>{{ $session }}</option>@endforeach</select></div>@endif
     @if($filters && !isset($attendanceClasses))<div><label for="filter" class="form-label">@if($module === 'parents')<i class="bi bi-funnel" aria-hidden="true"></i>@endif{{ $module === 'classes' ? __('Program') : __('Filter') }}</label><select class="form-select" id="filter" name="filter"><option value="">{{ $module === 'classes' ? 'All programs' : 'All' }}</option>@foreach($filters as $filter)<option value="{{ $filter }}" @selected(request('filter') === $filter)>{{ \Illuminate\Support\Str::headline($filter) }}</option>@endforeach</select></div>@endif
-    @if($module === 'users')
-        @php
-            $showAccountProgram = in_array(request('filter'), ['student', 'teacher'], true);
-        @endphp
-        <div data-account-program-filter @if(! $showAccountProgram) hidden @endif>
-            <label for="account-program" class="form-label">{{ __('Program') }}</label>
-            <select id="account-program" name="program" class="form-select" @disabled(! $showAccountProgram)>
-                <option value="">{{ __('All programs') }}</option>
-                @foreach($accountPrograms as $program)
-                    <option value="{{ $program }}" @selected($showAccountProgram && request('program') === $program)>{{ __($program === 'Japan' ? 'Japanese' : $program) }}</option>
-                @endforeach
-            </select>
-        </div>
-    @endif
     @if($module === 'subjects')<div><label for="subject-class" class="form-label">{{ __('School class') }}</label><select id="subject-class" class="form-select" name="class"><option value="">{{ __('All grades / classes') }}</option>@foreach($options['class'] as $id => $label)<option value="{{ $id }}" @selected(request('class') == $id)>{{ $label }}</option>@endforeach</select></div>@endif
     @if(in_array($module, ['classes', 'subjects']))<div><label for="teacher" class="form-label">{{ __('Teacher') }}</label><select class="form-select" id="teacher" name="teacher"><option value="">All teachers</option>@foreach($options['teacher'] as $id => $name)<option value="{{ $id }}" @selected(request('teacher') == $id)>{{ $name }}</option>@endforeach</select></div>@endif
     @if($module === 'attendance' && !isset($attendanceClasses))<div><label class="form-label" for="date">Date</label><input class="form-control" type="date" name="date" id="date" value="{{ request('date') }}"></div>@endif
@@ -165,10 +172,9 @@
 @if($module === 'parents')
     @include('school.modules._parent-cards')
 @else
-<div class="table-responsive"><table class="table table-hover"><thead><tr>@if($recordIsPerson = in_array($module, ['teachers', 'users']))<th>{{ __('Profile') }}</th>@endif<th>ID</th>
+<div class="table-responsive"><table class="table table-hover"><thead><tr>@if($recordIsPerson = $module === 'teachers')<th>{{ __('Profile') }}</th>@endif<th>ID</th>
 @foreach($columns as $field => $type)
 <th>{{ \Illuminate\Support\Str::headline(str_replace('_id', '', $field)) }}</th>
-@if($module === 'users' && $canWrite && $field === 'email')<th>{{ __('Password') }}</th>@endif
 @if($module === 'attendance' && $field === 'student_id')<th>{{ __('Gender') }}</th>@endif
 @endforeach
 @if(isset($attendanceClasses))<th class="{{ $attendanceThemeClass }}">{{ __('Class') }} / {{ __('Session') }}</th>@endif
@@ -180,9 +186,6 @@
 <th>{{ __('Actions') }}</th></tr></thead><tbody>
 @forelse($records as $record)<tr>@if($recordIsPerson)<td>@include('school.partials.avatar', ['person' => $record])</td>@endif<td>{{ $record->id }}</td>
 @foreach($columns as $field => $type)<td class="field-{{ $field }}" style="min-width:100px;max-width:350px">@if($module === 'classes' && $field === 'name')<a href="{{ route('classes.timetable', $record->id) }}">{{ $record->name }}</a>@elseif($module === 'teachers' && $field === 'name')<a href="{{ route('teachers.schedule', $record) }}">{{ $record->name }}</a>@else @include('school.modules.value') @endif</td>
-@if($module === 'users' && $canWrite && $field === 'email')
-    <td><a class="btn btn-sm btn-light text-nowrap" href="{{ route('modules.edit', [$module, $record->id]) }}#password">{{ __('Change password') }}</a></td>
-@endif
 @if($module === 'attendance' && $field === 'student_id')
 <td class="text-nowrap">
     @php
@@ -212,11 +215,24 @@
 @endif
 @if($module === 'grades')<td>{{ round($record->percentage, 1) }}%</td><td>@include('school.partials.status', ['status' => $record->letter_grade, 'prefix' => 'grade-'])</td>@endif
 <td>@include('school.modules._record-actions')</td></tr>
-@empty<tr><td colspan="{{ $module === 'users' ? count($columns) + 3 + (int) $canWrite : ($recordIsPerson ? 1 : 0) + count($columns) + 5 }}"><div class="empty-state">No records found. Try another filter.</div></td></tr>@endforelse
+@empty<tr><td colspan="{{ ($recordIsPerson ? 1 : 0) + count($columns) + 5 }}"><div class="empty-state">No records found. Try another filter.</div></td></tr>@endforelse
 </tbody></table></div>
 @endif
 <div class="p-3">{{ $records->links() }}</div></section>
 @endsection
+
+@if($module === 'subjects')
+@push('scripts')
+<script>
+    document.querySelectorAll('[data-subject-view]').forEach((button, _, buttons) => {
+        button.addEventListener('click', () => {
+            button.closest('.directory-panel').dataset.subjectLayout = button.dataset.subjectView;
+            buttons.forEach((option) => option.setAttribute('aria-pressed', option === button));
+        });
+    });
+</script>
+@endpush
+@endif
 
 @if(isset($attendanceClasses))
 @push('scripts')

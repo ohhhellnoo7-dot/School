@@ -7,6 +7,7 @@
         <li><span class="attendance-record-holiday" aria-hidden="true"></span>{{ __('School holiday') }}</li>
         <li><span class="attendance-record-day-off" aria-hidden="true"></span>{{ __('School day off') }}</li>
         <li><span class="attendance-record-late" aria-hidden="true"></span>{{ __('Late scan-in') }}</li>
+        <li><span class="attendance-record-excused" aria-hidden="true"></span>{{ __('Excused') }}</li>
     </ul>
     @if($scans->isEmpty())
         <p class="text-secondary mb-3">{{ __('No scan times were recorded for these teachers this month. Attendance checkmarks can also come from manual entries.') }}</p>
@@ -17,6 +18,7 @@
         @foreach($teachers as $teacher)
             @php
                 $teacherScans = $scans->get($teacher->id, collect());
+                $teacherExcusedDays = $excusedDays->get($teacher->id, collect());
             @endphp
             <table class="attendance-record-grid">
                 <caption class="visually-hidden">{{ $teacher->name }} &middot; {{ $month->translatedFormat('F Y') }}</caption>
@@ -46,6 +48,8 @@
                     <tr>
                         @foreach($calendarDays as $date)
                             @php
+                                $excused = $teacherExcusedDays->has($date->day);
+                                $cellLabel = $date->translatedFormat('l, j F').($excused ? ' · '.__('Excused') : '');
                                 $punches = collect($teacherScans->get($date->day))->flatMap(fn ($scan) => [
                                     ['time' => $scan->recordedStart(), 'session' => $scan->session, 'action' => __('In'), 'confirmed' => !$scan->scanned_at, 'scheduled' => $scan->from_present_mark, 'late' => $scan->scanned_at && $scan->status === 'late'],
                                     ['time' => $scan->recordedEnd(), 'session' => $scan->session, 'action' => __('Out'), 'confirmed' => !$scan->checked_out_at, 'scheduled' => $scan->from_present_mark, 'late' => false],
@@ -56,9 +60,10 @@
                                 'attendance-record-weekend' => $date->isWeekend(),
                                 'attendance-record-holiday' => $holidayNames->get($date->day) && !isset($daysOff[$date->toDateString()]),
                                 'attendance-record-day-off' => isset($daysOff[$date->toDateString()]),
+                                'attendance-record-excused' => $excused,
                             ])
-                                title="{{ $date->translatedFormat('l, j F') }}">
-                                <span class="visually-hidden">{{ $date->translatedFormat('l, j F') }}</span>
+                                title="{{ $cellLabel }}">
+                                <span class="visually-hidden">{{ $cellLabel }}</span>
                                 @foreach($punches as $punch)
                                     @php
                                         $source = match (true) {

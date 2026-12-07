@@ -1,0 +1,200 @@
+.user-accounts {
+    --accounts-surface: var(--surface);
+    --accounts-tint: color-mix(in srgb, var(--primary) 12%, var(--accounts-surface));
+    --accounts-radius: var(--card-radius, 1.2rem);
+    --accounts-campus: var(--hero-background-image, url('../images/school-hero.webp'));
+    --accounts-veil: 14%;
+}
+[data-theme="windy-breeze"] .user-accounts { --accounts-campus: url('../images/windy-breeze-campus.jpg'); }
+[data-theme="autumn"] .user-accounts { --accounts-campus: url('../images/autumn-school-hero.png'); }
+[data-theme="christmas"] .user-accounts { --accounts-campus: url('../images/christmas-school-hero.png'); }
+[data-bs-theme="dark"] .user-accounts { --accounts-veil: 72%; }
+
+.accounts-hero {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    min-height: 7rem;
+    padding: .85rem clamp(1rem, 2vw, 1.8rem) 1.25rem;
+    border-radius: var(--accounts-radius) var(--accounts-radius) 0 0;
+    background:
+        linear-gradient(90deg, var(--accounts-tint), color-mix(in srgb, var(--accounts-tint) 94%, transparent) 34%,
+            color-mix(in srgb, var(--accounts-tint) var(--accounts-veil), transparent) 75%),
+        var(--accounts-campus) center 57% / cover;
+}
+.accounts-hero::after {
+    position: absolute;
+    z-index: -1;
+    inset: auto 0 0;
+    height: 2rem;
+    background: radial-gradient(ellipse 63% 130% at 45% 115%, var(--page) 64%, transparent 65%),
+        radial-gradient(ellipse 25% 120% at 43% 130%, color-mix(in srgb, var(--accent) 72%, var(--surface)) 90%, transparent 91%);
+    content: "";
+}
+.accounts-breadcrumb, .accounts-heading { display: flex; align-items: center; gap: .65rem; }
+.accounts-breadcrumb { margin-bottom: .55rem; color: var(--ink); font-size: .78rem; }
+.accounts-breadcrumb a { color: var(--ink); }
+.accounts-heading h1 { margin: 0; color: var(--ink); font-size: clamp(1.6rem, 2.8vw, 2.35rem); font-weight: 850; line-height: 1.08; }
+.accounts-heading p { margin: .25rem 0 0; color: var(--ink); }
+
+.accounts-summary {
+    display: grid;
+    grid-template-columns: 1.35fr repeat(4, minmax(0, 1fr));
+    gap: .55rem;
+    margin: .15rem 0 .85rem;
+}
+.accounts-tone-total { --account-tone: var(--action); }
+.accounts-tone-student { --account-tone: #1487ba; }
+.accounts-tone-teacher { --account-tone: #bf770c; }
+.accounts-tone-parent { --account-tone: #ca4373; }
+.accounts-tone-staff { --account-tone: #05877f; }
+.accounts-metric {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: .65rem;
+    min-width: 0;
+    padding: .7rem;
+    border: 1px solid color-mix(in srgb, var(--account-tone) 21%, var(--border));
+    border-radius: min(var(--accounts-radius), 1rem);
+    background: linear-gradient(145deg, var(--accounts-surface) 20%, color-mix(in srgb, var(--account-tone) 13%, var(--accounts-surface)));
+    box-shadow: 0 .2rem .45rem var(--shadow-color, #0001);
+}
+.accounts-icon {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 2.7rem;
+    aspect-ratio: 1;
+    border-radius: .8rem;
+    background: color-mix(in srgb, var(--account-tone, var(--action)) 19%, var(--accounts-surface));
+    color: color-mix(in srgb, var(--account-tone, var(--action)) 74%, var(--ink));
+    font-size: 1.4rem;
+}
+.accounts-metric h2 { margin: 0; font-size: .84rem; font-weight: 750; }
+.accounts-metric strong { display: block; font-size: clamp(1.15rem, 2vw, 1.65rem); line-height: 1.2; }
+.accounts-growth {
+    align-self: flex-start;
+    margin-inline-start: auto;
+    border-radius: 2rem;
+    padding: .15rem .35rem;
+    background: var(--accounts-tint);
+    color: var(--ink);
+    font-size: .7rem;
+    white-space: nowrap;
+}
+
+#user-account-directory {
+    padding: .65rem;
+    border-radius: var(--accounts-radius);
+    background: var(--accounts-surface);
+}
+#user-account-directory .accounts-filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .5rem;
+    margin: 0 0 .6rem;
+}
+.accounts-filters > [role="status"]:empty, #user-account-directory > [role="status"]:empty { display: none; }
+.accounts-search { flex: 1 1 10rem; min-width: 0; max-width: 19rem; position: relative; }
+.accounts-search > i {
+    position: absolute;
+    inset-inline-start: .75rem;
+    inset-block-start: 50%;
+    transform: translateY(-50%);
+    color: var(--action);
+    pointer-events: none;
+}
+#user-account-directory .accounts-search input { padding-inline-start: 2rem; }
+#user-account-directory :is(.accounts-filters, .accounts-page-size) .form-select { width: auto; max-width: 100%; }
+#user-account-directory :is(.accounts-filters, .accounts-page-size) :is(.form-select,.form-control) {
+    min-height: 2.15rem;
+    padding-block: .25rem;
+    border-radius: 1.2rem;
+}
+#user-account-directory .accounts-filters .btn { padding: .42rem .8rem; border-radius: 1.2rem; white-space: nowrap; }
+
+#user-account-directory > .table-responsive {
+    border: 1px solid var(--border);
+    border-radius: .85rem;
+}
+#user-account-directory .accounts-table {
+    --bs-table-bg: transparent;
+    min-width: 54rem;
+    color: var(--ink);
+}
+#user-account-directory .accounts-table :is(th, td) {
+    padding: .38rem .65rem;
+    border-color: var(--border);
+    vertical-align: middle;
+    color: var(--ink);
+    white-space: nowrap;
+}
+#user-account-directory .accounts-table thead th {
+    background: var(--accounts-tint);
+    font-size: .78rem;
+    letter-spacing: 0;
+    text-transform: none;
+}
+#user-account-directory .accounts-table tbody tr:nth-child(even) { background: color-mix(in srgb, var(--surface-tint) 75%, var(--accounts-surface)); }
+#user-account-directory .accounts-table tbody tr:last-child > * { border-bottom: 0; }
+.accounts-avatar { border-radius: 50%; }
+.accounts-id { font-variant-numeric: tabular-nums; font-weight: 700; }
+.accounts-email { display: inline-flex; align-items: center; gap: .45rem; }
+.accounts-email > i, .accounts-password > i { color: var(--action); }
+.accounts-role {
+    display: inline-flex;
+    align-items: center;
+    gap: .35rem;
+    padding: .2rem .55rem;
+    border-radius: 1rem;
+    background: color-mix(in srgb, var(--account-tone) 17%, var(--accounts-surface));
+    color: var(--ink);
+    font-size: .76rem;
+    font-weight: 650;
+}
+.accounts-role > i { color: color-mix(in srgb, var(--account-tone) 74%, var(--ink)); }
+#user-account-directory .accounts-password { padding: .25rem .5rem; border-radius: 1rem; }
+#user-account-directory .accounts-row-actions .btn { width: 2rem; padding: .25rem 0; border-radius: 50%; }
+
+.accounts-footer {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: .65rem;
+}
+.accounts-result-count, .accounts-page-size { display: flex; align-items: center; flex-wrap: wrap; gap: .45rem; }
+.accounts-result-count i { color: var(--action); }
+.accounts-pagination { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; }
+.accounts-pagination .pagination { flex-wrap: wrap; justify-content: center; gap: .3rem; }
+#user-account-directory .accounts-pagination .page-link { border-radius: .5rem; }
+.accounts-pagination nav > .d-sm-flex > .text-muted { display: none; }
+
+#homeroom-manager {
+    width: min(52rem, calc(100% - 2rem));
+    max-height: 85dvh;
+    overflow: auto;
+    color: var(--ink);
+    background: var(--surface);
+}
+#homeroom-manager::backdrop { background: rgb(10 29 43 / 56%); }
+.homeroom-manager-status:not(:empty) {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    padding: .55rem .75rem;
+    border: 1px solid var(--border);
+    border-radius: .5rem;
+    background: var(--surface);
+}
+.homeroom-manager-status[data-error] { color: var(--bs-danger-text-emphasis); }
+
+@media (max-width: 1100px) {
+    .accounts-summary { grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); }
+    .accounts-growth { display: none; }
+}
+@media (max-width: 620px) {
+    .accounts-footer { justify-content: flex-start; }
+}

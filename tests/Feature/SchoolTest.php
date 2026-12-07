@@ -208,6 +208,62 @@ class SchoolTest extends TestCase
         $this->post('/school/attendance', $data)->assertSessionHasErrors('date');
     }
 
+    public function test_user_accounts_show_real_totals_and_support_status_sort_and_page_size(): void
+    {
+        $admin = $this->account('administrator');
+        $teacher = User::factory()->create(['role' => 'teacher', 'name' => 'Zuri Teacher', 'status' => 'inactive']);
+        User::factory()->count(50)->create(['role' => 'student', 'status' => 'active']);
+        $url = route('modules.index', 'users');
+
+        $this->actingAs($admin)->get($url)->assertOk()
+            ->assertSee(['User Accounts', 'Total Accounts', 'Rows per page', 'Change password'])
+            ->assertViewHas('records', fn ($records) => $records->count() === 50 && $records->total() === 52)
+            ->assertViewHas('accountSummary', fn ($summary) => $summary['student'] === 50 && $summary['staff'] === 1);
+        $this->get($url.'?status=inactive&order=name:asc&per_page=100', ['X-Requested-With' => 'XMLHttpRequest'])
+            ->assertOk()->assertSee('Zuri Teacher')
+            ->assertViewHas('records', fn ($records) => $records->perPage() === 100 && $records->modelKeys() === [$teacher->id]);
+        $this->get($url.'?per_page=5')->assertOk()
+            ->assertViewHas('records', fn ($records) => $records->count() === 50);
+        $this->get($url.'?search='.$teacher->id)->assertOk()->assertSee('Zuri Teacher');
+        $this->actingAs($teacher)->get($url)->assertForbidden();
+    }
+
+    public function test_user_accounts_can_filter_for_assigned_homeroom_teachers(): void
+    {
+        $admin = $this->account('administrator');
+        $homeroom = User::factory()->create(['role' => 'teacher', 'program' => 'Khmer']);
+        $subjectTeacher = User::factory()->create(['role' => 'teacher', 'program' => 'Khmer']);
+        $englishHomeroom = User::factory()->create(['role' => 'teacher', 'program' => 'English']);
+        $url = route('modules.index', 'users');
+
+        foreach ([1, 2] as $grade) {
+            \App\Models\ClassGroup::create([
+                'name' => 'Grade '.$grade,
+                'program' => 'Khmer',
+                'grade' => $grade,
+                'status' => 'active',
+                'teacher_id' => $subjectTeacher->id,
+                'homeroom_teacher_id' => $homeroom->id,
+            ]);
+        }
+        \App\Models\ClassGroup::create([
+            'name' => 'English Grade 1',
+            'program' => 'English',
+            'grade' => 1,
+            'status' => 'active',
+            'homeroom_teacher_id' => $englishHomeroom->id,
+        ]);
+
+        $this->actingAs($admin)->get($url.'?homeroom=1')->assertOk()
+            ->assertSee('data-account-homeroom-filter  hidden', false)
+            ->assertViewHas('records', fn ($records) => $records->total() === 4);
+        $this->get($url.'?filter=teacher')->assertOk()
+            ->assertDontSee('data-account-homeroom-filter  hidden', false)
+            ->assertViewHas('records', fn ($records) => $records->total() === 3);
+        $this->get($url.'?filter=teacher&homeroom=1', ['X-Requested-With' => 'XMLHttpRequest'])->assertOk()
+            ->assertViewHas('records', fn ($records) => $records->modelKeys() === [$homeroom->id]);
+    }
+
     public function test_user_roles_can_be_assigned_only_by_admin_and_self_lockout_is_blocked(): void
     {
         $admin = $this->account('administrator');

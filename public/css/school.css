@@ -28,22 +28,22 @@
     background-repeat: no-repeat;
 }
 
-:is(.roster-status, .teacher-attendance-summary-row)[data-status="present"] {
+:is(.roster-status, .attendance-report-row)[data-status="present"] {
     --status-light: #4bcc67;
     --status-accent: #107b36;
 }
 
-:is(.roster-status, .teacher-attendance-summary-row)[data-status="absent"] {
+:is(.roster-status, .attendance-report-row)[data-status="absent"] {
     --status-light: #ff7180;
     --status-accent: #e83549;
 }
 
-:is(.roster-status, .teacher-attendance-summary-row)[data-status="late"] {
+:is(.roster-status, .attendance-report-row)[data-status="late"] {
     --status-light: #ffd35b;
     --status-accent: #a56900;
 }
 
-:is(.roster-status, .teacher-attendance-summary-row)[data-status="excused"] {
+:is(.roster-status, .attendance-report-row)[data-status="excused"] {
     --status-light: #7bc5fa;
     --status-accent: #2384cd;
 }

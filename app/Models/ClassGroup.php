@@ -59,6 +59,30 @@ class ClassGroup extends Model
         return $this->belongsTo(User::class, 'homeroom_teacher_id');
     }
 
+    public function secondHomeroomTeacher(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'second_homeroom_teacher_id');
+    }
+
+    /** @return array<int, int> Paid session counts keyed by teacher ID. */
+    public function homeroomAssignments(): array
+    {
+        $assignments = [];
+        if ($this->homeroom_teacher_id) {
+            $assignments[$this->homeroom_teacher_id] = (int) $this->homeroom_sessions;
+        }
+        if ($this->second_homeroom_teacher_id) {
+            $assignments[$this->second_homeroom_teacher_id] = 1;
+        }
+
+        return $assignments;
+    }
+
+    public function homeroomTeachers(): \Illuminate\Support\Collection
+    {
+        return collect([$this->homeroomTeacher, $this->secondHomeroomTeacher])->filter();
+    }
+
     public function sessions(): HasMany
     {
         return $this->hasMany(ClassSession::class)->orderBy('starts_at');

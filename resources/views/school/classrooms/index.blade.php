@@ -5,7 +5,12 @@
 <div class="classroom-availability-page">
 <x-scholar-hero class="page-heading classroom-heading" aria-labelledby="classroom-availability-title">
     <div>
-        <div class="eyebrow"><span class="live-dot" aria-hidden="true"></span> Live room monitor</div>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <div class="eyebrow"><span class="live-dot" aria-hidden="true"></span> Live room monitor</div>
+            @if(auth()->user()->role === 'administrator')
+                <a class="btn btn-sm btn-outline-secondary" href="{{ route('class-groups.index') }}"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i> {{ __('Back to Class Groups') }}</a>
+            @endif
+        </div>
         <div class="classroom-title-row"><span class="classroom-title-icon"><i class="bi bi-calendar2-week" aria-hidden="true"></i></span><h1 id="classroom-availability-title">Classroom <span>Availability</span></h1></div>
         <p>Monitor classroom usage across all academic programs.</p>
     </div>

@@ -16,6 +16,20 @@
     <div class="detail-stat"><i class="bi bi-activity" aria-hidden="true"></i><span><small>{{ __('Status') }}</small><strong>{{ ucfirst($classGroup->status) }}</strong></span></div>
 </section>
 
+@if($classGroup->program === 'Khmer' && $classGroup->status === 'active')
+    @if($classGroup->homeroomAssignments())
+        @foreach($classGroup->homeroomTeachers() as $homeroomTeacher)
+            @php($sessions = $classGroup->homeroomAssignments()[$homeroomTeacher->id])
+            <p class="mt-3"><strong>Homeroom teacher</strong> · {{ $homeroomTeacher->name }} · {{ $sessions }} {{ Str::plural('session', $sessions) }}</p>
+        @endforeach
+    @elseif(auth()->user()->role === 'administrator')
+        <div class="alert alert-warning mt-3">
+            This class needs a homeroom teacher.
+            <a class="alert-link" href="{{ route('modules.index', ['module' => 'users', 'filter' => 'teacher', 'manage_homeroom' => $classGroup->id]) }}">Find homeroom teacher</a>
+        </div>
+    @endif
+@endif
+
 <div class="row g-4">
     @if($weekend)
     <div class="col-12">

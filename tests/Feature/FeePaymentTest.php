@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Jobs\SendTelegramPaymentAlert;
 use App\Models\Fee;
 use App\Models\FeeStructure;
 use App\Models\SchoolClass;
@@ -10,6 +11,8 @@ use App\Models\User;
 use Database\Seeders\SchoolSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Tests\TestCase;
@@ -56,10 +59,14 @@ class FeePaymentTest extends TestCase
 
     public function test_enrollment_checkout_converts_to_khr_and_confirms_cash_once(): void
     {
+        config(['services.telegram_payments' => ['token' => 'test-token', 'chat_id' => '12345']]);
+        Queue::fake([SendTelegramPaymentAlert::class]);
+        Http::fake(['api.telegram.org/*' => Http::response(['ok' => true])]);
         $admin = User::factory()->create(['role' => 'administrator']);
+        $parent = User::factory()->create(['role' => 'parent', 'name' => 'Test Guardian']);
         $primary = SchoolClass::create(['name' => 'Grade 7', 'section' => 'A', 'program' => 'Khmer', 'session' => 'Morning']);
         $additional = SchoolClass::create(['name' => 'Grade 8', 'section' => 'B', 'program' => 'English', 'session' => 'Afternoon']);
-        $student = Student::factory()->create(['school_class_id' => $primary->id]);
+        $student = Student::factory()->create(['school_class_id' => $primary->id, 'parent_id' => $parent->id]);
         $student->studyClasses()->attach($additional);
         $this->actingAs($admin)->get(route('students.enrollment-payment', $student))->assertOk()
             ->assertSeeInOrder(['Khmer · Grade 7 A · Morning', 'English · Grade 8 B · Afternoon', '4,100 KHR']);
@@ -76,11 +83,39 @@ class FeePaymentTest extends TestCase
         $this->post(route('fees.checkout', $fee), ['method' => 'cash'])->assertSessionHasNoErrors();
         $this->get(route('fees.pay', $fee))->assertOk()->assertSee('Awaiting confirmation.');
         $this->getJson(route('fees.status', $fee))->assertJson(['paid' => false, 'pending' => true]);
+        Queue::assertNothingPushed();
         $this->post(route('fees.confirm', $fee), $confirm)->assertSessionHasNoErrors();
         $this->post(route('fees.confirm', $fee), $confirm)->assertSessionHasNoErrors();
         $this->assertSame('51250.00', $fee->fresh()->paid);
         $this->assertSame(1, $fee->payments()->count());
         $this->assertSame('KHR', $fee->payments()->sole()->currency);
+        Queue::assertPushed(SendTelegramPaymentAlert::class, 1);
+        Queue::assertPushed(SendTelegramPaymentAlert::class, function ($job) use ($fee) {
+            return $job->afterCommit && $job->paymentId === $fee->payments()->sole()->id;
+        });
+        (new SendTelegramPaymentAlert($fee->payments()->sole()->id))->handle();
+        Http::assertSent(fn ($request) => $request->url() === 'https://api.telegram.org/bottest-token/sendPhoto'
+            && $request->hasFile('photo', null, 'scholar-school.jpg')
+            && str_contains($request->body(), 'Test Guardian')
+            && str_contains($request->body(), '51250.00 KHR')
+            && str_contains($request->body(), 'Payment method: Cash'));
+        Http::assertSent(function ($request) use ($fee) {
+            $filename = $fee->payments()->sole()->receipt_number.'.pdf';
+            $document = collect($request->data())->firstWhere('name', 'document');
+
+            return str_ends_with($request->url(), '/sendDocument')
+                && $request->hasFile('document', null, $filename)
+                && str_starts_with($document['contents'], '%PDF-');
+        });
+        if (extension_loaded('gd')) {
+            $request = Http::recorded(fn ($request) => str_ends_with($request->url(), '/sendPhoto'))->sole()[0];
+            $card = collect($request->data())->firstWhere('name', 'photo')['contents'];
+            [$width, $height, $type] = getimagesizefromstring($card);
+            $this->assertSame(640, $width);
+            $this->assertSame(238 + getimagesize(public_path('images/payment-alert-campus.jpg'))[1], $height);
+            $this->assertSame(IMAGETYPE_JPEG, $type);
+            $this->assertInstanceOf(\GdImage::class, imagecreatefromstring($card));
+        }
         $this->getJson(route('fees.status', $fee))->assertJson(['paid' => true]);
         $this->get(route('fees.pay', $fee))->assertOk()->assertSee('Payment confirmed.');
         $this->get(route('finance.receipt', $fee->payments()->sole()))->assertOk();

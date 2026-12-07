@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Jobs\SendTelegramPaymentAlert;
 use App\Models\ClassGroup;
 use App\Models\Fee;
 use App\Models\FeePayment;
@@ -14,6 +15,7 @@ use App\Support\Money;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -73,7 +75,7 @@ class SchoolFinanceTest extends TestCase
         $this->get($url)->assertOk()->assertSee(['Payment Recorded', 'Paid in Full', 'Open invoice', 'View receipt', '65.00']);
         $this->get($countdown)->assertOk()
             ->assertSeeInOrder(['Amara Student', '10 Feb 2026', '29 days', 'Amara Student', '29 days', 'Som Amara', 'No recorded coverage'])
-            ->assertSee(['text-bg-success', 'Next Due: 10 Feb 2026', 'All Statuses']);
+            ->assertSee(['text-bg-success', 'Next Due: 10 Feb 2026', 'All Statuses', 'All Grades', 'Grade 8']);
         $this->get(route('finance.payment-countdown', ['status' => 'unrecorded']))
             ->assertOk()->assertSee('Som Amara')->assertDontSee('Amara Student');
         foreach (['Amara Student', $student->student_number] as $search) {
@@ -83,10 +85,12 @@ class SchoolFinanceTest extends TestCase
         }
         $this->get(route('finance.payment-countdown', ['program' => 'English', 'session' => 'Evening']))
             ->assertOk()->assertViewHas('programs', fn ($rows) => $rows->isEmpty());
-        $this->get(route('finance.payment-countdown', ['search' => $student->student_number, 'program' => 'English', 'session' => 'Morning']),
+        $this->get(route('finance.payment-countdown', ['search' => $student->student_number, 'program' => 'English', 'grade' => 8, 'session' => 'Morning']),
             ['X-Requested-With' => 'XMLHttpRequest'])
-            ->assertOk()->assertSee(['Amara Student', 'English', 'Morning', '29 days'])
+            ->assertOk()->assertSee(['Amara Student', 'English', 'Grade 8', 'Morning', '29 days'])
             ->assertDontSee('Som Amara')->assertDontSee('<form', false);
+        $this->get(route('finance.payment-countdown', ['grade' => 9]))
+            ->assertOk()->assertViewHas('programs', fn ($rows) => $rows->isEmpty());
         $this->travelTo(\Illuminate\Support\Carbon::parse('2026-01-31'));
         $this->get($countdown)->assertOk()->assertSee(['text-bg-warning', '10 days']);
         $this->travelTo(\Illuminate\Support\Carbon::parse('2026-02-05'));
@@ -114,6 +118,8 @@ class SchoolFinanceTest extends TestCase
         $this->from($sixMonthsUrl)->post($store, $payload)->assertSessionHasErrors('finance');
         $this->assertDatabaseCount('invoice_periods', 14);
         $this->assertDatabaseCount('fee_payments', 4);
+        $sixMonthReceipts = FeePayment::where('receipt_group', FeePayment::latest('id')->firstOrFail()->receipt_group)->get();
+        $this->assertSame('6 months', app(\App\Services\TuitionPaymentCoverage::class)->receiptPeriodLabel($sixMonthReceipts));
         $coverage = app(\App\Services\TuitionPaymentCoverage::class)->forChildren(collect([$student]), today()->toImmutable())[$student->id];
         foreach (['Khmer', 'English'] as $program) {
             $this->assertSame(7, $coverage[$program]['months']);
@@ -170,6 +176,8 @@ class SchoolFinanceTest extends TestCase
 
     public function test_bakong_checkout_records_only_a_matching_payment_and_reuses_the_receipt(): void
     {
+        config(['services.telegram_payments' => ['token' => 'test-token', 'chat_id' => '12345']]);
+        Queue::fake([SendTelegramPaymentAlert::class]);
         $this->travelTo(\Illuminate\Support\Carbon::parse('2026-01-12 20:17:00'));
         ['student' => $student, 'actor' => $admin, 'parent' => $parent] = $this->setupEnrollment();
         config(['services.bakong' => [
@@ -189,7 +197,8 @@ class SchoolFinanceTest extends TestCase
             ->push(['responseCode' => 1, 'errorCode' => 1, 'data' => null])
             ->push(['responseCode' => 1, 'errorCode' => 1, 'data' => null])
             ->push(['responseCode' => 0, 'data' => array_replace($transaction, ['amount' => 24.0])])
-            ->push(['responseCode' => 0, 'data' => $transaction])]);
+            ->push(['responseCode' => 0, 'data' => $transaction]),
+            'api.telegram.org/*' => Http::response(['ok' => true])]);
 
         $url = route('finance.student-payment', ['student' => $student->id]);
         $checkout = route('finance.student-payment.bakong', $student);
@@ -216,6 +225,7 @@ class SchoolFinanceTest extends TestCase
             ->assertOk()->assertJsonPath('attempt', $started['attempt'])->assertJsonMissingPath('qr');
         $this->postJson($checkout, $check)->assertUnprocessable()->assertJsonValidationErrors('bakong');
         $this->assertDatabaseCount('fee_payments', 0);
+        Queue::assertNothingPushed();
         $this->travel(20)->seconds();
         $confirmed = $this->postJson($checkout, $check)->assertOk()->assertJsonPath('amounts.0.amount', '25.00')
             ->assertJsonPath('transactionReference', $transaction['hash'])->json();
@@ -223,6 +233,14 @@ class SchoolFinanceTest extends TestCase
         $this->postJson($checkout, $check)->assertOk()->assertExactJson($confirmed);
         $this->assertDatabaseCount('fee_payments', 1);
         $this->assertDatabaseHas('fee_payments', ['method' => 'qr', 'reference' => $transaction['hash']]);
+        Queue::assertPushed(SendTelegramPaymentAlert::class, 1);
+        (new SendTelegramPaymentAlert(FeePayment::sole()->id))->handle();
+        Http::assertSent(fn ($request) => $request->url() === 'https://api.telegram.org/bottest-token/sendPhoto'
+            && str_contains($request->body(), 'Payment method: Bakong KHQR')
+            && str_contains($request->body(), 'Tuition period: 1 month')
+            && str_contains($request->body(), 'KHQR transaction hash: <code>'.$transaction['hash'].'</code>'));
+        Http::assertSent(fn ($request) => str_ends_with($request->url(), '/sendDocument')
+            && $request->hasFile('document', null, FeePayment::sole()->receipt_number.'.pdf'));
         $this->get(route('finance.index'))->assertOk()
             ->assertSee('Paid date & time')->assertSee('12 Jan 2026, 8:18 PM')->assertSee($transaction['hash']);
         Http::assertSent(fn ($request) => $request->url() === $gateway

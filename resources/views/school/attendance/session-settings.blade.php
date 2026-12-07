@@ -1,42 +1,92 @@
 @extends('school.layout')
-@section('title', 'Check-in session times')
+@section('title', __('Work session times'))
+
+@push('styles')
+    <link rel="stylesheet" href="{{ asset('css/work-session-times.css') }}?v={{ filemtime(public_path('css/work-session-times.css')) }}">
+@endpush
+
 @section('content')
-<div class="page-heading">
-    <div><h1>Work session times</h1><p>Set when teachers start and finish work for each session.</p></div>
-    <div class="d-flex flex-wrap gap-2">
-        <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#school-days-off"><i class="bi bi-calendar-x me-1" aria-hidden="true"></i>{{ __('School day off') }}</button>
-        <a class="btn btn-outline-primary" href="{{ route('dashboard') }}">Back to overview</a>
-    </div>
+<div class="work-sessions">
+    <header class="work-sessions-hero">
+        <div class="work-sessions-heading">
+            <span class="work-sessions-emblem" aria-hidden="true"><i class="bi bi-calendar-check"></i><i class="bi bi-clock-fill"></i></span>
+            <div>
+                <h1>{{ __('Work session times') }}</h1>
+                <p>{{ __('Set when teachers start and finish work for each session.') }}</p>
+            </div>
+        </div>
+        <div class="work-sessions-actions">
+            <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#school-days-off">
+                <i class="bi bi-calendar-x me-1" aria-hidden="true"></i>{{ __('School day off') }}
+            </button>
+            <a class="btn btn-outline-primary" href="{{ route('dashboard') }}">
+                <i class="bi bi-arrow-left me-1" aria-hidden="true"></i>{{ __('Back to overview') }}
+            </a>
+        </div>
+    </header>
+
+    <section class="work-sessions-panel" aria-label="{{ __('Session settings') }}">
+        <nav class="work-sessions-tabs" aria-label="{{ __('Work schedule') }}">
+            @foreach(['weekday' => __('Weekday'), 'weekend' => __('Weekend')] as $key => $label)
+                <a href="{{ route('attendance-settings.edit', ['schedule' => $key]) }}"
+                    @class(['btn', 'btn-primary' => $schedule === $key, 'btn-outline-primary' => $schedule !== $key])
+                    @if($schedule === $key) aria-current="page" @endif>
+                    <i class="bi {{ $key === 'weekday' ? 'bi-calendar-week' : 'bi-calendar2' }} me-2" aria-hidden="true"></i>{{ $label }}
+                </a>
+            @endforeach
+        </nav>
+
+        <form method="post" action="{{ route('attendance-settings.update') }}">
+            @csrf
+            @method('put')
+            <input type="hidden" name="schedule" value="{{ $schedule }}">
+            <div class="work-sessions-grid">
+                @foreach($sessions as $session)
+                    @php
+                        $setting = $settings->get($session);
+                        $fieldId = \Illuminate\Support\Str::slug($session);
+                        $icon = match ($session) {
+                            'Afternoon' => 'sun-fill',
+                            'Evening 1', 'Evening 2' => 'moon-stars-fill',
+                            default => 'calendar2-week',
+                        };
+                    @endphp
+                    <section class="work-session-card work-session-{{ $fieldId }}" aria-labelledby="session-{{ $fieldId }}-title">
+                        <header class="work-session-banner">
+                            <span aria-hidden="true">
+                                @if($session === 'Morning')
+                                    <i class="bi bi-sun-fill work-session-morning-sun"></i>
+                                    <i class="bi bi-cloud-fill work-session-morning-cloud"></i>
+                                @else
+                                    <i class="bi bi-{{ $icon }}"></i>
+                                @endif
+                            </span>
+                            <h2 id="session-{{ $fieldId }}-title">{{ $session === 'Weekend' ? __('Weekend work plan') : __($session) }}</h2>
+                        </header>
+                        <div class="work-session-fields">
+                            <div>
+                                <label for="start-{{ $fieldId }}" class="form-label"><i class="bi bi-clock" aria-hidden="true"></i>{{ __('Work start time') }}</label>
+                                <input type="time" id="start-{{ $fieldId }}" name="sessions[{{ $session }}][starts_at]" class="form-control"
+                                    value="{{ old('sessions.'.$session.'.starts_at', $setting?->starts_at ? substr($setting->starts_at, 0, 5) : '') }}">
+                            </div>
+                            <div>
+                                <label for="end-{{ $fieldId }}" class="form-label"><i class="bi bi-clock" aria-hidden="true"></i>{{ __('Work finish time') }}</label>
+                                <input type="time" id="end-{{ $fieldId }}" name="sessions[{{ $session }}][ends_at]" class="form-control"
+                                    value="{{ old('sessions.'.$session.'.ends_at', $setting?->ends_at ? substr($setting->ends_at, 0, 5) : '') }}">
+                            </div>
+                            <div>
+                                <label for="grace-{{ $fieldId }}" class="form-label"><i class="bi bi-hourglass-split" aria-hidden="true"></i>{{ __('Late allowance (minutes)') }}</label>
+                                <input type="number" id="grace-{{ $fieldId }}" name="sessions[{{ $session }}][grace_minutes]" class="form-control"
+                                    min="0" max="120" required value="{{ old('sessions.'.$session.'.grace_minutes', $setting?->grace_minutes ?? 10) }}">
+                            </div>
+                        </div>
+                    </section>
+                @endforeach
+            </div>
+            <button class="btn btn-primary work-sessions-save" type="submit">{{ __('Save session times') }}</button>
+        </form>
+    </section>
 </div>
-<section class="panel p-4">
-<nav class="d-flex gap-2 mb-3" aria-label="{{ __('Work schedule') }}">
-    @foreach(['weekday' => __('Weekday'), 'weekend' => __('Weekend')] as $key => $label)
-        <a href="{{ route('attendance-settings.edit', ['schedule' => $key]) }}"
-            @class(['btn', 'btn-primary' => $schedule === $key, 'btn-outline-primary' => $schedule !== $key])
-            @if($schedule === $key) aria-current="page" @endif>{{ $label }}</a>
-    @endforeach
-</nav>
-<p>Times use the school timezone: <strong>{{ config('app.timezone') }}</strong>. A scan after the start time plus the allowance is late. For a 7:15 AM cutoff, enter 07:15 with a 0-minute allowance.</p>
-<p class="text-secondary small">Leave a start time empty to use each teacher's first scheduled lesson. These settings apply to new scans in scheduled teaching sessions. Existing scan results are preserved.</p>
-<form method="post" action="{{ route('attendance-settings.update') }}">
-@csrf @method('put')
-<input type="hidden" name="schedule" value="{{ $schedule }}">
-<div class="row g-3">
-@foreach($sessions as $session)
-@php($setting = $settings->get($session))
-@php($fieldId = \Illuminate\Support\Str::slug($session))
-<div class="col-md-6"><fieldset class="border rounded-4 p-3 h-100"><legend class="float-none w-auto px-2 fs-5">{{ $session === 'Weekend' ? __('Weekend work plan') : __($session) }}</legend>
-<label for="start-{{ $fieldId }}" class="form-label">Work start time</label>
-<input type="time" id="start-{{ $fieldId }}" name="sessions[{{ $session }}][starts_at]" class="form-control mb-3" value="{{ old('sessions.'.$session.'.starts_at', $setting?->starts_at ? substr($setting->starts_at, 0, 5) : '') }}">
-<label for="end-{{ $fieldId }}" class="form-label">Work finish time</label>
-<input type="time" id="end-{{ $fieldId }}" name="sessions[{{ $session }}][ends_at]" class="form-control mb-3" value="{{ old('sessions.'.$session.'.ends_at', $setting?->ends_at ? substr($setting->ends_at, 0, 5) : '') }}">
-<p class="small text-secondary">Leave empty to use the last scheduled lesson's end. Finish work scans are allowed at or after this time.</p>
-<label for="grace-{{ $fieldId }}" class="form-label">Late allowance (minutes)</label>
-<input type="number" id="grace-{{ $fieldId }}" name="sessions[{{ $session }}][grace_minutes]" class="form-control" min="0" max="120" required value="{{ old('sessions.'.$session.'.grace_minutes', $setting?->grace_minutes ?? 10) }}">
-</fieldset></div>
-@endforeach
-</div><button class="btn btn-primary mt-4">Save session times</button>
-</form></section>
 <div class="modal fade" id="school-days-off" tabindex="-1" aria-labelledby="school-days-off-title" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content">

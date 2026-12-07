@@ -31,13 +31,13 @@
                         </div>
                     </div>
                     <div class="school-announcement-line school-announcement-byline">
-                        <p class="school-announcement-reason">{{ $closure->reason }}</p>
                         @if($closure->creator)
                             <div class="school-announcement-author">
                                 <img src="{{ $closure->creator->profile_photo_url }}" alt="" width="24" height="24" loading="lazy" decoding="async">
                                 <span>{{ $closure->creator->name }}</span>
                             </div>
                         @endif
+                        <p class="school-announcement-reason">{{ $closure->reason }}</p>
                     </div>
                 </div>
             </article>

@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Jobs\SendTelegramPaymentAlert;
 use App\Exceptions\StudentTuitionRateException;
 use App\Models\Fee;
 use App\Models\FeePayment;
@@ -187,6 +188,7 @@ class StudentTuitionPayment
                 $fees = $fees->concat($issued);
             }
             $payments = [];
+            $firstPayment = null;
             $actual = array_map(fn () => 0, $quote['totals']);
             foreach ($fees->unique('id') as $fee) {
                 $balance = $fee->balanceCents();
@@ -201,9 +203,14 @@ class StudentTuitionPayment
                 ], $actor);
                 $actual[$fee->currency] = ($actual[$fee->currency] ?? 0) + $balance;
                 $payments[] = $payment->id;
+                $firstPayment ??= $payment;
             }
             if ($actual !== $quote['totals']) {
                 $this->finance->fail('The payment total changed. Review a fresh preview.');
+            }
+
+            if ($firstPayment) {
+                SendTelegramPaymentAlert::dispatchFor($firstPayment);
             }
 
             return ['receipts' => $payments, 'invoices' => $fees->pluck('id')->unique()->values()->all()];

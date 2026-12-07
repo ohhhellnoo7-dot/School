@@ -117,17 +117,18 @@
             });
         }
         const doughnut = (id, labels, values, colors, cutout = '77%') => create(id, {type: 'doughnut', data: {labels, datasets: [{data: values, backgroundColor: colors, borderWidth: 0, borderRadius: 5}]}, options: {...options, cutout}});
-        const teacherReport = content.querySelector('.teacher-attendance-report');
+        const attendanceRows = content.querySelectorAll('.attendance-report-row');
         const attendanceColors = ({chart, dataIndex}) => {
-            const tones = [['#4bcc67', '#107b36'], ['#ff7180', '#e83549'], ['#ffe083', '#efa800'], ['#7bc5fa', '#2384cd']];
-            const [light, dark] = tones[dataIndex] ?? tones[0];
+            const tone = attendanceRows[dataIndex] ? getComputedStyle(attendanceRows[dataIndex]) : null;
+            const dark = tone?.getPropertyValue('--status-accent').trim() || color('present', '#107b36');
+            const light = tone?.getPropertyValue('--status-light').trim() || dark;
             if (!chart.chartArea) return dark;
             const fill = chart.ctx.createLinearGradient(0, chart.chartArea.top, 0, chart.chartArea.bottom);
             fill.addColorStop(0, light);
             fill.addColorStop(1, dark);
             return fill;
         };
-        doughnut('attendanceChart', ['Present', 'Absent', 'Late', 'Excused'], data.attendance, teacherReport ? attendanceColors : [color('present', '#13ca78'), color('absent', '#ff707d'), color('late', '#ffcb45'), color('excused', '#aeb9cd')], teacherReport ? '75%' : '77%');
+        doughnut('attendanceChart', ['Present', 'Absent', 'Late', 'Excused'], data.attendance, attendanceColors);
         const teacherValues = data.teacherAttendance || [0, 0, 0, 0];
         const teacherTotal = teacherValues.reduce((sum, value) => sum + value, 0);
         create('teacherAttendanceChart', {type: 'doughnut', data: {labels: teacherTotal ? ['Present', 'Absent', 'Late', 'Excused'] : ['No records'], datasets: [{data: teacherTotal ? teacherValues : [1], backgroundColor: teacherTotal ? ['#329c7c', '#d45669', '#c68b25', '#8d96af'] : ['#dce5e2'], borderWidth: 0}]}, options: {...options, cutout: '77%', plugins: {legend: {display: false}, tooltip: {enabled: teacherTotal > 0}}}});
@@ -383,6 +384,41 @@
     }
 
     content.addEventListener('click', event => {
+        const reportFilter = event.target.closest('[data-attendance-report-filter]');
+        if (reportFilter) {
+            const filter = reportFilter.closest('#student-attendance-report').querySelector('select')
+                ?? content.querySelector('#attendance-report-date');
+            filter?.focus();
+            return;
+        }
+
+        const reportDownload = event.target.closest('[data-attendance-report-download]');
+        if (reportDownload) {
+            const report = reportDownload.closest('#student-attendance-report');
+            const classLabel = report.querySelector('select')?.selectedOptions[0]?.textContent.trim() ?? '';
+            const session = report.querySelector('[data-report-session]').textContent.trim();
+            const rows = [...report.querySelectorAll('.attendance-report-row')].map(row => [
+                report.dataset.reportDate, session, classLabel,
+                row.querySelector('.attendance-report-status > span').textContent.trim(),
+                row.querySelector('strong').textContent,
+                row.querySelector('small').textContent,
+            ]);
+            const escapeCell = value => {
+                const text = String(value);
+                const safe = /^[\s]*[=+\-@]/.test(text) ? "'" + text : text;
+                return '"' + safe.replaceAll('"', '""') + '"';
+            };
+            const csv = [['Date', 'Session', 'Class', 'Status', 'Count', 'Share'], ...rows]
+                .map(row => row.map(escapeCell).join(',')).join('\r\n');
+            const url = URL.createObjectURL(new Blob(['\ufeff', csv], { type: 'text/csv;charset=utf-8' }));
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = 'attendance-' + report.dataset.reportDate + '.csv';
+            link.click();
+            window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+            return;
+        }
+
         const link = event.target.closest('#class-attendance-day-type a');
         if (!link || event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
         event.preventDefault();

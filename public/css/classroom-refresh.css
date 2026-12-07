@@ -10,20 +10,22 @@
     & .classroom-heading-actions .btn { min-height:46px; padding:11px 17px; border-radius:18px; box-shadow:0 4px 12px var(--shadow-color); }
     & .classroom-heading::after { inset:auto 0 0; height:8px; border-radius:0 0 28px 28px; background:linear-gradient(100deg,var(--accent),var(--primary),var(--accent)); }
     & .availability-filter-panel { background:var(--surface); border:1px solid var(--border-color); border-radius:24px; box-shadow:0 5px 18px var(--shadow-color); }
-    & .availability-filters { gap:14px; padding:20px 24px; }
-    & .availability-filters .form-label { font-size:11px; font-weight:650; color:var(--text-primary); }
-    & .availability-filters :is(.form-control,.form-select) { min-height:42px; border-radius:999px; background-color:var(--surface); border-color:var(--border-color); color:var(--text-primary); box-shadow:0 2px 5px var(--shadow-color); font-size:12px; padding-left:14px; }
-    & .availability-filters .btn { border-radius:999px; min-height:42px; }
-    & .availability-stats { gap:18px; }
-    & .availability-stat { --tile:var(--primary); position:relative; isolation:isolate; overflow:hidden; border-radius:22px; min-height:112px; padding:20px 24px; gap:16px; background:linear-gradient(115deg,var(--surface),color-mix(in srgb,var(--tile) 12%,var(--surface))); border:1px solid color-mix(in srgb,var(--tile) 22%,var(--surface)); box-shadow:0 5px 16px var(--shadow-color); }
+    & .availability-filters { grid-template-columns:repeat(6,minmax(0,1fr)) minmax(0,1.2fr) auto; gap:10px; padding:12px 16px; }
+    & .availability-filters .form-label { font-size:11px; font-weight:650; margin-bottom:4px; color:var(--text-primary); }
+    & .availability-filters :is(.form-control,.form-select) { min-height:38px; border-radius:999px; background-color:var(--surface); border-color:var(--border-color); color:var(--text-primary); box-shadow:0 2px 5px var(--shadow-color); font-size:12px; padding-left:14px; }
+    & .availability-filters .btn { border-radius:999px; min-height:38px; }
+    & .availability-filters .filter-actions { grid-column:auto; }
+    & .availability-live-region { margin-bottom:10px; }
+    & .availability-stats { gap:10px; margin-bottom:0; }
+    & .availability-stat { --tile:var(--primary); position:relative; isolation:isolate; overflow:hidden; border-radius:14px; min-height:0; padding:10px 12px; gap:10px; background:linear-gradient(115deg,var(--surface),color-mix(in srgb,var(--tile) 12%,var(--surface))); border:1px solid color-mix(in srgb,var(--tile) 22%,var(--surface)); box-shadow:0 5px 16px var(--shadow-color); }
     & .availability-stat.stat-busy { --tile:var(--danger); }
     & .availability-stat.stat-available { --tile:var(--success); }
     & .availability-stat.stat-upcoming { --tile:var(--warning); }
     & .availability-stat::after { content:""; position:absolute; width:100px; height:100px; right:-25px; bottom:-45px; border:10px solid color-mix(in srgb,var(--tile) 12%,transparent); border-radius:24px; transform:rotate(-20deg); z-index:-1; }
-    & .availability-stat-icon { width:58px; height:58px; flex-basis:58px; border-radius:50%; font-size:28px; background:color-mix(in srgb,var(--tile) 14%,var(--surface)); color:var(--tile); }
+    & .availability-stat-icon { width:36px; height:36px; flex-basis:36px; border-radius:10px; font-size:18px; background:color-mix(in srgb,var(--tile) 14%,var(--surface)); color:var(--tile); }
     & .availability-stat small { color:var(--text-primary); font-size:12px; }
-    & .availability-stat strong { font-size:36px; color:var(--text-primary); line-height:1.1; }
-    & .room-grid-heading { margin:24px 4px 18px; align-items:center; gap:16px; flex-wrap:wrap; }
+    & .availability-stat strong { font-size:24px; color:var(--text-primary); line-height:1.1; }
+    & .room-grid-heading { margin:16px 4px 12px; align-items:center; gap:16px; flex-wrap:wrap; }
     & .room-grid-heading h2 { font-size:21px; color:var(--text-primary); }
     & .room-grid-heading p { font-size:11px; color:var(--text-secondary); }
     & .status-legend { gap:14px; color:var(--text-primary); }
@@ -36,8 +38,8 @@
 }
 @media(max-width:1199px) {
     :root[data-theme]:root:root:root:root:root:root:root:root:root .scholar-workspace .classroom-availability-page {
-        & .availability-stats { grid-template-columns:repeat(2,minmax(0,1fr)); }
-        & .availability-filters { grid-template-columns:repeat(3,minmax(0,1fr)); }
+
+        & .availability-filters { grid-template-columns:repeat(4,minmax(0,1fr)); }
     }
 }
 @media(max-width:650px) {
@@ -46,11 +48,11 @@
         & .classroom-title-row { gap:10px; align-items:flex-start; }
         & .classroom-title-icon { flex-basis:40px; height:44px; border-radius:12px; font-size:25px; }
         & .classroom-heading p { margin-left:0; }
-        & .availability-filters { padding:18px; grid-template-columns:repeat(2,minmax(0,1fr)); }
-        & .availability-filters .filter-actions { grid-column:1/-1; }
-        & .availability-stat { padding:16px; gap:10px; flex-wrap:wrap; }
-        & .availability-stat-icon { width:42px; height:42px; flex-basis:42px; font-size:23px; }
-        & .availability-stat strong { font-size:30px; }
+        & .availability-filters { padding:12px; grid-template-columns:repeat(2,minmax(0,1fr)); }
+        & .availability-stats { grid-template-columns:repeat(2,minmax(0,1fr)); }
+        & .availability-stat { padding:8px; gap:8px; flex-wrap:wrap; }
+        & .availability-stat-icon { width:30px; height:30px; flex-basis:30px; font-size:16px; }
+
         & .availability-stat small { font-size:11px; }
         & .room-grid-heading h2 { font-size:18px; }
     }

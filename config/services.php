@@ -16,6 +16,11 @@ return [
 
     'school_map' => ['location' => env('SCHOOL_MAP_LOCATION', '')],
 
+    'telegram_payments' => [
+        'token' => env('TELEGRAM_PAYMENT_BOT_TOKEN'),
+        'chat_id' => env('TELEGRAM_PAYMENT_CHAT_ID'),
+    ],
+
     'bakong' => [
         'token' => env('BAKONG_API_TOKEN'),
         'account' => env('BAKONG_ACCOUNT_ID'),

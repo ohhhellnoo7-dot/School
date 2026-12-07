@@ -441,7 +441,7 @@ class ClassroomManagementTest extends TestCase
 
         $this->actingAs($admin)->get(route('classrooms.show', ['classroom' => $room, 'program' => 'Khmer', 'session' => 'Morning', 'date' => '2026-11-02', 'time' => '09:00']))
             ->assertOk()
-            ->assertSeeInOrder(['Teachers and subjects', 'Lesson Teacher', 'Mathematics, Physics', 'Room Supervisor', 'No subject assigned', 'Booking supervisor'])
+            ->assertSeeInOrder(['Teachers and Subjects', 'Lesson Teacher', 'Mathematics, Physics', 'Room Supervisor', 'No subject assigned', 'Booking supervisor'])
             ->assertViewHas('snapshot', function ($snapshot) {
                 $assignments = $snapshot['programDetails']['Khmer']['teacher_assignments'];
                 $this->assertCount(2, $assignments);

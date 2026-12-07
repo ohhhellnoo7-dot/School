@@ -1,4 +1,81 @@
 /* Connected schedules: a single responsive layout driven by every Scholar palette. */
+.compact-timetable.timetable-workspace { gap: 10px; }
+.compact-timetable #timetable-schedule { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.timetable-page-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    padding: clamp(16px, 2vw, 24px);
+    background-color: var(--surface);
+    background-image: linear-gradient(90deg,
+        var(--surface) 0%,
+        color-mix(in srgb, var(--surface) 94%, transparent) 44%,
+        color-mix(in srgb, var(--surface) 55%, transparent) 100%),
+        url('../images/school-hero.png');
+    background-position: center, right 48%;
+    background-size: cover;
+    border: 1px solid var(--border-color);
+    border-radius: 16px;
+}
+.timetable-page-header .timetable-hero-copy { max-width: 100%; z-index: auto; }
+.timetable-page-header .timetable-hero-heading { gap: 12px; }
+.timetable-page-header .timetable-hero-icon {
+    flex: 0 0 42px;
+    width: 42px;
+    height: 42px;
+    border-radius: 12px;
+    font-size: 22px;
+    background: var(--surface-tint);
+    box-shadow: none;
+    transform: none;
+}
+.timetable-page-header h1 { margin: 0; font-size: clamp(21px, 2.2vw, 30px); font-weight: 800; }
+.timetable-page-timezone { font-size: 12px; color: var(--text-secondary); }
+.timetable-header-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.timetable-tools-menu { position: relative; }
+.timetable-tools-menu summary { list-style: none; }
+.timetable-tools-menu summary::-webkit-details-marker { display: none; }
+.timetable-tools-menu summary::after { content: ' ▾'; }
+.timetable-tools-links {
+    position: absolute;
+    z-index: 40;
+    inset-block-start: calc(100% + 6px);
+    inset-inline-start: 0;
+    display: grid;
+    width: min(260px, 70vw);
+    padding: 6px;
+    background: var(--surface);
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    box-shadow: 0 6px 18px var(--shadow-color);
+}
+.timetable-tools-links a { padding: 8px; border-radius: 6px; color: var(--text-primary); }
+.timetable-tools-links a:is(:hover, :focus-visible) { background: var(--surface-tint); }
+:root:root:root:root .timetable-workspace.compact-timetable .timetable-view-tabs .btn {
+    min-width: 0;
+    min-height: 38px;
+    padding: 7px 13px;
+    gap: 7px;
+    border-radius: 10px;
+    box-shadow: none;
+}
+.compact-timetable .timetable-view-tabs .btn > i { font-size: 16px; }
+:root:root:root:root .timetable-workspace.compact-timetable .timetable-filters {
+    padding: 10px 14px !important;
+    gap: 10px !important;
+    border-radius: 14px;
+    box-shadow: none;
+}
+:root:root:root:root .timetable-workspace.compact-timetable .timetable-filters > :is(label, .timetable-filter-field) { gap: 4px; }
+.compact-timetable .timetable-filters :is(.form-control, .form-select) { min-height: 38px; border-radius: 9px; }
+.compact-timetable .timetable-calendar { border-radius: 16px; }
+.compact-timetable .timetable-calendar-toolbar { padding: 12px 14px; gap: 10px; background: var(--surface); }
+.compact-timetable .timetable-calendar-icon { width: 30px; height: 34px; font-size: 24px; }
+.compact-timetable .timetable-calendar-tools { flex-wrap: wrap; gap: 8px; }
+.compact-timetable .timetable-calendar-tools .btn { padding: 7px 10px; }
+.compact-timetable .timetable-reset-row { padding-top: 8px; }
 .timetable-workspace {
     --schedule-accent: var(--primary);
     --schedule-tint: var(--surface-tint);

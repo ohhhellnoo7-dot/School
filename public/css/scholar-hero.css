@@ -100,3 +100,18 @@
     }
 }
 @media(prefers-reduced-motion:reduce) { .scholar-hero,.scholar-hero * { transition:none!important; animation:none!important; } }
+
+/* Keep banners content-sized across page styles and themes. */
+@media screen {
+    .scholar-workspace :is(
+        .scholar-hero, .school-hero, .room-banner, .room-detail-hero,
+        .teacher-hero-heading, .teacher-attendance-hero, .student-attendance-hero,
+        .student-dashboard-hero, .student-classes-hero, .student-timetable-hero,
+        .classmates-hero, .parent-classroom-hero, .pa-hero, .parent-fees-hero,
+        .finance-hero, .scholar-invoice-hero, .scholar-receipt-hero, .enrollment-hero,
+        .payroll-hero, .expense-overview-hero, .work-sessions-hero, .accounts-hero
+    ) {
+        min-height: 0 !important;
+        padding-block: clamp(12px, 1.3vw, 16px) !important;
+    }
+}

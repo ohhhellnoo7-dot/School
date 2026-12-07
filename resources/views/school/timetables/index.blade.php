@@ -1,11 +1,10 @@
 @extends('school.layout')
 @section('title', 'School Timetables')
 @section('content')
-@if(auth()->user()->role === 'administrator')<a class="btn btn-outline-primary mb-3" href="{{ route('khmer-curriculum.index') }}">Khmer subjects and study streams</a>@endif
-
 <link href="{{ asset('css/unified-timetable.css') }}?v={{ filemtime(public_path('css/unified-timetable.css')) }}" rel="stylesheet">
-<div class="timetable-workspace {{ auth()->user()->role === 'parent' ? 'parent-timetable' : '' }}">
-<x-scholar-hero tag="section" class="unified-timetable-hero">
+@php($isParentTimetable = auth()->user()->role === 'parent')
+<div class="timetable-workspace {{ $isParentTimetable ? 'parent-timetable' : 'compact-timetable' }}">
+<header class="{{ $isParentTimetable ? 'scholar-hero unified-timetable-hero' : 'timetable-page-header d-print-none' }}">
     <div class="timetable-hero-copy">
         <div class="timetable-hero-heading">
             <span class="timetable-hero-icon">
@@ -15,9 +14,16 @@
                     <i class="bi bi-calendar-week" aria-hidden="true"></i>
                 @endif
             </span>
-            <div><span class="timetable-eyebrow">{{ __('Plan the school week') }}</span><h1>{{ __('School') }} <span>{{ __('Timetables') }}</span></h1></div>
+            <div>
+                <h1>{{ __('School Timetables') }}</h1>
+                @unless($isParentTimetable)
+                    <span class="timetable-page-timezone"><i class="bi bi-geo-alt" aria-hidden="true"></i> Asia/Phnom_Penh</span>
+                @endunless
+            </div>
         </div>
-        <p>{{ __(auth()->user()->role === 'parent' ? 'View the weekly class schedules for your linked children.' : 'One lesson, three connected schedules.') }} <span class="timetable-timezone"><i class="bi bi-geo-alt" aria-hidden="true"></i> Asia/Phnom_Penh</span></p>
+        @if($isParentTimetable)
+            <p>{{ __('View the weekly class schedules for your linked children.') }} <span class="timetable-timezone"><i class="bi bi-geo-alt" aria-hidden="true"></i> Asia/Phnom_Penh</span></p>
+        @endif
         @if($selectedChild)
             <div class="parent-timetable-child">
                 @include('school.partials.avatar', ['person' => $selectedChild, 'size' => 42])
@@ -38,9 +44,21 @@
                 <a class="btn btn-outline-secondary" href="{{ route('students.show', $selectedChild) }}">{{ __('View student profile') }}</a>
             </div>
         @endif
-        @if(auth()->user()->role === 'administrator')<div class="timetable-hero-actions d-flex gap-2 flex-wrap"><a class="btn btn-primary" href="{{ route('timetables.lessons.create') }}"><i class="bi bi-plus-lg" aria-hidden="true"></i> {{ __('Add lesson') }}</a><a class="btn btn-outline-secondary" href="{{ route('timetables.diagnostics') }}"><i class="bi bi-tools" aria-hidden="true"></i> {{ __('Diagnostics & Khmer replacement') }}</a><a class="btn btn-outline-secondary" href="{{ route('timetables.rooms.review') }}"><i class="bi bi-layers" aria-hidden="true"></i> {{ __('Review physical room assignments') }}</a></div>@endif
     </div>
-</x-scholar-hero>
+    @if(auth()->user()->role === 'administrator')
+        <div class="timetable-header-actions">
+            <details class="timetable-tools-menu">
+                <summary class="btn btn-outline-secondary">{{ __('Timetable tools') }}</summary>
+                <div class="timetable-tools-links">
+                    <a href="{{ route('timetables.diagnostics') }}">{{ __('Diagnostics & Khmer replacement') }}</a>
+                    <a href="{{ route('timetables.rooms.review') }}">{{ __('Review physical room assignments') }}</a>
+                    <a href="{{ route('khmer-curriculum.index') }}">{{ __('Khmer subjects and study streams') }}</a>
+                </div>
+            </details>
+            <a class="btn btn-primary" href="{{ route('timetables.lessons.create') }}"><i class="bi bi-plus-lg" aria-hidden="true"></i> {{ __('Add lesson') }}</a>
+        </div>
+    @endif
+</header>
 <div id="timetable-schedule" data-schedule-display="weekly">
     @include('school.timetables._schedule')
 </div>

@@ -115,6 +115,7 @@ a.attendance-status-tile:hover, a.attendance-status-tile:focus-visible { outline
         @endif
         <div class="nav-group-caption">{{ __('Academics') }}</div>
         @foreach(\App\Support\SchoolModules::all() as $key => $module)
+            @continue($key === 'schedules' && auth()->user()->role === 'administrator')
             @if(\App\Support\SchoolModules::canView(auth()->user(), $key))
                 <a class="{{ ($key === 'classes' ? request()->routeIs('class-groups.*') : (request()->route('module') === $key || ($key === 'attendance' && $parentChildAttendance) || ($key === 'fees' && request()->routeIs('finance.*')) || ($key === 'teachers' && request()->routeIs('teacher-management.*', 'teachers.schedule*', 'teacher-attendance.*', 'teacher-excuses.*')))) ? 'active' : '' }}" href="{{ $key === 'classes' ? route('class-groups.index') : route('modules.index', $key) }}">
                     <i class="bi bi-{{ $module['icon'] }}"></i><span class="nav-label">{{ __($module['title']) }}
@@ -126,7 +127,9 @@ a.attendance-status-tile:hover, a.attendance-status-tile:focus-visible { outline
             @endif
         @endforeach
 <div class="nav-group-caption">{{ __('Workspace') }}</div>
-        <a class="{{ request()->routeIs('classrooms.*', 'classroom-bookings.*') ? 'active' : '' }}" href="{{ route('classrooms.index') }}"><i class="bi bi-door-open"></i><span class="nav-label">{{ auth()->user()->role === 'parent' ? __('My Class') : __('Classroom availability') }}</span></a>
+        @unless(auth()->user()->role === 'administrator')
+            <a class="{{ request()->routeIs('classrooms.*', 'classroom-bookings.*') ? 'active' : '' }}" href="{{ route('classrooms.index') }}"><i class="bi bi-door-open"></i><span class="nav-label">{{ auth()->user()->role === 'parent' ? __('My Class') : __('Classroom availability') }}</span></a>
+        @endunless
         @unless(auth()->user()->role === 'parent')
             <a class="{{ request()->routeIs('school.map') ? 'active' : '' }}" href="{{ route('school.map') }}"><i class="bi bi-geo-alt" aria-hidden="true"></i><span class="nav-label">{{ __('School map') }}</span></a>
         @endunless

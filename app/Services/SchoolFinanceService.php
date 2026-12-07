@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Jobs\SendTelegramPaymentAlert;
 use App\Models\Fee;
 use App\Models\FeePayment;
 use App\Models\FeeStructure;
@@ -275,6 +276,10 @@ class SchoolFinanceService
             $payment = FeePayment::create($data + ['fee_id' => $fee->id, 'currency' => $fee->currency, 'receipt_number' => 'RCT-'.Str::upper((string) Str::uuid()), 'recorded_by' => $actor->id]);
             $fee->update(['paid' => Money::decimal(Money::cents($fee->paid) + $amount), 'paid_at' => $data['paid_on']]);
             $this->audit($actor, 'payment', 'fee_payment', $payment->id, $payment->toArray());
+
+            if (empty($payment->receipt_group)) {
+                SendTelegramPaymentAlert::dispatchFor($payment);
+            }
 
             return $payment;
         });

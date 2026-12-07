@@ -238,6 +238,28 @@
 .student-attendance-message strong { display: block; font-size: .88rem; }
 .student-attendance-message small { color: var(--text-secondary); font-size: .77rem; }
 
+@media screen and (min-width: 992px) {
+    .student-attendance-updates-column { contain: size; }
+    #student-attendance-updates {
+        display: flex;
+        flex-direction: column;
+        height: 100%;
+        overflow: hidden;
+    }
+    #student-attendance-updates > .panel-header,
+    #student-attendance-updates .student-attendance-scope { flex: none; }
+    #student-attendance-updates > .panel-body {
+        display: flex;
+        flex: 1;
+        flex-direction: column;
+        min-height: 0;
+    }
+    #student-attendance-updates [data-attendance-message-feed] {
+        min-height: 0;
+        max-height: none;
+    }
+}
+
 .dashboard-child-list { display: grid; gap: .55rem; list-style: none; margin: 0; padding: 0 1.1rem 1rem; }
 .dashboard-child-list li {
     display: flex;
