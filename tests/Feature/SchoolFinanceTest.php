@@ -23,6 +23,52 @@ class SchoolFinanceTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_tuition_notices_are_private_and_expire_one_day_after_renewal(): void
+    {
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-01-12 10:00:00'));
+        ['student' => $student, 'parent' => $parent, 'actor' => $admin] = $this->setupEnrollment();
+        $studentUser = User::factory()->create(['role' => 'student']);
+        $student->update(['user_id' => $studentUser->id, 'name' => 'Tuition Notice Student']);
+        $otherParent = User::factory()->create(['role' => 'parent']);
+        $otherStudent = User::factory()->create(['role' => 'student']);
+        $preview = route('finance.student-payment', ['student' => $student->id]);
+        $store = route('finance.student-payment.store', $student);
+        $notices = route('school.tuition.announcements');
+
+        $renew = function () use ($admin, $preview, $store) {
+            $quote = $this->actingAs($admin)->get($preview)->assertOk()->viewData('quote');
+            $this->postJson($store, [
+                'months' => 1, 'fingerprint' => $quote['fingerprint'], 'method' => 'cash',
+                'confirmed' => 1, 'request_key' => (string) Str::uuid(),
+            ])->assertOk();
+        };
+
+        $renew();
+        $this->actingAs($studentUser)->get($notices)->assertOk()->assertDontSee('School fee due');
+
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-02-10 10:00:00'));
+        $this->get(route('dashboard', ['section' => 'announcements']))->assertOk()
+            ->assertSee(['School fee due today', 'Tuition Notice Student', '10 Feb 2026']);
+        $this->actingAs($parent)->get('/school/announcements')->assertOk()
+            ->assertSee(['School fee due today', 'Tuition Notice Student']);
+        $this->actingAs($otherParent)->get($notices.'?student='.$student->id)->assertOk()->assertDontSee('Tuition Notice Student');
+        $this->actingAs($otherStudent)->get($notices.'?student='.$student->id)->assertOk()->assertDontSee('Tuition Notice Student');
+        $this->actingAs($admin)->get($notices)->assertForbidden();
+
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-02-12 10:00:00'));
+        $this->actingAs($parent)->get($notices)->assertOk()->assertSee('School fee overdue');
+        $renew();
+        foreach ([$studentUser, $parent] as $user) {
+            $this->actingAs($user)->get($notices)->assertOk()->assertHeader('Cache-Control', 'no-store, private')
+                ->assertSee(['School fee paid', 'Paid on 12 Feb 2026', 'Next payment due 10 Mar 2026'])
+                ->assertDontSee('School fee overdue');
+        }
+        $this->travel(23)->hours();
+        $this->get($notices)->assertOk()->assertSee('School fee paid');
+        $this->travel(1)->hour();
+        $this->get($notices)->assertOk()->assertDontSee('School fee paid');
+    }
+
     public function test_invoice_search_matches_parent_or_student_name_prefixes(): void
     {
         $admin = User::factory()->create(['role' => 'administrator']);
