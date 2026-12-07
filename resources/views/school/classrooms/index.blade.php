@@ -9,6 +9,8 @@
             <div class="eyebrow"><span class="live-dot" aria-hidden="true"></span> Live room monitor</div>
             @if(auth()->user()->role === 'administrator')
                 <a class="btn btn-sm btn-outline-secondary" href="{{ route('class-groups.index') }}"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i> {{ __('Back to Class Groups') }}</a>
+            @elseif(auth()->user()->role === 'teacher')
+                <a class="btn btn-sm btn-outline-secondary" href="{{ route('class-groups.index') }}"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i> {{ __('Back to Classes') }}</a>
             @endif
         </div>
         <div class="classroom-title-row"><span class="classroom-title-icon"><i class="bi bi-calendar2-week" aria-hidden="true"></i></span><h1 id="classroom-availability-title">Classroom <span>Availability</span></h1></div>

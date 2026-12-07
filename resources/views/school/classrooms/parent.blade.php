@@ -9,6 +9,9 @@
     <header class="parent-classroom-hero" id="classroom-view" style="scroll-margin-top: 105px">
         <span class="parent-classroom-hero-icon"><i class="bi bi-people" aria-hidden="true"></i></span>
         <div>
+            @if($isTeacherFamilyView)
+                <a class="btn btn-sm btn-outline-secondary mb-2" href="{{ route('class-groups.index') }}"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i> {{ __('Back to Classes') }}</a>
+            @endif
             <h1>{{ $isTeacherFamilyView ? __('My children’s classrooms') : __('My Class') }}</h1>
             <p>{{ __("View your child’s classroom and its current status.") }}</p>
             @if($isTeacherFamilyView)
