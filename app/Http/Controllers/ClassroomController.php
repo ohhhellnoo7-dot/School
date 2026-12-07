@@ -7,6 +7,8 @@ use App\Models\ClassGroup;
 use App\Models\ClassSession;
 use App\Models\Classroom;
 use App\Models\ClassroomBooking;
+use App\Models\SchoolClass;
+use App\Models\Student;
 use App\Models\User;
 use App\Services\AutomaticClassroomAssignmentService;
 use App\Services\ClassroomAvailabilityService;
@@ -47,6 +49,33 @@ class ClassroomController extends Controller
             'academicYears' => \App\Models\Schedule::whereIn('classroom_id', $this->visibleClassrooms($request->user())->select('classrooms.id'))
                 ->whereNotNull('academic_year')->distinct()->orderByDesc('academic_year')->pluck('academic_year'),
         ]);
+    }
+
+    public function homeroom(Request $request): View
+    {
+        $filters = $request->validate(['session' => ['nullable', 'integer', 'min:1']]);
+        $homerooms = ClassGroup::currentHomeroomsFor($request->user())
+            ->with('sessions')->orderBy('grade')->orderBy('section')->orderBy('name')->get();
+
+        $selectedSession = null;
+        $students = collect();
+        $viewableProfiles = collect();
+        if (isset($filters['session'])) {
+            $selectedSession = $homerooms->flatMap->sessions->firstWhere('id', (int) $filters['session']);
+            abort_unless($selectedSession, 404);
+
+            $sessionClasses = SchoolClass::where('class_group_id', $selectedSession->class_group_id)
+                ->where('session', $selectedSession->session)->select('school_classes.id');
+            $students = Student::enrolledIn($sessionClasses)->where('status', 'active')
+                ->with('user:id,role,gender,profile_photo_path')->orderBy('name')->orderBy('id')
+                ->get(['id', 'name', 'gender', 'student_number', 'photo', 'user_id', 'parent_id']);
+            $teacher = $request->user();
+            $viewableProfiles = Student::whereKey($students->modelKeys())
+                ->where(fn ($query) => $query->visibleTo($teacher)->orWhere('parent_id', $teacher->id))
+                ->pluck('id')->flip();
+        }
+
+        return view('school.classrooms.homeroom', compact('homerooms', 'selectedSession', 'students', 'viewableProfiles'));
     }
 
     public function updateHolidayClosure(Request $request, SchoolHolidayClosure $closure): RedirectResponse

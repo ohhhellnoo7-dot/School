@@ -23,6 +23,61 @@ class ClassroomManagementTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_homeroom_button_shows_only_the_signed_in_teachers_active_assignments(): void
+    {
+        $teacher = User::factory()->create(['role' => 'teacher']);
+        $other = User::factory()->create(['role' => 'teacher']);
+        foreach ([
+            ['Primary homeroom', 'A', ['homeroom_teacher_id' => $teacher->id]],
+            ['Shared homeroom', 'B', ['homeroom_teacher_id' => $other->id, 'second_homeroom_teacher_id' => $teacher->id]],
+            ['Unrelated homeroom', 'C', ['homeroom_teacher_id' => $other->id]],
+            ['Future homeroom', 'D', ['homeroom_teacher_id' => $teacher->id, 'homeroom_starts_on' => today()->addMonth()]],
+        ] as $index => [$name, $section, $assignment]) {
+            ClassGroup::create($assignment + [
+                'name' => $name, 'section' => $section, 'grade' => 8 + $index, 'program' => 'Khmer',
+                'capacity' => 30, 'status' => 'active',
+            ]);
+        }
+
+        $url = route('classrooms.homeroom');
+        $this->actingAs($teacher)->get(route('classrooms.index'))->assertOk()
+            ->assertSee('My homeroom')->assertSee('data-bs-toggle="dropdown"', false);
+        $this->get($url)->assertOk()->assertSee(['Primary homeroom', 'Shared homeroom'])
+            ->assertDontSee(['Unrelated homeroom', 'Future homeroom']);
+
+        $primary = ClassGroup::where('name', 'Primary homeroom')->firstOrFail();
+        $unrelated = ClassGroup::where('name', 'Unrelated homeroom')->firstOrFail();
+        $morning = $primary->sessions()->create(['session' => 'Morning', 'starts_at' => '07:00', 'ends_at' => '11:00']);
+        $afternoon = $primary->sessions()->create(['session' => 'Afternoon', 'starts_at' => '13:00', 'ends_at' => '17:00']);
+        $unrelatedSession = $unrelated->sessions()->create(['session' => 'Morning', 'starts_at' => '07:00', 'ends_at' => '11:00']);
+        foreach ([[$primary, $morning, 'Morning Student'], [$primary, $afternoon, 'Afternoon Student'], [$unrelated, $unrelatedSession, 'Other Class Student']] as [$group, $session, $name]) {
+            $class = $group->schoolClasses()->create([
+                'name' => $group->name, 'section' => $group->section, 'program' => $group->program, 'session' => $session->session,
+                'teacher_id' => $session->is($morning) ? $teacher->id : null,
+            ]);
+            $student = Student::factory()->create(['name' => $name, 'gender' => 'female', 'school_class_id' => $class->id]);
+            if ($session->is($morning)) {
+                $morningStudent = $student;
+            }
+        }
+        $this->get(route('classrooms.index'))->assertOk()
+            ->assertSee(route('classrooms.homeroom', ['session' => $morning->id]).'#homeroom-roster')
+            ->assertSee(route('classrooms.homeroom', ['session' => $afternoon->id]).'#homeroom-roster')
+            ->assertDontSee(route('classrooms.homeroom', ['session' => $unrelatedSession->id]).'#homeroom-roster');
+        $this->get($url)->assertOk()->assertSee('Morning')->assertSee('Afternoon')->assertDontSee('Morning Student');
+        $this->get(route('classrooms.homeroom', ['session' => $morning->id]))->assertOk()
+            ->assertSee(['Morning student roster', 'Morning Student', 'Female', 'Profile ID', $morningStudent->student_number, route('students.show', $morningStudent)])
+            ->assertSee('class="student-avatar"', false)
+            ->assertDontSee(['Afternoon Student', 'Other Class Student']);
+        $this->get(route('classrooms.homeroom', ['session' => $afternoon->id]))->assertOk()
+            ->assertSee('Afternoon Student')->assertDontSee('Morning Student');
+        $this->get(route('classrooms.homeroom', ['session' => $unrelatedSession->id]))->assertNotFound();
+
+        $this->actingAs(User::factory()->create(['role' => 'teacher']))->get($url)
+            ->assertOk()->assertSee('You don’t have an assigned homeroom yet.');
+        $this->actingAs(User::factory()->create(['role' => 'parent']))->get($url)->assertForbidden();
+    }
+
     public function test_khmer_holiday_switch_pauses_classes_and_attendance_until_disabled(): void
     {
         $this->travelTo(\Illuminate\Support\Carbon::parse('2026-11-23 09:00'));

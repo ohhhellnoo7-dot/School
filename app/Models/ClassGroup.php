@@ -125,6 +125,16 @@ class ClassGroup extends Model
         return $query->where('status', 'active');
     }
 
+    public function scopeCurrentHomeroomsFor(Builder $query, User $teacher): Builder
+    {
+        $today = today(config('classrooms.timezone'))->toDateString();
+
+        return $query->active()
+            ->where(fn ($groups) => $groups->where('homeroom_teacher_id', $teacher->id)
+                ->orWhere('second_homeroom_teacher_id', $teacher->id))
+            ->where(fn ($groups) => $groups->whereNull('homeroom_starts_on')->orWhere('homeroom_starts_on', '<=', $today));
+    }
+
     public function scopeForProgram(Builder $query, string $program): Builder
     {
         return $query->where('program', $program);
