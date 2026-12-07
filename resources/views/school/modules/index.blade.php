@@ -1,5 +1,10 @@
 @extends('school.layout')
 @section('title', $meta['title'])
+@if($module === 'announcements')
+    @push('styles')
+        <link rel="stylesheet" href="{{ asset('css/announcement-directory.css') }}?v={{ filemtime(public_path('css/announcement-directory.css')) }}">
+    @endpush
+@endif
 @section('content')
 @php
     $canWrite = \App\Support\SchoolModules::canWrite(auth()->user(), $module);
@@ -79,6 +84,16 @@
 </div>
 @elseif($module === 'parents')
     @include('school.modules._parent-overview')
+@elseif($module === 'announcements')
+<div class="announcement-heading">
+    <div>
+        <h1>{{ $meta['title'] }}</h1>
+        <p>{{ trans_choice(':count announcement|:count announcements', $records->total(), ['count' => number_format($records->total())]) }}</p>
+    </div>
+    @if($canWrite)
+        <a href="{{ route('modules.create', $module) }}" class="btn btn-primary"><i class="bi bi-plus-lg me-2" aria-hidden="true"></i>{{ __('Add announcement') }}</a>
+    @endif
+</div>
 @else
 <div class="page-heading"><div><div class="eyebrow">SCHOOL WORKSPACE</div><h1>{{ $meta['title'] }}</h1><p>{{ match ($module) {
  'teachers' => 'Meet the educators shaping tomorrow.',
@@ -90,7 +105,6 @@
  'fees' => 'Manage tuition, payments, and outstanding balances.',
  'assignments' => 'Organize lessons, activities, and coursework.',
  'schedules' => 'Keep every school day organized.',
- 'announcements' => 'Keep the school community informed.',
  default => 'Browse and manage your school records.'
 } }}</p></div>
 @if($canWrite)<a href="{{ route('modules.create', $module) }}" class="btn btn-primary"><i class="bi bi-plus-lg me-2" aria-hidden="true"></i>Add record</a>@endif</div>
@@ -113,10 +127,10 @@
         <button type="button" class="btn" data-subject-view="grid" aria-pressed="false" aria-label="{{ __('Grid view') }}"><i class="bi bi-grid" aria-hidden="true"></i></button>
     </div>
 </div>
-@else
+@elseif($module !== 'announcements')
 <div class="panel-header"><h2>@if($module === 'parents')<i class="bi bi-people-fill" aria-hidden="true"></i> {{ __('Parents & guardians') }}@else{{ $meta['title'] }}@endif <span class="badge text-bg-light">{{ $module === 'classes' ? $uniqueClassCount : number_format($records->total()) }}</span></h2>@if($module === 'classes')<span class="small text-secondary">{{ $records->total() }} program / session entries · Classes counted by grade and section</span>@endif</div>
 @endif
-<form class="{{ $module === 'parents' ? 'parent-filter-toolbar' : 'filter-grid d-flex flex-wrap gap-2 px-4 pb-3' }}" method="get" @if($module === 'parents') id="parent-filters" aria-label="{{ __('Filter parents and guardians') }}" @elseif(isset($attendanceClasses)) id="attendance-filters" @endif>
+<form class="{{ match ($module) { 'parents' => 'parent-filter-toolbar', 'announcements' => 'announcement-filters', default => 'filter-grid d-flex flex-wrap gap-2 px-4 pb-3' } }}" method="get" @if($module === 'parents') id="parent-filters" aria-label="{{ __('Filter parents and guardians') }}" @elseif($module === 'announcements') aria-label="{{ __('Filter announcements') }}" @elseif(isset($attendanceClasses)) id="attendance-filters" @endif>
     @if($module === 'parents')
         <div class="parent-filter-search">
             <label for="search" class="form-label"><i class="bi bi-people" aria-hidden="true"></i>{{ __('Search') }}</label>

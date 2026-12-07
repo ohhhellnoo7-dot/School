@@ -1,0 +1,48 @@
+.announcement-heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: .75rem 1rem;
+    margin-bottom: 1rem;
+}
+
+.announcement-heading h1 {
+    margin: 0;
+    font-size: clamp(1.5rem, 2.6vw, 2rem);
+    line-height: 1.2;
+}
+
+.announcement-heading p {
+    margin: .25rem 0 0;
+    color: var(--muted);
+    font-size: .875rem;
+}
+
+.announcement-filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: .75rem;
+    padding: .875rem clamp(.875rem, 2vw, 1.25rem);
+}
+
+.announcement-filters > div:has(select) {
+    flex: 1 1 8rem;
+    min-width: 0;
+}
+
+.announcement-filters > .directory-search-field {
+    flex: 2 1 14rem;
+    min-width: 0;
+}
+
+.announcement-filters .btn {
+    min-height: 44px;
+}
+
+@media (max-width: 575px) {
+    .announcement-filters > .directory-search-field {
+        flex-basis: 100%;
+    }
+}
