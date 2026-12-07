@@ -177,7 +177,7 @@
 }
 #student-attendance-report .attendance-report-row {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(2ch, auto) minmax(3ch, auto) minmax(1rem, .45fr);
+    grid-template-columns: minmax(min-content, 1fr) minmax(2ch, auto) minmax(3ch, auto) minmax(0, .45fr);
     align-items: center;
     gap: .35rem;
     min-width: 0;
@@ -194,8 +194,8 @@
     border-color: color-mix(in srgb, var(--status-accent) 60%, var(--border));
 }
 .attendance-report-status { display: flex; align-items: center; gap: .4rem; font-weight: 750; }
-.attendance-report-status > span { min-width: 0; overflow-wrap: anywhere; }
 .attendance-report-row i {
+    flex: none;
     width: 1.55rem;
     height: 1.55rem;
     border-radius: 50%;
@@ -224,10 +224,12 @@
 }
 .attendance-report-notice > i { width: 1.6rem; height: 1.6rem; border-radius: 50%; }
 
-@container (max-width: 360px) {
+@container (max-width: 420px) {
     .attendance-report-overview { grid-template-columns: minmax(0, 1fr); }
     .attendance-report-ring { width: min(56%, 10rem); }
     .attendance-report-breakdown { padding-inline-start: 0; border-inline-start: 0; }
+}
+@container (max-width: 360px) {
     .attendance-report-header { flex-wrap: wrap; }
 }
 @media print {
