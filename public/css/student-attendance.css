@@ -199,6 +199,32 @@
     }
 }
 
-:root:not([data-theme="windy-breeze"]) .student-attendance-extra--windy,
-:root:not([data-theme="windy-breeze"]) .student-attendance-extra--windy .student-attendance-extra-fields { display: contents; }
-:root:not([data-theme="windy-breeze"]) .student-attendance-extra--windy > summary { display: none; }
+:root:not([data-theme="windy-breeze"]) #attendance-filters {
+    display: flex !important;
+    align-items: flex-end;
+}
+
+:root:not([data-theme="windy-breeze"]) #attendance-filters .student-attendance-extra--windy {
+    flex: 3 1 28rem;
+    min-width: 0;
+}
+
+:root:not([data-theme="windy-breeze"]) #attendance-filters .student-attendance-extra-fields {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: .625rem;
+}
+
+:root:not([data-theme="windy-breeze"]) #attendance-filters .student-attendance-extra--windy > summary {
+    display: none !important;
+}
+
+:root:not([data-theme="windy-breeze"]) #attendance-filters :is(.directory-search-field, div:has(> select, > input[type="date"])) {
+    flex: 1 1 9rem;
+    min-width: 0;
+}
+
+:root:not([data-theme="windy-breeze"]) #attendance-filters :is(.directory-search-field, div:has(> #attendance-class)) {
+    flex-basis: 13rem;
+}
