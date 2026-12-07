@@ -1,0 +1,130 @@
+﻿.homeroom-page {
+    --hr-ink: var(--text-primary, var(--ink));
+    --hr-muted: var(--text-secondary, var(--muted));
+    --hr-line: var(--border-color, var(--border));
+    --hr-soft: color-mix(in srgb, var(--primary) 10%, var(--surface));
+    --hr-shadow: 0 .35rem 1rem var(--shadow-color, transparent);
+    display: grid;
+    gap: .8rem;
+    color: var(--hr-ink);
+}
+.homeroom-hero {
+    position: relative;
+    isolation: isolate;
+    display: grid;
+    justify-items: start;
+    gap: .65rem;
+    padding: .65rem .25rem .85rem;
+    border-radius: var(--card-radius, 1.25rem);
+    background:
+        radial-gradient(ellipse at 90% 100%, color-mix(in srgb, var(--accent) 30%, transparent), transparent 62%),
+        linear-gradient(115deg, color-mix(in srgb, var(--surface) 72%, transparent), transparent 75%);
+}
+.homeroom-hero::before,
+.homeroom-hero::after {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: 0 0 0 auto;
+    width: min(54%, 38rem);
+    pointer-events: none;
+}
+.homeroom-hero::before {
+    border-radius: inherit;
+    background: radial-gradient(ellipse at 56% 115%, color-mix(in srgb, var(--primary) 15%, transparent) 0 49%, transparent 50%),
+        radial-gradient(ellipse at 28% 120%, color-mix(in srgb, var(--primary) 9%, transparent) 0 44%, transparent 45%);
+}
+.homeroom-hero::after { background: url('../images/homeroom-desk-art.png') right bottom / auto 95% no-repeat; }
+.homeroom-page .homeroom-hero h1 {
+    display: flex;
+    align-items: center;
+    gap: .65rem;
+    margin: .2rem 0 0;
+    color: var(--hr-ink);
+    font-size: clamp(1.85rem, 3vw, 2.6rem);
+    font-weight: 800;
+    line-height: 1.15;
+}
+.homeroom-heading-icon, .homeroom-class-icon {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 2.85rem;
+    aspect-ratio: 1;
+    border-radius: .95rem;
+    color: var(--on-action, #fff);
+    background: linear-gradient(145deg, color-mix(in srgb, var(--action) 86%, var(--accent)), var(--action));
+    font-size: 1.35rem;
+}
+.homeroom-summary, .homeroom-roster {
+    min-width: 0;
+    border: 1px solid var(--hr-line);
+    border-radius: var(--card-radius, 1.25rem);
+    background: var(--surface);
+    box-shadow: var(--hr-shadow);
+}
+.homeroom-summary {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr) minmax(12rem, 41%);
+    align-items: center;
+    gap: 1rem;
+    padding: .55rem .65rem .55rem 1rem;
+}
+.homeroom-class { display: flex; align-items: center; gap: .7rem; padding-inline-end: 1.1rem; border-inline-end: 1px solid var(--hr-line); }
+.homeroom-class-icon { border-radius: 50%; color: var(--action); background: var(--hr-soft); }
+.homeroom-page .homeroom-class h2 { margin: 0 0 .2rem; font-size: 1.2rem; font-weight: 800; color: var(--hr-ink); }
+.homeroom-class span:not(.homeroom-class-icon) { color: var(--hr-muted); font-size: .9rem; }
+.homeroom-sessions { display: flex; flex-wrap: wrap; gap: .55rem; }
+:root:root:root:root .homeroom-session {
+    display: flex;
+    align-items: center;
+    gap: .55rem;
+    padding: .55rem .75rem;
+    border: 1px solid var(--hr-line);
+    border-radius: .9rem;
+    color: var(--hr-ink);
+    background: var(--hr-soft);
+    box-shadow: var(--hr-shadow);
+    text-decoration: none;
+}
+.homeroom-session > i { color: var(--warning); font-size: 1.25rem; }
+.homeroom-session strong, .homeroom-session small { display: block; line-height: 1.3; }
+.homeroom-session strong { font-size: .86rem; }
+.homeroom-session small { margin-top: .2rem; font-size: .8rem; white-space: nowrap; }
+.homeroom-page .homeroom-session.is-selected,
+:root:root:root:root .homeroom-session.is-selected { color: var(--on-action, white); background: var(--action); border-color: var(--action); }
+.homeroom-session.is-selected > i { color: inherit; }
+.homeroom-session:is(:hover, :focus-visible) { outline: 2px solid var(--action); outline-offset: 2px; }
+.homeroom-classroom { position: relative; min-height: 5.9rem; overflow: hidden; border-radius: .85rem; }
+.homeroom-classroom img { position: absolute; width: 100%; height: 100%; object-fit: cover; object-position: center 44%; }
+.homeroom-classroom span { position: absolute; inset: .5rem .5rem auto auto; display: flex; gap: .3rem; align-items: center; max-width: calc(100% - 1rem); padding: .3rem .65rem; border-radius: 999px; background: var(--surface); color: var(--hr-ink); font-size: .75rem; font-weight: 700; }
+.homeroom-classroom i { color: var(--action); }
+.homeroom-roster { padding: .55rem .75rem .75rem; scroll-margin-top: 105px; }
+.homeroom-roster-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .5rem; padding: .25rem .4rem .55rem; }
+.homeroom-page .homeroom-roster-heading h3 { display: flex; align-items: center; gap: .45rem; margin: 0; color: var(--hr-ink); font-size: 1.05rem; font-weight: 800; }
+.homeroom-roster-heading h3 i { color: var(--action); font-size: 1.3rem; }
+.homeroom-count, .homeroom-gender { display: inline-flex; align-items: center; gap: .35rem; border-radius: 999px; padding: .25rem .6rem; background: var(--hr-soft); font-size: .76rem; font-weight: 700; white-space: nowrap; }
+.homeroom-count i { color: var(--action); }
+.homeroom-gender { --gender-accent: var(--action); background: color-mix(in srgb, var(--gender-accent) 7%, var(--surface)); color: color-mix(in srgb, var(--gender-accent) 55%, var(--hr-ink)); }
+.homeroom-gender[data-gender="female"] { --gender-accent: var(--danger); }
+.homeroom-roster .table-responsive { border: 1px solid var(--hr-line); border-radius: .7rem; }
+.homeroom-table { width: 100%; color: var(--hr-ink); font-size: .82rem; }
+.homeroom-table thead { background: color-mix(in srgb, var(--primary) 15%, var(--surface)); }
+.homeroom-table :is(th, td) { padding: .48rem .65rem; text-align: start; }
+.homeroom-table tbody tr { border-top: 1px solid var(--hr-line); }
+.homeroom-table tbody tr:nth-child(even) { background: color-mix(in srgb, var(--hr-soft) 40%, var(--surface)); }
+.homeroom-table tbody td:last-child { text-align: end; }
+.homeroom-student { display: flex; align-items: center; gap: .55rem; font-weight: 650; }
+.homeroom-student img { border-radius: 50%; }
+.homeroom-student a { color: inherit; }
+.homeroom-profile-action { display: inline-grid; place-items: center; width: 1.85rem; aspect-ratio: 1; border: 1px solid var(--hr-line); border-radius: .55rem; color: var(--action); text-decoration: none; }
+@media (max-width: 1050px) {
+    .homeroom-summary { grid-template-columns: max-content minmax(0, 1fr); }
+    .homeroom-classroom { grid-column: 1 / -1; }
+}
+@media (max-width: 600px) {
+    .homeroom-summary { grid-template-columns: minmax(0, 1fr); padding: .75rem; }
+    .homeroom-class { border: 0; }
+    .homeroom-hero::after { display: none; }
+    .homeroom-table { min-width: 29rem; }
+}

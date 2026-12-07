@@ -60,9 +60,12 @@ class ClassroomController extends Controller
         $selectedSession = null;
         $students = collect();
         $viewableProfiles = collect();
+        $roomNumbers = collect();
         if (isset($filters['session'])) {
             $selectedSession = $homerooms->flatMap->sessions->firstWhere('id', (int) $filters['session']);
             abort_unless($selectedSession, 404);
+            $roomNumbers = Classroom::whereIn('id', $selectedSession->bookings()->select('classroom_id'))
+                ->orderBy('room_number')->pluck('room_number');
 
             $sessionClasses = SchoolClass::where('class_group_id', $selectedSession->class_group_id)
                 ->where('session', $selectedSession->session)->select('school_classes.id');
@@ -75,7 +78,7 @@ class ClassroomController extends Controller
                 ->pluck('id')->flip();
         }
 
-        return view('school.classrooms.homeroom', compact('homerooms', 'selectedSession', 'students', 'viewableProfiles'));
+        return view('school.classrooms.homeroom', compact('homerooms', 'selectedSession', 'students', 'viewableProfiles', 'roomNumbers'));
     }
 
     public function updateHolidayClosure(Request $request, SchoolHolidayClosure $closure): RedirectResponse
