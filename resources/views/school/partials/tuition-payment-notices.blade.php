@@ -12,6 +12,9 @@
                     <div>{{ __('Next payment due :date', ['date' => $notice['due']->format('d M Y')]) }}</div>
                 @else
                     <div>{{ __('Payment due :date', ['date' => $notice['due']->format('d M Y')]) }}</div>
+                    @if($showCountdown ?? false)
+                        <div>{{ trans_choice(':count day|:count days', 0) }}</div>
+                    @endif
                 @endif
             </article>
         @endforeach

@@ -34,6 +34,7 @@ class SchoolFinanceTest extends TestCase
         $preview = route('finance.student-payment', ['student' => $student->id]);
         $store = route('finance.student-payment.store', $student);
         $notices = route('school.tuition.announcements');
+        $schoolAnnouncements = route('school.days-off.announcements', ['dashboard' => 1, 'tuition_due' => 1]);
 
         $renew = function () use ($admin, $preview, $store) {
             $quote = $this->actingAs($admin)->get($preview)->assertOk()->viewData('quote');
@@ -45,10 +46,14 @@ class SchoolFinanceTest extends TestCase
 
         $renew();
         $this->actingAs($studentUser)->get($notices)->assertOk()->assertDontSee('School fee due');
+        $this->get($schoolAnnouncements)->assertOk()->assertDontSee('School fee due');
 
         $this->travelTo(\Illuminate\Support\Carbon::parse('2026-02-10 10:00:00'));
-        $this->get(route('dashboard', ['section' => 'announcements']))->assertOk()
-            ->assertSee(['School fee due today', 'Tuition Notice Student', '10 Feb 2026']);
+        $this->get(route('dashboard'))->assertOk()
+            ->assertSeeInOrder(['School Announcements', 'School fee due today', 'Tuition Notice Student', '10 Feb 2026', '0 days'])
+            ->assertDontSee('id="school-announcement-heading"', false);
+        $this->get($schoolAnnouncements)->assertOk()->assertSee(['School fee due today', '0 days'])
+            ->assertDontSee('id="school-announcement-heading"', false);
         $this->actingAs($parent)->get('/school/announcements')->assertOk()
             ->assertSee(['School fee due today', 'Tuition Notice Student']);
         $this->actingAs($otherParent)->get($notices.'?student='.$student->id)->assertOk()->assertDontSee('Tuition Notice Student');
@@ -56,8 +61,11 @@ class SchoolFinanceTest extends TestCase
         $this->actingAs($admin)->get($notices)->assertForbidden();
 
         $this->travelTo(\Illuminate\Support\Carbon::parse('2026-02-12 10:00:00'));
+        $this->actingAs($studentUser)->get(route('dashboard'))->assertOk()->assertSeeInOrder(['School Announcement', 'School fee overdue']);
         $this->actingAs($parent)->get($notices)->assertOk()->assertSee('School fee overdue');
         $renew();
+        $this->actingAs($studentUser)->get($schoolAnnouncements)->assertOk()
+            ->assertDontSee('School fee overdue')->assertDontSee('School fee paid');
         foreach ([$studentUser, $parent] as $user) {
             $this->actingAs($user)->get($notices)->assertOk()->assertHeader('Cache-Control', 'no-store, private')
                 ->assertSee(['School fee paid', 'Paid on 12 Feb 2026', 'Next payment due 10 Mar 2026'])

@@ -1,8 +1,13 @@
 @php
     $announcedDaysOff = \App\Models\SchoolDayOff::announced()
         ->with('creator:id,name,role,gender,profile_photo_path')->orderBy('starts_on')->orderBy('id')->get();
+    $insideStudentCard = ($showTuitionDue ?? false) && auth()->user()?->role === 'student';
+    $tuitionNotices = $insideStudentCard
+        ? app(\App\Services\TuitionPaymentNotices::class)->forUser(auth()->user(), includeRecentPayments: false)
+        : collect();
 @endphp
 @if($showEmpty || $announcedDaysOff->isNotEmpty())
+    @unless($insideStudentCard)
     <section class="school-announcement-panel" aria-labelledby="school-announcement-heading">
         <header class="school-announcement-header">
             <div class="school-announcement-calendar" aria-hidden="true">
@@ -11,7 +16,9 @@
             </div>
             <h2 id="school-announcement-heading">{{ __('School Announcement') }}</h2>
         </header>
-        @if($announcedDaysOff->isEmpty())
+    @endunless
+        @include('school.partials.tuition-payment-notices', ['showCountdown' => true])
+        @if(!$insideStudentCard && $announcedDaysOff->isEmpty())
             <p class="school-announcement-empty">{{ __('No school day-off announcements right now.') }}</p>
         @endif
         @foreach($announcedDaysOff as $closure)
@@ -42,5 +49,7 @@
                 </div>
             </article>
         @endforeach
-    </section>
+    @unless($insideStudentCard)
+        </section>
+    @endunless
 @endif

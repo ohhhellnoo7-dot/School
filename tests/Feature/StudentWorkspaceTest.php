@@ -143,14 +143,14 @@ class StudentWorkspaceTest extends TestCase
         Announcement::create(['created_by' => $teacher->id, 'title' => 'Private staff update', 'body' => 'Staff meeting.', 'audience' => 'teacher', 'published_at' => today()]);
 
         $this->actingAs($account)->get(route('dashboard'))->assertOk()
-            ->assertSee(['My cohort', 'My cohort assignment', 'Student update', '100%', 'Quick actions', 'Search assignments'])
+            ->assertSee(['My cohort', 'Upcoming assignments', 'Student update', '100%', 'Quick actions', 'Search assignments'])
             ->assertSee(['1 program', 'English', 'My cohort A · Morning', 'Building not assigned'])
             ->assertSee(['Cambodian calendar', 'momentkh-3.0.3.js', 'khmer-calendar.js'])
-            ->assertDontSee(['Private cohort', 'Private staff update', 'Search students', 'Classroom availability']);
+            ->assertDontSee(['student-assignments-title', 'My cohort assignment', 'Private cohort', 'Private staff update', 'Search students', 'Classroom availability']);
         foreach ([
             'classes' => ['My cohort lesson', 'Private cohort lesson'],
             'timetable' => ['My cohort lesson', 'Private cohort lesson'],
-            'coursework' => ['My result feedback', 'Private peer feedback'],
+            'coursework' => ['My cohort assignment', 'Private cohort assignment'],
             'attendance' => ['Present', 'Excused'],
             'fees' => ['My tuition', 'Private peer tuition'],
             'announcements' => ['Student update', 'Private staff update'],

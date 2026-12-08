@@ -18,6 +18,8 @@
         </div>
     </header>
 
+    @include('school.partials.tuition-announcements')
+
     <section class="pa-summary" aria-label="{{ __('Announcement summary') }}">
         @foreach(['total' => ['Total Announcements', 'megaphone'], 'month' => ['This Month', 'calendar3'], 'important' => ['Important', 'bell'], 'unread' => ['Unread', 'star-fill']] as $key => [$label, $icon])
             <div class="pa-stat pa-stat-{{ $key }}">

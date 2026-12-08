@@ -292,7 +292,6 @@
     .sd-profile { font-size: 1rem; }
     .sd-metric small { font-size: 1rem; }
 }
-.sd-due { margin-inline-start: auto; flex: none; padding: .25rem .6rem; border-radius: 2rem; background: color-mix(in srgb, var(--accent) 24%, var(--surface)); font-size: .78rem; font-weight: 700; }
 
 .sd-announcement { display: grid; grid-template-columns: clamp(3rem, 7vw, 7.5rem) minmax(0, 1fr) auto; align-items: start; gap: 1rem; border-top: 1px solid var(--sd-border); padding-top: .7rem; }
 .sd-announcement-art { aspect-ratio: 1.45; border-radius: .8rem; background: var(--sd-campus) 76% center / auto 125% no-repeat, var(--surface-tint); }
@@ -300,6 +299,7 @@
 .sd-announcement p, .sd-announcement time { margin: 0; color: var(--text-secondary); font-size: .85rem; }
 .sd-announcement:has(.sd-announcement-avatar) { grid-template-columns: 3rem minmax(0, 1fr) auto; }
 .sd-announcement .sd-announcement-author { font-weight: 650; margin-bottom: .2rem; }
+.sd-announcement-notices:has(article) { margin-top: .85rem; }
 .sd-actions { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .sd-actions a { display: grid; justify-items: center; align-content: center; min-height: 5.5rem; padding: .5rem; gap: .25rem; border: 1px solid var(--sd-border); border-radius: 1.45rem; font-size: .88rem; line-height: 1.1; font-weight: 750; text-align: center; overflow-wrap: anywhere; }
 .sd-actions i { font-size: 1.9rem; color: color-mix(in srgb, var(--sd-tile) 72%, var(--text-primary)); }
@@ -308,7 +308,6 @@
     .sd-profile { padding-inline: 1rem; }
     .sd-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .sd-study { grid-template-columns: minmax(0, 1fr); }
-    .sd-due { margin-inline-start: auto; }
 }
 
 @media (max-width: 991.98px) {

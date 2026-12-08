@@ -10,7 +10,7 @@ class TuitionPaymentNotices
 {
     public function __construct(private TuitionPaymentCoverage $coverage) {}
 
-    public function forUser(User $user): Collection
+    public function forUser(User $user, bool $includeRecentPayments = true): Collection
     {
         $students = match ($user->role) {
             'student' => $user->student(),
@@ -31,9 +31,9 @@ class TuitionPaymentNotices
         }
 
         $current = $this->coverage->forChildren($children, $today);
-        $recentPayments = FeePayment::whereHas('fee', fn ($query) => $query->whereIn('student_id', $children->modelKeys()))
+        $recentPayments = $includeRecentPayments ? FeePayment::whereHas('fee', fn ($query) => $query->whereIn('student_id', $children->modelKeys()))
             ->where('created_at', '>', $now->subHours(24))->where('created_at', '<=', $now)
-            ->latest('created_at')->latest('id')->get()->unique('fee_id')->keyBy('fee_id');
+            ->latest('created_at')->latest('id')->get()->unique('fee_id')->keyBy('fee_id') : collect();
         $recentFeeIds = $current->flatMap(fn ($programs) => $programs->filter()->flatMap(fn ($window) => $window['feeIds']))
             ->unique()->intersect($recentPayments->keys())->all();
 

@@ -70,7 +70,10 @@ class AttendanceSessionSettingController extends Controller
 
     public function dayOffAnnouncements(Request $request)
     {
-        return response()->view('school.partials.school-day-off-announcements', ['showEmpty' => $request->boolean('dashboard')])
+        return response()->view('school.partials.school-day-off-announcements', [
+            'showEmpty' => $request->boolean('dashboard'),
+            'showTuitionDue' => $request->boolean('dashboard') && $request->boolean('tuition_due'),
+        ])
             ->header('Cache-Control', 'private, no-store');
     }
 

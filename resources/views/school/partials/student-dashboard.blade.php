@@ -164,7 +164,7 @@
     <div class="sd-footer">
         <section class="sd-card" aria-labelledby="student-announcements-title">
             <header class="sd-heading">
-                <h2 id="student-announcements-title"><i class="bi bi-megaphone" aria-hidden="true"></i>{{ __('Announcements') }}</h2>
+                <h2 id="student-announcements-title"><i class="bi bi-megaphone" aria-hidden="true"></i>{{ __('School Announcements') }}</h2>
                 <a class="sd-view" href="{{ route('dashboard', ['section' => 'announcements']) }}">{{ __('View all') }} <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
             </header>
             @if($announcement)
@@ -183,8 +183,11 @@
                     <time>{{ $announcement->school_class_id ? $announcement->created_at?->translatedFormat('M j, Y · H:i') : $announcement->published_at->translatedFormat('M j, Y') }}</time>
                 </article>
             @else
-                <p class="sd-empty">{{ __('No announcements yet.') }}</p>
+                <p class="sd-empty">{{ __('No school news yet.') }}</p>
             @endif
+            <div class="sd-announcement-notices d-print-none" data-school-day-off-announcements="{{ route('school.days-off.announcements', ['dashboard' => 1, 'tuition_due' => 1]) }}" aria-live="polite">
+                @include('school.partials.school-day-off-announcements', ['showEmpty' => true, 'showTuitionDue' => true])
+            </div>
         </section>
         <section class="sd-card" aria-labelledby="student-actions-title">
             <header class="sd-heading"><h2 id="student-actions-title"><i class="bi bi-lightning-fill" aria-hidden="true"></i>{{ __('Quick actions') }}</h2></header>
@@ -200,22 +203,4 @@
             </div>
         </section>
     </div>
-    <section class="sd-card" aria-labelledby="student-assignments-title">
-        <header class="sd-heading">
-            <h2 id="student-assignments-title"><i class="bi bi-file-earmark-text" aria-hidden="true"></i>{{ __('Upcoming assignments') }}</h2>
-            <a class="sd-view" href="{{ route('dashboard', ['section' => 'coursework']) }}">{{ __('View all') }} <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
-        </header>
-        <ul class="sd-rows">
-            @forelse($assignments as $assignment)
-                @php($days = (int) today()->diffInDays($assignment->due_date))
-                <li>
-                    <i class="bi bi-journal-text sd-icon" aria-hidden="true"></i>
-                    <span><strong>{{ $assignment->title }}</strong><small>{{ $assignment->due_date->translatedFormat('M j, Y') }}</small></span>
-                    <span class="sd-due">{{ $days === 0 ? __('Due today') : trans_choice('{1} :count day left|[2,*] :count days left', $days) }}</span>
-                </li>
-            @empty
-                <li class="sd-empty">{{ __('No assignments to show.') }}</li>
-            @endforelse
-        </ul>
-    </section>
 </div>
