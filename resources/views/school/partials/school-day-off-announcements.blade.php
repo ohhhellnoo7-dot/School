@@ -3,7 +3,7 @@
         ->with('creator:id,name,role,gender,profile_photo_path')->orderBy('starts_on')->orderBy('id')->get();
     $insideStudentCard = ($showTuitionDue ?? false) && auth()->user()?->role === 'student';
     $tuitionNotices = $insideStudentCard
-        ? app(\App\Services\TuitionPaymentNotices::class)->forUser(auth()->user(), includeRecentPayments: false)
+        ? app(\App\Services\TuitionPaymentNotices::class)->forUser(auth()->user())
         : collect();
 @endphp
 @if($showEmpty || $announcedDaysOff->isNotEmpty())

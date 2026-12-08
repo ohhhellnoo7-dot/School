@@ -167,6 +167,8 @@ a.attendance-status-tile:hover, a.attendance-status-tile:focus-visible { outline
                 <i class="bi bi-search" aria-hidden="true"></i>
                 <input type="search" name="search" maxlength="100" aria-label="{{ __('Search announcements') }}" placeholder="{{ __('Search announcements...') }}" value="{{ request('search') }}">
             </form>
+        @else
+            @include('school.partials.portal-search')
         @endif<span class="breadcrumb-label">{{ __('Workspace') }} <i class="bi bi-chevron-right"></i> <strong>@yield('title', 'Overview')</strong></span></div>
         <div class="d-flex align-items-center gap-3"><button type="button" id="hover-menus-toggle" class="btn btn-outline-secondary" aria-pressed="true" title="Turn automatic menu opening on or off"><i class="bi bi-mouse me-1" aria-hidden="true"></i><span>Hover menus: On</span></button>@include('school.partials.language-picker')@include('school.partials.theme-picker')
 @if(isset($studentSessions))
@@ -236,9 +238,7 @@ a.attendance-status-tile:hover, a.attendance-status-tile:focus-visible { outline
 <script src="{{ asset('js/expense-live.js') }}?v={{ filemtime(public_path('js/expense-live.js')) }}" defer></script>
 @endif
 <script src="{{ asset('js/directory-search.js') }}?v={{ filemtime(public_path('js/directory-search.js')) }}" defer></script>
-@if(auth()->user()->role !== 'student')
-    <script src="{{ asset('js/portal-search.js') }}?v={{ filemtime(public_path('js/portal-search.js')) }}" defer></script>
-@endif
+<script src="{{ asset('js/portal-search.js') }}?v={{ filemtime(public_path('js/portal-search.js')) }}" defer></script>
 <template id="portal-page-scripts-start"></template>
 @stack('scripts')
 <template id="portal-page-scripts-end"></template>

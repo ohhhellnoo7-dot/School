@@ -159,7 +159,8 @@ class StudentWorkspaceTest extends TestCase
             $this->get(route('dashboard', ['section' => $section, 'day' => 'Monday']))->assertOk()
                 ->assertSee($visible)->assertDontSee($private);
         }
-        $this->get(route('dashboard', ['section' => 'attendance']))->assertSee('Late');
+        $this->get(route('dashboard', ['section' => 'attendance']))->assertSee('Late')
+            ->assertSee(['aria-label="Search pages"', 'data-portal-search-full-navigation', '/js/portal-search.js'], false);
         $this->get(route('dashboard', ['section' => 'classes', 'class_session' => 'Morning']))->assertOk()
             ->assertSee(['Enrolled Classes', '1 Subject', 'My cohort lesson', 'Classmates'])
             ->assertDontSee($peer->name);

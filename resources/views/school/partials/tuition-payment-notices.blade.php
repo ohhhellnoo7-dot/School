@@ -8,6 +8,7 @@
                 </h2>
                 <div>{{ $notice['child']->name }} &middot; {{ __($notice['program']) }}</div>
                 @if($notice['payment'])
+                    <div>{{ __('Thank you for paying your school fee!') }}</div>
                     <div>{{ __('Paid on :date', ['date' => $notice['payment']->paid_on->format('d M Y')]) }}</div>
                     <div>{{ __('Next payment due :date', ['date' => $notice['due']->format('d M Y')]) }}</div>
                 @else

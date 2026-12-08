@@ -64,8 +64,11 @@ class SchoolFinanceTest extends TestCase
         $this->actingAs($studentUser)->get(route('dashboard'))->assertOk()->assertSeeInOrder(['School Announcement', 'School fee overdue']);
         $this->actingAs($parent)->get($notices)->assertOk()->assertSee('School fee overdue');
         $renew();
-        $this->actingAs($studentUser)->get($schoolAnnouncements)->assertOk()
-            ->assertDontSee('School fee overdue')->assertDontSee('School fee paid');
+        $this->actingAs($studentUser)->get(route('dashboard'))->assertOk()
+            ->assertSeeInOrder(['School Announcements', 'School fee paid', 'Thank you for paying your school fee!'])
+            ->assertDontSee('School fee overdue');
+        $this->get($schoolAnnouncements)->assertOk()
+            ->assertSee('Thank you for paying your school fee!')->assertDontSee('School fee overdue');
         foreach ([$studentUser, $parent] as $user) {
             $this->actingAs($user)->get($notices)->assertOk()->assertHeader('Cache-Control', 'no-store, private')
                 ->assertSee(['School fee paid', 'Paid on 12 Feb 2026', 'Next payment due 10 Mar 2026'])
@@ -73,8 +76,10 @@ class SchoolFinanceTest extends TestCase
         }
         $this->travel(23)->hours();
         $this->get($notices)->assertOk()->assertSee('School fee paid');
+        $this->actingAs($studentUser)->get($schoolAnnouncements)->assertOk()->assertSee('Thank you for paying your school fee!');
         $this->travel(1)->hour();
         $this->get($notices)->assertOk()->assertDontSee('School fee paid');
+        $this->get($schoolAnnouncements)->assertOk()->assertDontSee('Thank you for paying your school fee!');
     }
 
     public function test_invoice_search_matches_parent_or_student_name_prefixes(): void

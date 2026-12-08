@@ -123,6 +123,11 @@
     }
 
     async function navigate(destination, request) {
+        if (form.hasAttribute('data-portal-search-full-navigation')) {
+            window.location.assign(destination.url);
+            return;
+        }
+
         try {
             let page = pages.get(destination.url);
             if (!page) {

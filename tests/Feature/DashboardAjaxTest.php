@@ -482,7 +482,7 @@ class DashboardAjaxTest extends TestCase
             ->assertJsonPath('summary.classCount', 2);
     }
 
-    public function test_student_home_prioritizes_scoped_upcoming_schoolwork(): void
+    public function test_student_home_shows_the_assignment_summary_and_coursework_shows_scoped_tasks(): void
     {
         $this->seed(SchoolSeeder::class);
         $student = User::where('email', 'student@school.test')->firstOrFail();
@@ -492,12 +492,15 @@ class DashboardAjaxTest extends TestCase
             Assignment::create(['subject_id' => $subjectId, 'title' => $title, 'description' => 'Read the chapter.', 'due_date' => $due]);
         }
         $this->actingAs($student)->get('/dashboard')->assertOk()
-            ->assertSee('My timetable')->assertSee('My upcoming task')->assertSee('Due today')
-            ->assertDontSee('My old task')->assertDontSee('Another class private task')
+            ->assertSee(['My timetable', 'Upcoming assignments'])
+            ->assertDontSee(['My upcoming task', 'My old task', 'Another class private task'])
             ->assertDontSee('Recent registrations')->assertDontSee('id="enrollmentChart"', false);
         $html = $this->getJson('/dashboard/data')->assertOk()->json('html');
-        $this->assertStringContainsString('My upcoming task', $html);
+        $this->assertStringContainsString('Upcoming assignments', $html);
+        $this->assertStringNotContainsString('My upcoming task', $html);
         $this->assertStringNotContainsString('Another class private task', $html);
+        $this->get('/dashboard?section=coursework&assignment_filter=upcoming')->assertOk()
+            ->assertSee('My upcoming task')->assertDontSee(['My old task', 'Another class private task']);
     }
 
     public function test_ajax_totals_and_charts_follow_current_database_changes(): void
