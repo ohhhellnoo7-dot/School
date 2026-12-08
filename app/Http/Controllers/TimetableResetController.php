@@ -73,7 +73,15 @@ class TimetableResetController extends Controller
             return $count;
         });
 
-        return back()->with('success', __('New schedules published. Lessons assigned to a different teacher: :count.', ['count' => $count]));
+        $next = isset($data['focus_class'])
+            ? redirect()->route('timetables.index', array_filter([
+                'view' => 'students',
+                'class' => $data['focus_class'],
+                'academic_year' => $data['focus_year'] ?? null,
+            ]))
+            : back();
+
+        return $next->with('success', __('New schedules published. Lessons assigned to a different teacher: :count.', ['count' => $count]));
     }
 
     public function restore(Request $request, TeacherManagementService $timetables, TimetableTeachingAssignments $assignments)

@@ -122,7 +122,8 @@ class TimetableRebuildTest extends TestCase
         $this->actingAs($fixture['admin'])->post(route('timetables.reset'), ['password' => '2829'])->assertSessionHasNoErrors();
         $batch = DB::table('timetable_reset_settings')->value('batch');
         $this->post(route('timetables.renew'), ['batch' => $batch, 'focus_class' => $fixture['class']->id])
-            ->assertRedirect()->assertSessionHasNoErrors();
+            ->assertRedirect(route('timetables.index', ['view' => 'students', 'class' => $fixture['class']->id]))
+            ->assertSessionHasNoErrors();
         $this->assertSame($history->id, Schedule::where('day', 'Monday')->where('starts_at', '07:00')->sole()->subject_id);
         $this->assertSame($original->subject_id, Schedule::where('day', 'Monday')->where('starts_at', '08:00')->sole()->subject_id);
         $this->get(route('timetables.index', ['view' => 'students', 'class' => $fixture['class']->id]))
