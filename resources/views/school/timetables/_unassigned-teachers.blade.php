@@ -1,21 +1,48 @@
 <div class="modal fade" id="unassigned-teachers" tabindex="-1" aria-labelledby="unassigned-teachers-title" aria-hidden="true">
-    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content">
             <div class="modal-header">
                 <h2 class="modal-title fs-5" id="unassigned-teachers-title">{{ __('Unassigned teachers') }}</h2>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{ __('Close') }}"></button>
             </div>
             <div class="modal-body">
-                <p class="text-secondary">{{ __($teacherProgram ?: 'All programs') }} · {{ __($teacherSession ?: 'All sessions') }} · {{ $academicYear }}</p>
+                <p class="text-secondary">{{ $academicYear }}</p>
                 @if($unassignedTeachers->isEmpty())
-                    <p class="mb-0">{{ __('No teachers without lessons or classroom bookings match these filters.') }}</p>
+                    <p class="mb-0">{{ __('All active teachers have a lesson or classroom booking.') }}</p>
                 @else
+                    <div class="row g-2 mb-3">
+                        <label class="col-md">
+                            {{ __('Search teacher') }}
+                            <input type="search" class="form-control" data-unassigned-search>
+                        </label>
+                        <label class="col-md">
+                            {{ __('Program') }}
+                            <select class="form-select" data-unassigned-program>
+                                <option value="">{{ __('All programs') }}</option>
+                                @foreach(collect($programs)->merge($unassignedTeachers->flatMap(fn ($teacher) => $teacher->teachingPrograms()))->unique()->sort() as $program)
+                                    <option value="{{ $program }}">{{ __($program) }}</option>
+                                @endforeach
+                            </select>
+                        </label>
+                        <label class="col-md">
+                            {{ __('Session') }}
+                            <select class="form-select" data-unassigned-session>
+                                <option value="">{{ __('All sessions') }}</option>
+                                @foreach(['Morning', 'Afternoon', 'Evening'] as $session)
+                                    <option value="{{ $session }}">{{ __($session) }}</option>
+                                @endforeach
+                                <option value="unset">{{ __('Not set') }}</option>
+                            </select>
+                        </label>
+                    </div>
+                    <p class="mb-0" data-unassigned-empty role="status" hidden>{{ __('No teachers match your filters.') }}</p>
                     <div class="table-responsive">
                         <table class="table align-middle mb-0">
                             <thead><tr><th scope="col">{{ __('Teacher') }}</th><th scope="col">{{ __('Program') }}</th><th scope="col">{{ __('Configured sessions') }}</th></tr></thead>
                             <tbody>
                                 @foreach($unassignedTeachers as $teacher)
-                                    <tr>
+                                    <tr data-unassigned-teacher data-programs="{{ json_encode($teacher->teachingPrograms()) }}"
+                                        data-sessions="{{ json_encode($teacher->teacher_session_programs ?? []) }}">
                                         <td><a href="{{ route('teacher-management.show', $teacher) }}">{{ $teacher->name }}</a></td>
                                         <td>{{ collect($teacher->teachingPrograms())->map(fn ($program) => __($program))->join(', ') ?: __('Not set') }}</td>
                                         <td>

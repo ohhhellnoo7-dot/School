@@ -215,6 +215,34 @@
         loadSchedule(url, field);
     }
 
+    function filterUnassignedTeachers(event) {
+        if (!event.target.matches('[data-unassigned-search], [data-unassigned-program], [data-unassigned-session]')) return;
+
+        const modal = event.target.closest('#unassigned-teachers');
+        const search = modal.querySelector('[data-unassigned-search]').value.trim().toLocaleLowerCase();
+        const program = modal.querySelector('[data-unassigned-program]').value;
+        const session = modal.querySelector('[data-unassigned-session]').value;
+        let hasMatch = false;
+
+        for (const row of modal.querySelectorAll('[data-unassigned-teacher]')) {
+            const programs = JSON.parse(row.dataset.programs);
+            const sessions = Object.entries(JSON.parse(row.dataset.sessions));
+            const matchesSession = session === 'unset' ? sessions.length === 0 : sessions.some(([slot, assignment]) => {
+                const name = slot.startsWith('evening_') ? 'Evening' : slot;
+                return name === session && (!program || assignment.program === program);
+            });
+            row.hidden = !row.cells[0].textContent.toLocaleLowerCase().includes(search)
+                || (program !== '' && !programs.includes(program))
+                || (session !== '' && !matchesSession);
+            hasMatch ||= !row.hidden;
+        }
+
+        modal.querySelector('[data-unassigned-empty]').hidden = hasMatch;
+    }
+
+    schedule.addEventListener('input', filterUnassignedTeachers);
+    schedule.addEventListener('change', filterUnassignedTeachers);
+
     schedule.addEventListener('change', event => {
         const field = event.target;
         if (field.form?.matches('.timetable-filters, [data-parent-cohort]')) applyFilters(field.form, field);

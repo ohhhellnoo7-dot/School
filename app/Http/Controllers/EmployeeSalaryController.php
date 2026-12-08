@@ -146,16 +146,22 @@ class EmployeeSalaryController extends Controller
             }, 'teacher-payroll-'.$month->format('Y-m').'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
         }
 
-        $teacherCount = $request->filled('search') ? $teacherPopulation->count() : $teachers->total();
-        $recorded = EmployeeSalaryPayment::whereIn('teacher_id', (clone $teacherPopulation)->select('id'))
-            ->whereDate('salary_month', $month)
-            ->selectRaw('COUNT(*) AS paid_count, COALESCE(SUM(total_cents), 0) AS paid_cents')
-            ->first();
-        $earlyOnly = $earlyPayments->except(EmployeeSalaryPayment::whereIn('teacher_id', $earlyPayments->keys())
-            ->whereDate('salary_month', $month)->pluck('teacher_id')->all());
-        $recorded->paid_count += $earlyOnly->count();
-        $recorded->paid_cents += $earlyPayments->sum();
-        return view('school.salaries.index', compact('month', 'teachers', 'rows', 'asOf', 'teacherCount', 'recorded', 'payday') + [
+        $statusTeachers = (clone $teacherPopulation)->orderBy('name')->orderBy('id')->get();
+        $teacherCount = $statusTeachers->count();
+        $payments = EmployeeSalaryPayment::whereIn('teacher_id', $statusTeachers->modelKeys())
+            ->whereDate('salary_month', $month)->get(['teacher_id', 'total_cents'])->keyBy('teacher_id');
+        [$paidTeachers, $unrecordedTeachers] = $statusTeachers->partition(
+            fn (User $teacher) => $payments->has($teacher->id) || $earlyPayments->has($teacher->id),
+        );
+        $recorded = (object) [
+            'paid_count' => $paidTeachers->count(),
+            'paid_cents' => $payments->sum('total_cents') + $earlyPayments->sum(),
+        ];
+        $statusProfiles = EmployeeSalaryProfile::whereIn('teacher_id', $statusTeachers->modelKeys())
+            ->get(['teacher_id', 'day_sessions', 'single_day_session', 'evening_sessions'])->keyBy('teacher_id');
+
+        return view('school.salaries.index', compact('month', 'teachers', 'rows', 'asOf', 'teacherCount', 'recorded',
+            'payday', 'paidTeachers', 'unrecordedTeachers', 'statusProfiles') + [
             'weekendOptions' => $this->weekendCalculatorOptions($calculator),
             'weekdayOptions' => $this->weekdayCalculatorOptions($calculator, $month, (clone $teacherPopulation)->orderBy('name')->pluck('name', 'id')),
             'salaryRates' => collect([5, 10, 20, 40, 50])->mapWithKeys(

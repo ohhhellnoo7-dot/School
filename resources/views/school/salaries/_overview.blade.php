@@ -37,9 +37,15 @@
                 <span>Teachers</span>
             </div>
         </div>
-        <dl class="payroll-status-key">
-            <div><dt><span class="payroll-status-dot is-paid"></span>Paid</dt><dd><strong>{{ $paid }}</strong> ({{ $paidPercent }}%)</dd></div>
-            <div><dt><span class="payroll-status-dot is-unrecorded"></span>Not recorded</dt><dd><strong>{{ $teacherCount - $paid }}</strong> ({{ $teacherCount ? 100 - $paidPercent : 0 }}%)</dd></div>
-        </dl>
+        <div class="payroll-status-key">
+            @foreach(['paid' => [__('Paid'), $paidTeachers, $paidPercent], 'unrecorded' => [__('Not recorded'), $unrecordedTeachers, $teacherCount ? 100 - $paidPercent : 0]] as $status => [$label, $statusTeachers, $percent])
+                <button type="button" class="btn btn-outline-secondary w-100 d-flex justify-content-between align-items-center gap-2 my-2"
+                    data-bs-toggle="modal" data-bs-target="#payroll-status-{{ $status }}">
+                    <span class="d-flex align-items-center gap-2"><span class="payroll-status-dot is-{{ $status }}" aria-hidden="true"></span>{{ $label }}</span>
+                    <span><strong>{{ $statusTeachers->count() }}</strong> ({{ $percent }}%)</span>
+                </button>
+                @include('school.salaries._status-teachers')
+            @endforeach
+        </div>
     </section>
 </div>
