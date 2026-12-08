@@ -54,6 +54,11 @@ class Schedule extends Model
         return $this->belongsTo(Subject::class);
     }
 
+    public function scopeForProgram($query, string $program)
+    {
+        return $query->whereHas('schoolClass', fn ($classes) => $classes->where('program', $program));
+    }
+
     public function scopeForAcademicYear($query, string $year)
     {
         return $query->where(fn ($lessons) => $lessons->where('academic_year', $year)->orWhereNull('academic_year'));

@@ -12,16 +12,16 @@ class TimetableTeachingAssignments
 
     private const HOMEROOM_FIELDS = ['homeroom_teacher_id', 'second_homeroom_teacher_id', 'homeroom_sessions', 'homeroom_starts_on'];
 
-    public function clear(): array
+    public function clear(?string $program = null): array
     {
-        $snapshot = [];
+        $snapshot = ['program' => $program];
         foreach (self::TABLES as $table) {
-            $assigned = DB::table($table)->whereNotNull('teacher_id');
+            $assigned = $this->assignments($table, $program)->whereNotNull('teacher_id');
             $snapshot[$table] = $assigned->pluck('teacher_id', 'id')->all();
             $assigned->update(['teacher_id' => null]);
         }
 
-        $groups = DB::table('class_groups')->where(fn ($query) => $query->whereNotNull('homeroom_teacher_id')
+        $groups = $this->assignments('class_groups', $program)->where(fn ($query) => $query->whereNotNull('homeroom_teacher_id')
             ->orWhereNotNull('second_homeroom_teacher_id'));
         $snapshot['homerooms'] = $groups->get(['id', ...self::HOMEROOM_FIELDS])->keyBy('id')
             ->map(fn ($row) => array_diff_key((array) $row, ['id' => true]))->all();
@@ -33,7 +33,7 @@ class TimetableTeachingAssignments
     public function restore(array $snapshot): void
     {
         foreach (self::TABLES as $table) {
-            DB::table($table)->whereNotNull('teacher_id')->update(['teacher_id' => null]);
+            $this->assignments($table, $snapshot['program'] ?? null)->whereNotNull('teacher_id')->update(['teacher_id' => null]);
             $this->write($table, $snapshot[$table] ?? []);
         }
         $this->restoreHomerooms($snapshot);
@@ -102,6 +102,20 @@ class TimetableTeachingAssignments
             return $teachers->count() === 1 ? [$booking->id => $teachers->first()] : [];
         });
         $this->write('classroom_bookings', $bookingTeachers->all());
+    }
+
+    private function assignments(string $table, ?string $program)
+    {
+        $query = DB::table($table);
+        if ($program === null) {
+            return $query;
+        }
+
+        return match ($table) {
+            'subjects' => $query->whereIn('school_class_id', DB::table('school_classes')->where('program', $program)->select('id')),
+            'classroom_bookings' => $query->whereIn('class_group_id', DB::table('class_groups')->where('program', $program)->select('id')),
+            default => $query->where('program', $program),
+        };
     }
 
     private function write(string $table, array $assignments): void

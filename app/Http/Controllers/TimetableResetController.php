@@ -30,17 +30,17 @@ class TimetableResetController extends Controller
             }
 
             $batch = Str::uuid()->toString();
-            $count = Schedule::query()->update(['cancelled_at' => $now, 'reset_batch' => $batch]);
+            $count = Schedule::forProgram('Khmer')->update(['cancelled_at' => $now, 'reset_batch' => $batch]);
             if (! $count) {
-                throw ValidationException::withMessages(['reset' => __('There are no schedules to reset.')]);
+                throw ValidationException::withMessages(['reset' => __('There are no Khmer schedules to reset.')]);
             }
             $settings->update([
                 'batch' => $batch, 'restore_until' => $now->copy()->addMinutes(30),
-                'teaching_assignments' => json_encode($assignments->clear(), JSON_THROW_ON_ERROR),
+                'teaching_assignments' => json_encode($assignments->clear('Khmer'), JSON_THROW_ON_ERROR),
             ]);
         });
 
-        return back()->with('success', __('All schedules were reset. You can renew or restore the saved timetable.'));
+        return back()->with('success', __('Khmer schedules were reset. You can renew or restore the saved Khmer timetable.'));
     }
 
     public function renew(Request $request, TeacherManagementService $timetables, TimetableRenewalService $renewal, TimetableTeachingAssignments $assignments, TimetableClassSwap $swap)
@@ -58,13 +58,19 @@ class TimetableResetController extends Controller
             if ($state->batch !== $data['batch']) {
                 throw ValidationException::withMessages(['renew' => __('This schedule reset can no longer be renewed.')]);
             }
-            if (Schedule::exists() || Schedule::withoutGlobalScope('active')->where('renewal_batch', $state->batch)->exists()) {
+            $snapshot = $state->teaching_assignments === null
+                ? null
+                : json_decode($state->teaching_assignments, true, flags: JSON_THROW_ON_ERROR);
+            $program = $snapshot['program'] ?? null;
+            if (Schedule::when($program, fn ($lessons) => $lessons->forProgram($program))->exists() || Schedule::withoutGlobalScope('active')->where('renewal_batch', $state->batch)->exists()) {
                 throw ValidationException::withMessages(['renew' => __('Schedules have already been added since this reset.')]);
             }
 
-            $snapshot = $state->teaching_assignments === null
-                ? $assignments->clear()
-                : json_decode($state->teaching_assignments, true, flags: JSON_THROW_ON_ERROR);
+            $snapshot ??= $assignments->clear();
+            if ($program && isset($data['focus_class']) && ! SchoolClass::withoutGlobalScope('unmerged')
+                ->whereKey($data['focus_class'])->where('program', $program)->exists()) {
+                unset($data['focus_class']);
+            }
             $class = isset($data['focus_class'])
                 ? SchoolClass::withoutGlobalScope('unmerged')->findOrFail($data['focus_class'])->timetableOwnerId()
                 : null;
@@ -106,7 +112,11 @@ class TimetableResetController extends Controller
             if ($state->batch !== $data['batch']) {
                 throw ValidationException::withMessages(['restore' => __('This schedule reset can no longer be restored.')]);
             }
-            if (Schedule::where(fn ($query) => $query->whereNull('renewal_batch')
+            $snapshot = $state->teaching_assignments === null
+                ? null
+                : json_decode($state->teaching_assignments, true, flags: JSON_THROW_ON_ERROR);
+            $program = $snapshot['program'] ?? null;
+            if (Schedule::when($program, fn ($lessons) => $lessons->forProgram($program))->where(fn ($query) => $query->whereNull('renewal_batch')
                 ->orWhere('renewal_batch', '!=', $state->batch))->exists()) {
                 throw ValidationException::withMessages(['restore' => __('New lessons have been scheduled. Resolve those lessons before restoring the previous schedule.')]);
             }
@@ -114,8 +124,8 @@ class TimetableResetController extends Controller
             Schedule::where('renewal_batch', $state->batch)->update(['cancelled_at' => now()]);
             Schedule::withoutGlobalScope('active')->where('reset_batch', $state->batch)
                 ->update(['cancelled_at' => null, 'reset_batch' => null]);
-            if ($state->teaching_assignments !== null) {
-                $assignments->restore(json_decode($state->teaching_assignments, true, flags: JSON_THROW_ON_ERROR));
+            if ($snapshot !== null) {
+                $assignments->restore($snapshot);
             }
             $settings->update(['batch' => null, 'restore_until' => null, 'teaching_assignments' => null]);
         });

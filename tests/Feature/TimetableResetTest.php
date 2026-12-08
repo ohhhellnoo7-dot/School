@@ -27,6 +27,8 @@ class TimetableResetTest extends TestCase
         $this->post(route('timetables.reset'), ['password' => '2829'])->assertSessionHasNoErrors();
         $this->assertSame(0, Schedule::count());
         $this->assertNull($subject->fresh()->teacher_id);
+        $this->assertSame(0, app(\App\Services\EmployeeSalaryCalculator::class)
+            ->assignedMinutes([$subject->teacher_id])->get($subject->teacher_id, 0));
 
         $batch = DB::table('timetable_reset_settings')->value('batch');
         $this->get($page)->assertOk()->assertSee('Restore schedules')->assertSee($batch);
@@ -137,9 +139,43 @@ class TimetableResetTest extends TestCase
         $this->assertSame($teachers['A'], $groups['A']->fresh()->homeroom_teacher_id);
     }
 
+    public function test_khmer_reset_keeps_english_teaching_hours_for_a_shared_teacher(): void
+    {
+        [$subject, $khmerLesson] = $this->lessons();
+        $teacher = $subject->teacher_id;
+        $class = SchoolClass::create(['name' => 'Grade 7 English', 'section' => 'A', 'program' => 'English', 'teacher_id' => $teacher]);
+        $english = Subject::create([
+            'name' => 'English', 'code' => 'RESET-ENGLISH', 'school_class_id' => $class->id, 'teacher_id' => $teacher,
+        ]);
+        $englishLesson = DB::table('schedules')->insertGetId([
+            'school_class_id' => $class->id, 'subject_id' => $english->id, 'teacher_id' => $teacher,
+            'day' => 'Wednesday', 'starts_at' => '09:00', 'ends_at' => '10:00', 'room' => 'English',
+        ]);
+
+        $calculator = app(\App\Services\EmployeeSalaryCalculator::class);
+        $this->assertSame(120, $calculator->assignedMinutes([$teacher])->get($teacher));
+        $this->actingAs(User::factory()->create(['role' => 'administrator']))
+            ->from(route('timetables.index'))
+            ->post(route('timetables.reset'), ['password' => '2829'])->assertSessionHasNoErrors();
+        $this->assertFalse(Schedule::whereKey($khmerLesson)->exists());
+        $this->assertSame($englishLesson, Schedule::sole()->id);
+        $this->assertSame($teacher, $english->fresh()->teacher_id);
+        $this->assertSame($teacher, $class->fresh()->teacher_id);
+        $this->assertSame(60, $calculator->assignedMinutes([$teacher])->get($teacher));
+        $this->get(route('timetables.index'))->assertOk()->assertSee('Renew schedules');
+
+        $batch = DB::table('timetable_reset_settings')->value('batch');
+        $this->post(route('timetables.renew'), compact('batch'))->assertSessionHasNoErrors();
+        $this->assertSame(120, $calculator->assignedMinutes([$teacher])->get($teacher));
+        $this->post(route('timetables.restore'), compact('batch'))->assertSessionHasNoErrors();
+        $this->assertTrue(Schedule::whereKey($khmerLesson)->exists());
+        $this->assertTrue(Schedule::whereKey($englishLesson)->exists());
+        $this->assertSame($teacher, $english->fresh()->teacher_id);
+    }
+
     private function lessons(): array
     {
-        $class = SchoolClass::create(['name' => 'Grade 7', 'section' => 'A']);
+        $class = SchoolClass::create(['name' => 'Grade 7', 'section' => 'A', 'program' => 'Khmer']);
         $teacher = User::factory()->create(['role' => 'teacher']);
         $subject = Subject::create(['name' => 'History', 'code' => 'RESET-HISTORY', 'school_class_id' => $class->id, 'teacher_id' => $teacher->id]);
         $lesson = [
