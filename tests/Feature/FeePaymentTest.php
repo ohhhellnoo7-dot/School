@@ -21,6 +21,30 @@ class FeePaymentTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_new_message_in_the_balance_chat_reposts_the_card_once(): void
+    {
+        config(['services.telegram_payments' => [
+            'token' => 'test-token', 'chat_id' => '12345', 'balance_gif_id' => 'test-gif',
+        ]]);
+        Http::fake([
+            'api.telegram.org/*/getUpdates*' => Http::sequence()
+                ->push(['ok' => true, 'result' => [
+                    ['update_id' => 10, 'message' => ['chat' => ['id' => 12345]]],
+                ]])
+                ->push(['ok' => true, 'result' => [
+                    ['update_id' => 11, 'message' => ['chat' => ['id' => 54321]]],
+                ]]),
+            'api.telegram.org/*/sendAnimation' => Http::response(['ok' => true, 'result' => ['message_id' => 101]]),
+        ]);
+
+        $this->artisan('telegram:refresh-balance --check-chat')->assertSuccessful();
+        $this->artisan('telegram:refresh-balance --check-chat')->assertSuccessful();
+
+        $this->assertSame(['getUpdates', 'sendAnimation', 'getUpdates'], Http::recorded()
+            ->map(fn ($exchange) => basename(parse_url($exchange[0]->url(), PHP_URL_PATH)))->all());
+        Http::assertSent(fn ($request) => str_contains($request->url(), 'offset=11'));
+    }
+
     public function test_admin_enrollment_creates_unpaid_ten_cent_test_fee(): void
     {
         $this->seed(SchoolSeeder::class);
@@ -111,6 +135,7 @@ class FeePaymentTest extends TestCase
         $balanceRequest = Http::recorded()->last()[0];
         $balanceData = $balanceMethod === 'sendAnimation' ? collect($balanceRequest->data())->pluck('contents', 'name')->all() : $balanceRequest->data();
         $balanceText = $balanceData['caption'] ?? $balanceData['text'];
+        $this->assertStringStartsWith('💰 <b>School Balance</b>', $balanceText);
         $this->assertStringContainsString("Net Receipts This Month</b>\n51,250.00 KHR", $balanceText);
         $this->assertStringContainsString("Money Available</b>\n51,250.00 KHR", $balanceText);
         $this->assertNotEmpty($balanceData['disable_notification']);

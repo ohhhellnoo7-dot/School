@@ -531,6 +531,12 @@ class DashboardController extends Controller
         $reportYears = Fee::whereNotNull('academic_year')->distinct()->orderByDesc('academic_year')->pluck('academic_year');
         $reportFees = Fee::with(['adjustments', 'payments', 'items'])->when($reportFilters['academic_year'] ?? null, fn ($q, $year) => $q->where('academic_year', $year))->get();
         $summary = app(\App\Services\SchoolFinanceService::class)->summary($reportFees);
+        if (empty($reportFilters['academic_year'])) {
+            foreach ($summary as $currency => &$totals) {
+                $totals['month'] = $cashService->netInvoiceReceiptsForMonth(today(), $currency);
+            }
+            unset($totals);
+        }
         $reportDetails = $reportFees->groupBy('currency')->map(function ($fees) {
             return [
                 'statuses' => ['paid' => $fees->filter(fn ($fee) => in_array($fee->payment_status, ['paid', 'waived']))->count(), 'partial' => $fees->filter(fn ($fee) => $fee->balanceCents() > 0 && \App\Support\Money::cents($fee->paid) > 0)->count(), 'unpaid' => $fees->filter(fn ($fee) => $fee->balanceCents() > 0 && \App\Support\Money::cents($fee->paid) === 0)->count()],

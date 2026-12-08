@@ -34,6 +34,11 @@ class SendTelegramPaymentAlert implements ShouldQueue
         }
     }
 
+    public function failed(): void
+    {
+        SendTelegramSchoolBalance::dispatchFor('USD');
+    }
+
     public function handle(): void
     {
         $token = config('services.telegram_payments.token');

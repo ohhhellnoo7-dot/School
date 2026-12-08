@@ -23,6 +23,13 @@ class SendTelegramSchoolBalance implements ShouldQueue
 
     public function __construct(public array $currencies) {}
 
+    public static function dispatchFor(string $currency): void
+    {
+        if (config('services.telegram_payments.token') && config('services.telegram_payments.chat_id')) {
+            self::dispatch([$currency])->onQueue('telegram-payments')->afterCommit();
+        }
+    }
+
     public function handle(SchoolCashReport $cashReport): void
     {
         $token = config('services.telegram_payments.token');
@@ -30,15 +37,6 @@ class SendTelegramSchoolBalance implements ShouldQueue
         if (! $token || ! $chatId) {
             return;
         }
-
-        $month = today();
-        $balances = collect($this->currencies)->map(function (string $currency) use ($cashReport, $month) {
-            $monthly = Money::display($cashReport->netInvoiceReceiptsForMonth($month, $currency));
-            $available = Money::display($cashReport->availableBalance($currency));
-
-            return '🧾 <b>Net Receipts This Month</b>'."\n".$monthly.' '.e($currency)."\n\n"
-                .'💰 <b>Money Available</b>'."\n".$available.' '.e($currency);
-        })->implode("\n\n");
 
         $request = Http::connectTimeout(5)->timeout(15);
         $caBundle = storage_path('app/private/telegram-ca.pem');
@@ -51,14 +49,39 @@ class SendTelegramSchoolBalance implements ShouldQueue
         $key = 'telegram-school-balance:'.hash('sha256', strstr($token, ':', true).'|'.$chatId);
         $gifId = config('services.telegram_payments.balance_gif_id');
         $animation = $gifId ? null : TelegramBalanceAnimation::render();
-        $cache->lock($key.':lock', 60)->block(5, function () use ($cache, $key, $request, $url, $chatId, $month, $balances, $gifId, $animation) {
+        $cache->lock($key.':lock', 60)->block(5, function () use ($cache, $key, $request, $url, $chatId, $cashReport, $gifId, $animation) {
+            $month = today();
+            $salary = $cashReport->salaryPaidForMonth($month);
+            $balances = collect(['USD', 'KHR'])->merge($this->currencies)->unique()->map(function (string $currency) use ($cashReport, $month, $salary) {
+                $netReceipts = $cashReport->netInvoiceReceiptsForMonth($month, $currency);
+                $cash = $cashReport->currencyTotals($month, $currency);
+                $salaryOutflow = $currency === 'USD' ? $salary['total'] : 0;
+                $available = $cashReport->availableBalance($currency);
+                if ($currency !== 'USD' && ! $available && ! $cash['receipts'] && ! $cash['refunds'] && ! $cash['expenses']) {
+                    return null;
+                }
+
+                $amount = fn (int $cents) => Money::display($cents).' '.e($currency);
+
+                $lines = [
+                    '🧾 <b>Net Receipts This Month</b>'."\n".$amount($netReceipts),
+                    '💰 <b>Money Available</b>'."\n".$amount($available),
+                    '💸 <b>Money taken out</b>'."\n".$amount($cash['expenses'] + $salaryOutflow),
+                ];
+                if ($currency === 'USD') {
+                    $lines[] = '💵 <b>Total salary paid</b>'."\n".$amount($salaryOutflow + $salary['early']);
+                }
+
+                return implode("\n\n", $lines);
+            })->filter()->implode("\n\n");
+
             $message = [
                 'chat_id' => $chatId,
                 'parse_mode' => 'HTML',
                 'protect_content' => true,
                 'disable_notification' => true,
             ];
-            $text = '<b>School Balance</b> · '.$month->format('F Y')."\n\n".$balances;
+            $text = '💰 <b>School Balance</b> · '.$month->format('F Y')."\n\n".$balances;
             try {
                 if ($gifId) {
                     $response = $request->post($url.'sendAnimation', $message + ['animation' => $gifId, 'caption' => $text]);

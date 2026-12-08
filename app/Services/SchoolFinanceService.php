@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Jobs\SendTelegramPaymentAlert;
+use App\Jobs\SendTelegramSchoolBalance;
 use App\Models\Fee;
 use App\Models\FeePayment;
 use App\Models\FeeStructure;
@@ -281,6 +282,10 @@ class SchoolFinanceService
                 SendTelegramPaymentAlert::dispatchFor($payment);
             }
 
+            if (! in_array($payment->method, ['cash', 'qr'], true)) {
+                SendTelegramSchoolBalance::dispatchFor($payment->currency);
+            }
+
             return $payment;
         });
     }
@@ -322,6 +327,9 @@ class SchoolFinanceService
             }
             $adjustment = FinancialAdjustment::create($data + ['fee_id' => $fee->id, 'recorded_by' => $actor->id]);
             $this->audit($actor, 'adjustment', 'financial_adjustment', $adjustment->id, $adjustment->toArray());
+            if ($adjustment->kind === 'refund') {
+                SendTelegramSchoolBalance::dispatchFor($fee->currency);
+            }
         });
     }
 

@@ -2,7 +2,7 @@
 
 namespace Tests\Feature;
 
-use App\Models\{Classroom, Program, SchoolClass, User};
+use App\Models\{ClassGroup, Classroom, Program, SchoolClass, User};
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
@@ -28,7 +28,9 @@ class TimetableProgramFilterTest extends TestCase
         $rooms = [];
         $classes = [];
         foreach (['Khmer', 'English'] as $index => $program) {
-            $classes[$program] = SchoolClass::create(['name' => 'Grade 1', 'section' => $program, 'program' => $program, 'session' => 'Morning']);
+            $grade = $index + 1;
+            $group = ClassGroup::create(['name' => 'Grade '.$grade, 'grade' => $grade, 'program' => $program, 'status' => 'active']);
+            $classes[$program] = SchoolClass::create(['name' => 'Grade '.$grade, 'section' => $program, 'program' => $program, 'session' => 'Morning', 'class_group_id' => $group->id]);
             $rooms[$program] = Classroom::create(['name' => $program.' room', 'room_number' => 'FILTER-'.$index, 'capacity' => 30]);
             DB::table('schedules')->insert(['school_class_id' => $classes[$program]->id, 'classroom_id' => $rooms[$program]->id, 'entry_type' => 'relaxation', 'day' => 'Monday', 'starts_at' => '07:00', 'ends_at' => '08:00', 'room' => $rooms[$program]->room_number]);
         }
@@ -41,6 +43,18 @@ class TimetableProgramFilterTest extends TestCase
         $this->assertStringContainsString('id="shared-timetable"', $html);
         $this->assertStringContainsString('value="'.$classes['Khmer']->id.'" selected', $html);
         $this->assertStringNotContainsString('value="'.$classes['English']->id.'"', $html);
+        $this->assertStringContainsString('data-class-records-open', $html);
+        $recordsUrl = route('timetables.class-records', ['academic_year' => '2026-2027', 'class' => $classes['English']->id]);
+        $this->get($recordsUrl)->assertOk()
+            ->assertViewHas('selectedClass', fn ($class) => $class->is($classes['English']))
+            ->assertViewHas('records', fn ($records) => $records->keys()->sort()->values()->all() === ['Monday', 'Tuesday']);
+        $this->get($recordsUrl.'&classroom='.$rooms['Khmer']->id.'&program=English&session=Morning')
+            ->assertOk()->assertViewHas('records', fn ($records) => $records->keys()->all() === ['Tuesday']);
+        $this->get($recordsUrl.'&grade=12')->assertOk()->assertSee('No classes match these filters.');
+        $this->get($recordsUrl.'&grade=1&classroom='.$rooms['English']->id)->assertOk()
+            ->assertViewHas('rooms', fn ($choices) => $choices->modelKeys() === [$rooms['Khmer']->id])
+            ->assertViewHas('selectedClass', fn ($class) => $class->is($classes['Khmer']))
+            ->assertViewHas('filters', fn ($filters) => ! isset($filters['classroom']));
         $this->get(route('timetables.index', ['view' => 'classrooms', 'program' => 'Khmer', 'classroom' => $rooms['English']->id]))
             ->assertOk()->assertViewHas('rooms', fn ($choices) => $choices->modelKeys() === [$rooms['Khmer']->id])
             ->assertViewHas('selected', $rooms['Khmer']->id)
@@ -50,5 +64,6 @@ class TimetableProgramFilterTest extends TestCase
         $this->get(route('timetables.index', ['view' => 'classrooms', 'program' => 'Chinese']))
             ->assertOk()->assertSee('No classrooms in this program')->assertViewHas('selected', null)
             ->assertViewHas('lessons', fn ($lessons) => $lessons->isEmpty());
+        $this->actingAs(User::factory()->create(['role' => 'teacher']))->get($recordsUrl)->assertForbidden();
     }
 }

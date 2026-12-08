@@ -57,6 +57,7 @@ Route::middleware(['auth', 'role:administrator,teacher,student,parent', \App\Htt
     Route::get('/school/timetables', [\App\Http\Controllers\UnifiedTimetableController::class, 'index'])->name('timetables.index');
     Route::get('/school/timetables/data', [\App\Http\Controllers\UnifiedTimetableController::class, 'data'])->name('timetables.data');
     Route::middleware('role:administrator')->prefix('school/timetables')->group(function () {
+        Route::get('/class-records', [\App\Http\Controllers\UnifiedTimetableController::class, 'classRecords'])->name('timetables.class-records');
         Route::post('/reset', [\App\Http\Controllers\TimetableResetController::class, 'reset'])->middleware('throttle:5,1')->name('timetables.reset');
         Route::post('/restore', [\App\Http\Controllers\TimetableResetController::class, 'restore'])->name('timetables.restore');
         Route::post('/renew', [\App\Http\Controllers\TimetableResetController::class, 'renew'])->name('timetables.renew');

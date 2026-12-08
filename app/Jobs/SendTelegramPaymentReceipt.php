@@ -66,7 +66,11 @@ class SendTelegramPaymentReceipt implements ShouldQueue
             throw new RuntimeException('Telegram rejected the PDF receipt (HTTP '.$response->status().').');
         }
 
-        SendTelegramSchoolBalance::dispatch($entries->pluck('currency')->unique()->values()->all())
-            ->onQueue('telegram-payments');
+        SendTelegramSchoolBalance::dispatchFor($payment->currency);
+    }
+
+    public function failed(): void
+    {
+        SendTelegramSchoolBalance::dispatchFor('USD');
     }
 }

@@ -80,16 +80,23 @@
     <div class="parent-timetable-board">
 @endif
 <section class="timetable-calendar" aria-label="{{ __('Weekly timetable') }}">
-    <header class="timetable-calendar-toolbar"><div><span class="timetable-calendar-icon"><i class="bi bi-calendar3" aria-hidden="true"></i></span><div><h2>{{ __('Weekly schedule') }}</h2><p>{{ __('Monday–Friday') }} <span>·</span> {{ $academicYear }}</p></div></div>@include('school.timetables._schedule-details')<div class="timetable-calendar-tools">@if($parentSchedule)
+    <header class="timetable-calendar-toolbar{{ $parentSchedule ? '' : ' timetable-calendar-overview' }}"><div><span class="timetable-calendar-icon"><i class="bi bi-calendar3" aria-hidden="true"></i></span><div><h2>{{ __('Weekly schedule') }}</h2><p>{{ __('Monday–Friday') }} <span>·</span> {{ $academicYear }}</p></div></div>@include('school.timetables._schedule-details')<div class="timetable-calendar-tools">@if($parentSchedule)
             <span class="timetable-refresh-note" data-parent-timetable-updated><span aria-hidden="true"></span>{{ __('Updated') }} <time datetime="{{ now()->toIso8601String() }}">{{ now('Asia/Phnom_Penh')->format('H:i') }}</time></span>
         @else
             <span class="timetable-refresh-note"><span></span>{{ __('Updates every 30 seconds') }}</span>
-        @endif @unless($parentSchedule)<button class="btn btn-outline-secondary" type="button" onclick="window.print()"><i class="bi bi-printer" aria-hidden="true"></i> {{ __('Print Schedule') }}</button>@endunless</div>
+        @endif @unless($parentSchedule)<button class="btn btn-outline-secondary" type="button" onclick="window.print()"><i class="bi bi-printer" aria-hidden="true"></i> {{ __('Print Schedule') }}</button>@endunless
         @if(auth()->user()->role === 'administrator')
-            <div class="timetable-reset-row w-100 d-print-none">
-                @include('school.timetables._reset-controls')
-            </div>
+            <button class="btn btn-outline-secondary d-print-none" type="button" data-class-records-open data-year="{{ $academicYear }}" data-class="{{ $view === 'students' ? $selected : '' }}" data-room="{{ $view === 'classrooms' ? $selected : '' }}">
+                <i class="bi bi-list-ul" aria-hidden="true"></i> {{ __('Class records') }}
+            </button>
+            <details class="timetable-calendar-actions d-print-none" @if($errors->has('renew')) open @endif>
+                <summary><i class="bi bi-gear" aria-hidden="true"></i> {{ __('Schedule actions') }} <i class="bi bi-chevron-down" aria-hidden="true"></i></summary>
+                <div class="timetable-calendar-action-panel">
+                    @include('school.timetables._reset-controls')
+                </div>
+            </details>
         @endif
+        </div>
     </header>
     @if(auth()->user()->role === 'parent')
         <div class="parent-timetable-controls">

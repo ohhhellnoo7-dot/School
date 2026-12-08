@@ -12,6 +12,53 @@ use Illuminate\Validation\ValidationException;
 
 class UnifiedTimetableController extends Controller
 {
+    public function classRecords(Request $request)
+    {
+        $filters = $request->validate([
+            'academic_year' => 'required|regex:/^[0-9]{4}-[0-9]{4}$/',
+            'class' => 'nullable|integer',
+            'classroom' => 'nullable|integer',
+            'grade' => 'nullable|string|max:30',
+            'program' => 'nullable|string|max:100',
+            'session' => 'nullable|string|max:100',
+        ]);
+
+        $classes = SchoolClass::with('classGroup')->orderBy('name')->orderBy('section')->orderBy('id')->get();
+        $matching = $classes->filter(fn (SchoolClass $class) =>
+            (empty($filters['grade']) || (string) $class->classGroup?->grade === $filters['grade'])
+            && (empty($filters['program']) || $class->program === $filters['program'])
+            && (empty($filters['session']) || $class->session === $filters['session'])
+        );
+        $lessons = Schedule::forAcademicYear($filters['academic_year']);
+        $roomLessons = (clone $lessons)->whereIn('school_class_id', $matching->map->timetableOwnerId()->unique()->values());
+        $rooms = Classroom::whereIn('id', $roomLessons->select('classroom_id'))->orderBy('room_number')->get();
+        $roomId = (int) ($filters['classroom'] ?? 0);
+        if ($rooms->contains('id', $roomId)) {
+            $lessons->where('classroom_id', $roomId);
+            $owners = (clone $lessons)->distinct()->pluck('school_class_id')->flip();
+            $matching = $matching->filter(fn (SchoolClass $class) => $owners->has($class->timetableOwnerId()));
+        } else {
+            unset($filters['classroom']);
+        }
+
+        $selectedClass = $matching->firstWhere('id', (int) ($filters['class'] ?? 0)) ?? $matching->first();
+        $records = $selectedClass
+            ? $lessons->where('school_class_id', $selectedClass->timetableOwnerId())
+                ->with(['subject', 'teacher', 'classroom'])->orderBy('starts_at')->orderBy('id')->get()->groupBy('day')
+            : collect();
+
+        $days = TeacherManagementService::DAYS;
+        foreach (TeacherManagementService::WEEKEND_DAYS as $day) {
+            if ($records->has($day) || $selectedClass?->classGroup?->class_days === 'weekend') {
+                $days[] = $day;
+            }
+        }
+
+        return response()->view('school.timetables._class-records', compact(
+            'filters', 'classes', 'rooms', 'matching', 'selectedClass', 'records', 'days'
+        ))->header('Cache-Control', 'private, no-store');
+    }
+
     private function context(Request $request): array
     {
         $request->validate(['view' => 'nullable|in:teachers,students,classrooms', 'teacher' => 'nullable|integer', 'class' => 'nullable|integer', 'classroom' => 'nullable|integer', 'grade' => 'nullable|integer|between:1,12', 'session' => 'nullable|in:Morning,Afternoon,Evening','academic_year'=>['nullable','regex:/^\d{4}-\d{4}$/']]);

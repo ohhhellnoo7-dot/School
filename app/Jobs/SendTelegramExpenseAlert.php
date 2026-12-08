@@ -66,8 +66,12 @@ class SendTelegramExpenseAlert implements ShouldQueue
             throw new RuntimeException('Telegram rejected the school expense alert (HTTP '.$response->status().').');
         }
 
-        SendTelegramSchoolBalance::dispatch([$record instanceof SchoolExpense ? $record->currency : 'USD'])
-            ->onQueue('telegram-payments');
+        SendTelegramSchoolBalance::dispatchFor($record instanceof SchoolExpense ? $record->currency : 'USD');
+    }
+
+    public function failed(): void
+    {
+        SendTelegramSchoolBalance::dispatchFor('USD');
     }
 
     private function expenseMessage(SchoolExpense $expense): string

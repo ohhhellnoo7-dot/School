@@ -122,6 +122,7 @@ document.querySelectorAll('[data-salary-search]').forEach((form) => {
             if (!signal.aborted) results.removeAttribute('aria-busy');
         }
     };
+    const refreshAfterPayment = () => update(true);
     document.addEventListener('toggle', async event => {
         const details = event.target;
         if (!details.matches('[data-previous-salary]') || !details.open || details.dataset.loaded) return;
@@ -204,11 +205,11 @@ document.querySelectorAll('[data-salary-search]').forEach((form) => {
                 channel.postMessage(paymentForm.elements.month.value);
                 channel.close();
             }
-            if (dialog) {
+            if (dialog?.open && dialog.isConnected) {
                 const monthForm = dialog.querySelector('[data-payroll-status-month]');
                 const url = new URL(monthForm.action);
                 url.search = new URLSearchParams(new FormData(monthForm)).toString();
-                dialog.addEventListener('close', () => update(true), {once: true});
+                dialog.addEventListener('close', refreshAfterPayment, {once: true});
                 await loadPayrollStatus(url);
             } else {
                 await update(true);

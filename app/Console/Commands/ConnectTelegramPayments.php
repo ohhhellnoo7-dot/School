@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Jobs\SendTelegramPaymentAlert;
+use App\Jobs\SendTelegramSchoolBalance;
 use App\Models\FeePayment;
 use Illuminate\Console\Command;
 use Illuminate\Http\Client\ConnectionException;
@@ -71,7 +72,10 @@ class ConnectTelegramPayments extends Command
         $environment = File::exists($path) ? File::get($path) : '';
         $environment = preg_replace('/^\h*(?:export\h+)?TELEGRAM_PAYMENT_(?:BOT_TOKEN|CHAT_ID)\h*=.*(?:\R|$)/m', '', $environment);
         File::replace($path, rtrim($environment)."\nTELEGRAM_PAYMENT_BOT_TOKEN={$token}\nTELEGRAM_PAYMENT_CHAT_ID={$chatId}\n", 0600);
-        config(['services.telegram_payments' => ['token' => $token, 'chat_id' => $chatId]]);
+        config([
+            'services.telegram_payments.token' => $token,
+            'services.telegram_payments.chat_id' => $chatId,
+        ]);
         $this->call('config:clear');
         $this->call('queue:restart');
         $this->info('Private Telegram chat connected. The test message was delivered.');
@@ -93,6 +97,8 @@ class ConnectTelegramPayments extends Command
                 return self::FAILURE;
             }
             $this->info('The saved payment alert was sent.');
+        } else {
+            SendTelegramSchoolBalance::dispatchFor('USD');
         }
 
         return self::SUCCESS;

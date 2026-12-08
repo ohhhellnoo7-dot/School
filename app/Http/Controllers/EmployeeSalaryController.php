@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Jobs\SendTelegramSchoolBalance;
 use App\Services\SchoolHolidayClosure;
 use App\Models\{EmployeeSalaryAttendance, EmployeeSalaryPayment, EmployeeSalaryProfile, TeacherAttendance, TeacherSessionAttendance, User};
 use App\Services\EmployeeAttendanceBonus;
@@ -193,11 +194,12 @@ class EmployeeSalaryController extends Controller
             }
         }
 
-        $recorded = EmployeeSalaryPayment::whereIn('teacher_id', $teacherIds)->where('salary_month', '<', $end)
+        $recorded = EmployeeSalaryPayment::whereIn('teacher_id', $teacherIds)->where('salary_month', '<=', $end)
             ->get(['teacher_id', 'salary_month', 'total_cents'])->groupBy('teacher_id');
         $early = \App\Models\SchoolExpense::whereIn('employee_id', $teacherIds)->where('recover_from_month', '<', $end)
             ->get(['employee_id', 'recover_from_month', 'amount'])->groupBy('employee_id');
 
+        $deductions = app(EmployeeSalaryDeductions::class);
         $missing = [];
         foreach ($profiles as $id => $profile) {
             $start = $profile->service_started_on->copy()->startOfMonth();
@@ -205,7 +207,8 @@ class EmployeeSalaryController extends Controller
                 $start = $start->min(Carbon::parse($firstWorked[$id])->startOfMonth());
             }
 
-            $paidMonths = $recorded->get($id, collect())->pluck('salary_month')
+            $paymentMonths = $recorded->get($id, collect())->pluck('salary_month');
+            $paidMonths = $paymentMonths->concat($paymentMonths->map(fn ($month) => $deductions->attendanceMonth($month)))
                 ->concat($early->get($id, collect())->pluck('recover_from_month'))
                 ->map(fn ($date) => Carbon::parse($date)->format('Y-m'))->flip();
             for ($month = $start; $month->lt($end); $month->addMonthNoOverflow()) {
@@ -217,7 +220,9 @@ class EmployeeSalaryController extends Controller
 
         $history = [];
         foreach ($teacherIds as $id) {
-            $monthlyPayments = $recorded->get($id, collect())->keyBy(fn ($payment) => $payment->salary_month->format('Y-m'));
+            $monthlyPayments = $recorded->get($id, collect())
+                ->filter(fn ($payment) => $payment->salary_month->lt($end))
+                ->keyBy(fn ($payment) => $payment->salary_month->format('Y-m'));
             $monthlyEarly = $early->get($id, collect())->groupBy(fn ($payment) => Carbon::parse($payment->recover_from_month)->format('Y-m'));
             $history[$id] = $monthlyPayments->keys()->merge($monthlyEarly->keys())->unique()->sortDesc()
                 ->mapWithKeys(fn ($month) => [$month => [
@@ -941,6 +946,7 @@ class EmployeeSalaryController extends Controller
                 'paid_on' => $data['paid_on'], 'reference' => $data['reference'] ?? null, 'recorded_by' => $request->user()->id]);
             \App\Models\TemporaryClassStudy::whereKey($coverage->modelKeys())->update(['salary_payment_id' => $payment->id]);
             $advanceService->recover($advances, $salary['advance_cents']);
+            SendTelegramSchoolBalance::dispatchFor('USD');
         });
 
         if ($request->expectsJson()) {

@@ -18,7 +18,7 @@
     [$weekendLessons, $outsideWeekdayLessons] = $outside->partition(fn ($lesson) => in_array($lesson->day, ['Saturday', 'Sunday'], true));
 @endphp
 @unless($weekendCohort)
-<div class="panel timetable-scroll"><table class="shared-timetable"><caption>{{ __('Weekly schedule — Monday–Friday') }}</caption><thead><tr><th scope="col"><i class="bi bi-clock" aria-hidden="true"></i> {{ __('Time') }}</th>@foreach(\App\Services\TeacherManagementService::DAYS as $day)<th scope="col"><i class="bi bi-calendar2" aria-hidden="true"></i>
+<div class="panel timetable-scroll"><table class="shared-timetable weekday-timetable"><caption>{{ __('Weekly schedule — Monday–Friday') }}</caption><thead><tr><th scope="col"><i class="bi bi-clock" aria-hidden="true"></i> {{ __('Time') }}</th>@foreach(\App\Services\TeacherManagementService::DAYS as $day)<th scope="col" class="day-{{ strtolower($day) }}"><i class="bi bi-calendar2" aria-hidden="true"></i>
     @if($parentSchedule ?? null)
         <span class="parent-timetable-day">
             <strong>{{ __($day) }}</strong>

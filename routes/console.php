@@ -1,8 +1,68 @@
 <?php
 
 use App\Support\SampleSchoolVerifier;
+use App\Jobs\SendTelegramSchoolBalance;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Schedule;
+
+Artisan::command('telegram:refresh-balance {--check-chat}', function () {
+    $token = config('services.telegram_payments.token');
+    $chatId = config('services.telegram_payments.chat_id');
+    if (! $token || ! $chatId) {
+        return;
+    }
+
+    if (! $this->option('check-chat')) {
+        SendTelegramSchoolBalance::dispatchSync(['USD']);
+
+        return;
+    }
+
+    $cache = Cache::store('database');
+    $cursor = 'telegram-balance-updates:'.hash('sha256', $token.'|'.$chatId);
+    $request = Http::connectTimeout(5)->timeout(10);
+    $caBundle = storage_path('app/private/telegram-ca.pem');
+    if (is_file($caBundle)) {
+        $request->withOptions(['verify' => $caBundle]);
+    }
+
+    try {
+        $response = $request->get('https://api.telegram.org/bot'.$token.'/getUpdates', [
+            'offset' => $cache->get($cursor, 0),
+            'allowed_updates' => '["message","channel_post"]',
+        ]);
+    } catch (\Illuminate\Http\Client\ConnectionException) {
+        $this->error('Could not check Telegram for new messages.');
+
+        return 1;
+    }
+
+    if (! $response->successful() || $response->json('ok') !== true) {
+        $this->error('Telegram rejected the message check (HTTP '.$response->status().').');
+
+        return 1;
+    }
+
+    $updates = collect($response->json('result'));
+    if ($updates->isEmpty()) {
+        return;
+    }
+
+    if ($updates->contains(function (array $update) use ($chatId) {
+        $message = $update['message'] ?? $update['channel_post'] ?? [];
+
+        return (string) data_get($message, 'chat.id') === (string) $chatId;
+    })) {
+        SendTelegramSchoolBalance::dispatchSync(['USD']);
+    }
+
+    $cache->forever($cursor, $updates->max('update_id') + 1);
+})->purpose('Refresh the Telegram balance card after new chat messages');
+
+Schedule::command('telegram:refresh-balance --check-chat')->everyFiveSeconds()->withoutOverlapping(1);
 
 Artisan::command('school:assign-khmer-homerooms', function () {
     $result = app(\App\Services\KhmerHomerooms::class)->assignMissing();
