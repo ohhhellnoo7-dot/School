@@ -457,6 +457,13 @@
 .payroll-status-ring-center i { font-size: 1.3rem; color: var(--payroll-accent); }
 .payroll-status-ring-center strong { font-size: 1.55rem; line-height: 1.15; }
 .payroll-status-ring-center span { font-size: .8rem; }
+.payroll-status-dialog {
+    width: min(48rem, calc(100% - 2rem));
+    max-height: calc(100dvh - 2rem);
+    padding: 1.25rem;
+    overflow: auto;
+}
+.payroll-status-dialog::backdrop { background: rgb(0 0 0 / .45); }
 .payroll-status-key { margin: 0; }
 .payroll-status-key > div { display: flex; justify-content: space-between; align-items: center; gap: .5rem; padding: .55rem 0; border-bottom: 1px solid var(--payroll-border); }
 .payroll-status-key > div:last-child { border-bottom: 0; }

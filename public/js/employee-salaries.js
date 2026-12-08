@@ -1,3 +1,8 @@
+document.addEventListener('click', event => {
+    const trigger = event.target.closest('[data-payroll-status-dialog]');
+    if (trigger) document.getElementById(trigger.getAttribute('aria-controls'))?.showModal();
+});
+
 document.querySelectorAll('[data-salary-search]').forEach((form) => {
     let timer;
     let controller;

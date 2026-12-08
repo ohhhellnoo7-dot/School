@@ -40,7 +40,7 @@
         <div class="payroll-status-key">
             @foreach(['paid' => [__('Paid'), $paidTeachers, $paidPercent], 'unrecorded' => [__('Not recorded'), $unrecordedTeachers, $teacherCount ? 100 - $paidPercent : 0]] as $status => [$label, $statusTeachers, $percent])
                 <button type="button" class="btn btn-outline-secondary w-100 d-flex justify-content-between align-items-center gap-2 my-2"
-                    data-bs-toggle="modal" data-bs-target="#payroll-status-{{ $status }}">
+                    aria-haspopup="dialog" aria-controls="payroll-status-{{ $status }}" data-payroll-status-dialog>
                     <span class="d-flex align-items-center gap-2"><span class="payroll-status-dot is-{{ $status }}" aria-hidden="true"></span>{{ $label }}</span>
                     <span><strong>{{ $statusTeachers->count() }}</strong> ({{ $percent }}%)</span>
                 </button>

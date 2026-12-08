@@ -158,7 +158,7 @@ class EmployeeSalaryController extends Controller
             'paid_cents' => $payments->sum('total_cents') + $earlyPayments->sum(),
         ];
         $statusProfiles = EmployeeSalaryProfile::whereIn('teacher_id', $statusTeachers->modelKeys())
-            ->get(['teacher_id', 'day_sessions', 'single_day_session', 'evening_sessions'])->keyBy('teacher_id');
+            ->get(['teacher_id', 'day_sessions', 'evening_sessions'])->keyBy('teacher_id');
 
         return view('school.salaries.index', compact('month', 'teachers', 'rows', 'asOf', 'teacherCount', 'recorded',
             'payday', 'paidTeachers', 'unrecordedTeachers', 'statusProfiles') + [
