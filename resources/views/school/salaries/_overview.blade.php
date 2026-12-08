@@ -41,7 +41,7 @@
             @foreach(['paid' => [__('Paid'), $paidTeachers, $paidPercent], 'unrecorded' => [__('Not recorded'), $unrecordedTeachers, $teacherCount ? 100 - $paidPercent : 0]] as $status => [$label, $statusTeachers, $percent])
                 @if($status === 'unrecorded' && request()->filled('search'))
                     <a class="btn btn-outline-secondary w-100 d-flex justify-content-between align-items-center gap-2 my-2"
-                        href="{{ route('employee-salaries.index', ['month' => $month->format('Y-m'), 'unrecorded' => 1]) }}">
+                        data-load-payroll-status href="{{ route('employee-salaries.index', ['month' => $month->format('Y-m'), 'unrecorded' => 1]) }}">
                         <span class="d-flex align-items-center gap-2"><span class="payroll-status-dot is-unrecorded" aria-hidden="true"></span>{{ $label }}</span>
                         <span><strong>{{ $statusTeachers->count() }}</strong> ({{ $percent }}%)</span>
                     </a>

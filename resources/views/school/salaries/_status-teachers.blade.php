@@ -12,13 +12,13 @@
         </form>
     </header>
     @if($status === 'unrecorded')
-        <form method="get" action="{{ route('employee-salaries.index') }}" class="d-flex flex-wrap gap-2 align-items-end mb-3">
+        <form method="get" data-payroll-status-month action="{{ route('employee-salaries.index') }}" class="d-flex flex-wrap gap-2 align-items-end mb-3">
             <input type="hidden" name="unrecorded" value="1">
             <label>{{ __('Salary month') }}
                 <input type="month" name="month" class="form-control" value="{{ $month->format('Y-m') }}" max="{{ today()->format('Y-m') }}" required>
             </label>
             <button type="submit" class="btn btn-outline-primary">{{ __('Show') }}</button>
-            <a class="btn btn-outline-secondary" href="{{ route('employee-salaries.index', ['month' => $month->copy()->subMonthNoOverflow()->format('Y-m'), 'unrecorded' => 1]) }}">{{ $month->copy()->subMonthNoOverflow()->format('F Y') }}</a>
+            <a class="btn btn-outline-secondary" data-load-payroll-status href="{{ route('employee-salaries.index', ['month' => $month->copy()->subMonthNoOverflow()->format('Y-m'), 'unrecorded' => 1]) }}">{{ $month->copy()->subMonthNoOverflow()->format('F Y') }}</a>
         </form>
     @endif
     @if($matchingTeachers->isEmpty())
@@ -53,7 +53,11 @@
                                 <td class="text-nowrap">{{ $amount === null ? __('Not set') : '$'.\App\Support\Money::decimal($amount) }}</td>
                                 <td>
                                     @if($payableTeachers->has($teacher->id))
-                                        <a class="btn btn-sm btn-primary" href="{{ route('employee-salaries.show', ['teacher' => $teacher, 'month' => $month->format('Y-m')]) }}#salary-payment">{{ __('Pay') }}</a>
+                                        <details data-previous-salary
+                                            data-url="{{ route('employee-salaries.show', ['teacher' => $teacher, 'month' => $month->format('Y-m')]) }}">
+                                            <summary class="btn btn-sm btn-primary">{{ __('Pay') }}</summary>
+                                            <div class="mt-2" data-previous-salary-content aria-live="polite"></div>
+                                        </details>
                                     @endif
                                 </td>
                             @endif

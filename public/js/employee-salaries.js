@@ -5,6 +5,62 @@ document.addEventListener('click', event => {
     if (trigger) document.getElementById(trigger.getAttribute('aria-controls'))?.showModal();
 });
 
+let payrollStatusRequest;
+async function loadPayrollStatus(url, trigger) {
+    const dialog = document.getElementById('payroll-status-unrecorded');
+    if (!dialog) return;
+
+    payrollStatusRequest?.abort();
+    const request = new AbortController();
+    payrollStatusRequest = request;
+    if (!dialog.open) dialog.showModal();
+
+    const previousMessage = dialog.querySelector('[data-payroll-status-message]');
+    previousMessage?.remove();
+    const message = document.createElement('p');
+    message.dataset.payrollStatusMessage = '';
+    message.setAttribute('role', 'status');
+    message.textContent = 'Loading salary?';
+    dialog.querySelector('header').after(message);
+    dialog.setAttribute('aria-busy', 'true');
+
+    try {
+        const response = await fetch(url, { signal: request.signal });
+        if (!response.ok) throw new Error();
+        const page = new DOMParser().parseFromString(await response.text(), 'text/html');
+        const replacement = page.getElementById(dialog.id);
+        if (!replacement) throw new Error();
+        if (request.signal.aborted || !dialog.open || !dialog.isConnected) return;
+        const focusSelector = trigger?.matches('[data-load-payroll-status]')
+            ? '[data-load-payroll-status]' : '[data-payroll-status-month] button[type="submit"]';
+        dialog.replaceChildren(...replacement.childNodes);
+        (dialog.querySelector(focusSelector) ?? dialog.querySelector('.btn-close'))?.focus();
+    } catch (error) {
+        if (error.name !== 'AbortError') message.textContent = 'Could not load this salary month. Try again.';
+    } finally {
+        if (payrollStatusRequest === request) {
+            dialog.removeAttribute('aria-busy');
+            if (!dialog.open) message.remove();
+        }
+    }
+}
+
+document.addEventListener('click', event => {
+    const link = event.target.closest('a[data-load-payroll-status]');
+    if (!link || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    loadPayrollStatus(link.href, link);
+});
+
+document.addEventListener('submit', event => {
+    const form = event.target.closest('[data-payroll-status-month]');
+    if (!form) return;
+    event.preventDefault();
+    const url = new URL(form.action);
+    url.search = new URLSearchParams(new FormData(form)).toString();
+    loadPayrollStatus(url, event.submitter);
+});
+
 document.querySelectorAll('[data-salary-search]').forEach((form) => {
     let timer;
     let controller;
@@ -66,7 +122,7 @@ document.querySelectorAll('[data-salary-search]').forEach((form) => {
             if (!signal.aborted) results.removeAttribute('aria-busy');
         }
     };
-    results.addEventListener('toggle', async event => {
+    document.addEventListener('toggle', async event => {
         const details = event.target;
         if (!details.matches('[data-previous-salary]') || !details.open || details.dataset.loaded) return;
         details.dataset.loaded = 'true';
@@ -99,17 +155,19 @@ document.querySelectorAll('[data-salary-search]').forEach((form) => {
         }
     }, true);
 
-    results.addEventListener('submit', async event => {
+    document.addEventListener('submit', async event => {
         const paymentForm = event.target.closest('form[data-payroll-pay]');
         if (!paymentForm || event.defaultPrevented) return;
         event.preventDefault();
+        const dialog = paymentForm.closest('#payroll-status-unrecorded');
+        const paymentScope = dialog ?? results;
         const action = paymentForm.action;
         if (paymentsInProgress.has(action)) return;
 
         paymentsInProgress.add(action);
         paymentForm.querySelector('button[type="submit"]').disabled = true;
         paymentForm.querySelector('[role="alert"]')?.remove();
-        const currentPaymentForm = () => [...results.querySelectorAll('form[data-payroll-pay]')].find(
+        const currentPaymentForm = () => [...paymentScope.querySelectorAll('form[data-payroll-pay]')].find(
             candidate => candidate.action === action && candidate.elements.month.value === paymentForm.elements.month.value,
         );
         try {
@@ -124,7 +182,9 @@ document.querySelectorAll('[data-salary-search]').forEach((form) => {
             }
             const current = currentPaymentForm();
             const previousSalary = current?.closest('[data-previous-salary]');
-            if (previousSalary) {
+            if (dialog) {
+                current?.closest('tr')?.remove();
+            } else if (previousSalary) {
                 previousSalary.remove();
             } else if (current) {
                 const badge = current.parentElement.querySelector('.status-badge');
@@ -144,7 +204,15 @@ document.querySelectorAll('[data-salary-search]').forEach((form) => {
                 channel.postMessage(paymentForm.elements.month.value);
                 channel.close();
             }
-            await update(true);
+            if (dialog) {
+                const monthForm = dialog.querySelector('[data-payroll-status-month]');
+                const url = new URL(monthForm.action);
+                url.search = new URLSearchParams(new FormData(monthForm)).toString();
+                dialog.addEventListener('close', () => update(true), {once: true});
+                await loadPayrollStatus(url);
+            } else {
+                await update(true);
+            }
         } catch (error) {
             const current = currentPaymentForm();
             if (current) {
