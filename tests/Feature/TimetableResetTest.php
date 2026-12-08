@@ -14,7 +14,7 @@ class TimetableResetTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_reset_and_restore_preserve_assignments_and_previous_cancellations(): void
+    public function test_reset_clears_and_restore_recovers_assignments_and_previous_cancellations(): void
     {
         [$subject, $active, $cancelled] = $this->lessons();
         $admin = User::factory()->create(['role' => 'administrator']);
@@ -25,17 +25,18 @@ class TimetableResetTest extends TestCase
         $this->assertTrue(Schedule::whereKey($active)->exists());
         $this->post(route('timetables.reset'), ['password' => '2829'])->assertSessionHasNoErrors();
         $this->assertSame(0, Schedule::count());
-        $this->assertSame($subject->teacher_id, $subject->fresh()->teacher_id);
+        $this->assertNull($subject->fresh()->teacher_id);
 
         $batch = DB::table('timetable_reset_settings')->value('batch');
         $this->get($page)->assertOk()->assertSee('Restore schedules')->assertSee($batch);
         $this->travel(29)->minutes();
         $this->post(route('timetables.restore'), compact('batch'))->assertSessionHasNoErrors();
         $this->assertTrue(Schedule::whereKey($active)->exists());
+        $this->assertSame($subject->teacher_id, $subject->fresh()->teacher_id);
         $this->assertFalse(Schedule::whereKey($cancelled)->exists());
     }
 
-    public function test_password_can_be_changed_and_restore_expires_after_30_minutes(): void
+    public function test_password_can_be_changed_and_latest_reset_can_be_restored_after_30_minutes(): void
     {
         $this->lessons();
         $this->actingAs(User::factory()->create(['role' => 'teacher']))
@@ -51,8 +52,37 @@ class TimetableResetTest extends TestCase
         $batch = DB::table('timetable_reset_settings')->value('batch');
 
         $this->travel(30)->minutes();
-        $this->post(route('timetables.restore'), compact('batch'))->assertSessionHasErrors('restore');
-        $this->assertSame(0, Schedule::count());
+        $this->post(route('timetables.restore'), compact('batch'))->assertSessionHasNoErrors();
+        $this->assertSame(1, Schedule::count());
+    }
+
+    public function test_renewal_rearranges_shared_lessons_and_restore_recovers_original_rows(): void
+    {
+        [$subject, $active, $cancelled] = $this->lessons();
+        $page = route('timetables.index');
+        $this->actingAs(User::factory()->create(['role' => 'administrator']))->from($page);
+        $this->get($page)->assertOk()->assertDontSee('Renew schedules');
+        $this->post(route('timetables.reset'), ['password' => '2829'])->assertSessionHasNoErrors();
+        $batch = DB::table('timetable_reset_settings')->value('batch');
+        $this->get($page)->assertOk()->assertSee('Renew schedules');
+
+        $this->actingAs(User::factory()->create(['role' => 'teacher']))
+            ->post(route('timetables.renew'), compact('batch'))->assertForbidden();
+        $this->actingAs(User::factory()->create(['role' => 'administrator']))->from($page)
+            ->post(route('timetables.renew'), compact('batch'))->assertSessionHasNoErrors();
+        $renewed = Schedule::sole();
+        $this->assertNotSame('Monday', $renewed->day);
+        $this->assertSame($subject->id, $renewed->subject_id);
+        $this->assertSame($subject->teacher_id, $renewed->teacher_id);
+        $this->assertSame($subject->school_class_id, $renewed->school_class_id);
+        $this->assertSame('A', $renewed->room);
+        $this->get($page)->assertOk()->assertDontSee('Renew schedules');
+        $this->post(route('timetables.renew'), compact('batch'))->assertSessionHasErrors('renew');
+
+        $this->post(route('timetables.restore'), compact('batch'))->assertSessionHasNoErrors();
+        $this->assertSame($active, Schedule::sole()->id);
+        $this->assertSame('Monday', Schedule::sole()->day);
+        $this->assertFalse(Schedule::whereKey([$cancelled, $renewed->id])->exists());
     }
 
     private function lessons(): array

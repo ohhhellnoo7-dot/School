@@ -6,6 +6,7 @@ use App\Models\{Classroom, Schedule, SchoolClass, Student, Subject, User};
 use App\Services\{LessonManagementService, RotationTimetableGenerator, TeacherManagementService, TimetableDiagnostics, UnifiedTimetableGenerator};
 use App\Support\{AcademicYear, TimetableGrid};
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -279,7 +280,26 @@ class UnifiedTimetableController extends Controller
             ];
         }
 
-        return compact('subjectSearch', 'subjectChoices', 'programs', 'timetableProgram', 'view', 'classes', 'teachers', 'rooms', 'selected', 'lessons', 'periods', 'breaks','roomIssues','curriculum','academicYear','studentClasses','teacherProgram','teacherSession','availableTeacherSessions','teacherId', 'parentSchedule', 'parentChildren', 'selectedChild', 'weeklyTeachingMinutes', 'khmerTeacherSubjects', 'classTimetableLessonIds') + $grid;
+        $previousSubjects = [];
+        if ($user->role === 'administrator' && $view === 'students' && $lessons->contains(fn (Schedule $lesson) => $lesson->renewal_batch)) {
+            $batch = DB::table('timetable_reset_settings')->where('id', 1)->value('batch');
+            if ($batch) {
+                $slot = fn (Schedule $lesson) => implode('|', [
+                    $lesson->school_class_id, $lesson->academic_year, $lesson->day, $lesson->starts_at,
+                ]);
+                $original = Schedule::withoutGlobalScope('active')->where('reset_batch', $batch)
+                    ->whereIn('school_class_id', $lessons->pluck('school_class_id')->filter()->unique())
+                    ->forAcademicYear($academicYear)->with('subject:id,name')->get()->keyBy($slot);
+                foreach ($lessons->where('renewal_batch', $batch) as $lesson) {
+                    $old = $original->get($slot($lesson));
+                    if ($old?->subject && $old->subject_id !== $lesson->subject_id) {
+                        $previousSubjects[$lesson->id] = $old->subject->name;
+                    }
+                }
+            }
+        }
+
+        return compact('subjectSearch', 'subjectChoices', 'programs', 'timetableProgram', 'view', 'classes', 'teachers', 'rooms', 'selected', 'lessons', 'periods', 'breaks','roomIssues','curriculum','academicYear','studentClasses','teacherProgram','teacherSession','availableTeacherSessions','teacherId', 'parentSchedule', 'parentChildren', 'selectedChild', 'weeklyTeachingMinutes', 'khmerTeacherSubjects', 'classTimetableLessonIds', 'previousSubjects') + $grid;
     }
 
     public function index(Request $request)

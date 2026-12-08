@@ -3,7 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Models\Schedule;
+use App\Models\SchoolClass;
 use App\Services\TeacherManagementService;
+use App\Services\TimetableRenewalService;
+use App\Services\TimetableTeachingAssignments;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -12,11 +15,11 @@ use Illuminate\Validation\ValidationException;
 
 class TimetableResetController extends Controller
 {
-    public function reset(Request $request, TeacherManagementService $timetables)
+    public function reset(Request $request, TeacherManagementService $timetables, TimetableTeachingAssignments $assignments)
     {
         $data = $request->validate(['password' => 'required|string|max:72']);
 
-        $timetables->locked(function () use ($data) {
+        $timetables->locked(function () use ($data, $assignments) {
             $settings = DB::table('timetable_reset_settings')->where('id', 1);
             $state = $settings->first();
             $this->verifyPassword($data['password'], $state->password_hash, 'password');
@@ -30,29 +33,71 @@ class TimetableResetController extends Controller
             if (! $count) {
                 throw ValidationException::withMessages(['reset' => __('There are no schedules to reset.')]);
             }
-            $settings->update(['batch' => $batch, 'restore_until' => $now->copy()->addMinutes(30)]);
+            $settings->update([
+                'batch' => $batch, 'restore_until' => $now->copy()->addMinutes(30),
+                'teaching_assignments' => json_encode($assignments->clear(), JSON_THROW_ON_ERROR),
+            ]);
         });
 
-        return back()->with('success', __('All schedules were reset. You can restore them within 30 minutes.'));
+        return back()->with('success', __('All schedules were reset. You can renew or restore the saved timetable.'));
     }
 
-    public function restore(Request $request, TeacherManagementService $timetables)
+    public function renew(Request $request, TeacherManagementService $timetables, TimetableRenewalService $renewal, TimetableTeachingAssignments $assignments)
+    {
+        $data = $request->validate([
+            'batch' => 'required|uuid',
+            'focus_class' => 'nullable|integer|exists:school_classes,id',
+            'focus_year' => ['nullable', 'regex:/^\d{4}-\d{4}$/'],
+        ]);
+
+        $count = $timetables->locked(function () use ($data, $renewal, $assignments) {
+            $settings = DB::table('timetable_reset_settings')->where('id', 1);
+            $state = $settings->first();
+            if ($state->batch !== $data['batch']) {
+                throw ValidationException::withMessages(['renew' => __('This schedule reset can no longer be renewed.')]);
+            }
+            if (Schedule::exists() || Schedule::withoutGlobalScope('active')->where('renewal_batch', $state->batch)->exists()) {
+                throw ValidationException::withMessages(['renew' => __('Schedules have already been added since this reset.')]);
+            }
+
+            $snapshot = $state->teaching_assignments === null
+                ? $assignments->clear()
+                : json_decode($state->teaching_assignments, true, flags: JSON_THROW_ON_ERROR);
+            $settings->update(['teaching_assignments' => json_encode($snapshot, JSON_THROW_ON_ERROR)]);
+            $class = isset($data['focus_class'])
+                ? SchoolClass::withoutGlobalScope('unmerged')->findOrFail($data['focus_class'])->timetableOwnerId()
+                : null;
+            $count = $renewal->renew($state->batch, $class, $data['focus_year'] ?? null);
+            $assignments->publish($state->batch, $snapshot);
+
+            return $count;
+        });
+
+        return back()->with('success', __('New schedules published. Lessons assigned to a different teacher: :count.', ['count' => $count]));
+    }
+
+    public function restore(Request $request, TeacherManagementService $timetables, TimetableTeachingAssignments $assignments)
     {
         $data = $request->validate(['batch' => 'required|uuid']);
 
-        $timetables->locked(function () use ($data) {
+        $timetables->locked(function () use ($data, $assignments) {
             $settings = DB::table('timetable_reset_settings')->where('id', 1);
             $state = $settings->first();
-            if ($state->batch !== $data['batch'] || ! $state->restore_until || now()->gte($state->restore_until)) {
+            if ($state->batch !== $data['batch']) {
                 throw ValidationException::withMessages(['restore' => __('This schedule reset can no longer be restored.')]);
             }
-            if (Schedule::query()->exists()) {
+            if (Schedule::where(fn ($query) => $query->whereNull('renewal_batch')
+                ->orWhere('renewal_batch', '!=', $state->batch))->exists()) {
                 throw ValidationException::withMessages(['restore' => __('New lessons have been scheduled. Resolve those lessons before restoring the previous schedule.')]);
             }
 
+            Schedule::where('renewal_batch', $state->batch)->update(['cancelled_at' => now()]);
             Schedule::withoutGlobalScope('active')->where('reset_batch', $state->batch)
                 ->update(['cancelled_at' => null, 'reset_batch' => null]);
-            $settings->update(['batch' => null, 'restore_until' => null]);
+            if ($state->teaching_assignments !== null) {
+                $assignments->restore(json_decode($state->teaching_assignments, true, flags: JSON_THROW_ON_ERROR));
+            }
+            $settings->update(['batch' => null, 'restore_until' => null, 'teaching_assignments' => null]);
         });
 
         return back()->with('success', __('The previous schedules were restored.'));

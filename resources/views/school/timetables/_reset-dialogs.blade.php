@@ -7,7 +7,7 @@
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{ __('Close') }}"></button>
             </div>
             <div class="modal-body">
-                <p>{{ __('This clears teacher, student, and classroom schedules for all academic years. Teacher–subject assignments are kept. You have 30 minutes to restore the schedules.') }}</p>
+                <p>{{ __('This clears schedules and teaching assignments for all academic years. You can renew or restore the saved timetable until another reset replaces it.') }}</p>
                 <label class="form-label" for="timetable-reset-password">{{ __('Reset password') }}</label>
                 <input class="form-control" id="timetable-reset-password" type="password" name="password" autocomplete="current-password" maxlength="72" required>
             </div>

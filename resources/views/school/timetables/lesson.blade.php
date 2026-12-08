@@ -8,6 +8,9 @@
 @if($mutedSubject)<span class="lesson-other-subject-label">{{ __('Busy · Other subject') }}</span>@endif
 <strong class="shared-lesson-title"><i class="bi bi-{{ $entry->isRelaxation() ? 'cup-hot' : 'book' }}" aria-hidden="true"></i><span>@if($showLessonDetails && !$entry->isRelaxation()){{ __('Subject') }}: @endif{{ $entry->isRelaxation() ? __('Relaxation Period') : ($entry->subject?->name ?? __('Missing subject')) }}</span></strong>
 @if($continuation ?? false)<span class="lesson-continuation">{{ __('Continued lesson') }}</span>@endif
+@if(!($continuation ?? false) && isset($previousSubjects[$entry->id]))
+    <span class="lesson-continuation">{{ __('Previously :subject', ['subject' => $previousSubjects[$entry->id]]) }}</span>
+@endif
 <p><i class="bi bi-clock" aria-hidden="true"></i><span>@if($showLessonDetails)<b>{{ __('Time') }}:</b> @endif{{ __($entry->day) }} {{ substr($entry->starts_at,0,5) }}–{{ substr($entry->ends_at,0,5) }}</span></p>
 <p><i class="bi bi-journal" aria-hidden="true"></i><span>
 @if($showLessonDetails && $entry->schoolClass)

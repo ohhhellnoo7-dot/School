@@ -51,6 +51,86 @@ class TimetableRebuildTest extends TestCase
         $this->assertNull($lesson->fresh()->classroom_id);
     }
 
+    public function test_renewal_changes_the_lesson_day_and_hour_in_all_three_timetable_views(): void
+    {
+        $fixture = $this->fixture('English');
+        $original = $this->legacy($fixture, '07:00', '08:00', $fixture['room']->id);
+        DB::table('schedules')->where('id', $original->id)->update(['room' => $fixture['room']->room_number]);
+        $periods = array_map(fn ($day) => [
+            'weekday' => $day, 'start_time' => '07:00', 'end_time' => '11:00',
+            'unavailable' => $day === 'Tuesday',
+        ], TeacherManagementService::DAYS);
+        app(TeacherManagementService::class)->saveProfile($fixture['teacher'], [$fixture['subject']->name], 1200, $periods);
+        $replacement = User::factory()->create(['role' => 'teacher', 'program' => 'English', 'status' => 'active']);
+        app(TeacherManagementService::class)->saveProfile($replacement, [$fixture['subject']->name], 1200, $periods);
+        $fixture['group']->update(['teacher_id' => $fixture['teacher']->id]);
+        $fixture['class']->update(['teacher_id' => $fixture['teacher']->id]);
+        DB::table('classroom_bookings')->where('class_group_id', $fixture['group']->id)->update(['teacher_id' => $fixture['teacher']->id]);
+        $salary = app(\App\Services\EmployeeSalaryCalculator::class);
+        $ids = [$fixture['teacher']->id, $replacement->id];
+        $this->assertSame(60, $salary->assignedMinutes($ids)->get($fixture['teacher']->id));
+
+        $this->actingAs($fixture['admin'])->post(route('timetables.reset'), ['password' => '2829'])->assertSessionHasNoErrors();
+        $this->assertNull($fixture['class']->fresh()->teacher_id);
+        $this->assertFalse(DB::table('classroom_bookings')->whereNotNull('teacher_id')->exists());
+        $this->assertSame(0, $salary->assignedMinutes($ids)->sum());
+        $batch = DB::table('timetable_reset_settings')->value('batch');
+        $page = route('timetables.index', ['view' => 'students', 'class' => $fixture['class']->id]);
+        $this->get($page)->assertOk()->assertSee('name="focus_class" value="'.$fixture['class']->id.'"', false);
+        $this->post(route('timetables.renew'), ['batch' => $batch, 'focus_class' => $fixture['class']->id])->assertSessionHasNoErrors();
+        $renewed = Schedule::sole();
+        $this->assertSame('Wednesday', $renewed->day);
+        $this->assertSame('10:00', substr($renewed->starts_at, 0, 5));
+        $this->assertSame('11:00', substr($renewed->ends_at, 0, 5));
+        $this->assertSame($original->classroom_id, $renewed->classroom_id);
+        $this->assertSame($replacement->id, $renewed->teacher_id);
+        $this->assertSame($replacement->id, $fixture['subject']->fresh()->teacher_id);
+        $this->assertSame(60, $salary->assignedMinutes($ids)->get($replacement->id));
+        foreach ([
+            ['view' => 'teachers', 'teacher' => $replacement->id],
+            ['view' => 'students', 'class' => $fixture['class']->id],
+            ['view' => 'classrooms', 'classroom' => $fixture['room']->id],
+        ] as $query) {
+            $this->get(route('timetables.index', $query))->assertOk()
+                ->assertSee('data-lesson-id="'.$renewed->id.'"', false)
+                ->assertDontSee('data-lesson-id="'.$original->id.'"', false);
+        }
+        $this->post(route('timetables.restore'), compact('batch'))->assertSessionHasNoErrors();
+        $restored = Schedule::sole();
+        $this->assertSame('Monday', $restored->day);
+        $this->assertSame('07:00', substr($restored->starts_at, 0, 5));
+        $this->assertSame($fixture['teacher']->id, $fixture['subject']->fresh()->teacher_id);
+        $this->assertSame($fixture['teacher']->id, $fixture['group']->fresh()->teacher_id);
+        $this->assertSame(60, $salary->assignedMinutes($ids)->get($fixture['teacher']->id));
+    }
+
+    public function test_renewal_puts_a_different_subject_in_an_occupied_slot_for_the_selected_class(): void
+    {
+        $fixture = $this->fixture('English');
+        $original = $this->legacy($fixture, '07:00', '08:00', $fixture['room']->id);
+        $history = Subject::create([
+            'name' => 'History', 'code' => 'RENEW-HISTORY', 'school_class_id' => $fixture['class']->id,
+        ]);
+        DB::table('teacher_qualifications')->insert([
+            'teacher_id' => $fixture['teacher']->id, 'subject_name' => $history->name, 'slot' => 2,
+        ]);
+        $history->update(['teacher_id' => $fixture['teacher']->id]);
+        DB::table('schedules')->insert(array_replace(
+            $original->replicate()->getAttributes(),
+            ['subject_id' => $history->id, 'starts_at' => '08:00', 'ends_at' => '09:00'],
+        ));
+        $this->actingAs($fixture['admin'])->post(route('timetables.reset'), ['password' => '2829'])->assertSessionHasNoErrors();
+        $batch = DB::table('timetable_reset_settings')->value('batch');
+        $this->post(route('timetables.renew'), ['batch' => $batch, 'focus_class' => $fixture['class']->id])
+            ->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertSame($history->id, Schedule::where('day', 'Monday')->where('starts_at', '07:00')->sole()->subject_id);
+        $this->assertSame($original->subject_id, Schedule::where('day', 'Monday')->where('starts_at', '08:00')->sole()->subject_id);
+        $this->get(route('timetables.index', ['view' => 'students', 'class' => $fixture['class']->id]))
+            ->assertOk()->assertSee('Previously History');
+        $this->post(route('timetables.restore'), compact('batch'))->assertSessionHasNoErrors();
+        $this->assertSame($original->id, Schedule::where('day', 'Monday')->where('starts_at', '07:00')->sole()->id);
+    }
+
     public function test_room_corrections_require_confirmation_preserve_history_and_keep_the_same_shared_id(): void
     {
         $f = $this->fixture();
