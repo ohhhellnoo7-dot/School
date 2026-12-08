@@ -1,3 +1,5 @@
+document.querySelector('[data-open-payroll-status]')?.showModal();
+
 document.addEventListener('click', event => {
     const trigger = event.target.closest('[data-payroll-status-dialog]');
     if (trigger) document.getElementById(trigger.getAttribute('aria-controls'))?.showModal();
@@ -64,6 +66,39 @@ document.querySelectorAll('[data-salary-search]').forEach((form) => {
             if (!signal.aborted) results.removeAttribute('aria-busy');
         }
     };
+    results.addEventListener('toggle', async event => {
+        const details = event.target;
+        if (!details.matches('[data-previous-salary]') || !details.open || details.dataset.loaded) return;
+        details.dataset.loaded = 'true';
+        const content = details.querySelector('[data-previous-salary-content]');
+        content.textContent = 'Loading salary?';
+        try {
+            const response = await fetch(details.dataset.url);
+            if (!response.ok) throw new Error();
+            const page = new DOMParser().parseFromString(await response.text(), 'text/html');
+            const payment = page.getElementById('salary-payment');
+            if (!payment || Number(payment.elements.expected_total_cents.value) <= 0) {
+                content.textContent = 'No payable salary for this month.';
+                return;
+            }
+            const prefix = new URL(details.dataset.url).pathname.split('/').pop() + '-' + payment.elements.month.value;
+            payment.removeAttribute('id');
+            for (const input of payment.querySelectorAll('[id]')) {
+                const label = payment.querySelector(`label[for="${input.id}"]`);
+                input.id += '-' + prefix;
+                if (label) label.htmlFor = input.id;
+            }
+            payment.setAttribute('data-payroll-pay', '');
+            const button = payment.querySelector('button');
+            button.type = 'submit';
+            button.textContent = 'Pay';
+            content.replaceChildren(payment);
+        } catch {
+            delete details.dataset.loaded;
+            content.textContent = 'Could not load the salary. Close and reopen to try again.';
+        }
+    }, true);
+
     results.addEventListener('submit', async event => {
         const paymentForm = event.target.closest('form[data-payroll-pay]');
         if (!paymentForm || event.defaultPrevented) return;
@@ -88,7 +123,10 @@ document.querySelectorAll('[data-salary-search]').forEach((form) => {
                 throw new Error(Object.values(data.errors ?? {}).flat()[0] ?? data.message ?? '');
             }
             const current = currentPaymentForm();
-            if (current) {
+            const previousSalary = current?.closest('[data-previous-salary]');
+            if (previousSalary) {
+                previousSalary.remove();
+            } else if (current) {
                 const badge = current.parentElement.querySelector('.status-badge');
                 badge.textContent = data.status;
                 badge.classList.replace('pending', 'paid');

@@ -166,14 +166,13 @@
                     </form>
                 @endif
             @endif
-            @if($unrecordedMonths = $missingSalaryMonths[$row['teacher']->id] ?? [])
-                <div class="mt-2 small">
-                    <strong class="d-block">{{ __('Previous months without a payment record') }}</strong>
-                    @foreach(array_reverse($unrecordedMonths) as $unrecordedMonth)
-                        <a class="d-block text-nowrap" href="{{ route('employee-salaries.show', ['teacher' => $row['teacher'], 'month' => $unrecordedMonth->format('Y-m')]) }}">{{ $unrecordedMonth->format('F Y') }}</a>
-                    @endforeach
-                </div>
-            @endif
+            @foreach(array_reverse($missingSalaryMonths[$row['teacher']->id] ?? []) as $unrecordedMonth)
+                <details class="mt-2 small" data-previous-salary
+                    data-url="{{ route('employee-salaries.show', ['teacher' => $row['teacher'], 'month' => $unrecordedMonth->format('Y-m')]) }}">
+                    <summary>{{ __(':month salary', ['month' => $unrecordedMonth->format('F Y')]) }}</summary>
+                    <div class="mt-2" data-previous-salary-content aria-live="polite"></div>
+                </details>
+            @endforeach
             @if($history = $salaryHistory[$row['teacher']->id] ?? [])
                 <details class="mt-2 small">
                     <summary>{{ __('Salary history') }}</summary>

@@ -161,8 +161,17 @@ class EmployeeSalaryController extends Controller
         $statusProfiles = EmployeeSalaryProfile::whereIn('teacher_id', $statusTeachers->modelKeys())
             ->get(['teacher_id', 'day_sessions', 'evening_sessions'])->keyBy('teacher_id');
 
+        $unrecordedRows = $this->payrollRows($unrecordedTeachers, $month, $calculator, $teaching, $earlyPayments);
+        $unrecordedAmounts = $unrecordedRows->pluck('salary.total_cents', 'teacher.id');
+        $payableTeachers = $month->lte(today())
+            ? $unrecordedRows->filter(fn ($row) => ($row['weekly_hours'] > 0 || $row['weekend_work_hours'] > 0)
+                && ($row['salary']['gross_cents'] ?? 0) > 0 && ($row['salary']['total_cents'] ?? 0) > 0)
+                ->pluck('teacher.id')->flip()
+            : collect();
+        $earningMonth = app(EmployeeSalaryDeductions::class)->attendanceMonth($month);
+
         return view('school.salaries.index', compact('month', 'teachers', 'rows', 'asOf', 'teacherCount', 'recorded',
-            'payday', 'paidTeachers', 'unrecordedTeachers', 'statusProfiles', 'missingSalaryMonths', 'salaryHistory') + [
+            'payday', 'paidTeachers', 'unrecordedTeachers', 'statusProfiles', 'missingSalaryMonths', 'salaryHistory', 'payableTeachers', 'unrecordedAmounts', 'earningMonth') + [
             'weekendOptions' => $this->weekendCalculatorOptions($calculator),
             'weekdayOptions' => $this->weekdayCalculatorOptions($calculator, $month, (clone $teacherPopulation)->orderBy('name')->pluck('name', 'id')),
             'salaryRates' => collect([5, 10, 20, 40, 50])->mapWithKeys(
@@ -934,7 +943,7 @@ class EmployeeSalaryController extends Controller
             $advanceService->recover($advances, $salary['advance_cents']);
         });
 
-        if ($payday && $request->expectsJson()) {
+        if ($request->expectsJson()) {
             return response()->json(['status' => __('Paid'), 'message' => __('Salary payment recorded.')]);
         }
 

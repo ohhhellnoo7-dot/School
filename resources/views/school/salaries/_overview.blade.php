@@ -39,11 +39,19 @@
         </div>
         <div class="payroll-status-key">
             @foreach(['paid' => [__('Paid'), $paidTeachers, $paidPercent], 'unrecorded' => [__('Not recorded'), $unrecordedTeachers, $teacherCount ? 100 - $paidPercent : 0]] as $status => [$label, $statusTeachers, $percent])
+                @if($status === 'unrecorded' && request()->filled('search'))
+                    <a class="btn btn-outline-secondary w-100 d-flex justify-content-between align-items-center gap-2 my-2"
+                        href="{{ route('employee-salaries.index', ['month' => $month->format('Y-m'), 'unrecorded' => 1]) }}">
+                        <span class="d-flex align-items-center gap-2"><span class="payroll-status-dot is-unrecorded" aria-hidden="true"></span>{{ $label }}</span>
+                        <span><strong>{{ $statusTeachers->count() }}</strong> ({{ $percent }}%)</span>
+                    </a>
+                @else
                 <button type="button" class="btn btn-outline-secondary w-100 d-flex justify-content-between align-items-center gap-2 my-2"
                     aria-haspopup="dialog" aria-controls="payroll-status-{{ $status }}" data-payroll-status-dialog>
                     <span class="d-flex align-items-center gap-2"><span class="payroll-status-dot is-{{ $status }}" aria-hidden="true"></span>{{ $label }}</span>
                     <span><strong>{{ $statusTeachers->count() }}</strong> ({{ $percent }}%)</span>
                 </button>
+                @endif
                 @include('school.salaries._status-teachers')
             @endforeach
         </div>
