@@ -143,6 +143,13 @@ class TimetableResetTest extends TestCase
     {
         [$subject, $khmerLesson] = $this->lessons();
         $teacher = $subject->teacher_id;
+        $unscheduledClass = SchoolClass::create([
+            'name' => 'Grade 8', 'section' => 'A', 'program' => 'Khmer', 'teacher_id' => $teacher,
+        ]);
+        $unscheduledSubject = Subject::create([
+            'name' => 'History', 'code' => 'RESET-UNSCHEDULED',
+            'school_class_id' => $unscheduledClass->id, 'teacher_id' => $teacher,
+        ]);
         $class = SchoolClass::create(['name' => 'Grade 7 English', 'section' => 'A', 'program' => 'English', 'teacher_id' => $teacher]);
         $english = Subject::create([
             'name' => 'English', 'code' => 'RESET-ENGLISH', 'school_class_id' => $class->id, 'teacher_id' => $teacher,
@@ -159,6 +166,8 @@ class TimetableResetTest extends TestCase
             ->post(route('timetables.reset'), ['password' => '2829'])->assertSessionHasNoErrors();
         $this->assertFalse(Schedule::whereKey($khmerLesson)->exists());
         $this->assertSame($englishLesson, Schedule::sole()->id);
+        $this->assertNull($unscheduledClass->fresh()->teacher_id);
+        $this->assertNull($unscheduledSubject->fresh()->teacher_id);
         $this->assertSame($teacher, $english->fresh()->teacher_id);
         $this->assertSame($teacher, $class->fresh()->teacher_id);
         $this->assertSame(60, $calculator->assignedMinutes([$teacher])->get($teacher));
@@ -170,6 +179,8 @@ class TimetableResetTest extends TestCase
         $this->post(route('timetables.restore'), compact('batch'))->assertSessionHasNoErrors();
         $this->assertTrue(Schedule::whereKey($khmerLesson)->exists());
         $this->assertTrue(Schedule::whereKey($englishLesson)->exists());
+        $this->assertSame($teacher, $unscheduledClass->fresh()->teacher_id);
+        $this->assertSame($teacher, $unscheduledSubject->fresh()->teacher_id);
         $this->assertSame($teacher, $english->fresh()->teacher_id);
     }
 
