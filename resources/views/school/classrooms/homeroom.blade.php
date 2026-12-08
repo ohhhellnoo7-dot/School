@@ -4,14 +4,19 @@
 @push('styles')
 <link rel="stylesheet" href="{{ asset('css/homeroom.css') }}?v={{ filemtime(public_path('css/homeroom.css')) }}">
 @endpush
+@push('scripts')
+<script src="{{ asset('js/homeroom.js') }}?v={{ filemtime(public_path('js/homeroom.js')) }}" defer></script>
+@endpush
 
 @section('content')
-<div class="homeroom-page">
+@fragment('homeroom-content')
+<div class="homeroom-page" data-homeroom-page data-loading="{{ __('Loading roster…') }}" data-error="{{ __('Could not load this roster. Try again.') }}">
     <header class="homeroom-hero">
         <a class="btn btn-sm btn-light" href="{{ route('class-groups.index') }}"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>{{ __('Back to Classes') }}</a>
         <h1><span class="homeroom-heading-icon"><i class="bi bi-house-door-fill" aria-hidden="true"></i></span>{{ __('My Homeroom') }}</h1>
         @include('school.classrooms._teacher-room-switch', ['familyRoomView' => false])
     </header>
+    <p class="mb-0" role="status" data-homeroom-status hidden></p>
 
     @if($selectedTeachingClass ?? null)
         <section class="homeroom-summary" aria-labelledby="teaching-class-heading">
@@ -23,10 +28,7 @@
                 </div>
             </div>
             <div class="homeroom-sessions">
-                <span class="homeroom-session is-selected">
-                    <i class="bi bi-clock" aria-hidden="true"></i>
-                    <span><strong>{{ __($selectedTeachingClass->session ?: 'Teaching class') }}</strong></span>
-                </span>
+                @include('school.classrooms._homeroom-session-buttons', ['sessionOptions' => $homerooms->flatMap->sessions])
             </div>
             <div class="homeroom-classroom">
                 <img src="{{ asset('images/classroom-card.webp') }}" alt="" width="1672" height="941">
@@ -36,8 +38,7 @@
             </div>
         </section>
         @include('school.classrooms._homeroom-roster', ['rosterSession' => $selectedTeachingClass->session ?: 'Class'])
-    @endif
-
+    @else
     @forelse($homerooms as $homeroom)
         @php($isSelected = $selectedSession?->class_group_id === $homeroom->id)
         <section class="homeroom-summary" aria-labelledby="homeroom-class-{{ $homeroom->id }}">
@@ -49,17 +50,10 @@
                 </div>
             </div>
             <div class="homeroom-sessions">
-                @forelse($homeroom->sessions as $session)
-                    @php($sessionIcon = match ($session->session) { 'Morning' => 'sun', 'Afternoon' => 'cloud-sun', 'Evening' => 'moon-stars', default => 'clock' })
-                    <a href="{{ route('classrooms.homeroom', ['session' => $session->id]) }}#homeroom-roster"
-                        @class(['homeroom-session', 'is-selected' => $selectedSession?->is($session)])
-                        @if($selectedSession?->is($session)) aria-current="true" @endif>
-                        <i class="bi bi-{{ $sessionIcon }}" aria-hidden="true"></i>
-                        <span><strong>{{ __($session->session) }}</strong><small>{{ substr($session->starts_at, 0, 5) }} &ndash; {{ substr($session->ends_at, 0, 5) }}</small></span>
-                    </a>
-                @empty
+                @include('school.classrooms._homeroom-session-buttons', ['sessionOptions' => $homeroom->sessions])
+                @if($homeroom->sessions->isEmpty() && $englishClasses->isEmpty())
                     <span>{{ __('No sessions assigned yet.') }}</span>
-                @endforelse
+                @endif
             </div>
             <div class="homeroom-classroom">
                 <img src="{{ asset('images/classroom-card.webp') }}" alt="" width="1672" height="941">
@@ -77,5 +71,7 @@
             <p class="homeroom-summary mb-0">{{ __('You don’t have an assigned homeroom yet.') }}</p>
         @endempty
     @endforelse
+    @endif
 </div>
+@endfragment
 @endsection

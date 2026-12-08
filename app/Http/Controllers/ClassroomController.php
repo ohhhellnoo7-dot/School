@@ -51,7 +51,7 @@ class ClassroomController extends Controller
         ]);
     }
 
-    public function homeroom(Request $request, \App\Services\TeachingAttendance $teachingAttendance): View
+    public function homeroom(Request $request, \App\Services\TeachingAttendance $teachingAttendance): View|\Illuminate\Http\Response
     {
         $filters = $request->validate([
             'session' => ['nullable', 'integer', 'min:1', 'prohibits:teaching_class'],
@@ -59,6 +59,9 @@ class ClassroomController extends Controller
         ]);
         $homerooms = ClassGroup::currentHomeroomsFor($request->user())
             ->with('sessions')->orderBy('grade')->orderBy('section')->orderBy('name')->get();
+        $referenceLessons = $teachingAttendance->classroomReferenceLessons($request->user());
+        $englishClasses = $teachingAttendance->englishClassroomOptions($request->user(), $referenceLessons)
+            ->orderBy('session')->orderBy('name')->orderBy('section')->get();
 
         $selectedSession = null;
         $selectedTeachingClass = null;
@@ -75,9 +78,8 @@ class ClassroomController extends Controller
             $sessionClasses = SchoolClass::where('class_group_id', $selectedSession->class_group_id)
                 ->where('session', $selectedSession->session)->select('school_classes.id');
         } elseif (isset($filters['teaching_class'])) {
-            $referenceLessons = $teachingAttendance->classroomReferenceLessons($request->user());
-            $selectedTeachingClass = $teachingAttendance->englishClassroomOptions($request->user(), $referenceLessons)
-                ->findOrFail($filters['teaching_class']);
+            $selectedTeachingClass = $englishClasses->find($filters['teaching_class']);
+            abort_unless($selectedTeachingClass, 404);
             $sessionClasses = [$selectedTeachingClass->id];
             $timetableIds = [$selectedTeachingClass->id, $selectedTeachingClass->timetableOwnerId()];
             $roomNumbers = \App\Models\Schedule::forTeachingTimetable($request->user())
@@ -98,7 +100,13 @@ class ClassroomController extends Controller
                 ->pluck('id')->flip();
         }
 
-        return view('school.classrooms.homeroom', compact('homerooms', 'selectedSession', 'selectedTeachingClass', 'students', 'viewableProfiles', 'roomNumbers'));
+        $view = view('school.classrooms.homeroom', compact('homerooms', 'englishClasses', 'selectedSession', 'selectedTeachingClass', 'students', 'viewableProfiles', 'roomNumbers'));
+
+        if ($request->ajax()) {
+            return response($view->fragment('homeroom-content'))->header('Cache-Control', 'private, no-store');
+        }
+
+        return $view;
     }
 
     public function updateHolidayClosure(Request $request, SchoolHolidayClosure $closure): RedirectResponse

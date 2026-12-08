@@ -45,12 +45,25 @@ class ClassroomManagementTest extends TestCase
             'starts_at' => '07:00', 'ends_at' => '09:00', 'room' => '8A',
         ]);
         $khmerUrl = route('classrooms.homeroom', ['teaching_class' => $khmer->id]);
+        $homeroom = ClassGroup::create([
+            'name' => 'Grade 9', 'grade' => 9, 'section' => 'E', 'program' => 'Khmer',
+            'status' => 'active', 'homeroom_teacher_id' => $teacher->id,
+        ]);
+        $morning = $homeroom->sessions()->create(['session' => 'Morning', 'starts_at' => '07:00', 'ends_at' => '11:00']);
 
         $this->actingAs($teacher)->get(route('classrooms.index'))->assertOk()
             ->assertSee(['English classes', 'Grade 1 · English · Evening', $url.'#homeroom-roster'])
             ->assertDontSee($khmerUrl.'#homeroom-roster');
         $this->get($khmerUrl)->assertNotFound();
-        $this->get($url)->assertOk()->assertSee(['Evening student roster', $student->name, $student->student_number, 'Classroom E01']);
+        $this->get(route('classrooms.homeroom', ['session' => $morning->id]))->assertOk()
+            ->assertSeeInOrder(['homeroom-sessions', 'Morning', $url.'#homeroom-roster', 'bi-book', 'Grade 1'], false);
+        $this->get($url)->assertOk()->assertSee(['Evening student roster', $student->name, $student->student_number, 'Classroom E01'])
+            ->assertSeeInOrder(['homeroom-sessions', 'Morning', 'English', 'Evening student roster'], false)
+            ->assertDontSee('id="homeroom-class-'.$homeroom->id.'"', false);
+        $this->get($url, ['X-Requested-With' => 'XMLHttpRequest'])->assertOk()
+            ->assertHeader('Cache-Control', 'no-store, private')
+            ->assertSee(['data-homeroom-page', 'data-homeroom-switch', 'Evening student roster', $student->student_number], false)
+            ->assertDontSee('<!doctype html>', false);
 
         $otherTeacher = User::factory()->create(['role' => 'teacher']);
         $lesson->update(['teacher_id' => $otherTeacher->id]);
