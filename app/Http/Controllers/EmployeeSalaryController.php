@@ -146,6 +146,7 @@ class EmployeeSalaryController extends Controller
             }, 'teacher-payroll-'.$month->format('Y-m').'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
         }
 
+        [$missingSalaryMonths, $salaryHistory] = $this->salaryMonthHistory($teachers->getCollection()->modelKeys(), $month);
         $statusTeachers = (clone $teacherPopulation)->orderBy('name')->orderBy('id')->get();
         $teacherCount = $statusTeachers->count();
         $payments = EmployeeSalaryPayment::whereIn('teacher_id', $statusTeachers->modelKeys())
@@ -161,13 +162,62 @@ class EmployeeSalaryController extends Controller
             ->get(['teacher_id', 'day_sessions', 'evening_sessions'])->keyBy('teacher_id');
 
         return view('school.salaries.index', compact('month', 'teachers', 'rows', 'asOf', 'teacherCount', 'recorded',
-            'payday', 'paidTeachers', 'unrecordedTeachers', 'statusProfiles') + [
+            'payday', 'paidTeachers', 'unrecordedTeachers', 'statusProfiles', 'missingSalaryMonths', 'salaryHistory') + [
             'weekendOptions' => $this->weekendCalculatorOptions($calculator),
             'weekdayOptions' => $this->weekdayCalculatorOptions($calculator, $month, (clone $teacherPopulation)->orderBy('name')->pluck('name', 'id')),
             'salaryRates' => collect([5, 10, 20, 40, 50])->mapWithKeys(
                 fn ($hours) => [$hours => $calculator->estimatedWeekdayBaseCents($hours * 60, $month)],
             ),
         ]);
+    }
+
+    private function salaryMonthHistory(array $teacherIds, Carbon $selectedMonth): array
+    {
+        $end = $selectedMonth->copy()->min(today()->startOfMonth());
+        $profiles = EmployeeSalaryProfile::whereIn('teacher_id', $teacherIds)->get()->keyBy('teacher_id');
+        $firstWorked = collect();
+        foreach ([TeacherAttendance::class, TeacherSessionAttendance::class, EmployeeSalaryAttendance::class] as $model) {
+            $dates = $model::whereIn('teacher_id', $teacherIds)->whereIn('status', ['present', 'late'])
+                ->groupBy('teacher_id')->selectRaw('teacher_id, MIN(date) AS first_worked')->pluck('first_worked', 'teacher_id');
+            foreach ($dates as $id => $date) {
+                $firstWorked[$id] = min($firstWorked->get($id, $date), $date);
+            }
+        }
+
+        $recorded = EmployeeSalaryPayment::whereIn('teacher_id', $teacherIds)->where('salary_month', '<', $end)
+            ->get(['teacher_id', 'salary_month', 'total_cents'])->groupBy('teacher_id');
+        $early = \App\Models\SchoolExpense::whereIn('employee_id', $teacherIds)->where('recover_from_month', '<', $end)
+            ->get(['employee_id', 'recover_from_month', 'amount'])->groupBy('employee_id');
+
+        $missing = [];
+        foreach ($profiles as $id => $profile) {
+            $start = $profile->service_started_on->copy()->startOfMonth();
+            if ($firstWorked->has($id)) {
+                $start = $start->min(Carbon::parse($firstWorked[$id])->startOfMonth());
+            }
+
+            $paidMonths = $recorded->get($id, collect())->pluck('salary_month')
+                ->concat($early->get($id, collect())->pluck('recover_from_month'))
+                ->map(fn ($date) => Carbon::parse($date)->format('Y-m'))->flip();
+            for ($month = $start; $month->lt($end); $month->addMonthNoOverflow()) {
+                if (! $paidMonths->has($month->format('Y-m'))) {
+                    $missing[$id][] = $month->copy();
+                }
+            }
+        }
+
+        $history = [];
+        foreach ($teacherIds as $id) {
+            $monthlyPayments = $recorded->get($id, collect())->keyBy(fn ($payment) => $payment->salary_month->format('Y-m'));
+            $monthlyEarly = $early->get($id, collect())->groupBy(fn ($payment) => Carbon::parse($payment->recover_from_month)->format('Y-m'));
+            $history[$id] = $monthlyPayments->keys()->merge($monthlyEarly->keys())->unique()->sortDesc()
+                ->mapWithKeys(fn ($month) => [$month => [
+                    'recorded' => $monthlyPayments->get($month)?->total_cents,
+                    'early' => $monthlyEarly->get($month, collect())->sum(fn ($payment) => Money::cents($payment->amount)),
+                ]])->all();
+        }
+
+        return [$missing, $history];
     }
 
     private function weekendCalculatorOptions(EmployeeSalaryCalculator $calculator): Collection

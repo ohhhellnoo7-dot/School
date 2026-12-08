@@ -166,6 +166,34 @@
                     </form>
                 @endif
             @endif
+            @if($unrecordedMonths = $missingSalaryMonths[$row['teacher']->id] ?? [])
+                <div class="mt-2 small">
+                    <strong class="d-block">{{ __('Previous months without a payment record') }}</strong>
+                    @foreach(array_reverse($unrecordedMonths) as $unrecordedMonth)
+                        <a class="d-block text-nowrap" href="{{ route('employee-salaries.show', ['teacher' => $row['teacher'], 'month' => $unrecordedMonth->format('Y-m')]) }}">{{ $unrecordedMonth->format('F Y') }}</a>
+                    @endforeach
+                </div>
+            @endif
+            @if($history = $salaryHistory[$row['teacher']->id] ?? [])
+                <details class="mt-2 small">
+                    <summary>{{ __('Salary history') }}</summary>
+                    <ul class="list-unstyled mb-0">
+                        @foreach($history as $historyMonth => $amounts)
+                            <li class="mt-1 text-nowrap">
+                                <a href="{{ route('employee-salaries.show', ['teacher' => $row['teacher'], 'month' => $historyMonth]) }}">
+                                    {{ \Carbon\Carbon::createFromFormat('!Y-m', $historyMonth)->format('F Y') }}
+                                </a>
+                                @if($amounts['recorded'] !== null)
+                                    <span class="d-block">{{ __('Paid') }} ? ${{ \App\Support\Money::decimal($amounts['recorded']) }}</span>
+                                @endif
+                                @if($amounts['early'])
+                                    <span class="d-block">{{ __('Paid early') }} ? ${{ \App\Support\Money::decimal($amounts['early']) }}</span>
+                                @endif
+                            </li>
+                        @endforeach
+                    </ul>
+                </details>
+            @endif
         </td><td><a class="btn btn-sm btn-outline-primary" href="{{ route('employee-salaries.show', ['teacher' => $row['teacher'], 'month' => $month->format('Y-m')]) }}"><i class="bi bi-eye me-1" aria-hidden="true"></i>{{ $row['profile'] ? 'View details' : 'Set up salary' }}</a></td></tr>
     @empty<tr><td colspan="11" class="p-4 text-center">No teachers found.</td></tr>@endforelse
     </tbody></table></div><div class="p-3">{{ $teachers->links() }}</div></div>
