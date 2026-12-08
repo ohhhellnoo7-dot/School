@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\ClassGroup;
 use App\Models\Schedule;
 use App\Models\SchoolClass;
 use App\Models\Subject;
@@ -83,6 +84,57 @@ class TimetableResetTest extends TestCase
         $this->assertSame($active, Schedule::sole()->id);
         $this->assertSame('Monday', Schedule::sole()->day);
         $this->assertFalse(Schedule::whereKey([$cancelled, $renewed->id])->exists());
+    }
+
+    public function test_renewal_swaps_compatible_class_timetables_and_homerooms(): void
+    {
+        $classes = [];
+        $groups = [];
+        $teachers = [];
+        $subjects = [];
+        foreach (['A', 'D', 'B'] as $index => $section) {
+            $teachers[$section] = User::factory()->create(['role' => 'teacher'])->id;
+            $groups[$section] = ClassGroup::create([
+                'name' => 'Grade 11', 'grade' => 11, 'section' => $section, 'program' => 'Khmer',
+                'status' => 'active', 'homeroom_teacher_id' => $teachers[$section],
+            ]);
+            $classes[$section] = SchoolClass::create([
+                'name' => 'Grade 11', 'section' => $section, 'program' => 'Khmer', 'session' => 'Morning',
+                'class_group_id' => $groups[$section]->id,
+            ]);
+            $subjects[$section] = Subject::create([
+                'name' => 'History', 'code' => 'SWAP-'.$section, 'school_class_id' => $classes[$section]->id,
+                'teacher_id' => $teachers[$section],
+            ]);
+            DB::table('schedules')->insert([
+                'school_class_id' => $classes[$section]->id, 'subject_id' => $subjects[$section]->id,
+                'teacher_id' => $teachers[$section], 'day' => ['Monday', 'Tuesday', 'Wednesday'][$index],
+                'starts_at' => '07:00', 'ends_at' => '08:00', 'room' => $section,
+            ]);
+        }
+
+        $this->actingAs(User::factory()->create(['role' => 'administrator']))
+            ->post(route('timetables.reset'), ['password' => '2829'])->assertSessionHasNoErrors();
+        $this->assertNull($groups['A']->fresh()->homeroom_teacher_id);
+        $batch = DB::table('timetable_reset_settings')->value('batch');
+        $this->post(route('timetables.renew'), ['batch' => $batch, 'focus_class' => $classes['D']->id, 'swap_classes' => 1])
+            ->assertSessionHasErrors('renew');
+        $this->assertSame(0, Schedule::count());
+
+        $this->post(route('timetables.renew'), ['batch' => $batch, 'focus_class' => $classes['A']->id, 'swap_classes' => 1])
+            ->assertSessionHasNoErrors();
+        $lesson = Schedule::where('school_class_id', $classes['A']->id)->sole();
+        $this->assertSame('Wednesday', $lesson->day);
+        $this->assertSame($subjects['A']->id, $lesson->subject_id);
+        $this->assertSame($teachers['B'], $lesson->teacher_id);
+        $this->assertSame('A', $lesson->room);
+        $this->assertSame($teachers['B'], $groups['A']->fresh()->homeroom_teacher_id);
+        $this->assertSame($teachers['A'], $groups['B']->fresh()->homeroom_teacher_id);
+        $this->assertSame($teachers['D'], $groups['D']->fresh()->homeroom_teacher_id);
+
+        $this->post(route('timetables.restore'), compact('batch'))->assertSessionHasNoErrors();
+        $this->assertSame('Monday', Schedule::where('school_class_id', $classes['A']->id)->sole()->day);
+        $this->assertSame($teachers['A'], $groups['A']->fresh()->homeroom_teacher_id);
     }
 
     private function lessons(): array

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Schedule;
 use App\Models\SchoolClass;
 use App\Services\TeacherManagementService;
+use App\Services\TimetableClassSwap;
 use App\Services\TimetableRenewalService;
 use App\Services\TimetableTeachingAssignments;
 use Illuminate\Http\Request;
@@ -42,15 +43,16 @@ class TimetableResetController extends Controller
         return back()->with('success', __('All schedules were reset. You can renew or restore the saved timetable.'));
     }
 
-    public function renew(Request $request, TeacherManagementService $timetables, TimetableRenewalService $renewal, TimetableTeachingAssignments $assignments)
+    public function renew(Request $request, TeacherManagementService $timetables, TimetableRenewalService $renewal, TimetableTeachingAssignments $assignments, TimetableClassSwap $swap)
     {
         $data = $request->validate([
             'batch' => 'required|uuid',
+            'swap_classes' => 'sometimes|boolean',
             'focus_class' => 'nullable|integer|exists:school_classes,id',
             'focus_year' => ['nullable', 'regex:/^\d{4}-\d{4}$/'],
         ]);
 
-        $count = $timetables->locked(function () use ($data, $renewal, $assignments) {
+        $count = $timetables->locked(function () use ($data, $renewal, $assignments, $swap) {
             $settings = DB::table('timetable_reset_settings')->where('id', 1);
             $state = $settings->first();
             if ($state->batch !== $data['batch']) {
@@ -63,11 +65,17 @@ class TimetableResetController extends Controller
             $snapshot = $state->teaching_assignments === null
                 ? $assignments->clear()
                 : json_decode($state->teaching_assignments, true, flags: JSON_THROW_ON_ERROR);
-            $settings->update(['teaching_assignments' => json_encode($snapshot, JSON_THROW_ON_ERROR)]);
             $class = isset($data['focus_class'])
                 ? SchoolClass::withoutGlobalScope('unmerged')->findOrFail($data['focus_class'])->timetableOwnerId()
                 : null;
-            $count = $renewal->renew($state->batch, $class, $data['focus_year'] ?? null);
+            if ($data['swap_classes'] ?? false) {
+                [$left, $right, $count] = $swap->renew($state->batch, $class, $data['focus_year'] ?? \App\Support\AcademicYear::current());
+                $assignments->swapHomerooms($left, $right, $snapshot);
+            } else {
+                $count = $renewal->renew($state->batch, $class, $data['focus_year'] ?? null);
+                $assignments->restoreHomerooms($snapshot);
+            }
+            $settings->update(['teaching_assignments' => json_encode($snapshot, JSON_THROW_ON_ERROR)]);
             $assignments->publish($state->batch, $snapshot);
 
             return $count;
@@ -80,6 +88,10 @@ class TimetableResetController extends Controller
                 'academic_year' => $data['focus_year'] ?? null,
             ]))
             : back();
+
+        if ($data['swap_classes'] ?? false) {
+            return $next->with('success', __('Class timetables and homeroom assignments swapped. Lessons moved: :count.', ['count' => $count]));
+        }
 
         return $next->with('success', __('New schedules published. Lessons assigned to a different teacher: :count.', ['count' => $count]));
     }

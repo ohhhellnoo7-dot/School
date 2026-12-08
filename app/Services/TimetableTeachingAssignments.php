@@ -2,12 +2,15 @@
 
 namespace App\Services;
 
+use App\Models\ClassGroup;
 use App\Models\Schedule;
 use Illuminate\Support\Facades\DB;
 
 class TimetableTeachingAssignments
 {
     private const TABLES = ['subjects', 'school_classes', 'class_groups', 'classroom_bookings'];
+
+    private const HOMEROOM_FIELDS = ['homeroom_teacher_id', 'second_homeroom_teacher_id', 'homeroom_sessions', 'homeroom_starts_on'];
 
     public function clear(): array
     {
@@ -18,6 +21,12 @@ class TimetableTeachingAssignments
             $assigned->update(['teacher_id' => null]);
         }
 
+        $groups = DB::table('class_groups')->where(fn ($query) => $query->whereNotNull('homeroom_teacher_id')
+            ->orWhereNotNull('second_homeroom_teacher_id'));
+        $snapshot['homerooms'] = $groups->get(['id', ...self::HOMEROOM_FIELDS])->keyBy('id')
+            ->map(fn ($row) => array_diff_key((array) $row, ['id' => true]))->all();
+        $groups->update(['homeroom_teacher_id' => null, 'second_homeroom_teacher_id' => null, 'homeroom_starts_on' => null]);
+
         return $snapshot;
     }
 
@@ -26,6 +35,37 @@ class TimetableTeachingAssignments
         foreach (self::TABLES as $table) {
             DB::table($table)->whereNotNull('teacher_id')->update(['teacher_id' => null]);
             $this->write($table, $snapshot[$table] ?? []);
+        }
+        $this->restoreHomerooms($snapshot);
+    }
+
+    public function restoreHomerooms(array $snapshot): void
+    {
+        foreach ($snapshot['homerooms'] ?? [] as $id => $fields) {
+            DB::table('class_groups')->where('id', $id)->update($fields);
+        }
+        foreach ($snapshot['homeroom_history'] ?? [] as $id => $rows) {
+            DB::table('homeroom_assignment_history')->where('class_group_id', $id)->delete();
+            DB::table('homeroom_assignment_history')->insert($rows);
+        }
+    }
+
+    public function swapHomerooms(?int $left, ?int $right, array &$snapshot): void
+    {
+        $this->restoreHomerooms($snapshot);
+        $groups = ClassGroup::whereKey([$left, $right])->get()->keyBy('id');
+        $a = $groups[$left]->homeroomAssignments();
+        $b = $groups[$right]->homeroomAssignments();
+        if ($a === $b) {
+            return;
+        }
+
+        foreach ([$left => $b, $right => $a] as $id => $assignments) {
+            $group = $groups[$id];
+            $snapshot['homerooms'][$id] ??= $group->only(self::HOMEROOM_FIELDS);
+            $snapshot['homeroom_history'][$id] = DB::table('homeroom_assignment_history')
+                ->where('class_group_id', $id)->get()->map(fn ($row) => (array) $row)->all();
+            app(KhmerHomerooms::class)->changeAssignment($group, $assignments);
         }
     }
 
@@ -41,7 +81,7 @@ class TimetableTeachingAssignments
                 ->on('owner.name', '=', 'alias.name'))
             ->whereIn('owner.id', $subjectTeachers->keys())
             ->select(['owner.id as owner_id', 'alias.id as alias_id'])->get()->pluck('owner_id', 'alias_id');
-        $this->write('subjects', $subjectTeachers->union($aliases->map(fn ($id) => $subjectTeachers[$id]))->all());
+        $this->write('subjects', $subjectTeachers->union($aliases->map(fn ($id) => $subjectTeachers->get($id))->filter())->all());
 
         $byClass = $lessons->groupBy('school_class_id');
         $byGroup = $lessons->filter(fn ($lesson) => $lesson->schoolClass?->class_group_id)

@@ -5,6 +5,7 @@
         @unless(\App\Models\Schedule::exists() || \App\Models\Schedule::withoutGlobalScope('active')->where('renewal_batch', $reset->batch)->exists())
             <form method="post" action="{{ route('timetables.renew') }}">
                 @csrf
+                <input type="hidden" name="swap_classes" value="1">
                 <input type="hidden" name="batch" value="{{ $reset->batch }}">
                 @if($view === 'students' && $selected)
                     <input type="hidden" name="focus_class" value="{{ $selected }}">
@@ -23,3 +24,6 @@
     @endif
     <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-toggle="modal" data-bs-target="#timetable-password-modal">{{ __('Change reset password') }}</button>
 </div>
+@error('renew')
+    <div class="alert alert-danger mt-2 mb-0" role="alert">{{ $message }}</div>
+@enderror
