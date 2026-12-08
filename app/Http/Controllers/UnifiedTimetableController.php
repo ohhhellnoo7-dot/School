@@ -85,6 +85,37 @@ class UnifiedTimetableController extends Controller
         $teachers = User::where('role', 'teacher')->when($teacherId, fn ($q) => $q->whereKey($teacherId))->orderBy('name')->get()
             ->when(! $teacherId && $teacherProgram, fn ($teachers) => $teachers
                 ->filter(fn (User $teacher) => in_array($teacherProgram, $teacher->teachingPrograms(), true))->values());
+        $unassignedTeachers = collect();
+        if ($view === 'teachers' && $user->role === 'administrator') {
+            $scheduledTeacherIds = Schedule::forAcademicYear($academicYear)->whereNotNull('teacher_id')
+                ->when($teacherProgram, fn ($lessons) => $lessons->forProgram($teacherProgram))
+                ->when($teacherSession, fn ($lessons) => $lessons->whereHas('schoolClass',
+                    fn ($classes) => $classes->where('session', $teacherSession)))
+                ->distinct()->pluck('teacher_id');
+            $bookedTeacherIds = \App\Models\ClassroomBooking::whereNotNull('teacher_id')
+                ->when($teacherProgram, fn ($bookings) => $bookings->whereHas('classGroup',
+                    fn ($groups) => $groups->where('program', $teacherProgram)))
+                ->when($teacherSession, fn ($bookings) => $bookings->whereHas('classSession',
+                    fn ($sessions) => $sessions->where('session', $teacherSession)))
+                ->distinct()->pluck('teacher_id');
+
+            $unassignedTeachers = $teachers->where('status', 'active')
+                ->whereNotIn('id', $scheduledTeacherIds->merge($bookedTeacherIds))
+                ->filter(function (User $teacher) use ($teacherProgram, $teacherSession) {
+                    if (! $teacherSession || ! $teacher->teacher_session_programs) {
+                        return true;
+                    }
+
+                    foreach ($teacher->teacher_session_programs as $slot => $assignment) {
+                        $session = str_starts_with($slot, 'evening_') ? 'Evening' : $slot;
+                        if ($session === $teacherSession && (! $teacherProgram || $assignment['program'] === $teacherProgram)) {
+                            return true;
+                        }
+                    }
+
+                    return false;
+                });
+        }
         if (! $teacherId && $timetableProgram && $view !== 'teachers') $query->whereHas('schoolClass', fn ($q) => $q->where('program', $timetableProgram));
         $rooms = Classroom::when($teacherId, fn ($q) => $q->whereIn('id', (clone $query)->select('classroom_id')))
             ->when(! $teacherId && $timetableProgram, fn ($q) => $q->where(function ($q) use ($timetableProgram) {
@@ -299,7 +330,7 @@ class UnifiedTimetableController extends Controller
             }
         }
 
-        return compact('subjectSearch', 'subjectChoices', 'programs', 'timetableProgram', 'view', 'classes', 'teachers', 'rooms', 'selected', 'lessons', 'periods', 'breaks','roomIssues','curriculum','academicYear','studentClasses','teacherProgram','teacherSession','availableTeacherSessions','teacherId', 'parentSchedule', 'parentChildren', 'selectedChild', 'weeklyTeachingMinutes', 'khmerTeacherSubjects', 'classTimetableLessonIds', 'previousSubjects') + $grid;
+        return compact('subjectSearch', 'subjectChoices', 'programs', 'timetableProgram', 'view', 'classes', 'teachers', 'rooms', 'selected', 'lessons', 'periods', 'breaks','roomIssues','curriculum','academicYear','studentClasses','teacherProgram','teacherSession','availableTeacherSessions','teacherId', 'parentSchedule', 'parentChildren', 'selectedChild', 'weeklyTeachingMinutes', 'unassignedTeachers', 'khmerTeacherSubjects', 'classTimetableLessonIds', 'previousSubjects') + $grid;
     }
 
     public function index(Request $request)

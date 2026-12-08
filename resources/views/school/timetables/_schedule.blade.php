@@ -15,11 +15,19 @@
         </ul>
     </div>
     @endif
+    @if($view === 'teachers' && auth()->user()->role === 'administrator')
+        <button type="button" class="btn btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#unassigned-teachers">
+            <i class="bi bi-person-dash" aria-hidden="true"></i> {{ __('Unassigned teachers') }}
+        </button>
+    @endif
     @foreach(['students'=>'Students','classrooms'=>'Classrooms'] as $key=>$label)
     @continue($key === 'students' && auth()->user()->role === 'teacher')
     <a class="btn {{ $view === $key ? 'btn-primary' : 'btn-outline-secondary' }}" href="{{ route('timetables.index', ['view'=>$key,'academic_year'=>$academicYear,'program'=>$timetableProgram,'subject'=>$teacherId ? $subjectSearch : null]) }}" @if($view === $key) aria-current="page" @endif><i class="bi bi-{{ $key === 'students' ? 'people' : 'display' }}" aria-hidden="true"></i> {{ __($label) }}</a>
     @endforeach
 </nav>
+@if($view === 'teachers' && auth()->user()->role === 'administrator')
+    @include('school.timetables._unassigned-teachers')
+@endif
 <form class="panel timetable-filters p-3 mb-3 d-flex gap-3 flex-wrap align-items-end" method="get" action="{{ route('timetables.index') }}"><input type="hidden" name="view" value="{{ $view }}"><label><span class="timetable-filter-label"><i class="bi bi-calendar-event" aria-hidden="true"></i>{{ __('Academic year') }}</span><input class="form-control" name="academic_year" pattern="[0-9]{4}-[0-9]{4}" value="{{ $academicYear }}"></label>
 @if($teacherId)
     @if($timetableProgram)

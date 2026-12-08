@@ -184,6 +184,21 @@ class TimetableResetTest extends TestCase
         $this->assertSame($teacher, $english->fresh()->teacher_id);
     }
 
+    public function test_teacher_timetable_lists_unassigned_teacher_profiles_for_the_selected_program(): void
+    {
+        [$subject] = $this->lessons();
+        User::findOrFail($subject->teacher_id)->update(['program' => 'Khmer']);
+        $unassigned = User::factory()->create([
+            'role' => 'teacher', 'status' => 'active', 'program' => 'Khmer',
+            'teacher_session_programs' => ['Morning' => ['program' => 'Khmer']],
+        ]);
+        $this->actingAs(User::factory()->create(['role' => 'administrator']))
+            ->get(route('timetables.index', ['view' => 'teachers', 'program' => 'Khmer']))
+            ->assertOk()->assertSee('Unassigned teachers')
+            ->assertSee(route('teacher-management.show', $unassigned), false)
+            ->assertDontSee(route('teacher-management.show', $subject->teacher_id).'"', false);
+    }
+
     private function lessons(): array
     {
         $class = SchoolClass::create(['name' => 'Grade 7', 'section' => 'A', 'program' => 'Khmer']);
