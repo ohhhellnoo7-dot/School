@@ -98,7 +98,7 @@
             </div>
             <form method="dialog"><button class="btn-close" aria-label="{{ __('Close') }}"></button></form>
         </header>
-        <p class="small mb-0" data-record-status role="status"></p>
+        <p class="small mb-0" data-record-status role="status" data-action-error="{{ __('Could not confirm the schedule change. Check the schedule before trying again.') }}"></p>
         <div data-record-content></div>
     </dialog>
     <dialog id="teacher-slot-dialog" class="panel p-4 border" data-options-url="{{ route('timetables.teacher-slot-options') }}" data-csrf="{{ csrf_token() }}" aria-labelledby="teacher-slot-title">

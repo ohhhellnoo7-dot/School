@@ -5,11 +5,13 @@
     const content = dialog.querySelector('[data-record-content]');
     const status = dialog.querySelector('[data-record-status]');
     const header = dialog.querySelector(':scope > header');
-    const resetButton = dialog.querySelector('[data-open-class-reset]');
+    const actions = dialog.querySelector('.timetable-calendar-actions');
+    const resetButton = () => actions.querySelector('[data-open-class-reset]');
     const classReset = workspace.querySelector('#timetable-class-reset');
     const bulkReset = workspace.querySelector('#timetable-reset-modal');
     const resetForm = classReset.querySelector('form');
     let pending;
+    let saving = false;
     let drag;
     let offsetX = 0;
     let offsetY = 0;
@@ -45,7 +47,8 @@
 
     async function load(params, changedField) {
         pending?.abort();
-        resetButton.disabled = true;
+        resetButton().disabled = true;
+        actions.querySelector('[data-restore-selected-class]').hidden = true;
         const request = new AbortController();
         pending = request;
         const url = new URL(dialog.dataset.url);
@@ -59,7 +62,11 @@
             if (request.signal.aborted) return;
             const restoreFocus = document.activeElement === changedField;
             content.innerHTML = html;
-            resetButton.disabled = !content.querySelector('select[name="class"]')?.value;
+            const batch = content.querySelector('.class-record-filters').dataset.restoreBatch;
+            const restore = actions.querySelector('[data-restore-selected-class]');
+            restore.elements.batch.value = batch ?? '';
+            restore.hidden = !batch;
+            resetButton().disabled = Boolean(batch) || !content.querySelector('select[name="class"]')?.value;
             moveDialog();
             if (restoreFocus) content.querySelector('form').elements.namedItem(changedField.name)?.focus();
             status.textContent = '';
@@ -88,8 +95,8 @@
         load(new URLSearchParams(new FormData(event.target.form)), event.target);
     });
     content.addEventListener('submit', event => event.preventDefault());
-    const actions = dialog.querySelector('.timetable-calendar-actions');
-    resetButton.addEventListener('click', () => {
+    actions.addEventListener('click', event => {
+        if (!event.target.closest('[data-open-class-reset]')) return;
         const selected = content.querySelector('select[name="class"]');
         resetForm.elements.namedItem('class').value = selected.value;
         resetForm.elements.academic_year.value = content.querySelector('[name="academic_year"]').value;
@@ -109,13 +116,17 @@
             toggle.querySelector('i').className = visible ? 'bi bi-eye-slash-fill' : 'bi bi-eye-fill';
         }
         toggle.addEventListener('click', () => revealPassword(password.type === 'password'));
+        form.addEventListener('submit', event => {
+            event.preventDefault();
+            submitChange(form, form.querySelector('[data-reset-error]'));
+        });
         confirmation.querySelectorAll('[data-close-schedule-reset]').forEach(button => {
             button.addEventListener('click', () => confirmation.close());
         });
         confirmation.addEventListener('close', () => {
             form.reset();
             revealPassword(false);
-            confirmation.removeAttribute('data-reset-completed');
+            form.querySelector('[data-reset-error]').textContent = '';
             confirmation.setAttribute('aria-labelledby', `${confirmation.id}-title`);
             confirmation.querySelectorAll('[data-reset-prompt]').forEach(section => section.hidden = false);
             confirmation.querySelectorAll('[data-reset-result]').forEach(section => section.hidden = true);
@@ -125,12 +136,74 @@
     actions.addEventListener('click', event => {
         if (event.target.closest('[data-bs-toggle="modal"]')) dialog.close();
     });
-    actions.addEventListener('submit', event => {
+    workspace.addEventListener('submit', event => {
         const form = event.target;
-        if (!form.matches('[data-restore-from-records]')) return;
-        form.elements.records_class.value = content.querySelector('select[name="class"]')?.value ?? '';
-        form.elements.records_year.value = content.querySelector('[name="academic_year"]')?.value ?? '';
+        if (!form.matches('[data-timetable-restore]')) return;
+        event.preventDefault();
+        if (form.hasAttribute('data-restore-from-records')) {
+            form.elements.records_class.value = content.querySelector('select[name="class"]')?.value ?? '';
+            form.elements.records_year.value = content.querySelector('[name="academic_year"]')?.value ?? '';
+        }
+        submitChange(form, dialog.open ? status : workspace.querySelector('#timetable-filter-status'));
     });
+
+    async function submitChange(form, feedback) {
+        if (saving) return;
+        const button = form.querySelector('[type="submit"]');
+        const filters = content.querySelector('.class-record-filters');
+        const params = filters ? new URLSearchParams(new FormData(filters)) : null;
+        saving = true;
+        button.disabled = true;
+        feedback.textContent = '';
+        try {
+            const response = await fetch(form.action, {
+                method: 'POST',
+                headers: { Accept: 'application/json' },
+                body: new FormData(form),
+            });
+            const result = await response.json();
+            if (!response.ok) {
+                if (form.matches('[data-timetable-restore]') && dialog.open && params) {
+                    actions.open = false;
+                    await load(params);
+                }
+                feedback.textContent = Object.values(result.errors ?? {}).flat()[0] ?? status.dataset.actionError;
+                return;
+            }
+
+            actions.querySelector('.timetable-calendar-action-panel').innerHTML = result.actions;
+            actions.open = false;
+            if (dialog.open && params) {
+                if (result.class) params.set('class', result.class);
+                if (result.academic_year) params.set('academic_year', result.academic_year);
+                load(params);
+            } else if (result.class && result.academic_year) {
+                dialog.showModal();
+                load(new URLSearchParams({ academic_year: result.academic_year, class: result.class }));
+            }
+            workspace.querySelector('#timetable-schedule')?.dispatchEvent(new CustomEvent('teacher-replacement-refresh', {
+                detail: { resolve() {} },
+            }));
+            showCompletion(result.scope === 'class' ? classReset : bulkReset, result.operation);
+        } catch {
+            feedback.textContent = status.dataset.actionError;
+        } finally {
+            saving = false;
+            button.disabled = false;
+        }
+    }
+
+    function showCompletion(confirmation, operation) {
+        const restored = operation === 'restore';
+        const target = confirmation.querySelector('[data-reset-result]');
+        target.querySelector('[data-completion-title]').textContent = restored ? confirmation.dataset.restoreTitle : confirmation.dataset.resetTitle;
+        target.querySelector('p').textContent = restored ? confirmation.dataset.restoreMessage : confirmation.dataset.resetMessage;
+        confirmation.querySelectorAll('[data-reset-prompt]').forEach(section => section.hidden = true);
+        confirmation.querySelectorAll('[data-reset-result]').forEach(section => section.hidden = false);
+        confirmation.setAttribute('aria-labelledby', `${confirmation.id}-completed-title`);
+        if (!confirmation.open) confirmation.showModal();
+        confirmation.querySelector('.schedule-reset-close').focus();
+    }
     dialog.addEventListener('close', () => {
         pending?.abort();
         actions.open = false;
@@ -145,7 +218,6 @@
             dialog.showModal();
             load(new URLSearchParams({ academic_year: completed.dataset.year, class: completed.dataset.class }));
         }
-        completed.setAttribute('aria-labelledby', `${completed.id}-completed-title`);
-        completed.showModal();
+        showCompletion(completed, completed.dataset.operation);
     }
 })();

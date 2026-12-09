@@ -1,4 +1,4 @@
-<form class="class-record-filters">
+<form class="class-record-filters" @if($classResetBatch) data-restore-batch="{{ $classResetBatch }}" @endif>
     <input type="hidden" name="academic_year" value="{{ $filters['academic_year'] }}">
     @foreach([
         'program' => [__('Program'), __('All programs'), $classes->pluck('program')->filter()->unique()->sort()],
@@ -45,6 +45,27 @@
             </span>
         @endforeach
     </div>
+    @php
+        $formatMinutes = fn ($minutes) => $minutes % 60
+            ? __(':hours h :minutes min', ['hours' => intdiv($minutes, 60), 'minutes' => $minutes % 60])
+            : __(':hours h', ['hours' => intdiv($minutes, 60)]);
+    @endphp
+    <details class="class-record-hours">
+        <summary>
+            <strong>{{ __('Weekly teaching hours') }}</strong>
+            <span>{{ $formatMinutes($weeklySubjects->sum('minutes')) }} &middot; {{ trans_choice('{1} :count subject|[0,*] :count subjects', $weeklySubjects->count()) }}</span>
+            <i class="bi bi-chevron-down" aria-hidden="true"></i>
+        </summary>
+        @if($weeklySubjects->isEmpty())
+            <p class="text-secondary mb-0">{{ __('No subject hours scheduled') }}</p>
+        @else
+            <ul>
+                @foreach($weeklySubjects as $subject)
+                    <li><strong>{{ $subject['name'] }}</strong><span>{{ $formatMinutes($subject['minutes']) }} &middot; {{ trans_choice('{1} :count lesson|[0,*] :count lessons', $subject['lessons']) }}</span></li>
+                @endforeach
+            </ul>
+        @endif
+    </details>
     <div class="class-record-week">
         @foreach($days as $day)
             @php($dayRecords = $records->get($day, collect()))

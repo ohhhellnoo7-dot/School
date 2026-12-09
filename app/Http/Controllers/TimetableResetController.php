@@ -29,10 +29,6 @@ class TimetableResetController extends Controller
             $state = $settings->first();
             $this->verifyPassword($data['password'], $state->password_hash, 'password');
             $now = now();
-            if ($state->restore_until && $now->lt($state->restore_until)) {
-                throw ValidationException::withMessages(['reset' => __('A schedule reset can still be restored. Restore it or wait until its undo window ends.')]);
-            }
-
             $class = SchoolClass::with('classGroup')->findOrFail($data['class']);
             abort_if($class->classGroup?->status === 'inactive', 404);
             $owner = $class->timetableOwner();
@@ -40,23 +36,27 @@ class TimetableResetController extends Controller
                 ->orWhere('shared_timetable_class_id', $owner->id))->get();
             $batch = Str::uuid()->toString();
             $scope = ['class_ids' => $cohorts->modelKeys(), 'selected_class' => $class->id, 'academic_year' => $data['academic_year']];
+            $classResets = DB::table('timetable_class_resets');
+            $key = ['timetable_owner_id' => $owner->id, 'academic_year' => $scope['academic_year']];
+            if ((clone $classResets)->where($key)->exists()) {
+                throw ValidationException::withMessages(['reset' => __('This class already has a saved reset for this year. Use Restore this class to bring its schedule back.')]);
+            }
             $count = Schedule::whereIn('school_class_id', $scope['class_ids'])->forAcademicYear($scope['academic_year'])
                 ->update(['cancelled_at' => $now, 'reset_batch' => $batch]);
             $snapshot = $assignments->clearClass($owner, $scope);
             if (! $count && ! $snapshot['rows'] && ! $snapshot['bookings'] && empty($snapshot['homerooms'])) {
                 throw ValidationException::withMessages(['reset' => __('This class has no schedules or assignments to reset.')]);
             }
-            $settings->update([
-                'batch' => $batch, 'restore_until' => $now->copy()->addMinutes(30),
-                'teaching_assignments' => json_encode($snapshot, JSON_THROW_ON_ERROR),
-            ]);
+            $classResets->insert($key + ['batch' => $batch, 'snapshot' => json_encode($snapshot, JSON_THROW_ON_ERROR)]);
         });
 
+        $completion = ['scope' => 'class', 'class' => $data['class'], 'academic_year' => $data['academic_year']];
+        if ($request->expectsJson()) {
+            return $this->completedJson($completion);
+        }
         return redirect()->route('timetables.index', [
             'view' => 'students', 'class' => $data['class'], 'academic_year' => $data['academic_year'],
-        ])->with('timetable_reset_completed', [
-            'scope' => 'class', 'class' => $data['class'], 'academic_year' => $data['academic_year'],
-        ]);
+        ])->with('timetable_reset_completed', $completion);
     }
 
     public function reset(Request $request, TeacherManagementService $timetables, TimetableTeachingAssignments $assignments)
@@ -83,7 +83,8 @@ class TimetableResetController extends Controller
             ]);
         });
 
-        return back()->with('timetable_reset_completed', ['scope' => 'bulk']);
+        $completion = ['scope' => 'bulk'];
+        return $request->expectsJson() ? $this->completedJson($completion) : back()->with('timetable_reset_completed', $completion);
     }
 
     public function renew(Request $request, TeacherManagementService $timetables, TimetableRenewalService $renewal, TimetableTeachingAssignments $assignments, TimetableClassSwap $swap)
@@ -157,6 +158,14 @@ class TimetableResetController extends Controller
         ]);
 
         $scope = $timetables->locked(function () use ($data, $assignments) {
+            $classReset = DB::table('timetable_class_resets')->where('batch', $data['batch']);
+            if ($saved = $classReset->first()) {
+                $snapshot = json_decode($saved->snapshot, true, flags: JSON_THROW_ON_ERROR);
+                $assignments->restoreClass($saved->batch, $snapshot);
+                $classReset->delete();
+
+                return $snapshot['class_scope'];
+            }
             $settings = DB::table('timetable_reset_settings')->where('id', 1);
             $state = $settings->first();
             if ($state->batch !== $data['batch']) {
@@ -195,7 +204,16 @@ class TimetableResetController extends Controller
             $completion['academic_year'] = $data['records_year'];
         }
 
-        return back()->with('timetable_reset_completed', $completion);
+        return $request->expectsJson() ? $this->completedJson($completion) : back()->with('timetable_reset_completed', $completion);
+    }
+
+    private function completedJson(array $completion)
+    {
+        return response()->json($completion + [
+            'actions' => view('school.timetables._reset-controls', [
+                'allowClassReset' => true, 'view' => 'students', 'selected' => null,
+            ])->render(),
+        ]);
     }
 
     public function updatePassword(Request $request, TeacherManagementService $timetables)

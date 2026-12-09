@@ -4,6 +4,11 @@
 <div class="d-flex flex-wrap align-items-center gap-2">
     @if($allowClassReset ?? false)
         <button type="button" class="btn btn-outline-danger btn-sm" data-open-class-reset disabled>{{ __('Reset this class') }}</button>
+        <form method="post" action="{{ route('timetables.restore') }}" data-timetable-restore data-restore-selected-class hidden>
+            @csrf
+            <input type="hidden" name="batch">
+            <button type="submit" class="btn btn-outline-primary btn-sm">{{ __('Restore this class') }}</button>
+        </form>
     @endif
     <button type="button" class="btn btn-outline-danger btn-sm" data-open-timetable-reset>{{ __('Reset Khmer schedules') }}</button>
     @if($reset->batch)
@@ -19,7 +24,7 @@
                 <button type="submit" class="btn btn-primary btn-sm">{{ __('Renew schedules') }}</button>
             </form>
         @endunless
-        <form method="post" action="{{ route('timetables.restore') }}" @if($allowClassReset ?? false) data-restore-from-records @endif>
+        <form method="post" action="{{ route('timetables.restore') }}" data-timetable-restore @if($allowClassReset ?? false) data-restore-from-records @endif>
             @csrf
             <input type="hidden" name="batch" value="{{ $reset->batch }}">
             @if($allowClassReset ?? false)

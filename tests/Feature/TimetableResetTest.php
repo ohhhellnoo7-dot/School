@@ -54,7 +54,11 @@ class TimetableResetTest extends TestCase
         $this->assertSame($teacher, $other->fresh()->teacher_id);
         $this->assertSame(60, $calculator->assignedMinutes([$teacher])->get($teacher));
 
-        $batch = DB::table('timetable_reset_settings')->value('batch');
+        $batch = DB::table('timetable_class_resets')->where('timetable_owner_id', $class->id)->value('batch');
+        $this->assertNotNull($batch);
+        $this->assertNull(DB::table('timetable_reset_settings')->value('batch'));
+        $this->post($url, array_replace($data, ['class' => $other->id]))->assertSessionHasNoErrors();
+        $this->assertSame(2, DB::table('timetable_class_resets')->count());
         $page = $response->headers->get('Location');
         $this->from($page)->post(route('timetables.restore'), compact('batch'))
             ->assertRedirect($page)->assertSessionHasNoErrors()
@@ -66,6 +70,11 @@ class TimetableResetTest extends TestCase
         $this->assertFalse(Schedule::whereKey($cancelled)->exists());
         $this->assertSame($teacher, $subject->fresh()->teacher_id);
         $this->assertSame($teacher, $booking->fresh()->teacher_id);
+        $otherBatch = DB::table('timetable_class_resets')->where('timetable_owner_id', $other->id)->value('batch');
+        $this->postJson(route('timetables.restore'), ['batch' => $otherBatch])->assertOk()
+            ->assertJsonPath('operation', 'restore')->assertJsonPath('scope', 'class')
+            ->assertJsonPath('class', $other->id)->assertJsonStructure(['actions']);
+        $this->assertTrue(Schedule::whereKey($otherLesson)->exists());
     }
 
     public function test_reset_clears_and_restore_recovers_assignments_and_previous_cancellations(): void

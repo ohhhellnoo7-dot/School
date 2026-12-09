@@ -47,10 +47,12 @@ class TimetableProgramFilterTest extends TestCase
         $recordsUrl = route('timetables.class-records', ['academic_year' => '2026-2027', 'class' => $classes['English']->id]);
         $homeroom = User::factory()->create(['name' => 'Homeroom Example', 'role' => 'teacher']);
         $classes['English']->classGroup->update(['homeroom_teacher_id' => $homeroom->id]);
-        \App\Models\Subject::create([
+        $reading = \App\Models\Subject::create([
             'name' => 'English Reading', 'code' => 'HOM-READ', 'school_class_id' => $classes['English']->id,
             'teacher_id' => $homeroom->id,
         ]);
+        DB::table('schedules')->where('school_class_id', $classes['English']->id)->where('day', 'Monday')
+            ->update(['subject_id' => $reading->id, 'entry_type' => 'academic']);
         $inactive = ClassGroup::create(['name' => '12F Khmer', 'grade' => 12, 'section' => 'F', 'program' => 'Khmer', 'status' => 'inactive']);
         $retiredClass = SchoolClass::create(['name' => '12F Khmer', 'section' => 'F', 'program' => 'Khmer', 'session' => 'Morning', 'class_group_id' => $inactive->id]);
         $this->get($recordsUrl)->assertOk()
@@ -61,7 +63,10 @@ class TimetableProgramFilterTest extends TestCase
         $this->get(route('timetables.class-records', ['academic_year' => '2026-2027', 'class' => $retiredClass->id]))
             ->assertOk()->assertDontSee('12F Khmer');
         $this->get($recordsUrl.'&classroom='.$rooms['Khmer']->id.'&program=English&session=Morning')
-            ->assertOk()->assertViewHas('records', fn ($records) => $records->keys()->all() === ['Tuesday']);
+            ->assertOk()->assertViewHas('records', fn ($records) => $records->keys()->all() === ['Tuesday'])
+            ->assertViewHas('weeklySubjects', fn ($subjects) => $subjects->values()->all() === [
+                ['name' => 'English Reading', 'lessons' => 1, 'minutes' => 60],
+            ]);
         $this->get($recordsUrl.'&grade=12')->assertOk()->assertSee('No classes match these filters.');
         $this->get($recordsUrl.'&grade=1&classroom='.$rooms['English']->id)->assertOk()
             ->assertViewHas('rooms', fn ($choices) => $choices->modelKeys() === [$rooms['Khmer']->id])

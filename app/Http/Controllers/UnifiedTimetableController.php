@@ -83,10 +83,24 @@ class UnifiedTimetableController extends Controller
         }
 
         $selectedClass = $matching->firstWhere('id', (int) ($filters['class'] ?? 0)) ?? $matching->first();
+        $classResetBatch = $selectedClass ? DB::table('timetable_class_resets')
+            ->where('timetable_owner_id', $selectedClass->timetableOwnerId())
+            ->where('academic_year', $filters['academic_year'])->value('batch') : null;
         $records = $selectedClass
             ? $lessons->where('school_class_id', $selectedClass->timetableOwnerId())
                 ->with(['subject', 'teacher', 'classroom'])->orderBy('starts_at')->orderBy('id')->get()->groupBy('day')
             : collect();
+
+        $weeklyLessons = isset($filters['classroom']) && $selectedClass
+            ? Schedule::forAcademicYear($filters['academic_year'])->where('school_class_id', $selectedClass->timetableOwnerId())
+                ->with('subject:id,name')->get(['subject_id', 'entry_type', 'starts_at', 'ends_at'])
+            : $records->collapse();
+        $weeklySubjects = $weeklyLessons->filter(fn (Schedule $lesson) => ! $lesson->isRelaxation() && $lesson->subject)
+            ->groupBy('subject_id')->map(fn ($lessons) => [
+                'name' => $lessons->first()->subject->name,
+                'lessons' => $lessons->count(),
+                'minutes' => $lessons->sum(fn (Schedule $lesson) => TeacherManagementService::duration($lesson->starts_at, $lesson->ends_at)),
+            ])->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE);
 
         $homeroomTeachers = $selectedClass?->classGroup
             ? $selectedClass->classGroup->loadMissing(['homeroomTeacher', 'secondHomeroomTeacher'])->homeroomTeachers()
@@ -115,7 +129,7 @@ class UnifiedTimetableController extends Controller
         }
 
         return response()->view('school.timetables._class-records', compact(
-            'filters', 'classes', 'rooms', 'matching', 'selectedClass', 'records', 'days', 'homeroomTeachers', 'homeroomSubjects'
+            'filters', 'classes', 'rooms', 'matching', 'selectedClass', 'records', 'days', 'homeroomTeachers', 'homeroomSubjects', 'classResetBatch', 'weeklySubjects'
         ))->header('Cache-Control', 'private, no-store');
     }
 

@@ -7,7 +7,10 @@
     $restored = ($completion['operation'] ?? null) === 'restore';
 @endphp
 <dialog id="{{ $id }}" class="schedule-reset-dialog" aria-labelledby="{{ $id }}-title"
-    @if($completed) data-reset-completed
+    data-reset-title="{{ __('Schedule reset complete') }}" data-restore-title="{{ __('Schedules restored') }}"
+    data-reset-message="{{ $classReset ? __('The selected class schedule was reset.') : __('Khmer schedules were reset. You can renew or restore the saved Khmer timetable.') }}"
+    data-restore-message="{{ $classReset ? __('The selected class schedule was restored.') : __('The previous schedules were restored.') }}"
+    @if($completed) data-reset-completed data-operation="{{ $restored ? 'restore' : 'reset' }}"
         @if(isset($completion['class'], $completion['academic_year'])) data-class="{{ $completion['class'] }}" data-year="{{ $completion['academic_year'] }}" @endif
     @endif>
     <form method="post" action="{{ route($classReset ? 'timetables.reset-class' : 'timetables.reset') }}">
@@ -45,13 +48,14 @@
                     <i class="bi bi-eye-fill" aria-hidden="true"></i>
                 </button>
             </div>
+            <p class="small text-danger mt-2 mb-0" data-reset-error role="alert"></p>
         </div>
         <footer class="schedule-reset-footer" data-reset-prompt @if($completed) hidden @endif>
             <button type="button" class="schedule-reset-cancel" data-close-schedule-reset><i class="bi bi-x-lg" aria-hidden="true"></i>{{ __('Cancel') }}</button>
             <button type="submit" class="schedule-reset-submit"><i class="bi bi-arrow-repeat" aria-hidden="true"></i>{{ $action }}</button>
         </footer>
         <div class="schedule-reset-body" data-reset-result @unless($completed) hidden @endunless>
-            <h2 id="{{ $id }}-completed-title"><span class="schedule-reset-symbol"><i class="bi bi-check-lg" aria-hidden="true"></i></span>{{ $restored ? __('Schedules restored') : __('Schedule reset complete') }}</h2>
+            <h2 id="{{ $id }}-completed-title"><span class="schedule-reset-symbol"><i class="bi bi-check-lg" aria-hidden="true"></i></span><span data-completion-title>{{ $restored ? __('Schedules restored') : __('Schedule reset complete') }}</span></h2>
             @if($restored)
                 <p>{{ $classReset ? __('The selected class schedule was restored.') : __('The previous schedules were restored.') }}</p>
             @else
