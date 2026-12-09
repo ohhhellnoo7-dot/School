@@ -23,8 +23,12 @@
         if ($sessionLessons->where('day', $day)->isNotEmpty()) $days[] = $day;
     }
 @endphp
-<div class="table-responsive mt-2">
-    <table class="table table-sm text-center align-middle mb-0" aria-label="{{ __(':session schedule for :teacher', ['session' => $assignment['label'], 'teacher' => $teacher->name]) }}">
+<div class="mt-2">
+    <table class="table table-sm teacher-session-hours-grid text-center align-middle mb-0" aria-label="{{ __(':session schedule for :teacher', ['session' => $assignment['label'], 'teacher' => $teacher->name]) }}">
+        <caption class="small py-1">
+            <span class="me-2"><span class="teacher-session-slot teacher-session-slot-busy" aria-hidden="true">●</span> {{ __('Scheduled') }}</span>
+            <span><span class="teacher-session-slot teacher-session-slot-open" aria-hidden="true">✓</span> {{ __('Open') }}</span>
+        </caption>
         <thead>
             <tr>
                 <th scope="col">{{ __('Time') }}</th>
@@ -40,10 +44,13 @@
                     $to = $clock(min($minute + 60, $end));
                 @endphp
                 <tr>
-                    <th scope="row" class="text-nowrap">{{ $from }}–{{ $to }}</th>
+                    <th scope="row">{{ $from }}–{{ $to }}</th>
                     @foreach($days as $day)
                         @php($busy = $lessonsByDay->get($day, collect())->contains(fn ($lesson) => $service::overlaps($from, $to, $lesson->starts_at, $lesson->ends_at)))
-                        <td><span @class(['teacher-session-slot', 'teacher-session-slot-busy' => $busy, 'teacher-session-slot-open' => ! $busy])>{{ $busy ? __('Scheduled') : __('Open') }}</span></td>
+                        <td><span @class(['teacher-session-slot', 'teacher-session-slot-busy' => $busy, 'teacher-session-slot-open' => ! $busy]) title="{{ $busy ? __('Scheduled') : __('Open') }}">
+                            <span aria-hidden="true">{{ $busy ? '●' : '✓' }}</span>
+                            <span class="visually-hidden">{{ $busy ? __('Scheduled') : __('Open') }}</span>
+                        </span></td>
                     @endforeach
                 </tr>
             @endfor
