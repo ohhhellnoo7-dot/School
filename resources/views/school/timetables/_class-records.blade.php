@@ -33,34 +33,33 @@
     </label>
 </form>
 @if($selectedClass)
+    <h3 class="class-record-cohort">{{ $selectedClass->label }}</h3>
     <div class="class-record-week">
-        <div class="class-record-days" role="group" aria-label="{{ __('Day') }}">
-            @foreach($days as $day)
-                <button type="button" class="btn btn-outline-secondary" data-record-day="{{ $day }}" aria-controls="class-record-{{ $day }}" aria-pressed="false">
-                    <strong>{{ __($day) }}</strong>
-                    <small>{{ __(':count lessons', ['count' => $records->get($day, collect())->count()]) }}</small>
-                </button>
-            @endforeach
-        </div>
-        <div>
-            @foreach($days as $day)
-                <section id="class-record-{{ $day }}" data-record-panel="{{ $day }}" hidden>
-                    <h3>{{ __($day) }} <span>· {{ $selectedClass->label }}</span></h3>
-                    @forelse($records->get($day, []) as $record)
+        @foreach($days as $day)
+            @php($dayRecords = $records->get($day, collect()))
+            <section class="class-record-day" aria-labelledby="class-record-{{ $day }}">
+                <header>
+                    <h4 id="class-record-{{ $day }}">{{ __($day) }}</h4>
+                    <small>{{ __(':count lessons', ['count' => $dayRecords->count()]) }}</small>
+                </header>
+                <div class="class-record-subjects">
+                    @forelse($dayRecords as $record)
                         <article class="class-record-lesson">
+                            @php($subject = $record->isRelaxation() ? __('Relaxation Period') : ($record->subject?->name ?? __('Missing subject')))
+                            <strong>{{ $subject }}</strong>
+                            <a class="class-record-edit" href="{{ route('timetables.lessons.edit', $record) }}"
+                                aria-label="{{ __('Edit :subject lesson', ['subject' => $subject]) }}" title="{{ __('Edit lesson') }}">
+                                <i class="bi bi-pencil" aria-hidden="true"></i>
+                            </a>
                             <time>{{ substr($record->starts_at, 0, 5) }}–{{ substr($record->ends_at, 0, 5) }}</time>
-                            <div>
-                                <strong>{{ $record->isRelaxation() ? __('Relaxation Period') : ($record->subject?->name ?? __('Missing subject')) }}</strong>
-                                <div class="text-secondary">{{ collect([$record->teacher?->name, $record->classroom?->room_number ?: $record->room])->filter()->join(' · ') }}</div>
-                            </div>
-                            <a class="btn btn-sm btn-outline-secondary" href="{{ route('timetables.lessons.edit', $record) }}">{{ __('Edit lesson') }}</a>
+                            <small class="text-secondary">{{ collect([$record->teacher?->name, $record->classroom?->room_number ?: $record->room])->filter()->join(' · ') }}</small>
                         </article>
                     @empty
-                        <p class="text-secondary">{{ __('No lessons scheduled') }}</p>
+                        <p class="text-secondary mb-0">{{ __('No lessons scheduled') }}</p>
                     @endforelse
-                </section>
-            @endforeach
-        </div>
+                </div>
+            </section>
+        @endforeach
     </div>
 @else
     <p class="text-secondary mb-0">{{ __('No classes match these filters.') }}</p>
