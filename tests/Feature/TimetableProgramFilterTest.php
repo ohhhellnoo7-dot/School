@@ -95,7 +95,7 @@ class TimetableProgramFilterTest extends TestCase
         $this->get($recordsUrl.'&classroom='.$rooms['Khmer']->id.'&program=English&session=Morning')
             ->assertOk()->assertViewHas('records', fn ($records) => $records->keys()->all() === ['Tuesday'])
             ->assertViewHas('weeklySubjects', fn ($subjects) => $subjects->values()->all() === [
-                ['name' => 'English Reading', 'minutes' => 60, 'target' => 60],
+                ['name' => 'English Reading', 'minutes' => 60, 'target' => 60, 'teachers' => ['Homeroom Example']],
             ]);
         $this->get($recordsUrl.'&grade=12')->assertOk()->assertSee('No classes match these filters.');
         $this->get($recordsUrl.'&grade=1&classroom='.$rooms['English']->id)->assertOk()

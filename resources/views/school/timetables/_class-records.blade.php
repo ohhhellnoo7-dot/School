@@ -70,7 +70,10 @@
         @else
             <ul>
                 @foreach($weeklySubjects as $subject)
-                    <li>{{ $subject['name'] }} <strong>{{ $formatProgress($subject['minutes'], $subject['target']) }}</strong></li>
+                    <li>
+                        {{ $subject['name'] }} <strong>{{ $formatProgress($subject['minutes'], $subject['target']) }}</strong>
+                        <span class="class-record-hour-teacher">&middot; {{ $subject['teachers'] ? implode(', ', $subject['teachers']) : __('Unassigned') }}</span>
+                    </li>
                 @endforeach
             </ul>
         @endif

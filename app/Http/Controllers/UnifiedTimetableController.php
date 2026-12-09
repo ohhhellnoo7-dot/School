@@ -97,13 +97,15 @@ class UnifiedTimetableController extends Controller
 
         $weeklyLessons = isset($filters['classroom']) && $selectedClass
             ? Schedule::forAcademicYear($filters['academic_year'])->where('school_class_id', $selectedClass->timetableOwnerId())
-                ->with('subject:id,name')->get(['subject_id', 'entry_type', 'starts_at', 'ends_at'])
+                ->with('teacher:id,name')->get(['subject_id', 'teacher_id', 'entry_type', 'starts_at', 'ends_at'])
             : $records->collapse();
         $subjectMinutes = fn ($lessons) => $lessons->reject(fn (Schedule $lesson) => $lesson->isRelaxation())
             ->groupBy('subject_id')->map(fn ($entries) => $entries->sum(
                 fn (Schedule $lesson) => TeacherManagementService::duration($lesson->starts_at, $lesson->ends_at)
             ));
         $scheduledMinutes = $subjectMinutes($weeklyLessons->whereNotNull('subject_id'));
+        $scheduledTeachers = $weeklyLessons->filter(fn (Schedule $lesson) => $lesson->subject_id && ! $lesson->isRelaxation() && $lesson->teacher)
+            ->groupBy('subject_id')->map(fn ($entries) => $entries->pluck('teacher.name')->unique()->sort()->values()->all());
         $savedBatch = $classResetBatch ?? ($selectedClass ? DB::table('timetable_reset_settings')->where('id', 1)->value('batch') : null);
         $savedMinutes = $savedBatch ? $subjectMinutes(Schedule::withoutGlobalScope('active')
             ->forAcademicYear($filters['academic_year'])->where('school_class_id', $selectedClass->timetableOwnerId())
@@ -112,12 +114,15 @@ class UnifiedTimetableController extends Controller
         $weeklySubjects = $selectedClass ? Subject::where(fn ($subjects) => $subjects
             ->where('school_class_id', $selectedClass->timetableOwnerId())
             ->orWhereIn('id', $scheduledMinutes->keys()->merge($savedMinutes->keys())->unique()))
-            ->orderBy('name')->get(['id', 'name', 'required_weekly_minutes'])
-            ->mapWithKeys(function (Subject $subject) use ($scheduledMinutes, $savedMinutes) {
+            ->with('teacher:id,name')->orderBy('name')->get(['id', 'name', 'teacher_id', 'required_weekly_minutes'])
+            ->mapWithKeys(function (Subject $subject) use ($scheduledMinutes, $savedMinutes, $scheduledTeachers) {
                 $minutes = $scheduledMinutes->get($subject->id, 0);
                 $target = $subject->required_weekly_minutes ?: $savedMinutes->get($subject->id, $minutes);
 
-                return [$subject->id => ['name' => $subject->name, 'minutes' => $minutes, 'target' => (int) $target]];
+                return [$subject->id => [
+                    'name' => $subject->name, 'minutes' => $minutes, 'target' => (int) $target,
+                    'teachers' => $scheduledTeachers->get($subject->id, $subject->teacher ? [$subject->teacher->name] : []),
+                ]];
             })->filter(fn ($subject) => $subject['minutes'] || $subject['target']) : collect();
 
         $homeroomTeachers = $selectedClass?->classGroup
