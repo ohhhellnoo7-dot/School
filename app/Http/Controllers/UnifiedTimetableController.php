@@ -3,7 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\{ClassGroup, Classroom, Schedule, SchoolClass, Student, Subject, User};
-use App\Services\{LessonManagementService, RotationTimetableGenerator, TeacherManagementService, TimetableDiagnostics, UnifiedTimetableGenerator};
+use App\Services\{ClassResetDraft, LessonManagementService, RotationTimetableGenerator, TeacherManagementService, TimetableDiagnostics, UnifiedTimetableGenerator};
 use App\Support\{AcademicYear, TeacherSessionPrograms, TimetableGrid};
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -52,7 +52,7 @@ class UnifiedTimetableController extends Controller
         return response()->noContent();
     }
 
-    public function classRecords(Request $request)
+    public function classRecords(Request $request, ClassResetDraft $draft)
     {
         $filters = $request->validate([
             'academic_year' => 'required|regex:/^[0-9]{4}-[0-9]{4}$/',
@@ -87,9 +87,10 @@ class UnifiedTimetableController extends Controller
         }
 
         $selectedClass = $matching->firstWhere('id', (int) ($filters['class'] ?? 0)) ?? $matching->first();
-        $classResetBatch = $selectedClass ? DB::table('timetable_class_resets')
+        $classReset = $selectedClass ? DB::table('timetable_class_resets')
             ->where('timetable_owner_id', $selectedClass->timetableOwnerId())
-            ->where('academic_year', $filters['academic_year'])->value('batch') : null;
+            ->where('academic_year', $filters['academic_year'])->first() : null;
+        $classResetBatch = $classReset?->batch;
         $records = $selectedClass
             ? $lessons->where('school_class_id', $selectedClass->timetableOwnerId())
                 ->with(['subject', 'teacher', 'classroom'])->orderBy('starts_at')->orderBy('id')->get()->groupBy('day')
@@ -99,18 +100,19 @@ class UnifiedTimetableController extends Controller
             ? Schedule::forAcademicYear($filters['academic_year'])->where('school_class_id', $selectedClass->timetableOwnerId())
                 ->with('teacher:id,name')->get(['subject_id', 'teacher_id', 'entry_type', 'starts_at', 'ends_at'])
             : $records->collapse();
-        $subjectMinutes = fn ($lessons) => $lessons->reject(fn (Schedule $lesson) => $lesson->isRelaxation())
-            ->groupBy('subject_id')->map(fn ($entries) => $entries->sum(
-                fn (Schedule $lesson) => TeacherManagementService::duration($lesson->starts_at, $lesson->ends_at)
-            ));
-        $scheduledMinutes = $subjectMinutes($weeklyLessons->whereNotNull('subject_id'));
+        $original = $classReset ? $draft->originalLessons($classReset) : collect();
+        $snapshot = $classReset ? json_decode($classReset->snapshot, true, flags: JSON_THROW_ON_ERROR) : [];
+        $draftSlots = $classReset && ! Schedule::forAcademicYear($filters['academic_year'])
+            ->whereIn('school_class_id', $snapshot['class_scope']['class_ids'])->exists()
+            ? $draft->slots($original, $snapshot['draft_subjects'] ?? []) : collect();
+        $scheduledMinutes = $draftSlots->isEmpty() ? $draft->minutesBySubject($weeklyLessons) : $draft->plannedMinutes($draftSlots);
         $scheduledTeachers = $weeklyLessons->filter(fn (Schedule $lesson) => $lesson->subject_id && ! $lesson->isRelaxation() && $lesson->teacher)
             ->groupBy('subject_id')->map(fn ($entries) => $entries->pluck('teacher.name')->unique()->sort()->values()->all());
-        $savedBatch = $classResetBatch ?? ($selectedClass ? DB::table('timetable_reset_settings')->where('id', 1)->value('batch') : null);
-        $savedMinutes = $savedBatch ? $subjectMinutes(Schedule::withoutGlobalScope('active')
+        $bulkBatch = ! $classReset && $selectedClass ? DB::table('timetable_reset_settings')->where('id', 1)->value('batch') : null;
+        $savedMinutes = $draft->minutesBySubject($bulkBatch ? Schedule::withoutGlobalScope('active')
             ->forAcademicYear($filters['academic_year'])->where('school_class_id', $selectedClass->timetableOwnerId())
-            ->where('reset_batch', $savedBatch)->whereNotNull('subject_id')
-            ->get(['subject_id', 'entry_type', 'starts_at', 'ends_at'])) : collect();
+            ->where('reset_batch', $bulkBatch)->whereNotNull('subject_id')
+            ->get(['subject_id', 'entry_type', 'starts_at', 'ends_at']) : $original);
         $weeklySubjects = $selectedClass ? Subject::where(fn ($subjects) => $subjects
             ->where('school_class_id', $selectedClass->timetableOwnerId())
             ->orWhereIn('id', $scheduledMinutes->keys()->merge($savedMinutes->keys())->unique()))
@@ -146,13 +148,13 @@ class UnifiedTimetableController extends Controller
 
         $days = TeacherManagementService::DAYS;
         foreach (TeacherManagementService::WEEKEND_DAYS as $day) {
-            if ($records->has($day) || $selectedClass?->classGroup?->class_days === 'weekend') {
+            if ($records->has($day) || $draftSlots->contains('day', $day) || $selectedClass?->classGroup?->class_days === 'weekend') {
                 $days[] = $day;
             }
         }
 
         return response()->view('school.timetables._class-records', compact(
-            'filters', 'classes', 'rooms', 'matching', 'selectedClass', 'records', 'days', 'homeroomTeachers', 'homeroomSubjects', 'classResetBatch', 'weeklySubjects', 'showStream'
+            'filters', 'classes', 'rooms', 'matching', 'selectedClass', 'records', 'days', 'homeroomTeachers', 'homeroomSubjects', 'classResetBatch', 'weeklySubjects', 'showStream', 'draftSlots'
         ))->header('Cache-Control', 'private, no-store');
     }
 

@@ -91,9 +91,50 @@
     });
 
     content.addEventListener('change', event => {
-        if (!event.target.matches('select')) return;
+        if (event.target.matches('[data-draft-subject]')) {
+            saveDraftSubject(event.target);
+            return;
+        }
+        if (!event.target.matches('.class-record-filters select')) return;
         load(new URLSearchParams(new FormData(event.target.form)), event.target);
     });
+    async function saveDraftSubject(select) {
+        if (saving) {
+            select.selectedIndex = Math.max(0, [...select.options].findIndex(option => option.defaultSelected));
+            return;
+        }
+        const slot = select.closest('[data-draft-slot]').dataset.draftSlot;
+        const filters = content.querySelector('.class-record-filters');
+        saving = true;
+        select.disabled = true;
+        status.textContent = '';
+        try {
+            const response = await fetch(select.closest('[data-draft-url]').dataset.draftUrl, {
+                method: 'PUT',
+                headers: {
+                    Accept: 'application/json',
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
+                },
+                body: JSON.stringify({ slot, subject_id: select.value || null }),
+            });
+            if (!response.ok) {
+                const result = await response.json();
+                status.textContent = Object.values(result.errors ?? {}).flat()[0] ?? status.dataset.actionError;
+                return;
+            }
+            if (dialog.open && filters.isConnected) {
+                await load(new URLSearchParams(new FormData(filters)));
+                content.querySelector(`[data-draft-slot="${CSS.escape(slot)}"] summary`)?.focus({ preventScroll: true });
+            }
+        } catch {
+            status.textContent = status.dataset.actionError;
+        } finally {
+            saving = false;
+            select.disabled = false;
+            select.selectedIndex = Math.max(0, [...select.options].findIndex(option => option.defaultSelected));
+        }
+    }
     content.addEventListener('submit', event => event.preventDefault());
     actions.addEventListener('click', event => {
         if (!event.target.closest('[data-open-class-reset]')) return;

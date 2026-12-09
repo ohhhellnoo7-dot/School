@@ -497,29 +497,40 @@
 .schedule-reset-dialog :focus-visible { outline: 2px solid var(--reset-action); outline-offset: 2px; }
 
 .class-records-dialog {
-    width: min(980px, calc(100% - 24px));
-    max-height: 90dvh;
-    padding: clamp(10px, 1.5vw, 16px);
+    box-sizing: border-box;
+    width: min(1080px, calc(100% - 20px));
+    max-height: calc(100dvh - 20px);
+    padding: clamp(8px, 1.2vw, 13px);
+    overflow: hidden;
     border: 1px solid var(--border-color);
     border-radius: 16px;
     background: var(--surface);
     color: var(--text-primary);
     box-shadow: 0 12px 36px var(--shadow-color);
 }
+.class-records-dialog[open] { display: flex; flex-direction: column; }
+.class-records-dialog:has(.timetable-calendar-actions[open]) { min-height: min(275px, calc(100dvh - 20px)); }
+.class-records-dialog [data-record-content] {
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: 3px;
+}
 .class-records-dialog::backdrop { background: rgb(12 26 38 / 55%); }
 .class-records-dialog > header {
     display: flex;
+    flex-shrink: 0;
     justify-content: space-between;
     align-items: center;
     gap: 12px;
-    margin-bottom: 8px;
+    margin-bottom: 4px;
     cursor: grab;
     touch-action: none;
 }
 .class-records-dialog > header.is-dragging { cursor: grabbing; }
 .class-records-dialog h2 { margin: 0; font-size: clamp(18px, 2vw, 23px); }
 .class-records-header-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; }
-.class-records-header-actions .timetable-calendar-action-panel { inset-inline: 0 auto; }
+.class-records-header-actions .timetable-calendar-action-panel { inset-inline: 0 auto; max-height: 60dvh; overflow: auto; }
 .class-record-filters {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, 1.5fr);
@@ -538,8 +549,8 @@
 .class-record-homeroom strong { color: var(--text-primary); }
 .class-record-hours { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 9px; margin-bottom: 6px; padding: 5px 8px; border: 1px solid var(--border-color); border-radius: 8px; font-size: 12px; }
 .class-record-hours > strong span { color: var(--text-secondary); }
-.class-record-hours ul { display: flex; flex-wrap: wrap; gap: 4px; list-style: none; margin: 0; padding: 0; }
-.class-record-hours li { padding: 2px 6px; border-radius: 5px; background: var(--surface-tint); }
+.class-record-hours ul { display: flex; flex-wrap: wrap; gap: 3px; min-width: 0; list-style: none; margin: 0; padding: 0; }
+.class-record-hours li { padding: 1px 5px; border-radius: 5px; background: var(--surface-tint); overflow-wrap: anywhere; }
 .class-record-hour-teacher { color: var(--text-secondary); }
 .class-record-week { display: grid; gap: 5px; }
 .class-record-day {
@@ -559,6 +570,10 @@
     gap: 6px;
 }
 .class-record-subjects > p { grid-column: 1 / -1; align-self: center; }
+.class-record-draft-slot { min-width: 0; padding: 5px 7px; border: 1px solid var(--border-color); border-radius: 8px; background: var(--surface); font-size: 12px; }
+.class-record-draft-slot summary { cursor: pointer; }
+.class-record-draft-slot summary strong { display: block; margin-top: 2px; }
+.class-record-draft-slot select { margin-top: 4px; }
 .class-record-lesson {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
@@ -587,9 +602,14 @@
     color: var(--primary);
 }
 .class-record-edit:hover, .class-record-edit:focus-visible { background: var(--surface-tint); }
-@media (max-width: 660px) {
+@media (max-width: 820px) {
+    .class-record-filters { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .class-record-filters:not(.class-record-filters-with-stream) label:last-child { grid-column: span 2; }
+}
+@media (max-width: 560px) {
     .class-record-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .class-record-filters label:last-child { grid-column: 1 / -1; }
+    .class-record-filters label:last-child,
+    .class-record-filters:not(.class-record-filters-with-stream) label:last-child { grid-column: 1 / -1; }
     .class-record-day { grid-template-columns: minmax(0, 1fr); gap: 4px; }
     .class-record-day > header { display: flex; align-items: baseline; gap: 8px; }
 }

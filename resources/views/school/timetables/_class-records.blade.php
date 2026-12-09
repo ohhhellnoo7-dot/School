@@ -64,7 +64,7 @@
             : __(':scheduled/:target h', ['scheduled' => intdiv($minutes, 60), 'target' => intdiv($target, 60)]);
     @endphp
     <section class="class-record-hours" aria-label="{{ __('Weekly hours by subject') }}">
-        <strong>{{ __('Weekly hours') }} <span>{{ $formatProgress($weeklySubjects->sum('minutes'), $weeklySubjects->sum('target')) }}</span></strong>
+        <strong>{{ $draftSlots->isEmpty() ? __('Weekly hours') : __('Draft weekly hours') }} <span>{{ $formatProgress($weeklySubjects->sum('minutes'), $weeklySubjects->sum('target')) }}</span></strong>
         @if($weeklySubjects->isEmpty())
             <p class="text-secondary mb-0">{{ __('No subject hours scheduled') }}</p>
         @else
@@ -78,16 +78,34 @@
             </ul>
         @endif
     </section>
-    <div class="class-record-week">
+    <div class="class-record-week" @if($draftSlots->isNotEmpty()) data-draft-url="{{ route('timetables.reset-class.draft', $classResetBatch, false) }}" @endif>
         @foreach($days as $day)
             @php($dayRecords = $records->get($day, collect()))
             <section class="class-record-day" aria-labelledby="class-record-{{ $day }}">
                 <header>
                     <h4 id="class-record-{{ $day }}">{{ __($day) }}</h4>
-                    <small>{{ __(':count lessons', ['count' => $dayRecords->count()]) }}</small>
+                    @if($draftSlots->isEmpty())
+                        <small>{{ __(':count lessons', ['count' => $dayRecords->count()]) }}</small>
+                    @endif
                 </header>
                 <div class="class-record-subjects">
-                    @forelse($dayRecords as $record)
+                    @foreach($draftSlots->where('day', $day) as $slot)
+                        @php($choice = $weeklySubjects->get($slot['subject_id']))
+                        <details class="class-record-draft-slot" data-draft-slot="{{ $slot['key'] }}">
+                            <summary>
+                                <time>{{ $slot['from'] }}–{{ $slot['to'] }}</time>
+                                @if($choice)<strong>{{ $choice['name'] }} · {{ $formatProgress($choice['minutes'], $choice['target']) }}</strong>@endif
+                            </summary>
+                            <select class="form-select" data-draft-subject aria-label="{{ __('Subject for :day :time', ['day' => __($day), 'time' => $slot['from']]) }}">
+                                <option value="">{{ $choice ? __('Clear subject') : __('Choose subject') }}</option>
+                                @foreach($weeklySubjects as $subjectId => $subject)
+                                    @continue($subjectId !== $slot['subject_id'] && $subject['target'] - $subject['minutes'] < $slot['minutes'])
+                                    <option value="{{ $subjectId }}" @selected($subjectId === $slot['subject_id'])>{{ $subject['name'] }} · {{ $formatProgress($subject['minutes'], $subject['target']) }}</option>
+                                @endforeach
+                            </select>
+                        </details>
+                    @endforeach
+                    @foreach($dayRecords as $record)
                         <article class="class-record-lesson">
                             @php($subject = $record->isRelaxation() ? __('Relaxation Period') : ($record->subject?->name ?? __('Missing subject')))
                             <strong>{{ $subject }}</strong>
@@ -103,9 +121,10 @@
                             </div>
                             <small class="text-secondary">{{ collect([$record->teacher?->name, $record->classroom?->room_number ?: $record->room])->filter()->join(' · ') }}</small>
                         </article>
-                    @empty
+                    @endforeach
+                    @if($dayRecords->isEmpty() && ! $draftSlots->contains('day', $day))
                         <p class="text-secondary mb-0">{{ __('No lessons scheduled') }}</p>
-                    @endforelse
+                    @endif
                 </div>
             </section>
         @endforeach

@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Models\Schedule;
 use App\Models\SchoolClass;
+use App\Models\Subject;
+use App\Services\ClassResetDraft;
 use App\Services\TeacherManagementService;
 use App\Services\TimetableClassSwap;
 use App\Services\TimetableRenewalService;
@@ -16,6 +18,44 @@ use Illuminate\Validation\ValidationException;
 
 class TimetableResetController extends Controller
 {
+    public function updateClassDraft(Request $request, string $batch, TeacherManagementService $timetables, ClassResetDraft $draft)
+    {
+        $data = $request->validate(['slot' => 'required|string|max:32', 'subject_id' => 'present|nullable|integer']);
+
+        $timetables->locked(function () use ($batch, $data, $draft) {
+            $query = DB::table('timetable_class_resets')->where('batch', $batch);
+            $saved = $query->firstOrFail();
+            $snapshot = json_decode($saved->snapshot, true, flags: JSON_THROW_ON_ERROR);
+            $original = $draft->originalLessons($saved);
+            $slots = $draft->slots($original, $snapshot['draft_subjects'] ?? []);
+            $slot = $slots->get($data['slot']);
+            if (! $slot || Schedule::forAcademicYear($saved->academic_year)
+                ->whereIn('school_class_id', $snapshot['class_scope']['class_ids'])->exists()) {
+                throw ValidationException::withMessages(['slot' => __('This draft slot is no longer available.')]);
+            }
+
+            $subjectId = $data['subject_id'];
+            if ($subjectId !== null) {
+                $savedMinutes = $draft->minutesBySubject($original);
+                $subject = Subject::find($subjectId);
+                if (! $subject || ($subject->school_class_id !== (int) $saved->timetable_owner_id && ! $savedMinutes->has($subjectId))) {
+                    throw ValidationException::withMessages(['subject_id' => __('Choose a subject from this class.')]);
+                }
+                $target = $subject->required_weekly_minutes ?: $savedMinutes->get($subjectId, 0);
+                $otherSlots = $slots->except($data['slot'])->where('subject_id', $subjectId)->sum('minutes');
+                if ($otherSlots + $slot['minutes'] > $target) {
+                    throw ValidationException::withMessages(['subject_id' => __('This subject does not have enough weekly hours remaining for this slot.')]);
+                }
+                $snapshot['draft_subjects'][$data['slot']] = $subject->id;
+            } else {
+                unset($snapshot['draft_subjects'][$data['slot']]);
+            }
+            $query->update(['snapshot' => json_encode($snapshot, JSON_THROW_ON_ERROR)]);
+        });
+
+        return response()->noContent();
+    }
+
     public function resetClass(Request $request, TeacherManagementService $timetables, TimetableTeachingAssignments $assignments)
     {
         $data = $request->validate([

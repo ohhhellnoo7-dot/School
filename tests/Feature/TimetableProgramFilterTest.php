@@ -31,6 +31,11 @@ class TimetableProgramFilterTest extends TestCase
             'school_class_id' => $social->id, 'subject_id' => $history->id, 'day' => 'Monday',
             'starts_at' => '07:00', 'ends_at' => '08:00', 'room' => '12A',
         ]);
+        $math = \App\Models\Subject::create(['name' => 'Mathematics', 'code' => 'WEEK-MATH', 'school_class_id' => $social->id]);
+        DB::table('schedules')->insert([
+            'school_class_id' => $social->id, 'subject_id' => $math->id, 'day' => 'Monday',
+            'starts_at' => '08:00', 'ends_at' => '10:00', 'room' => '12A',
+        ]);
         $params = ['academic_year' => '2026-2027', 'grade' => '12', 'stream' => 'social_science', 'class' => $classes[12]['science']->id];
         $url = route('timetables.class-records', $params);
 
@@ -38,7 +43,18 @@ class TimetableProgramFilterTest extends TestCase
             ->assertSee('name="stream"', false)->assertViewHas('matching', fn ($classes) => $classes->pluck('id')->values()->all() === [$social->id])
             ->assertSee('1/1 h');
         $this->postJson(route('timetables.reset-class'), ['class' => $social->id, 'academic_year' => $params['academic_year'], 'password' => '2829'])->assertOk();
-        $this->get($url)->assertOk()->assertSeeInOrder(['History', '0/1 h'])->assertSee('No lessons scheduled');
+        $this->get($url)->assertOk()->assertSeeInOrder(['History', '0/1 h'])
+            ->assertSee('08:00–09:00')->assertSee('09:00–10:00');
+        $batch = DB::table('timetable_class_resets')->where('timetable_owner_id', $social->id)->value('batch');
+        $draft = route('timetables.reset-class.draft', $batch);
+        $this->putJson($draft, ['slot' => 'Monday-420', 'subject_id' => $math->id])->assertNoContent();
+        $this->get($url)->assertOk()->assertSeeInOrder(['Mathematics', '1/2 h']);
+        $this->putJson($draft, ['slot' => 'Monday-480', 'subject_id' => $math->id])->assertNoContent();
+        $this->putJson($draft, ['slot' => 'Monday-540', 'subject_id' => $math->id])
+            ->assertUnprocessable()->assertJsonValidationErrors('subject_id');
+        $this->assertSame(0, \App\Models\Schedule::where('school_class_id', $social->id)->count());
+        $this->postJson(route('timetables.restore'), ['batch' => $batch])->assertOk();
+        $this->assertSame($history->id, \App\Models\Schedule::where('school_class_id', $social->id)->orderBy('starts_at')->first()->subject_id);
     }
 
     public function test_new_program_appears_in_teacher_menu_and_filters_teachers(): void
