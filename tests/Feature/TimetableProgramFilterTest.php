@@ -45,9 +45,14 @@ class TimetableProgramFilterTest extends TestCase
         $this->assertStringNotContainsString('value="'.$classes['English']->id.'"', $html);
         $this->assertStringContainsString('data-class-records-open', $html);
         $recordsUrl = route('timetables.class-records', ['academic_year' => '2026-2027', 'class' => $classes['English']->id]);
+        $inactive = ClassGroup::create(['name' => '12F Khmer', 'grade' => 12, 'section' => 'F', 'program' => 'Khmer', 'status' => 'inactive']);
+        $retiredClass = SchoolClass::create(['name' => '12F Khmer', 'section' => 'F', 'program' => 'Khmer', 'session' => 'Morning', 'class_group_id' => $inactive->id]);
         $this->get($recordsUrl)->assertOk()
+            ->assertDontSee('12F Khmer')
             ->assertViewHas('selectedClass', fn ($class) => $class->is($classes['English']))
             ->assertViewHas('records', fn ($records) => $records->keys()->sort()->values()->all() === ['Monday', 'Tuesday']);
+        $this->get(route('timetables.class-records', ['academic_year' => '2026-2027', 'class' => $retiredClass->id]))
+            ->assertOk()->assertDontSee('12F Khmer');
         $this->get($recordsUrl.'&classroom='.$rooms['Khmer']->id.'&program=English&session=Morning')
             ->assertOk()->assertViewHas('records', fn ($records) => $records->keys()->all() === ['Tuesday']);
         $this->get($recordsUrl.'&grade=12')->assertOk()->assertSee('No classes match these filters.');

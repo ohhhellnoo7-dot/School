@@ -63,7 +63,8 @@ class UnifiedTimetableController extends Controller
             'session' => 'nullable|string|max:100',
         ]);
 
-        $classes = SchoolClass::with('classGroup')->orderBy('name')->orderBy('section')->orderBy('id')->get();
+        $classes = SchoolClass::with('classGroup')->orderBy('name')->orderBy('section')->orderBy('id')->get()
+            ->reject(fn (SchoolClass $class) => $class->classGroup?->status === 'inactive');
         $matching = $classes->filter(fn (SchoolClass $class) =>
             (empty($filters['grade']) || (string) $class->classGroup?->grade === $filters['grade'])
             && (empty($filters['program']) || $class->program === $filters['program'])
