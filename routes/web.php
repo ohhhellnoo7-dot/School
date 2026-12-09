@@ -63,6 +63,7 @@ Route::middleware(['auth', 'role:administrator,teacher,student,parent', \App\Htt
         Route::post('/reset', [\App\Http\Controllers\TimetableResetController::class, 'reset'])->middleware('throttle:5,1')->name('timetables.reset');
         Route::post('/reset-class', [\App\Http\Controllers\TimetableResetController::class, 'resetClass'])->middleware('throttle:5,1')->name('timetables.reset-class');
         Route::put('/reset-class/{batch}/draft', [\App\Http\Controllers\TimetableResetController::class, 'updateClassDraft'])->whereUuid('batch')->name('timetables.reset-class.draft');
+        Route::put('/reset-class/{batch}/draft/transfer', [\App\Http\Controllers\TimetableResetController::class, 'transferDraftHour'])->whereUuid('batch')->name('timetables.reset-class.transfer');
         Route::post('/restore', [\App\Http\Controllers\TimetableResetController::class, 'restore'])->name('timetables.restore');
         Route::post('/renew', [\App\Http\Controllers\TimetableResetController::class, 'renew'])->name('timetables.renew');
         Route::put('/reset-password', [\App\Http\Controllers\TimetableResetController::class, 'updatePassword'])->middleware('throttle:5,1')->name('timetables.reset-password');

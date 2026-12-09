@@ -552,6 +552,9 @@
 .class-record-hours ul { display: flex; flex-wrap: wrap; gap: 3px; min-width: 0; list-style: none; margin: 0; padding: 0; }
 .class-record-hours li { padding: 1px 5px; border-radius: 5px; background: var(--surface-tint); overflow-wrap: anywhere; }
 .class-record-hour-teacher { color: var(--text-secondary); }
+.class-record-hour-transfer summary { cursor: pointer; }
+.class-record-hour-transfer form { display: flex; flex-wrap: wrap; align-items: end; gap: 5px; margin-block: 4px; }
+.class-record-hour-transfer label { min-width: 0; }
 .class-record-week { display: grid; gap: 5px; }
 .class-record-day {
     display: grid;

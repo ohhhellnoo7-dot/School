@@ -62,6 +62,12 @@
         $formatProgress = fn ($minutes, $target) => $minutes % 60 || $target % 60
             ? $formatMinutes($minutes).' / '.$formatMinutes($target)
             : __(':scheduled/:target h', ['scheduled' => intdiv($minutes, 60), 'target' => intdiv($target, 60)]);
+        $transferMinutes = \App\Services\ClassResetDraft::TRANSFER_MINUTES;
+        $donors = $draftSlots->isEmpty() ? collect() : $weeklySubjects->filter(fn ($subject, $id) =>
+            $subject['target'] >= $transferMinutes && (
+                $subject['target'] - $subject['minutes'] >= $transferMinutes
+                || ($subject['minutes'] <= $subject['target'] && $draftSlots->where('subject_id', $id)->contains('minutes', $transferMinutes))
+            ));
     @endphp
     <section class="class-record-hours" aria-label="{{ __('Weekly hours by subject') }}">
         <strong>{{ $draftSlots->isEmpty() ? __('Weekly hours') : __('Draft weekly hours') }} <span>{{ $formatProgress($weeklySubjects->sum('minutes'), $weeklySubjects->sum('target')) }}</span></strong>
@@ -69,10 +75,37 @@
             <p class="text-secondary mb-0">{{ __('No subject hours scheduled') }}</p>
         @else
             <ul>
-                @foreach($weeklySubjects as $subject)
+                @foreach($weeklySubjects as $subjectId => $subject)
                     <li>
-                        {{ $subject['name'] }} <strong>{{ $formatProgress($subject['minutes'], $subject['target']) }}</strong>
-                        <span class="class-record-hour-teacher">&middot; {{ $subject['teachers'] ? implode(', ', $subject['teachers']) : __('Unassigned') }}</span>
+                        @php($availableDonors = $donors->except($subjectId))
+                        @if($availableDonors->isNotEmpty())
+                            <details class="class-record-hour-transfer" data-transfer-subject="{{ $subjectId }}">
+                                <summary>{{ $subject['name'] }} <strong>{{ $formatProgress($subject['minutes'], $subject['target']) }}</strong>
+                                    <span class="class-record-hour-teacher">&middot; {{ $subject['teachers'] ? implode(', ', $subject['teachers']) : __('Unassigned') }}</span>
+                                </summary>
+                                <form data-draft-transfer action="{{ route('timetables.reset-class.transfer', $classResetBatch, false) }}">
+                                    <label>{{ __('Take 1 hour from') }}
+                                        <select class="form-select" name="donor" required>
+                                            <option value="">{{ __('Choose subject') }}</option>
+                                            @foreach($availableDonors as $donorId => $donor)
+                                                @if($donor['target'] - $donor['minutes'] >= $transferMinutes)
+                                                    <option value="{{ $donorId }}">{{ $donor['name'] }} · {{ __('Unscheduled hour') }}</option>
+                                                @endif
+                                                @if($donor['minutes'] <= $donor['target'])
+                                                    @foreach($draftSlots->where('subject_id', $donorId)->where('minutes', $transferMinutes) as $slot)
+                                                        <option value="{{ $donorId }}:{{ $slot['key'] }}" data-slot="{{ $slot['key'] }}" data-donor="{{ $donorId }}">{{ $donor['name'] }} · {{ __($slot['day']) }} {{ $slot['from'] }}–{{ $slot['to'] }}</option>
+                                                    @endforeach
+                                                @endif
+                                            @endforeach
+                                        </select>
+                                    </label>
+                                    <button type="submit" class="btn btn-sm btn-outline-primary">{{ __('Add 1 hour') }}</button>
+                                </form>
+                            </details>
+                        @else
+                            {{ $subject['name'] }} <strong>{{ $formatProgress($subject['minutes'], $subject['target']) }}</strong>
+                            <span class="class-record-hour-teacher">&middot; {{ $subject['teachers'] ? implode(', ', $subject['teachers']) : __('Unassigned') }}</span>
+                        @endif
                     </li>
                 @endforeach
             </ul>

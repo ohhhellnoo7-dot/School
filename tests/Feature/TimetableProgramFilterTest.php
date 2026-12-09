@@ -52,6 +52,18 @@ class TimetableProgramFilterTest extends TestCase
         $this->putJson($draft, ['slot' => 'Monday-480', 'subject_id' => $math->id])->assertNoContent();
         $this->putJson($draft, ['slot' => 'Monday-540', 'subject_id' => $math->id])
             ->assertUnprocessable()->assertJsonValidationErrors('subject_id');
+        $transfer = route('timetables.reset-class.transfer', $batch);
+        $this->putJson($transfer, ['recipient' => $history->id, 'donor' => $math->id])
+            ->assertUnprocessable()->assertJsonValidationErrors('donor');
+        $this->putJson($transfer, ['recipient' => $history->id, 'donor' => $math->id, 'slot' => 'Monday-480'])
+            ->assertNoContent();
+        $this->get($url)->assertOk()->assertSee('2/3 h')
+            ->assertViewHas('weeklySubjects', fn ($subjects) => $subjects[$history->id]['minutes'] === 60
+                && $subjects[$history->id]['target'] === 120 && $subjects[$math->id]['minutes'] === 60
+                && $subjects[$math->id]['target'] === 60);
+        $this->putJson($transfer, ['recipient' => $math->id, 'donor' => $history->id])->assertNoContent();
+        $this->get($url)->assertOk()->assertViewHas('weeklySubjects', fn ($subjects) => $subjects->sum('target') === 180
+            && $subjects[$math->id]['target'] === 120 && $subjects[$history->id]['target'] === 60);
         $this->assertSame(0, \App\Models\Schedule::where('school_class_id', $social->id)->count());
         $this->postJson(route('timetables.restore'), ['batch' => $batch])->assertOk();
         $this->assertSame($history->id, \App\Models\Schedule::where('school_class_id', $social->id)->orderBy('starts_at')->first()->subject_id);

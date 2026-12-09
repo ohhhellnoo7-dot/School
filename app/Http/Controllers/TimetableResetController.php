@@ -4,7 +4,6 @@ namespace App\Http\Controllers;
 
 use App\Models\Schedule;
 use App\Models\SchoolClass;
-use App\Models\Subject;
 use App\Services\ClassResetDraft;
 use App\Services\TeacherManagementService;
 use App\Services\TimetableClassSwap;
@@ -37,11 +36,11 @@ class TimetableResetController extends Controller
             $subjectId = $data['subject_id'];
             if ($subjectId !== null) {
                 $savedMinutes = $draft->minutesBySubject($original);
-                $subject = Subject::find($subjectId);
-                if (! $subject || ($subject->school_class_id !== (int) $saved->timetable_owner_id && ! $savedMinutes->has($subjectId))) {
+                $subject = $draft->subjects($saved, $savedMinutes)->find($subjectId);
+                if (! $subject) {
                     throw ValidationException::withMessages(['subject_id' => __('Choose a subject from this class.')]);
                 }
-                $target = $subject->required_weekly_minutes ?: $savedMinutes->get($subjectId, 0);
+                $target = $draft->target($subject, $savedMinutes, $snapshot);
                 $otherSlots = $slots->except($data['slot'])->where('subject_id', $subjectId)->sum('minutes');
                 if ($otherSlots + $slot['minutes'] > $target) {
                     throw ValidationException::withMessages(['subject_id' => __('This subject does not have enough weekly hours remaining for this slot.')]);
@@ -50,6 +49,53 @@ class TimetableResetController extends Controller
             } else {
                 unset($snapshot['draft_subjects'][$data['slot']]);
             }
+            $query->update(['snapshot' => json_encode($snapshot, JSON_THROW_ON_ERROR)]);
+        });
+
+        return response()->noContent();
+    }
+
+    public function transferDraftHour(Request $request, string $batch, TeacherManagementService $timetables, ClassResetDraft $draft)
+    {
+        $data = $request->validate([
+            'recipient' => 'required|integer',
+            'donor' => 'required|integer|different:recipient',
+            'slot' => 'nullable|string|max:32',
+        ]);
+
+        $timetables->locked(function () use ($batch, $data, $draft) {
+            $query = DB::table('timetable_class_resets')->where('batch', $batch);
+            $saved = $query->firstOrFail();
+            $snapshot = json_decode($saved->snapshot, true, flags: JSON_THROW_ON_ERROR);
+            $original = $draft->originalLessons($saved);
+            $slots = $draft->slots($original, $snapshot['draft_subjects'] ?? []);
+            if ($slots->isEmpty() || Schedule::forAcademicYear($saved->academic_year)
+                ->whereIn('school_class_id', $snapshot['class_scope']['class_ids'])->exists()) {
+                throw ValidationException::withMessages(['donor' => __('This draft is no longer available.')]);
+            }
+
+            $originalMinutes = $draft->minutesBySubject($original);
+            $subjects = $draft->subjects($saved, $originalMinutes)->whereKey([$data['recipient'], $data['donor']])->get()->keyBy('id');
+            if ($subjects->count() !== 2) {
+                throw ValidationException::withMessages(['donor' => __('Choose two subjects from this class.')]);
+            }
+
+            $hour = ClassResetDraft::TRANSFER_MINUTES;
+            $donor = $subjects[$data['donor']];
+            $recipient = $subjects[$data['recipient']];
+            $donorTarget = $draft->target($donor, $originalMinutes, $snapshot) - $hour;
+            $slot = $slots->get($data['slot'] ?? '');
+            $carrySlot = isset($data['slot']);
+            if ($carrySlot && (! $slot || $slot['subject_id'] !== $donor->id || $slot['minutes'] !== $hour)) {
+                throw ValidationException::withMessages(['slot' => __('Choose an assigned one-hour slot from that subject.')]);
+            }
+            if ($slots->where('subject_id', $donor->id)->sum('minutes') - ($carrySlot ? $hour : 0) > $donorTarget) {
+                throw ValidationException::withMessages(['donor' => __('Choose a subject with an hour available or select one of its assigned one-hour slots.')]);
+            }
+
+            $snapshot['draft_targets'][$donor->id] = $donorTarget;
+            $snapshot['draft_targets'][$recipient->id] = $draft->target($recipient, $originalMinutes, $snapshot) + $hour;
+            if ($carrySlot) $snapshot['draft_subjects'][$data['slot']] = $recipient->id;
             $query->update(['snapshot' => json_encode($snapshot, JSON_THROW_ON_ERROR)]);
         });
 

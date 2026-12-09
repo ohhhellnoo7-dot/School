@@ -3,10 +3,25 @@
 namespace App\Services;
 
 use App\Models\Schedule;
+use App\Models\Subject;
 use Illuminate\Support\Collection;
 
 class ClassResetDraft
 {
+    public const TRANSFER_MINUTES = 60;
+
+    public function target(Subject $subject, Collection $originalMinutes, array $snapshot, int $fallback = 0): int
+    {
+        return (int) ($snapshot['draft_targets'][$subject->id]
+            ?? ($subject->required_weekly_minutes ?: $originalMinutes->get($subject->id, $fallback)));
+    }
+
+    public function subjects(object $reset, Collection $originalMinutes)
+    {
+        return Subject::where(fn ($query) => $query->where('school_class_id', $reset->timetable_owner_id)
+            ->orWhereIn('id', $originalMinutes->keys()));
+    }
+
     public function originalLessons(object $reset): Collection
     {
         return Schedule::withoutGlobalScope('active')->where('reset_batch', $reset->batch)

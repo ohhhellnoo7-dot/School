@@ -117,15 +117,16 @@ class UnifiedTimetableController extends Controller
             ->where('school_class_id', $selectedClass->timetableOwnerId())
             ->orWhereIn('id', $scheduledMinutes->keys()->merge($savedMinutes->keys())->unique()))
             ->with('teacher:id,name')->orderBy('name')->get(['id', 'name', 'teacher_id', 'required_weekly_minutes'])
-            ->mapWithKeys(function (Subject $subject) use ($scheduledMinutes, $savedMinutes, $scheduledTeachers) {
+            ->mapWithKeys(function (Subject $subject) use ($draft, $draftSlots, $snapshot, $scheduledMinutes, $savedMinutes, $scheduledTeachers) {
                 $minutes = $scheduledMinutes->get($subject->id, 0);
-                $target = $subject->required_weekly_minutes ?: $savedMinutes->get($subject->id, $minutes);
+                $target = $draft->target($subject, $savedMinutes, $draftSlots->isEmpty() ? [] : $snapshot, $minutes);
 
                 return [$subject->id => [
                     'name' => $subject->name, 'minutes' => $minutes, 'target' => (int) $target,
                     'teachers' => $scheduledTeachers->get($subject->id, $subject->teacher ? [$subject->teacher->name] : []),
                 ]];
-            })->filter(fn ($subject) => $subject['minutes'] || $subject['target']) : collect();
+            })->filter(fn ($subject, $id) => $subject['minutes'] || $subject['target']
+                || ($draftSlots->isNotEmpty() && isset($snapshot['draft_targets'][$id]))) : collect();
 
         $homeroomTeachers = $selectedClass?->classGroup
             ? $selectedClass->classGroup->loadMissing(['homeroomTeacher', 'secondHomeroomTeacher'])->homeroomTeachers()

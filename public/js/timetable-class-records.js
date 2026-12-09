@@ -99,24 +99,28 @@
         load(new URLSearchParams(new FormData(event.target.form)), event.target);
     });
     async function saveDraftSubject(select) {
-        if (saving) {
-            select.selectedIndex = Math.max(0, [...select.options].findIndex(option => option.defaultSelected));
-            return;
-        }
         const slot = select.closest('[data-draft-slot]').dataset.draftSlot;
+        await saveDraftChange(select.closest('[data-draft-url]').dataset.draftUrl,
+            { slot, subject_id: select.value || null }, select,
+            `[data-draft-slot="${CSS.escape(slot)}"] summary`);
+        select.selectedIndex = Math.max(0, [...select.options].findIndex(option => option.defaultSelected));
+    }
+
+    async function saveDraftChange(url, payload, control, focusSelector) {
+        if (saving) return;
         const filters = content.querySelector('.class-record-filters');
         saving = true;
-        select.disabled = true;
+        control.disabled = true;
         status.textContent = '';
         try {
-            const response = await fetch(select.closest('[data-draft-url]').dataset.draftUrl, {
+            const response = await fetch(url, {
                 method: 'PUT',
                 headers: {
                     Accept: 'application/json',
                     'Content-Type': 'application/json',
                     'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
                 },
-                body: JSON.stringify({ slot, subject_id: select.value || null }),
+                body: JSON.stringify(payload),
             });
             if (!response.ok) {
                 const result = await response.json();
@@ -125,17 +129,25 @@
             }
             if (dialog.open && filters.isConnected) {
                 await load(new URLSearchParams(new FormData(filters)));
-                content.querySelector(`[data-draft-slot="${CSS.escape(slot)}"] summary`)?.focus({ preventScroll: true });
+                content.querySelector(focusSelector)?.focus({ preventScroll: true });
             }
         } catch {
             status.textContent = status.dataset.actionError;
         } finally {
             saving = false;
-            select.disabled = false;
-            select.selectedIndex = Math.max(0, [...select.options].findIndex(option => option.defaultSelected));
+            control.disabled = false;
         }
     }
-    content.addEventListener('submit', event => event.preventDefault());
+    content.addEventListener('submit', event => {
+        event.preventDefault();
+        const form = event.target;
+        if (!form.matches('[data-draft-transfer]')) return;
+        const recipient = form.closest('[data-transfer-subject]').dataset.transferSubject;
+        const option = form.elements.donor.selectedOptions[0];
+        saveDraftChange(form.action, {
+            recipient, donor: option.dataset.donor ?? option.value, slot: option.dataset.slot ?? null,
+        }, form.querySelector('[type="submit"]'), `[data-transfer-subject="${CSS.escape(recipient)}"] summary`);
+    });
     actions.addEventListener('click', event => {
         if (!event.target.closest('[data-open-class-reset]')) return;
         const selected = content.querySelector('select[name="class"]');
