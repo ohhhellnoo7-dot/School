@@ -33,7 +33,18 @@
     </label>
 </form>
 @if($selectedClass)
-    <h3 class="class-record-cohort">{{ $selectedClass->label }}</h3>
+    <div class="class-record-cohort">
+        <h3>{{ $selectedClass->label }}</h3>
+        @foreach($homeroomTeachers as $homeroomTeacher)
+            <span class="class-record-homeroom">
+                <i class="bi bi-person-badge" aria-hidden="true"></i>
+                {{ __('Homeroom teacher') }} <strong>{{ $homeroomTeacher->name }}</strong>
+                @if($subjects = $homeroomSubjects->get($homeroomTeacher->id)?->join(', '))
+                    <span>&middot; {{ $subjects }}</span>
+                @endif
+            </span>
+        @endforeach
+    </div>
     <div class="class-record-week">
         @foreach($days as $day)
             @php($dayRecords = $records->get($day, collect()))

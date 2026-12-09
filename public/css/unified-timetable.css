@@ -349,6 +349,153 @@
     color: #176137;
 }
 
+.schedule-reset-dialog {
+    --reset-ink: var(--text-primary);
+    --reset-muted: var(--text-secondary);
+    --reset-line: var(--border-color);
+    --reset-surface: var(--surface-raised, var(--surface));
+    --reset-action: var(--action, var(--primary));
+    --reset-on-action: var(--on-action, #fff);
+    --reset-highlight: color-mix(in srgb, var(--reset-action) 88%, var(--reset-surface));
+    --reset-tint: color-mix(in srgb, var(--reset-action) 11%, var(--reset-surface));
+    width: min(460px, calc(100% - 24px));
+    max-height: calc(100dvh - 24px);
+    padding: 0;
+    border: 1px solid var(--reset-line);
+    border-radius: 18px;
+    background: var(--reset-surface);
+    color: var(--reset-ink);
+    box-shadow: 0 22px 64px var(--shadow-color);
+    overscroll-behavior: contain;
+}
+.schedule-reset-dialog::backdrop { background: color-mix(in srgb, var(--app-bg) 20%, #0008); backdrop-filter: blur(3px); }
+.schedule-reset-art {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    display: grid;
+    place-items: center;
+    height: clamp(76px, 15dvh, 105px);
+    background: radial-gradient(ellipse at 48% 8%, var(--reset-surface), var(--reset-tint) 65%, transparent);
+}
+.schedule-reset-art::before,
+.schedule-reset-art::after {
+    position: absolute;
+    z-index: -1;
+    inset: 35% -14% 8%;
+    content: '';
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--reset-action) 18%, var(--reset-surface));
+    rotate: -8deg;
+}
+.schedule-reset-art::after { background: color-mix(in srgb, var(--accent) 21%, transparent); rotate: 8deg; inset-block: 42% 13%; }
+.schedule-reset-art img {
+    width: min(56%, 375px);
+    height: 100%;
+    min-height: 0;
+    object-fit: contain;
+    padding: 6px 0;
+}
+.schedule-reset-close {
+    position: absolute;
+    inset-block-start: 9px;
+    inset-inline-end: 10px;
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    border: 1px solid var(--reset-line);
+    border-radius: 50%;
+    background: var(--reset-surface);
+    color: var(--reset-ink);
+    box-shadow: 0 5px 10px var(--shadow-color);
+}
+.schedule-reset-body { padding: 0 16px 12px; }
+.schedule-reset-body h2 {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    margin: 0 0 8px;
+    color: var(--reset-ink);
+    font-size: clamp(18px, 4vw, 23px);
+    font-weight: 800;
+}
+.schedule-reset-symbol {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 1.9em;
+    height: 1.9em;
+    border-radius: 26%;
+    background: linear-gradient(var(--reset-highlight), var(--reset-action));
+    box-shadow: 0 4px 10px var(--shadow-color);
+    color: var(--reset-on-action);
+    font-size: .87em;
+}
+.schedule-reset-body p { margin: 0 0 10px; color: var(--reset-ink); font-size: 14px; line-height: 1.4; }
+.schedule-reset-notice {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 9px;
+    margin-bottom: 9px;
+    border: 1px solid color-mix(in srgb, var(--reset-action) 40%, var(--reset-line));
+    border-radius: 12px;
+    background: var(--reset-tint);
+    color: var(--reset-ink);
+    font-weight: 700;
+}
+.schedule-reset-notice i { color: var(--reset-action); font-size: 1.2em; }
+.schedule-reset-password-label { display: flex; align-items: center; gap: 8px; margin-bottom: 5px; font-weight: 700; }
+.schedule-reset-password-label i { color: var(--reset-muted); }
+.schedule-reset-password { position: relative; }
+.schedule-reset-dialog .schedule-reset-password .form-control {
+    min-height: 44px;
+    padding: 9px 48px 9px 13px;
+    border: 1px solid var(--reset-line);
+    border-radius: 12px;
+    background: var(--surface);
+    color: var(--reset-ink);
+}
+.schedule-reset-password input::placeholder { color: var(--reset-muted); }
+.schedule-reset-password button {
+    position: absolute;
+    inset: 0 3px 0 auto;
+    width: 42px;
+    border: 0;
+    background: transparent;
+    color: var(--reset-muted);
+}
+.schedule-reset-footer {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+    padding: 10px 0 12px;
+    margin: 0 16px;
+    border-top: 1px solid var(--reset-line);
+}
+.schedule-reset-footer button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 38px;
+    padding: 6px 11px;
+    border-radius: 13px;
+    font-weight: 700;
+}
+.schedule-reset-cancel { border: 1px solid var(--reset-line); background: var(--reset-surface); color: var(--reset-ink); }
+.schedule-reset-submit {
+    border: 1px solid var(--reset-action);
+    background: linear-gradient(110deg, var(--reset-action), var(--reset-highlight));
+    color: var(--reset-on-action);
+    box-shadow: 0 4px 9px var(--shadow-color);
+}
+.schedule-reset-footer button:hover { filter: brightness(.96); }
+.schedule-reset-dialog [hidden] { display: none; }
+.schedule-reset-dialog :focus-visible { outline: 2px solid var(--reset-action); outline-offset: 2px; }
+
 .class-records-dialog {
     width: min(980px, calc(100% - 24px));
     max-height: 90dvh;
@@ -384,7 +531,10 @@
 }
 .class-record-filters label { min-width: 0; font-size: 12px; font-weight: 700; }
 .class-records-dialog .class-record-filters select { margin-top: 2px; min-width: 0; min-height: 30px; padding-block: 3px; }
-.class-record-cohort { margin: 0 0 6px; font-size: 14px; }
+.class-record-cohort { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin-bottom: 6px; }
+.class-record-cohort h3 { margin: 0; font-size: 14px; }
+.class-record-homeroom { color: var(--text-secondary); font-size: 12px; }
+.class-record-homeroom strong { color: var(--text-primary); }
 .class-record-week { display: grid; gap: 5px; }
 .class-record-day {
     display: grid;

@@ -6,7 +6,9 @@
     const status = dialog.querySelector('[data-record-status]');
     const header = dialog.querySelector(':scope > header');
     const resetButton = dialog.querySelector('[data-open-class-reset]');
-    const resetForm = dialog.querySelector('[data-class-reset-form]');
+    const classReset = workspace.querySelector('#timetable-class-reset');
+    const bulkReset = workspace.querySelector('#timetable-reset-modal');
+    const resetForm = classReset.querySelector('form');
     let pending;
     let drag;
     let offsetX = 0;
@@ -44,8 +46,6 @@
     async function load(params, changedField) {
         pending?.abort();
         resetButton.disabled = true;
-        resetForm.hidden = true;
-        resetForm.reset();
         const request = new AbortController();
         pending = request;
         const url = new URL(dialog.dataset.url);
@@ -71,6 +71,11 @@
     }
 
     workspace.addEventListener('click', event => {
+        if (event.target.closest('[data-open-timetable-reset]')) {
+            if (dialog.open) actions.open = false;
+            bulkReset.showModal();
+            return;
+        }
         const opener = event.target.closest('[data-class-records-open]');
         if (!opener) return;
         content.replaceChildren();
@@ -88,28 +93,59 @@
         const selected = content.querySelector('select[name="class"]');
         resetForm.elements.namedItem('class').value = selected.value;
         resetForm.elements.academic_year.value = content.querySelector('[name="academic_year"]').value;
-        resetForm.querySelector('[data-class-reset-label]').textContent = selected.selectedOptions[0].textContent;
+        resetForm.querySelector('[data-class-reset-label]').textContent =
+            `${selected.selectedOptions[0].textContent} · ${resetForm.elements.academic_year.value}`;
         actions.open = false;
-        resetForm.hidden = false;
-        moveDialog();
-        resetForm.elements.password.focus();
+        classReset.showModal();
     });
-    resetForm.querySelector('[data-cancel-class-reset]').addEventListener('click', () => {
-        resetForm.reset();
-        resetForm.hidden = true;
-        actions.querySelector('summary').focus();
-    });
+    for (const confirmation of [classReset, bulkReset]) {
+        const form = confirmation.querySelector('form');
+        const password = form.elements.password;
+        const toggle = form.querySelector('[data-toggle-reset-password]');
+        function revealPassword(visible) {
+            password.type = visible ? 'text' : 'password';
+            toggle.setAttribute('aria-pressed', String(visible));
+            toggle.setAttribute('aria-label', visible ? toggle.dataset.hide : toggle.dataset.show);
+            toggle.querySelector('i').className = visible ? 'bi bi-eye-slash-fill' : 'bi bi-eye-fill';
+        }
+        toggle.addEventListener('click', () => revealPassword(password.type === 'password'));
+        confirmation.querySelectorAll('[data-close-schedule-reset]').forEach(button => {
+            button.addEventListener('click', () => confirmation.close());
+        });
+        confirmation.addEventListener('close', () => {
+            form.reset();
+            revealPassword(false);
+            confirmation.removeAttribute('data-reset-completed');
+            confirmation.setAttribute('aria-labelledby', `${confirmation.id}-title`);
+            confirmation.querySelectorAll('[data-reset-prompt]').forEach(section => section.hidden = false);
+            confirmation.querySelectorAll('[data-reset-result]').forEach(section => section.hidden = true);
+            if (dialog.open) actions.querySelector('summary').focus();
+        });
+    }
     actions.addEventListener('click', event => {
         if (event.target.closest('[data-bs-toggle="modal"]')) dialog.close();
+    });
+    actions.addEventListener('submit', event => {
+        const form = event.target;
+        if (!form.matches('[data-restore-from-records]')) return;
+        form.elements.records_class.value = content.querySelector('select[name="class"]')?.value ?? '';
+        form.elements.records_year.value = content.querySelector('[name="academic_year"]')?.value ?? '';
     });
     dialog.addEventListener('close', () => {
         pending?.abort();
         actions.open = false;
-        resetForm.reset();
-        resetForm.hidden = true;
         if (drag && header.hasPointerCapture(drag.id)) header.releasePointerCapture(drag.id);
         offsetX = 0;
         offsetY = 0;
         dialog.style.translate = '';
     });
+    const completed = workspace.querySelector('[data-reset-completed]');
+    if (completed) {
+        if (completed.dataset.class && completed.dataset.year) {
+            dialog.showModal();
+            load(new URLSearchParams({ academic_year: completed.dataset.year, class: completed.dataset.class }));
+        }
+        completed.setAttribute('aria-labelledby', `${completed.id}-completed-title`);
+        completed.showModal();
+    }
 })();

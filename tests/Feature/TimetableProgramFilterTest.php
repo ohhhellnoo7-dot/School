@@ -45,10 +45,17 @@ class TimetableProgramFilterTest extends TestCase
         $this->assertStringNotContainsString('value="'.$classes['English']->id.'"', $html);
         $this->assertStringContainsString('data-class-records-open', $html);
         $recordsUrl = route('timetables.class-records', ['academic_year' => '2026-2027', 'class' => $classes['English']->id]);
+        $homeroom = User::factory()->create(['name' => 'Homeroom Example', 'role' => 'teacher']);
+        $classes['English']->classGroup->update(['homeroom_teacher_id' => $homeroom->id]);
+        \App\Models\Subject::create([
+            'name' => 'English Reading', 'code' => 'HOM-READ', 'school_class_id' => $classes['English']->id,
+            'teacher_id' => $homeroom->id,
+        ]);
         $inactive = ClassGroup::create(['name' => '12F Khmer', 'grade' => 12, 'section' => 'F', 'program' => 'Khmer', 'status' => 'inactive']);
         $retiredClass = SchoolClass::create(['name' => '12F Khmer', 'section' => 'F', 'program' => 'Khmer', 'session' => 'Morning', 'class_group_id' => $inactive->id]);
         $this->get($recordsUrl)->assertOk()
             ->assertDontSee('12F Khmer')
+            ->assertSeeInOrder(['Homeroom teacher', $homeroom->name, 'English Reading'])
             ->assertViewHas('selectedClass', fn ($class) => $class->is($classes['English']))
             ->assertViewHas('records', fn ($records) => $records->keys()->sort()->values()->all() === ['Monday', 'Tuesday']);
         $this->get(route('timetables.class-records', ['academic_year' => '2026-2027', 'class' => $retiredClass->id]))

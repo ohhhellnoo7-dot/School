@@ -5,7 +5,7 @@
     @if($allowClassReset ?? false)
         <button type="button" class="btn btn-outline-danger btn-sm" data-open-class-reset disabled>{{ __('Reset this class') }}</button>
     @endif
-    <button type="button" class="btn btn-outline-danger btn-sm" data-bs-toggle="modal" data-bs-target="#timetable-reset-modal">{{ __('Reset Khmer schedules') }}</button>
+    <button type="button" class="btn btn-outline-danger btn-sm" data-open-timetable-reset>{{ __('Reset Khmer schedules') }}</button>
     @if($reset->batch)
         @unless(isset($resetSnapshot['class_scope']) || \App\Models\Schedule::when($resetProgram, fn ($lessons) => $lessons->forProgram($resetProgram))->exists() || \App\Models\Schedule::withoutGlobalScope('active')->where('renewal_batch', $reset->batch)->exists())
             <form method="post" action="{{ route('timetables.renew') }}">
@@ -19,9 +19,13 @@
                 <button type="submit" class="btn btn-primary btn-sm">{{ __('Renew schedules') }}</button>
             </form>
         @endunless
-        <form method="post" action="{{ route('timetables.restore') }}">
+        <form method="post" action="{{ route('timetables.restore') }}" @if($allowClassReset ?? false) data-restore-from-records @endif>
             @csrf
             <input type="hidden" name="batch" value="{{ $reset->batch }}">
+            @if($allowClassReset ?? false)
+                <input type="hidden" name="records_class">
+                <input type="hidden" name="records_year">
+            @endif
             <button type="submit" class="btn btn-outline-primary btn-sm">{{ __('Restore schedules') }}</button>
         </form>
     @else

@@ -42,7 +42,10 @@ class TimetableResetTest extends TestCase
         $data = ['class' => $class->id, 'academic_year' => '2026-2027', 'password' => '2829'];
         $url = route('timetables.reset-class');
         $this->actingAs(User::findOrFail($teacher))->post($url, $data)->assertForbidden();
-        $this->actingAs(User::factory()->create(['role' => 'administrator']))->post($url, $data)->assertSessionHasNoErrors();
+        $response = $this->actingAs(User::factory()->create(['role' => 'administrator']))->post($url, $data)
+            ->assertSessionHasNoErrors()->assertSessionHas('timetable_reset_completed.class', $class->id);
+        $this->get($response->headers->get('Location'))->assertOk()
+            ->assertSee('data-reset-completed', false)->assertSee('Schedule reset complete');
         $this->assertSame($otherLesson, Schedule::sole()->id);
         $this->assertNull($subject->fresh()->teacher_id);
         $this->assertNull($class->fresh()->teacher_id);
@@ -52,7 +55,13 @@ class TimetableResetTest extends TestCase
         $this->assertSame(60, $calculator->assignedMinutes([$teacher])->get($teacher));
 
         $batch = DB::table('timetable_reset_settings')->value('batch');
-        $this->post(route('timetables.restore'), compact('batch'))->assertSessionHasNoErrors();
+        $page = $response->headers->get('Location');
+        $this->from($page)->post(route('timetables.restore'), compact('batch'))
+            ->assertRedirect($page)->assertSessionHasNoErrors()
+            ->assertSessionHas('timetable_reset_completed.operation', 'restore')
+            ->assertSessionHas('timetable_reset_completed.class', $class->id);
+        $this->get($page)->assertOk()->assertSee('data-reset-completed', false)
+            ->assertSee('The selected class schedule was restored.');
         $this->assertTrue(Schedule::whereKey($lesson)->exists());
         $this->assertFalse(Schedule::whereKey($cancelled)->exists());
         $this->assertSame($teacher, $subject->fresh()->teacher_id);

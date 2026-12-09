@@ -99,20 +99,6 @@
             <form method="dialog"><button class="btn-close" aria-label="{{ __('Close') }}"></button></form>
         </header>
         <p class="small mb-0" data-record-status role="status"></p>
-        <form class="border rounded p-3 mb-3" method="post" action="{{ route('timetables.reset-class') }}" data-class-reset-form hidden>
-            @csrf
-            <input type="hidden" name="class">
-            <input type="hidden" name="academic_year">
-            <h3 class="h6">{{ __('Reset this class?') }} <span data-class-reset-label></span></h3>
-            <p class="small">{{ __('This clears the class timetable for the selected year, including any cohorts that share it. It removes teacher assignments and classroom reservations used only by this timetable. Scheduled teaching hours will decrease. Student enrollments, recorded attendance, and salary payments are kept.') }}</p>
-            <label class="form-label">{{ __('Reset password') }}
-                <input class="form-control" type="password" name="password" autocomplete="current-password" maxlength="72" required>
-            </label>
-            <div class="d-flex flex-wrap gap-2">
-                <button type="button" class="btn btn-outline-secondary" data-cancel-class-reset>{{ __('Cancel') }}</button>
-                <button type="submit" class="btn btn-danger">{{ __('Reset this class') }}</button>
-            </div>
-        </form>
         <div data-record-content></div>
     </dialog>
     <dialog id="teacher-slot-dialog" class="panel p-4 border" data-options-url="{{ route('timetables.teacher-slot-options') }}" data-csrf="{{ csrf_token() }}" aria-labelledby="teacher-slot-title">

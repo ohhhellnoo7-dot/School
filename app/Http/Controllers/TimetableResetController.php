@@ -39,7 +39,7 @@ class TimetableResetController extends Controller
             $cohorts = SchoolClass::where(fn ($query) => $query->whereKey($owner->id)
                 ->orWhere('shared_timetable_class_id', $owner->id))->get();
             $batch = Str::uuid()->toString();
-            $scope = ['class_ids' => $cohorts->modelKeys(), 'academic_year' => $data['academic_year']];
+            $scope = ['class_ids' => $cohorts->modelKeys(), 'selected_class' => $class->id, 'academic_year' => $data['academic_year']];
             $count = Schedule::whereIn('school_class_id', $scope['class_ids'])->forAcademicYear($scope['academic_year'])
                 ->update(['cancelled_at' => $now, 'reset_batch' => $batch]);
             $snapshot = $assignments->clearClass($owner, $scope);
@@ -54,7 +54,9 @@ class TimetableResetController extends Controller
 
         return redirect()->route('timetables.index', [
             'view' => 'students', 'class' => $data['class'], 'academic_year' => $data['academic_year'],
-        ])->with('success', __('The selected class schedule was reset.'));
+        ])->with('timetable_reset_completed', [
+            'scope' => 'class', 'class' => $data['class'], 'academic_year' => $data['academic_year'],
+        ]);
     }
 
     public function reset(Request $request, TeacherManagementService $timetables, TimetableTeachingAssignments $assignments)
@@ -81,7 +83,7 @@ class TimetableResetController extends Controller
             ]);
         });
 
-        return back()->with('success', __('Khmer schedules were reset. You can renew or restore the saved Khmer timetable.'));
+        return back()->with('timetable_reset_completed', ['scope' => 'bulk']);
     }
 
     public function renew(Request $request, TeacherManagementService $timetables, TimetableRenewalService $renewal, TimetableTeachingAssignments $assignments, TimetableClassSwap $swap)
@@ -148,9 +150,13 @@ class TimetableResetController extends Controller
 
     public function restore(Request $request, TeacherManagementService $timetables, TimetableTeachingAssignments $assignments)
     {
-        $data = $request->validate(['batch' => 'required|uuid']);
+        $data = $request->validate([
+            'batch' => 'required|uuid',
+            'records_class' => 'nullable|integer',
+            'records_year' => ['nullable', 'regex:/^\d{4}-\d{4}$/'],
+        ]);
 
-        $timetables->locked(function () use ($data, $assignments) {
+        $scope = $timetables->locked(function () use ($data, $assignments) {
             $settings = DB::table('timetable_reset_settings')->where('id', 1);
             $state = $settings->first();
             if ($state->batch !== $data['batch']) {
@@ -163,7 +169,7 @@ class TimetableResetController extends Controller
                 $assignments->restoreClass($state->batch, $snapshot);
                 $settings->update(['batch' => null, 'restore_until' => null, 'teaching_assignments' => null]);
 
-                return;
+                return $snapshot['class_scope'];
             }
             $program = $snapshot['program'] ?? null;
             if (Schedule::when($program, fn ($lessons) => $lessons->forProgram($program))->where(fn ($query) => $query->whereNull('renewal_batch')
@@ -180,7 +186,16 @@ class TimetableResetController extends Controller
             $settings->update(['batch' => null, 'restore_until' => null, 'teaching_assignments' => null]);
         });
 
-        return back()->with('success', __('The previous schedules were restored.'));
+        $completion = ['operation' => 'restore', 'scope' => $scope ? 'class' : 'bulk'];
+        if ($scope) {
+            $completion['class'] = $scope['selected_class'] ?? $scope['class_ids'][0];
+            $completion['academic_year'] = $scope['academic_year'];
+        } elseif (isset($data['records_class'], $data['records_year'])) {
+            $completion['class'] = $data['records_class'];
+            $completion['academic_year'] = $data['records_year'];
+        }
+
+        return back()->with('timetable_reset_completed', $completion);
     }
 
     public function updatePassword(Request $request, TeacherManagementService $timetables)

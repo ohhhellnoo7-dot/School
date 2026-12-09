@@ -88,6 +88,25 @@ class UnifiedTimetableController extends Controller
                 ->with(['subject', 'teacher', 'classroom'])->orderBy('starts_at')->orderBy('id')->get()->groupBy('day')
             : collect();
 
+        $homeroomTeachers = $selectedClass?->classGroup
+            ? $selectedClass->classGroup->loadMissing(['homeroomTeacher', 'secondHomeroomTeacher'])->homeroomTeachers()
+            : collect();
+        $homeroomSubjects = collect();
+        if ($homeroomTeachers->isNotEmpty()) {
+            $teacherIds = $homeroomTeachers->pluck('id');
+            $scheduled = Schedule::forAcademicYear($filters['academic_year'])
+                ->where('school_class_id', $selectedClass->timetableOwnerId())
+                ->whereIn('teacher_id', $teacherIds)->whereNotNull('subject_id')
+                ->with('subject:id,name')->get(['teacher_id', 'subject_id'])->toBase()
+                ->filter(fn (Schedule $lesson) => $lesson->subject)
+                ->map(fn (Schedule $lesson) => ['teacher_id' => $lesson->teacher_id, 'name' => $lesson->subject->name]);
+            $assigned = Subject::forTeaching()
+                ->whereIn('school_class_id', [$selectedClass->id, $selectedClass->timetableOwnerId()])
+                ->whereIn('teacher_id', $teacherIds)->get(['teacher_id', 'name']);
+            $homeroomSubjects = $scheduled->concat($assigned)->groupBy('teacher_id')
+                ->map(fn ($subjects) => $subjects->pluck('name')->unique()->sort()->values());
+        }
+
         $days = TeacherManagementService::DAYS;
         foreach (TeacherManagementService::WEEKEND_DAYS as $day) {
             if ($records->has($day) || $selectedClass?->classGroup?->class_days === 'weekend') {
@@ -96,7 +115,7 @@ class UnifiedTimetableController extends Controller
         }
 
         return response()->view('school.timetables._class-records', compact(
-            'filters', 'classes', 'rooms', 'matching', 'selectedClass', 'records', 'days'
+            'filters', 'classes', 'rooms', 'matching', 'selectedClass', 'records', 'days', 'homeroomTeachers', 'homeroomSubjects'
         ))->header('Cache-Control', 'private, no-store');
     }
 
