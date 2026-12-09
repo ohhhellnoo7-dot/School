@@ -4,6 +4,7 @@
 
     const content = modal.querySelector('[data-teacher-session-content]');
     const status = modal.querySelector('[data-teacher-session-status]');
+    const workspace = modal.parentElement;
     const filters = ['search', 'program', 'session'].map(name => `[data-edit-teacher-${name}]`);
     let academicYear;
     let pendingLoad;
@@ -55,10 +56,13 @@
     }
 
     modal.addEventListener('show.bs.modal', event => {
+        // Keep the modal above the sticky toolbar and outside the workspace stacking context.
+        document.body.append(modal);
         academicYear = event.relatedTarget.dataset.year;
         content.replaceChildren();
         loadTeachers();
     });
+    modal.addEventListener('hidden.bs.modal', () => workspace.append(modal));
     content.addEventListener('input', event => {
         if (event.target.matches(filters[0])) applyFilters();
     });

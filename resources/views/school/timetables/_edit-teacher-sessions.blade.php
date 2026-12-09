@@ -20,13 +20,16 @@
 <ul class="list-group">
     @foreach($teachers as $teacher)
         @php
+            $teacherLessons = $scheduledSessions->get($teacher->id, collect());
             $configured = collect($teacher->teacher_session_programs ?? [])->map(fn ($entry, $slot) => [
                 'session' => str_starts_with($slot, 'evening_') ? 'Evening' : $slot,
                 'label' => $sessionLabel($slot), 'program' => $entry['program'],
+                'hours' => $slots[$slot][$entry['program']] ?? null,
             ])->values();
-            $scheduled = $scheduledSessions->get($teacher->id, collect())
+            $scheduled = $teacherLessons
                 ->reject(fn ($entry) => $configured->contains(fn ($assignment) => $assignment['session'] === $entry->session && $assignment['program'] === $entry->program))
-                ->map(fn ($entry) => ['session' => $entry->session, 'label' => __($entry->session), 'program' => $entry->program]);
+                ->unique(fn ($entry) => [$entry->session, $entry->program])
+                ->map(fn ($entry) => ['session' => $entry->session, 'label' => __($entry->session), 'program' => $entry->program, 'hours' => null]);
             $assignments = $configured->concat($scheduled)->values();
             $availableSlots = array_diff_key($slots, $teacher->teacher_session_programs ?? []);
         @endphp
@@ -41,7 +44,10 @@
             </div>
             <div class="d-flex flex-wrap gap-2 mt-2">
                 @forelse($assignments as $assignment)
-                    <span class="badge text-bg-light">{{ $assignment['label'] }} · {{ __($assignment['program']) }}</span>
+                    <details class="teacher-session-hours">
+                        <summary class="badge text-bg-light">{{ $assignment['label'] }} · {{ __($assignment['program']) }} <i class="bi bi-chevron-down" aria-hidden="true"></i></summary>
+                        @include('school.timetables._teacher-session-hours', ['assignment' => $assignment, 'teacherLessons' => $teacherLessons])
+                    </details>
                 @empty
                     <span class="small text-secondary">{{ __('No sessions assigned') }}</span>
                 @endforelse

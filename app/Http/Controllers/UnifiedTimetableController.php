@@ -17,11 +17,13 @@ class UnifiedTimetableController extends Controller
         $data = $request->validate(['academic_year' => 'required|regex:/^\d{4}-\d{4}$/']);
         $teachers = User::where('role', 'teacher')->where('status', 'active')->orderBy('name')->get();
         $scheduledSessions = DB::query()
-            ->fromSub(Schedule::forAcademicYear($data['academic_year'])->select('teacher_id', 'school_class_id')->distinct()->toBase(), 'schedules')
+            ->fromSub(Schedule::forAcademicYear($data['academic_year'])
+                ->where(fn ($query) => $query->whereNull('entry_type')->orWhere('entry_type', '!=', Schedule::TYPE_RELAXATION))
+                ->select('teacher_id', 'school_class_id', 'day', 'starts_at', 'ends_at')->toBase(), 'schedules')
             ->whereIn('schedules.teacher_id', $teachers->modelKeys())
             ->join('school_classes', 'school_classes.id', '=', 'schedules.school_class_id')
             ->whereNotNull('school_classes.session')->whereNotNull('school_classes.program')
-            ->select('schedules.teacher_id', 'school_classes.session', 'school_classes.program')
+            ->select('schedules.teacher_id', 'school_classes.session', 'school_classes.program', 'schedules.day', 'schedules.starts_at', 'schedules.ends_at')
             ->distinct()->get()->groupBy('teacher_id');
         $slots = array_filter($sessions->slots());
         $programs = collect(array_keys(\App\Models\Program::sessionMap()))
@@ -143,7 +145,8 @@ class UnifiedTimetableController extends Controller
             $programs = $classes->pluck('program')->filter()->unique()->values()->all();
         }
         if ($teacherId && $user->teacher_session_programs) {
-            $programs = $classes->pluck('program')->filter()->unique()->values()->all();
+            $programs = collect(array_column($user->teacher_session_programs, 'program'))
+                ->merge($classes->pluck('program'))->intersect($programs)->unique()->values()->all();
         }
         $timetableProgram = $teacherId
             ? ($user->teacher_session_programs ? $request->input('program') : $user->program)
@@ -197,6 +200,14 @@ class UnifiedTimetableController extends Controller
                 $matchingLessons = clone $query;
                 if ($subjectSearch) $matchingLessons->whereHas('subject', fn ($q) => $q->where('name', $subjectSearch));
                 $sessionTeacherIds = $matchingLessons->pluck('teacher_id');
+                if ($teacherSession && ! $subjectSearch) {
+                    $sessionTeacherIds = $sessionTeacherIds->merge($teachers->filter(fn (User $teacher) =>
+                        collect($teacher->teacher_session_programs ?? [])->contains(fn ($assignment, $slot) =>
+                            $assignment['program'] === $teacherProgram
+                            && (str_starts_with($slot, 'evening_') ? 'Evening' : $slot) === $teacherSession
+                        )
+                    )->modelKeys());
+                }
                 if ($subjectSearch) {
                     // Include assigned subject teachers even before their lessons
                     // have been scheduled for the selected academic year.
@@ -251,14 +262,29 @@ class UnifiedTimetableController extends Controller
         $khmerTeacherSubjects = collect();
         $selectedTeacher = $view === 'teachers' ? $teachers->firstWhere('id', $selected) : null;
         $classTimetableLessons = collect();
+        $pendingTeacherSessions = collect();
         if ($selectedTeacher?->teacher_session_programs) {
             $assignments = app(\App\Services\TeachingAttendance::class)->assignedSessionPrograms($selectedTeacher, academicYear: $academicYear);
             $classTimetableLessons = collect($assignments)
-                ->filter(fn ($assignment) => (! $teacherSession || $assignment['session'] === $teacherSession)
+                ->filter(fn ($assignment) => empty($selectedTeacher->teacher_session_programs[$assignment['slot']]['assigned_lessons_only'])
+                    && (! $teacherSession || $assignment['session'] === $teacherSession)
                     && (! $teacherId || ! $timetableProgram || $assignment['program'] === $timetableProgram))
                 ->pluck('classLessons')->flatten(1)->unique('id')
                 ->reject(fn (Schedule $reference) => $lessons->contains(fn (Schedule $lesson) => $lesson->day === $reference->day
                     && TeacherManagementService::overlaps($lesson->starts_at, $lesson->ends_at, $reference->starts_at, $reference->ends_at)));
+            $pendingTeacherSessions = collect($assignments)->filter(fn ($assignment) =>
+                ! empty($selectedTeacher->teacher_session_programs[$assignment['slot']]['assigned_lessons_only'])
+                && (! $teacherSession || $assignment['session'] === $teacherSession)
+                && (! $timetableProgram || $assignment['program'] === $timetableProgram)
+                && ! $lessons->contains(fn (Schedule $lesson) => $lesson->subject_id
+                    && $lesson->schoolClass?->program === $assignment['program']
+                    && $lesson->schoolClass?->session === $assignment['session']
+                    && ($assignment['session'] !== 'Evening' || (
+                        $assignment['start'] && $assignment['end']
+                        && substr($lesson->starts_at, 0, 5) >= $assignment['start']
+                        && substr($lesson->ends_at, 0, 5) <= $assignment['end']
+                    )))
+            );
         }
         $classTimetableLessonIds = $classTimetableLessons->pluck('id')->flip();
         $gridLessons = $lessons->concat($classTimetableLessons);
@@ -393,7 +419,7 @@ class UnifiedTimetableController extends Controller
             }
         }
 
-        return compact('subjectSearch', 'subjectChoices', 'programs', 'timetableProgram', 'view', 'classes', 'teachers', 'rooms', 'selected', 'lessons', 'periods', 'breaks','roomIssues','curriculum','academicYear','studentClasses','teacherProgram','teacherSession','availableTeacherSessions','teacherId', 'parentSchedule', 'parentChildren', 'selectedChild', 'weeklyTeachingMinutes', 'unassignedTeachers', 'khmerTeacherSubjects', 'classTimetableLessonIds', 'previousSubjects') + $grid;
+        return compact('subjectSearch', 'subjectChoices', 'programs', 'timetableProgram', 'view', 'classes', 'teachers', 'rooms', 'selected', 'lessons', 'periods', 'breaks','roomIssues','curriculum','academicYear','studentClasses','teacherProgram','teacherSession','availableTeacherSessions','teacherId', 'parentSchedule', 'parentChildren', 'selectedChild', 'weeklyTeachingMinutes', 'unassignedTeachers', 'khmerTeacherSubjects', 'classTimetableLessonIds', 'pendingTeacherSessions', 'previousSubjects') + $grid;
     }
 
     public function index(Request $request)

@@ -47,15 +47,19 @@ class TeacherSessionPrograms
             }
             $period = $slots[$slot][$program]['period'];
             $existing = $previous[$slot] ?? [];
+            $unchanged = ($existing['program'] ?? null) === $program && ($existing['period'] ?? null) === $period;
             $startsOn = today();
             if ($startsOn->isWeekend()) $startsOn->nextWeekday();
             $assignments[$slot] = [
                 'program' => $program,
                 'period' => $period,
-                'attendance_starts_on' => ($existing['program'] ?? null) === $program && ($existing['period'] ?? null) === $period
+                'attendance_starts_on' => $unchanged
                     ? ($existing['attendance_starts_on'] ?? $startsOn->toDateString())
                     : $startsOn->toDateString(),
             ];
+            if (! $unchanged || ! empty($existing['assigned_lessons_only'])) {
+                $assignments[$slot]['assigned_lessons_only'] = true;
+            }
         }
 
         return $assignments ?: null;

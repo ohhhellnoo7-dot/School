@@ -69,11 +69,13 @@
         data-url="{{ route('timetables.teacher-sessions', [], false) }}" data-csrf="{{ csrf_token() }}"
         data-loading="{{ __('Loading teachers…') }}" data-error="{{ __('Could not load teachers. Close and reopen the window to try again.') }}"
         data-save-error="{{ __('Could not save the session. Try again.') }}" data-saved="{{ __('Teacher session added.') }}">
-        <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
             <div class="modal-content">
                 <div class="modal-header">
                     <h2 class="modal-title fs-5" id="edit-teacher-sessions-title">{{ __('Edit teacher') }}</h2>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{ __('Close') }}"></button>
+                    <button type="button" class="btn btn-outline-secondary teacher-sessions-close" data-bs-dismiss="modal" aria-label="{{ __('Close') }}">
+                        <i class="bi bi-x-lg" aria-hidden="true"></i>
+                    </button>
                 </div>
                 <div class="modal-body">
                     <p class="small" data-teacher-session-status role="status"></p>
@@ -352,7 +354,8 @@
         try {
             const url = new URL(dataUrl);
             url.search = location.search;
-            if (parentView) url.searchParams.set('fragment', '1');
+            const teacherView = schedule.querySelector('.timetable-filters [name="view"]')?.value === 'teachers';
+            if (parentView || teacherView) url.searchParams.set('fragment', '1');
             const response = await fetch(url, {
                 headers: { Accept: 'application/json' },
                 signal: request.signal,
@@ -361,7 +364,7 @@
             const { html } = await response.json();
             if (request.signal.aborted) return;
             const shared = document.getElementById('shared-timetable');
-            if (!parentView) {
+            if (!parentView && !teacherView) {
                 shared.innerHTML = html;
                 return;
             }

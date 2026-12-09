@@ -287,6 +287,56 @@
 }
 .timetable-calendar-action-panel > .d-flex { flex-direction: column; align-items: stretch !important; }
 .timetable-calendar-action-panel form > .btn { width: 100%; }
+#edit-teacher-sessions {
+    --bs-modal-width: 36rem;
+}
+
+#edit-teacher-sessions .modal-content {
+    max-height: min(70dvh, 42rem);
+}
+
+#edit-teacher-sessions .teacher-sessions-close {
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    width: 2.25rem;
+    height: 2.25rem;
+    padding: 0;
+    margin-inline-start: auto;
+}
+
+#edit-teacher-sessions .teacher-session-hours > summary {
+    cursor: pointer;
+}
+
+#edit-teacher-sessions .teacher-session-hours[open] {
+    flex-basis: 100%;
+    min-width: 0;
+}
+
+#edit-teacher-sessions .teacher-session-hours :is(th, td) {
+    padding: .3rem .35rem;
+}
+
+.teacher-session-slot {
+    display: block;
+    border-radius: .35rem;
+    padding: .25rem .35rem;
+    font-size: .75rem;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.teacher-session-slot-busy {
+    background: #fce4e5;
+    color: #84232c;
+}
+
+.teacher-session-slot-open {
+    background: #ddf4e6;
+    color: #176137;
+}
+
 .class-records-dialog {
     width: min(980px, calc(100% - 24px));
     max-height: 90dvh;
