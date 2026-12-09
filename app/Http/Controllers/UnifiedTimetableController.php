@@ -2,7 +2,7 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\{Classroom, Schedule, SchoolClass, Student, Subject, User};
+use App\Models\{ClassGroup, Classroom, Schedule, SchoolClass, Student, Subject, User};
 use App\Services\{LessonManagementService, RotationTimetableGenerator, TeacherManagementService, TimetableDiagnostics, UnifiedTimetableGenerator};
 use App\Support\{AcademicYear, TeacherSessionPrograms, TimetableGrid};
 use Illuminate\Http\Request;
@@ -59,9 +59,12 @@ class UnifiedTimetableController extends Controller
             'class' => 'nullable|integer',
             'classroom' => 'nullable|integer',
             'grade' => 'nullable|string|max:30',
+            'stream' => ['nullable', \Illuminate\Validation\Rule::in(array_keys(ClassGroup::STREAMS))],
             'program' => 'nullable|string|max:100',
             'session' => 'nullable|string|max:100',
         ]);
+        $showStream = in_array($filters['grade'] ?? null, ['11', '12'], true);
+        if (! $showStream) unset($filters['stream']);
 
         $classes = SchoolClass::with('classGroup')->orderBy('name')->orderBy('section')->orderBy('id')->get()
             ->reject(fn (SchoolClass $class) => $class->classGroup?->status === 'inactive');
@@ -69,6 +72,7 @@ class UnifiedTimetableController extends Controller
             (empty($filters['grade']) || (string) $class->classGroup?->grade === $filters['grade'])
             && (empty($filters['program']) || $class->program === $filters['program'])
             && (empty($filters['session']) || $class->session === $filters['session'])
+            && (empty($filters['stream']) || $class->classGroup?->stream === $filters['stream'])
         );
         $lessons = Schedule::forAcademicYear($filters['academic_year']);
         $roomLessons = (clone $lessons)->whereIn('school_class_id', $matching->map->timetableOwnerId()->unique()->values());
@@ -95,12 +99,26 @@ class UnifiedTimetableController extends Controller
             ? Schedule::forAcademicYear($filters['academic_year'])->where('school_class_id', $selectedClass->timetableOwnerId())
                 ->with('subject:id,name')->get(['subject_id', 'entry_type', 'starts_at', 'ends_at'])
             : $records->collapse();
-        $weeklySubjects = $weeklyLessons->filter(fn (Schedule $lesson) => ! $lesson->isRelaxation() && $lesson->subject)
-            ->groupBy('subject_id')->map(fn ($lessons) => [
-                'name' => $lessons->first()->subject->name,
-                'lessons' => $lessons->count(),
-                'minutes' => $lessons->sum(fn (Schedule $lesson) => TeacherManagementService::duration($lesson->starts_at, $lesson->ends_at)),
-            ])->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE);
+        $subjectMinutes = fn ($lessons) => $lessons->reject(fn (Schedule $lesson) => $lesson->isRelaxation())
+            ->groupBy('subject_id')->map(fn ($entries) => $entries->sum(
+                fn (Schedule $lesson) => TeacherManagementService::duration($lesson->starts_at, $lesson->ends_at)
+            ));
+        $scheduledMinutes = $subjectMinutes($weeklyLessons->whereNotNull('subject_id'));
+        $savedBatch = $classResetBatch ?? ($selectedClass ? DB::table('timetable_reset_settings')->where('id', 1)->value('batch') : null);
+        $savedMinutes = $savedBatch ? $subjectMinutes(Schedule::withoutGlobalScope('active')
+            ->forAcademicYear($filters['academic_year'])->where('school_class_id', $selectedClass->timetableOwnerId())
+            ->where('reset_batch', $savedBatch)->whereNotNull('subject_id')
+            ->get(['subject_id', 'entry_type', 'starts_at', 'ends_at'])) : collect();
+        $weeklySubjects = $selectedClass ? Subject::where(fn ($subjects) => $subjects
+            ->where('school_class_id', $selectedClass->timetableOwnerId())
+            ->orWhereIn('id', $scheduledMinutes->keys()->merge($savedMinutes->keys())->unique()))
+            ->orderBy('name')->get(['id', 'name', 'required_weekly_minutes'])
+            ->mapWithKeys(function (Subject $subject) use ($scheduledMinutes, $savedMinutes) {
+                $minutes = $scheduledMinutes->get($subject->id, 0);
+                $target = $subject->required_weekly_minutes ?: $savedMinutes->get($subject->id, $minutes);
+
+                return [$subject->id => ['name' => $subject->name, 'minutes' => $minutes, 'target' => (int) $target]];
+            })->filter(fn ($subject) => $subject['minutes'] || $subject['target']) : collect();
 
         $homeroomTeachers = $selectedClass?->classGroup
             ? $selectedClass->classGroup->loadMissing(['homeroomTeacher', 'secondHomeroomTeacher'])->homeroomTeachers()
@@ -129,7 +147,7 @@ class UnifiedTimetableController extends Controller
         }
 
         return response()->view('school.timetables._class-records', compact(
-            'filters', 'classes', 'rooms', 'matching', 'selectedClass', 'records', 'days', 'homeroomTeachers', 'homeroomSubjects', 'classResetBatch', 'weeklySubjects'
+            'filters', 'classes', 'rooms', 'matching', 'selectedClass', 'records', 'days', 'homeroomTeachers', 'homeroomSubjects', 'classResetBatch', 'weeklySubjects', 'showStream'
         ))->header('Cache-Control', 'private, no-store');
     }
 

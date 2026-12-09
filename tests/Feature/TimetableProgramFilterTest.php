@@ -11,6 +11,36 @@ class TimetableProgramFilterTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_upper_grade_stream_filters_classes_and_keeps_saved_hours_after_reset(): void
+    {
+        $classes = [];
+        foreach ([[11, 'social_science'], [12, 'science'], [12, 'social_science']] as [$grade, $stream]) {
+            $section = $stream === 'science' ? 'B' : 'A';
+            $group = ClassGroup::create([
+                'name' => "$grade $stream", 'grade' => $grade, 'section' => $section, 'program' => 'Khmer', 'stream' => $stream, 'status' => 'active',
+            ]);
+            $classes[$grade][$stream] = SchoolClass::create([
+                'name' => "$grade $stream", 'section' => $section, 'program' => 'Khmer', 'session' => 'Morning', 'class_group_id' => $group->id,
+            ]);
+        }
+        $social = $classes[12]['social_science'];
+        $history = \App\Models\Subject::create([
+            'name' => 'History', 'code' => 'WEEK-HISTORY', 'school_class_id' => $social->id, 'required_weekly_minutes' => 0,
+        ]);
+        DB::table('schedules')->insert([
+            'school_class_id' => $social->id, 'subject_id' => $history->id, 'day' => 'Monday',
+            'starts_at' => '07:00', 'ends_at' => '08:00', 'room' => '12A',
+        ]);
+        $params = ['academic_year' => '2026-2027', 'grade' => '12', 'stream' => 'social_science', 'class' => $classes[12]['science']->id];
+        $url = route('timetables.class-records', $params);
+
+        $this->actingAs(User::factory()->create(['role' => 'administrator']))->get($url)->assertOk()
+            ->assertSee('name="stream"', false)->assertViewHas('matching', fn ($classes) => $classes->pluck('id')->values()->all() === [$social->id])
+            ->assertSee('1/1 h');
+        $this->postJson(route('timetables.reset-class'), ['class' => $social->id, 'academic_year' => $params['academic_year'], 'password' => '2829'])->assertOk();
+        $this->get($url)->assertOk()->assertSeeInOrder(['History', '0/1 h'])->assertSee('No lessons scheduled');
+    }
+
     public function test_new_program_appears_in_teacher_menu_and_filters_teachers(): void
     {
         Program::create(['name' => 'Japanese', 'sessions' => ['Evening']]);
@@ -65,7 +95,7 @@ class TimetableProgramFilterTest extends TestCase
         $this->get($recordsUrl.'&classroom='.$rooms['Khmer']->id.'&program=English&session=Morning')
             ->assertOk()->assertViewHas('records', fn ($records) => $records->keys()->all() === ['Tuesday'])
             ->assertViewHas('weeklySubjects', fn ($subjects) => $subjects->values()->all() === [
-                ['name' => 'English Reading', 'lessons' => 1, 'minutes' => 60],
+                ['name' => 'English Reading', 'minutes' => 60, 'target' => 60],
             ]);
         $this->get($recordsUrl.'&grade=12')->assertOk()->assertSee('No classes match these filters.');
         $this->get($recordsUrl.'&grade=1&classroom='.$rooms['English']->id)->assertOk()

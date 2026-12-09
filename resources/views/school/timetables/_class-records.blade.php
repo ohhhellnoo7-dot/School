@@ -1,4 +1,4 @@
-<form class="class-record-filters" @if($classResetBatch) data-restore-batch="{{ $classResetBatch }}" @endif>
+<form @class(['class-record-filters', 'class-record-filters-with-stream' => $showStream]) @if($classResetBatch) data-restore-batch="{{ $classResetBatch }}" @endif>
     <input type="hidden" name="academic_year" value="{{ $filters['academic_year'] }}">
     @foreach([
         'program' => [__('Program'), __('All programs'), $classes->pluck('program')->filter()->unique()->sort()],
@@ -13,6 +13,16 @@
                 @endforeach
             </select>
         </label>
+        @if($name === 'grade' && $showStream)
+            <label>{{ __('Stream') }}
+                <select name="stream" class="form-select">
+                    <option value="">{{ __('All streams') }}</option>
+                    @foreach(\App\Models\ClassGroup::STREAMS as $stream => $streamLabel)
+                        <option value="{{ $stream }}" @selected(($filters['stream'] ?? '') === $stream)>{{ __($streamLabel) }}</option>
+                    @endforeach
+                </select>
+            </label>
+        @endif
     @endforeach
     <label>{{ __('Classroom') }}
         <select name="classroom" class="form-select">
@@ -47,25 +57,24 @@
     </div>
     @php
         $formatMinutes = fn ($minutes) => $minutes % 60
-            ? __(':hours h :minutes min', ['hours' => intdiv($minutes, 60), 'minutes' => $minutes % 60])
+            ? ($minutes < 60 ? __(':minutes min', ['minutes' => $minutes]) : __(':hours h :minutes min', ['hours' => intdiv($minutes, 60), 'minutes' => $minutes % 60]))
             : __(':hours h', ['hours' => intdiv($minutes, 60)]);
+        $formatProgress = fn ($minutes, $target) => $minutes % 60 || $target % 60
+            ? $formatMinutes($minutes).' / '.$formatMinutes($target)
+            : __(':scheduled/:target h', ['scheduled' => intdiv($minutes, 60), 'target' => intdiv($target, 60)]);
     @endphp
-    <details class="class-record-hours">
-        <summary>
-            <strong>{{ __('Weekly teaching hours') }}</strong>
-            <span>{{ $formatMinutes($weeklySubjects->sum('minutes')) }} &middot; {{ trans_choice('{1} :count subject|[0,*] :count subjects', $weeklySubjects->count()) }}</span>
-            <i class="bi bi-chevron-down" aria-hidden="true"></i>
-        </summary>
+    <section class="class-record-hours" aria-label="{{ __('Weekly hours by subject') }}">
+        <strong>{{ __('Weekly hours') }} <span>{{ $formatProgress($weeklySubjects->sum('minutes'), $weeklySubjects->sum('target')) }}</span></strong>
         @if($weeklySubjects->isEmpty())
             <p class="text-secondary mb-0">{{ __('No subject hours scheduled') }}</p>
         @else
             <ul>
                 @foreach($weeklySubjects as $subject)
-                    <li><strong>{{ $subject['name'] }}</strong><span>{{ $formatMinutes($subject['minutes']) }} &middot; {{ trans_choice('{1} :count lesson|[0,*] :count lessons', $subject['lessons']) }}</span></li>
+                    <li>{{ $subject['name'] }} <strong>{{ $formatProgress($subject['minutes'], $subject['target']) }}</strong></li>
                 @endforeach
             </ul>
         @endif
-    </details>
+    </section>
     <div class="class-record-week">
         @foreach($days as $day)
             @php($dayRecords = $records->get($day, collect()))
@@ -83,7 +92,12 @@
                                 aria-label="{{ __('Edit :subject lesson', ['subject' => $subject]) }}" title="{{ __('Edit lesson') }}">
                                 <i class="bi bi-pencil" aria-hidden="true"></i>
                             </a>
-                            <time>{{ substr($record->starts_at, 0, 5) }}–{{ substr($record->ends_at, 0, 5) }}</time>
+                            <div class="class-record-lesson-time">
+                                <time>{{ substr($record->starts_at, 0, 5) }}–{{ substr($record->ends_at, 0, 5) }}</time>
+                                @if(! $record->isRelaxation() && ($hours = $weeklySubjects->get($record->subject_id)))
+                                    <span title="{{ __('Scheduled / target weekly hours') }}">{{ $formatProgress($hours['minutes'], $hours['target']) }}</span>
+                                @endif
+                            </div>
                             <small class="text-secondary">{{ collect([$record->teacher?->name, $record->classroom?->room_number ?: $record->room])->filter()->join(' · ') }}</small>
                         </article>
                     @empty
