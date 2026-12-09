@@ -1,0 +1,113 @@
+(() => {
+    const modal = document.getElementById('edit-teacher-sessions');
+    if (!modal) return;
+
+    const content = modal.querySelector('[data-teacher-session-content]');
+    const status = modal.querySelector('[data-teacher-session-status]');
+    const filters = ['search', 'program', 'session'].map(name => `[data-edit-teacher-${name}]`);
+    let academicYear;
+    let pendingLoad;
+    let saving = false;
+
+    function applyFilters() {
+        const [search, program, session] = filters.map(selector => content.querySelector(selector).value);
+        const query = search.trim().toLocaleLowerCase();
+        let visible = false;
+        for (const row of content.querySelectorAll('[data-edit-teacher]')) {
+            const assignments = JSON.parse(row.dataset.assignments);
+            const programs = JSON.parse(row.dataset.programs);
+            const matchesAssignment = session
+                ? assignments.some(assignment => assignment.session === session && (!program || assignment.program === program))
+                : !program || programs.includes(program) || assignments.some(assignment => assignment.program === program);
+            row.hidden = !row.dataset.name.toLocaleLowerCase().includes(query) || !matchesAssignment;
+            visible ||= !row.hidden;
+        }
+        content.querySelector('[data-edit-teacher-empty]').hidden = visible;
+    }
+
+    async function loadTeachers(saved = false) {
+        pendingLoad?.abort();
+        const request = new AbortController();
+        pendingLoad = request;
+        const values = filters.map(selector => content.querySelector(selector)?.value ?? '');
+        const url = new URL(modal.dataset.url, window.location.href);
+        url.searchParams.set('academic_year', academicYear);
+        content.replaceChildren();
+        status.textContent = saved ? modal.dataset.saved : modal.dataset.loading;
+
+        try {
+            const response = await fetch(url, { signal: request.signal });
+            if (!response.ok || response.redirected) throw new Error();
+            const html = await response.text();
+            if (request.signal.aborted) return;
+            content.innerHTML = html;
+            filters.forEach((selector, index) => {
+                const field = content.querySelector(selector);
+                field.value = values[index];
+                if (field.selectedIndex === -1) field.value = '';
+            });
+            applyFilters();
+            if (!saved) status.textContent = '';
+        } catch {
+            if (!request.signal.aborted) status.textContent = saved
+                ? `${modal.dataset.saved} ${modal.dataset.error}` : modal.dataset.error;
+        }
+    }
+
+    modal.addEventListener('show.bs.modal', event => {
+        academicYear = event.relatedTarget.dataset.year;
+        content.replaceChildren();
+        loadTeachers();
+    });
+    content.addEventListener('input', event => {
+        if (event.target.matches(filters[0])) applyFilters();
+    });
+    content.addEventListener('change', event => {
+        const field = event.target;
+        if (field.matches(filters.slice(1).join(','))) applyFilters();
+        const form = field.closest('[data-add-teacher-session]');
+        if (!form) return;
+        const program = form.elements.program;
+        const save = form.querySelector('[type="submit"]');
+        if (field.name === 'slot') {
+            const options = JSON.parse(form.dataset.programOptions)[field.value] ?? [];
+            program.replaceChildren(new Option(program.dataset.placeholder, ''), ...options.map(option => new Option(option.label, option.value)));
+            program.disabled = !options.length;
+            program.closest('label').hidden = program.disabled;
+        }
+        save.disabled = !program.value;
+    });
+
+    content.addEventListener('submit', async event => {
+        const form = event.target;
+        if (!form.matches('[data-add-teacher-session]')) return;
+        event.preventDefault();
+        if (saving) return;
+
+        const error = form.querySelector('[data-session-error]');
+        const save = form.querySelector('[type="submit"]');
+        saving = true;
+        save.disabled = true;
+        error.textContent = '';
+        try {
+            const response = await fetch(form.action, {
+                method: 'POST',
+                headers: { Accept: 'application/json', 'X-CSRF-TOKEN': modal.dataset.csrf },
+                body: new FormData(form),
+            });
+            if (response.status === 422) {
+                const result = await response.json();
+                error.textContent = Object.values(result.errors ?? {}).flat()[0] ?? modal.dataset.saveError;
+            } else if (response.status === 204) {
+                await loadTeachers(true);
+            } else {
+                error.textContent = modal.dataset.saveError;
+            }
+        } catch {
+            error.textContent = modal.dataset.saveError;
+        } finally {
+            saving = false;
+            save.disabled = !form.elements.program.value;
+        }
+    });
+})();

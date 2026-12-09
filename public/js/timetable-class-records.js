@@ -1,5 +1,7 @@
 (() => {
     const dialog = document.getElementById('class-records-dialog');
+    if (!dialog) return;
+    const workspace = dialog.closest('.timetable-workspace');
     const content = dialog.querySelector('[data-record-content]');
     const status = dialog.querySelector('[data-record-status]');
     let pending;
@@ -44,7 +46,7 @@
         }
     }
 
-    document.addEventListener('click', event => {
+    workspace.addEventListener('click', event => {
         const opener = event.target.closest('[data-class-records-open]');
         if (!opener) return;
         activeDay = null;

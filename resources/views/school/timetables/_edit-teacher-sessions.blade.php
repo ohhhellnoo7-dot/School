@@ -1,0 +1,70 @@
+@php
+    $sessionLabel = fn ($slot) => __(str_starts_with($slot, 'evening_') ? 'Evening '.substr($slot, 8) : $slot);
+@endphp
+<div class="row g-2 mb-3">
+    <label class="col-md">{{ __('Search teacher') }}<input type="search" class="form-control" data-edit-teacher-search></label>
+    <label class="col-md">{{ __('Program') }}
+        <select class="form-select" data-edit-teacher-program>
+            <option value="">{{ __('All programs') }}</option>
+            @foreach($programs as $program)<option value="{{ $program }}">{{ __($program) }}</option>@endforeach
+        </select>
+    </label>
+    <label class="col-md">{{ __('Session') }}
+        <select class="form-select" data-edit-teacher-session>
+            <option value="">{{ __('All sessions') }}</option>
+            @foreach(['Morning', 'Afternoon', 'Evening'] as $session)<option value="{{ $session }}">{{ __($session) }}</option>@endforeach
+        </select>
+    </label>
+</div>
+<p data-edit-teacher-empty role="status" hidden>{{ __('No teachers match your filters.') }}</p>
+<ul class="list-group">
+    @foreach($teachers as $teacher)
+        @php
+            $configured = collect($teacher->teacher_session_programs ?? [])->map(fn ($entry, $slot) => [
+                'session' => str_starts_with($slot, 'evening_') ? 'Evening' : $slot,
+                'label' => $sessionLabel($slot), 'program' => $entry['program'],
+            ])->values();
+            $scheduled = $scheduledSessions->get($teacher->id, collect())
+                ->reject(fn ($entry) => $configured->contains(fn ($assignment) => $assignment['session'] === $entry->session && $assignment['program'] === $entry->program))
+                ->map(fn ($entry) => ['session' => $entry->session, 'label' => __($entry->session), 'program' => $entry->program]);
+            $assignments = $configured->concat($scheduled)->values();
+            $availableSlots = array_diff_key($slots, $teacher->teacher_session_programs ?? []);
+        @endphp
+        <li class="list-group-item py-3" data-edit-teacher data-name="{{ $teacher->name }}"
+            data-programs="{{ json_encode($teacher->teachingPrograms()) }}" data-assignments="{{ $assignments->toJson() }}">
+            <div class="d-flex align-items-center gap-2">
+                @include('school.partials.avatar', ['person' => $teacher, 'size' => 40, 'teacherIcon' => true])
+                <div>
+                    <a class="fw-semibold" href="{{ route('teacher-management.show', $teacher) }}">{{ $teacher->name }}</a>
+                    @if($teacher->program)<div class="small text-secondary">{{ __($teacher->program) }}</div>@endif
+                </div>
+            </div>
+            <div class="d-flex flex-wrap gap-2 mt-2">
+                @forelse($assignments as $assignment)
+                    <span class="badge text-bg-light">{{ $assignment['label'] }} · {{ __($assignment['program']) }}</span>
+                @empty
+                    <span class="small text-secondary">{{ __('No sessions assigned') }}</span>
+                @endforelse
+            </div>
+            @if($availableSlots)
+                <details class="mt-2">
+                    <summary>{{ __('Add session') }}</summary>
+                    <form class="d-flex flex-wrap align-items-end gap-2 mt-2" action="{{ route('timetables.teacher-sessions.store', $teacher, false) }}" method="post"
+                        data-add-teacher-session data-program-options="{{ json_encode(array_map(fn ($choices) => array_map(fn ($program) => ['value' => $program, 'label' => __($program)], array_keys($choices)), $availableSlots)) }}">
+                        <label>{{ __('Session') }}
+                            <select class="form-select" name="slot" required>
+                                <option value="">{{ __('Select session') }}</option>
+                                @foreach($availableSlots as $slot => $choices)<option value="{{ $slot }}">{{ $sessionLabel($slot) }}</option>@endforeach
+                            </select>
+                        </label>
+                        <label hidden>{{ __('Program') }}
+                            <select class="form-select" name="program" data-placeholder="{{ __('Select program') }}" required disabled></select>
+                        </label>
+                        <button type="submit" class="btn btn-primary" disabled>{{ __('Save session') }}</button>
+                        <p class="w-100 mb-0 small text-danger" data-session-error role="alert"></p>
+                    </form>
+                </details>
+            @endif
+        </li>
+    @endforeach
+</ul>

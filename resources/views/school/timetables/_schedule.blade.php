@@ -16,9 +16,15 @@
     </div>
     @endif
     @if($view === 'teachers' && auth()->user()->role === 'administrator')
-        <button type="button" class="btn btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#unassigned-teachers">
-            <i class="bi bi-person-dash" aria-hidden="true"></i> {{ __('Unassigned teachers') }}
-        </button>
+        <div class="dropdown">
+            <button type="button" class="btn btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">
+                <i class="bi bi-person-gear" aria-hidden="true"></i> {{ __('Teacher options') }}
+            </button>
+            <ul class="dropdown-menu">
+                <li><button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#edit-teacher-sessions" data-year="{{ $academicYear }}">{{ __('Edit teacher') }}</button></li>
+                <li><button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#unassigned-teachers">{{ __('Unassigned teachers') }}</button></li>
+            </ul>
+        </div>
     @endif
     @foreach(['students'=>'Students','classrooms'=>'Classrooms'] as $key=>$label)
     @continue($key === 'students' && auth()->user()->role === 'teacher')

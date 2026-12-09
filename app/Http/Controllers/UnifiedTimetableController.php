@@ -4,7 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\{Classroom, Schedule, SchoolClass, Student, Subject, User};
 use App\Services\{LessonManagementService, RotationTimetableGenerator, TeacherManagementService, TimetableDiagnostics, UnifiedTimetableGenerator};
-use App\Support\{AcademicYear, TimetableGrid};
+use App\Support\{AcademicYear, TeacherSessionPrograms, TimetableGrid};
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -12,6 +12,44 @@ use Illuminate\Validation\ValidationException;
 
 class UnifiedTimetableController extends Controller
 {
+    public function teacherSessions(Request $request, TeacherSessionPrograms $sessions)
+    {
+        $data = $request->validate(['academic_year' => 'required|regex:/^\d{4}-\d{4}$/']);
+        $teachers = User::where('role', 'teacher')->where('status', 'active')->orderBy('name')->get();
+        $scheduledSessions = DB::query()
+            ->fromSub(Schedule::forAcademicYear($data['academic_year'])->select('teacher_id', 'school_class_id')->distinct()->toBase(), 'schedules')
+            ->whereIn('schedules.teacher_id', $teachers->modelKeys())
+            ->join('school_classes', 'school_classes.id', '=', 'schedules.school_class_id')
+            ->whereNotNull('school_classes.session')->whereNotNull('school_classes.program')
+            ->select('schedules.teacher_id', 'school_classes.session', 'school_classes.program')
+            ->distinct()->get()->groupBy('teacher_id');
+        $slots = array_filter($sessions->slots());
+        $programs = collect(array_keys(\App\Models\Program::sessionMap()))
+            ->merge($teachers->flatMap(fn (User $teacher) => $teacher->teachingPrograms()))
+            ->merge($scheduledSessions->flatten(1)->pluck('program'))->unique()->sort();
+
+        return response()->view('school.timetables._edit-teacher-sessions', compact('teachers', 'scheduledSessions', 'slots', 'programs'))
+            ->header('Cache-Control', 'private, no-store');
+    }
+
+    public function addTeacherSession(Request $request, User $teacher, TeacherSessionPrograms $sessions)
+    {
+        $data = $request->validate(['slot' => 'required|string|max:40', 'program' => 'required|string|max:100']);
+
+        DB::transaction(function () use ($teacher, $data, $sessions) {
+            $teacher = User::whereKey($teacher->id)->where('role', 'teacher')->where('status', 'active')->lockForUpdate()->firstOrFail();
+            $existing = $teacher->teacher_session_programs ?? [];
+            if (isset($existing[$data['slot']])) {
+                throw ValidationException::withMessages(['slot' => __('This session is already configured for this teacher.')]);
+            }
+
+            $assignment = $sessions->assignments([$data['slot'] => $data['program']]);
+            $teacher->update(['teacher_session_programs' => $existing + $assignment]);
+        });
+
+        return response()->noContent();
+    }
+
     public function classRecords(Request $request)
     {
         $filters = $request->validate([

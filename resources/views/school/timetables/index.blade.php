@@ -65,6 +65,23 @@
 <p id="timetable-filter-status" class="text-danger" role="status"></p>
 @if($parentSchedule)<p id="parent-timetable-action-status" class="small mb-0" role="status"></p>@endif
 @if(auth()->user()->role === 'administrator')
+    <div class="modal fade" id="edit-teacher-sessions" tabindex="-1" aria-labelledby="edit-teacher-sessions-title" aria-hidden="true"
+        data-url="{{ route('timetables.teacher-sessions', [], false) }}" data-csrf="{{ csrf_token() }}"
+        data-loading="{{ __('Loading teachers…') }}" data-error="{{ __('Could not load teachers. Close and reopen the window to try again.') }}"
+        data-save-error="{{ __('Could not save the session. Try again.') }}" data-saved="{{ __('Teacher session added.') }}">
+        <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2 class="modal-title fs-5" id="edit-teacher-sessions-title">{{ __('Edit teacher') }}</h2>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{ __('Close') }}"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="small" data-teacher-session-status role="status"></p>
+                    <div data-teacher-session-content></div>
+                </div>
+            </div>
+        </div>
+    </div>
     @include('school.timetables._reset-dialogs')
     <dialog id="class-records-dialog" class="class-records-dialog" data-url="{{ route('timetables.class-records') }}" data-loading="{{ __('Loading schedule records…') }}" data-error="{{ __('Could not load schedule records. Try again.') }}" aria-labelledby="class-records-title">
         <header>
@@ -82,7 +99,6 @@
         <p class="small mb-0" data-record-status role="status"></p>
         <div data-record-content></div>
     </dialog>
-    <script src="{{ asset('js/timetable-class-records.js') }}?v={{ filemtime(public_path('js/timetable-class-records.js')) }}" defer></script>
     <dialog id="teacher-slot-dialog" class="panel p-4 border" data-options-url="{{ route('timetables.teacher-slot-options') }}" data-csrf="{{ csrf_token() }}" aria-labelledby="teacher-slot-title">
         <header class="d-flex align-items-start justify-content-between gap-3">
             <div><h2 class="h5" id="teacher-slot-title">{{ __('Find classes for this slot') }}</h2><p class="text-secondary" data-slot-heading></p></div>
@@ -157,6 +173,8 @@
 @endsection
 @push('scripts')
 @if(auth()->user()->role === 'administrator')
+    <script src="{{ asset('js/timetable-teacher-sessions.js') }}?v={{ filemtime(public_path('js/timetable-teacher-sessions.js')) }}" defer></script>
+    <script src="{{ asset('js/timetable-class-records.js') }}?v={{ filemtime(public_path('js/timetable-class-records.js')) }}" defer></script>
     <script src="{{ asset('js/teacher-slot-options.js') }}?v={{ filemtime(public_path('js/teacher-slot-options.js')) }}" defer></script>
 @endif
 <script>
