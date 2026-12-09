@@ -3,6 +3,9 @@
 namespace Tests\Feature;
 
 use App\Models\ClassGroup;
+use App\Models\Classroom;
+use App\Models\ClassroomBooking;
+use App\Models\ClassSession;
 use App\Models\Schedule;
 use App\Models\SchoolClass;
 use App\Models\Subject;
@@ -14,6 +17,47 @@ use Tests\TestCase;
 class TimetableResetTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_selected_class_reset_removes_only_its_lessons_and_assignments_and_can_be_restored(): void
+    {
+        [$subject, $lesson, $cancelled] = $this->lessons();
+        $teacher = $subject->teacher_id;
+        $group = ClassGroup::create(['name' => 'Grade 7', 'grade' => 7, 'program' => 'Khmer', 'status' => 'active', 'teacher_id' => $teacher]);
+        $class = SchoolClass::findOrFail($subject->school_class_id);
+        $class->update(['class_group_id' => $group->id, 'session' => 'Morning', 'teacher_id' => $teacher]);
+        $session = ClassSession::create(['class_group_id' => $group->id, 'session' => 'Morning', 'starts_at' => '07:00', 'ends_at' => '11:00']);
+        $room = Classroom::create(['name' => 'Room A', 'room_number' => 'A', 'capacity' => 30]);
+        $booking = ClassroomBooking::create([
+            'class_group_id' => $group->id, 'class_session_id' => $session->id, 'classroom_id' => $room->id,
+            'teacher_id' => $teacher, 'day_of_week' => 'Monday', 'starts_at' => '07:00', 'ends_at' => '11:00',
+        ]);
+        $other = SchoolClass::create(['name' => 'Grade 8', 'section' => 'B', 'program' => 'Khmer', 'teacher_id' => $teacher]);
+        $otherLesson = DB::table('schedules')->insertGetId([
+            'school_class_id' => $other->id, 'teacher_id' => $teacher, 'day' => 'Tuesday',
+            'starts_at' => '07:00', 'ends_at' => '08:00', 'room' => 'B',
+        ]);
+        $calculator = app(\App\Services\EmployeeSalaryCalculator::class);
+        $this->assertSame(120, $calculator->assignedMinutes([$teacher])->get($teacher));
+
+        $data = ['class' => $class->id, 'academic_year' => '2026-2027', 'password' => '2829'];
+        $url = route('timetables.reset-class');
+        $this->actingAs(User::findOrFail($teacher))->post($url, $data)->assertForbidden();
+        $this->actingAs(User::factory()->create(['role' => 'administrator']))->post($url, $data)->assertSessionHasNoErrors();
+        $this->assertSame($otherLesson, Schedule::sole()->id);
+        $this->assertNull($subject->fresh()->teacher_id);
+        $this->assertNull($class->fresh()->teacher_id);
+        $this->assertNull($group->fresh()->teacher_id);
+        $this->assertNull($booking->fresh());
+        $this->assertSame($teacher, $other->fresh()->teacher_id);
+        $this->assertSame(60, $calculator->assignedMinutes([$teacher])->get($teacher));
+
+        $batch = DB::table('timetable_reset_settings')->value('batch');
+        $this->post(route('timetables.restore'), compact('batch'))->assertSessionHasNoErrors();
+        $this->assertTrue(Schedule::whereKey($lesson)->exists());
+        $this->assertFalse(Schedule::whereKey($cancelled)->exists());
+        $this->assertSame($teacher, $subject->fresh()->teacher_id);
+        $this->assertSame($teacher, $booking->fresh()->teacher_id);
+    }
 
     public function test_reset_clears_and_restore_recovers_assignments_and_previous_cancellations(): void
     {

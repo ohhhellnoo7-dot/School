@@ -16,6 +16,47 @@ use Illuminate\Validation\ValidationException;
 
 class TimetableResetController extends Controller
 {
+    public function resetClass(Request $request, TeacherManagementService $timetables, TimetableTeachingAssignments $assignments)
+    {
+        $data = $request->validate([
+            'class' => 'required|integer',
+            'academic_year' => ['required', 'regex:/^\d{4}-\d{4}$/'],
+            'password' => 'required|string|max:72',
+        ]);
+
+        $timetables->locked(function () use ($data, $assignments) {
+            $settings = DB::table('timetable_reset_settings')->where('id', 1);
+            $state = $settings->first();
+            $this->verifyPassword($data['password'], $state->password_hash, 'password');
+            $now = now();
+            if ($state->restore_until && $now->lt($state->restore_until)) {
+                throw ValidationException::withMessages(['reset' => __('A schedule reset can still be restored. Restore it or wait until its undo window ends.')]);
+            }
+
+            $class = SchoolClass::with('classGroup')->findOrFail($data['class']);
+            abort_if($class->classGroup?->status === 'inactive', 404);
+            $owner = $class->timetableOwner();
+            $cohorts = SchoolClass::where(fn ($query) => $query->whereKey($owner->id)
+                ->orWhere('shared_timetable_class_id', $owner->id))->get();
+            $batch = Str::uuid()->toString();
+            $scope = ['class_ids' => $cohorts->modelKeys(), 'academic_year' => $data['academic_year']];
+            $count = Schedule::whereIn('school_class_id', $scope['class_ids'])->forAcademicYear($scope['academic_year'])
+                ->update(['cancelled_at' => $now, 'reset_batch' => $batch]);
+            $snapshot = $assignments->clearClass($owner, $scope);
+            if (! $count && ! $snapshot['rows'] && ! $snapshot['bookings'] && empty($snapshot['homerooms'])) {
+                throw ValidationException::withMessages(['reset' => __('This class has no schedules or assignments to reset.')]);
+            }
+            $settings->update([
+                'batch' => $batch, 'restore_until' => $now->copy()->addMinutes(30),
+                'teaching_assignments' => json_encode($snapshot, JSON_THROW_ON_ERROR),
+            ]);
+        });
+
+        return redirect()->route('timetables.index', [
+            'view' => 'students', 'class' => $data['class'], 'academic_year' => $data['academic_year'],
+        ])->with('success', __('The selected class schedule was reset.'));
+    }
+
     public function reset(Request $request, TeacherManagementService $timetables, TimetableTeachingAssignments $assignments)
     {
         $data = $request->validate(['password' => 'required|string|max:72']);
@@ -61,6 +102,9 @@ class TimetableResetController extends Controller
             $snapshot = $state->teaching_assignments === null
                 ? null
                 : json_decode($state->teaching_assignments, true, flags: JSON_THROW_ON_ERROR);
+            if (isset($snapshot['class_scope'])) {
+                throw ValidationException::withMessages(['renew' => __('A single-class reset can be restored from Schedule actions.')]);
+            }
             $program = $snapshot['program'] ?? null;
             if (Schedule::when($program, fn ($lessons) => $lessons->forProgram($program))->exists() || Schedule::withoutGlobalScope('active')->where('renewal_batch', $state->batch)->exists()) {
                 throw ValidationException::withMessages(['renew' => __('Schedules have already been added since this reset.')]);
@@ -115,6 +159,12 @@ class TimetableResetController extends Controller
             $snapshot = $state->teaching_assignments === null
                 ? null
                 : json_decode($state->teaching_assignments, true, flags: JSON_THROW_ON_ERROR);
+            if (isset($snapshot['class_scope'])) {
+                $assignments->restoreClass($state->batch, $snapshot);
+                $settings->update(['batch' => null, 'restore_until' => null, 'teaching_assignments' => null]);
+
+                return;
+            }
             $program = $snapshot['program'] ?? null;
             if (Schedule::when($program, fn ($lessons) => $lessons->forProgram($program))->where(fn ($query) => $query->whereNull('renewal_batch')
                 ->orWhere('renewal_batch', '!=', $state->batch))->exists()) {

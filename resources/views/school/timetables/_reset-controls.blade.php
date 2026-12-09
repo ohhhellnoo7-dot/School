@@ -1,9 +1,13 @@
 @php($reset = \Illuminate\Support\Facades\DB::table('timetable_reset_settings')->where('id', 1)->first())
-@php($resetProgram = json_decode($reset->teaching_assignments ?? '{}', true)['program'] ?? null)
+@php($resetSnapshot = json_decode($reset->teaching_assignments ?? '{}', true))
+@php($resetProgram = $resetSnapshot['program'] ?? null)
 <div class="d-flex flex-wrap align-items-center gap-2">
+    @if($allowClassReset ?? false)
+        <button type="button" class="btn btn-outline-danger btn-sm" data-open-class-reset disabled>{{ __('Reset this class') }}</button>
+    @endif
     <button type="button" class="btn btn-outline-danger btn-sm" data-bs-toggle="modal" data-bs-target="#timetable-reset-modal">{{ __('Reset Khmer schedules') }}</button>
     @if($reset->batch)
-        @unless(\App\Models\Schedule::when($resetProgram, fn ($lessons) => $lessons->forProgram($resetProgram))->exists() || \App\Models\Schedule::withoutGlobalScope('active')->where('renewal_batch', $reset->batch)->exists())
+        @unless(isset($resetSnapshot['class_scope']) || \App\Models\Schedule::when($resetProgram, fn ($lessons) => $lessons->forProgram($resetProgram))->exists() || \App\Models\Schedule::withoutGlobalScope('active')->where('renewal_batch', $reset->batch)->exists())
             <form method="post" action="{{ route('timetables.renew') }}">
                 @csrf
                 <input type="hidden" name="swap_classes" value="1">

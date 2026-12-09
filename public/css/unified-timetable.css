@@ -360,7 +360,16 @@
     box-shadow: 0 12px 36px var(--shadow-color);
 }
 .class-records-dialog::backdrop { background: rgb(12 26 38 / 55%); }
-.class-records-dialog > header { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 8px; }
+.class-records-dialog > header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 8px;
+    cursor: grab;
+    touch-action: none;
+}
+.class-records-dialog > header.is-dragging { cursor: grabbing; }
 .class-records-dialog h2 { margin: 0; font-size: clamp(18px, 2vw, 23px); }
 .class-records-header-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; }
 .class-records-header-actions .timetable-calendar-action-panel { inset-inline: 0 auto; }
