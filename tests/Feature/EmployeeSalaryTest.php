@@ -87,6 +87,39 @@ class EmployeeSalaryTest extends TestCase
             ->assertSee('data-completed-session-pay><strong>$10.00 USD</strong>', false);
     }
 
+    public function test_teacher_report_earned_pay_uses_timetable_hours_for_confirmed_days(): void
+    {
+        $this->travelTo(Carbon::parse('2026-12-10 18:00'));
+        $admin = User::factory()->create(['role' => 'administrator']);
+        $teacher = $this->employee();
+        $this->profile($teacher, $admin)->update([
+            'day_sessions' => 2, 'evening_sessions' => 0, 'service_started_on' => '2026-12-01',
+        ]);
+
+        foreach (['Morning' => ['07:00', '11:00'], 'Afternoon' => ['13:00', '15:00']] as $session => [$start, $end]) {
+            $class = \App\Models\SchoolClass::create([
+                'name' => $session, 'section' => 'A', 'program' => 'Khmer', 'session' => $session, 'teacher_id' => $teacher->id,
+            ]);
+            foreach (\App\Services\TeacherWeekdaySalary::DAYS as $day) {
+                \App\Models\Schedule::create([
+                    'teacher_id' => $teacher->id, 'school_class_id' => $class->id, 'day' => $day,
+                    'academic_year' => '2026-2027', 'entry_type' => 'academic', 'starts_at' => $start, 'ends_at' => $end, 'room' => 'A1',
+                ]);
+            }
+        }
+        foreach (['01', '02', '03', '04', '07', '08', '09', '10'] as $day) {
+            TeacherAttendance::create([
+                'teacher_id' => $teacher->id, 'date' => "2026-12-$day", 'program' => $teacher->program,
+                'status' => 'present', 'recorded_by' => $admin->id,
+            ]);
+        }
+
+        $this->actingAs($admin)->get(route('employee-salaries.teacher-reports', [
+            'teacher' => $teacher->id, 'month' => '2026-12',
+        ]), ['X-Requested-With' => 'XMLHttpRequest'])->assertOk()
+            ->assertSee('data-completed-session-pay><strong>$60.00 USD</strong>', false);
+    }
+
     public function test_teacher_reports_can_load_the_salary_calculator_for_the_selected_month(): void
     {
         $this->actingAs(User::factory()->create(['role' => 'administrator']));

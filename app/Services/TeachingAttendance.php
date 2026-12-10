@@ -89,9 +89,9 @@ class TeachingAttendance
         })->values()->all();
     }
 
-    public function classroomReferenceLessons(User $teacher): \Illuminate\Support\Collection
+    public function classroomReferenceLessons(User $teacher, ?string $academicYear = null): \Illuminate\Support\Collection
     {
-        return collect($this->assignedSessionPrograms($teacher))->pluck('classLessons')->flatten(1)->unique('id');
+        return collect($this->assignedSessionPrograms($teacher, academicYear: $academicYear))->pluck('classLessons')->flatten(1)->unique('id');
     }
 
     public function englishClassroomOptions(User $teacher, ?\Illuminate\Support\Collection $referenceLessons = null): \Illuminate\Database\Eloquent\Builder

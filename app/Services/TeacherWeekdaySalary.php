@@ -32,6 +32,7 @@ class TeacherWeekdaySalary
         };
         $assignments = collect($teacher->teacher_session_programs ?? []);
         $evening = $assignments->filter(fn (array $assignment, string $slot) => str_starts_with($slot, 'evening_'));
+        $daytimeLessons = $daySessions ? $this->daytimeLessons($teacher, $month, $daySessions) : collect();
         $today = today();
         $holidays = app(SchoolHolidayClosure::class);
         $closedDates = array_flip($holidays->closedDates());
@@ -48,6 +49,14 @@ class TeacherWeekdaySalary
             $scanned = $marks->filter(fn ($mark) => $mark instanceof TeacherSessionAttendance)->keyBy('session');
             $confirmedDay = $marks->first(fn ($mark) => $mark instanceof TeacherAttendance);
             $sessionMinutes = array_fill_keys($daySessions, 240);
+            foreach ($daytimeLessons as $session => $lessons) {
+                $scheduled = $lessons->where('day', $marks->first()->date->format('l'))
+                    ->filter(fn (Schedule $lesson) => (!$lesson->cancelled_at || $lesson->cancelled_at->toDateString() > $date)
+                        && (!$lesson->teacher_attendance_starts_on || $lesson->teacher_attendance_starts_on <= $date));
+                $sessionMinutes[$session] = min(240, TeacherManagementService::workingMinutes($scheduled->map(fn (Schedule $lesson) => [
+                    'weekday' => $lesson->day, 'start_time' => $lesson->starts_at, 'end_time' => $lesson->ends_at, 'unavailable' => false,
+                ])));
+            }
             $eveningCount = $evening->isEmpty() ? $profile->evening_sessions : $evening
                 ->filter(fn ($assignment) => ($assignment['attendance_starts_on'] ?? $date) <= $date)->count();
             $sessionMinutes['Evening'] = 60 * min($profile->evening_sessions, $eveningCount);
@@ -83,6 +92,20 @@ class TeacherWeekdaySalary
         }
 
         return (int) round(max(0, $minutes) * $rate / 60);
+    }
+
+    private function daytimeLessons(User $teacher, Carbon $month, array $sessions): Collection
+    {
+        $academicYear = $month->year.'-'.($month->year + 1);
+        $ownLessons = Schedule::withoutGlobalScope('active')->where('teacher_id', $teacher->id)
+            ->where(fn ($query) => $query->whereNull('entry_type')->orWhere('entry_type', Schedule::TYPE_ACADEMIC))
+            ->where(fn ($query) => $query->whereNull('cancelled_at')->orWhere('cancelled_at', '>=', $month))
+            ->whereIn('day', self::DAYS)->forAcademicYear($academicYear)->with('schoolClass')->get();
+        $referenceLessons = app(TeachingAttendance::class)->classroomReferenceLessons($teacher, $academicYear);
+
+        return collect($ownLessons->all())->concat($referenceLessons)->whereIn('day', self::DAYS)
+            ->filter(fn (Schedule $lesson) => in_array($lesson->schoolClass?->session, $sessions, true))
+            ->groupBy(fn (Schedule $lesson) => $lesson->schoolClass->session);
     }
 
     public function missedCheckout(?TeacherSessionAttendance $scan): bool
