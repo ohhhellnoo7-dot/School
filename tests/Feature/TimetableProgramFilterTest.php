@@ -177,6 +177,7 @@ class TimetableProgramFilterTest extends TestCase
         $this->assertStringContainsString('value="'.$classes['Khmer']->id.'" selected', $html);
         $this->assertStringNotContainsString('value="'.$classes['English']->id.'"', $html);
         $this->assertStringContainsString('data-class-records-open', $html);
+        $this->assertStringContainsString('data-class-records-open data-program="Khmer"', $html);
         $recordsUrl = route('timetables.class-records', ['academic_year' => '2026-2027', 'class' => $classes['English']->id]);
         $homeroom = User::factory()->create(['name' => 'Homeroom Example', 'role' => 'teacher']);
         $classes['English']->classGroup->update(['homeroom_teacher_id' => $homeroom->id]);

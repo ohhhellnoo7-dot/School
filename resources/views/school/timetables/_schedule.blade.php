@@ -96,7 +96,7 @@
             <span class="timetable-refresh-note"><span></span>{{ __('Updates every 30 seconds') }}</span>
         @endif @unless($parentSchedule)<button class="btn btn-outline-secondary" type="button" onclick="window.print()"><i class="bi bi-printer" aria-hidden="true"></i> {{ __('Print Schedule') }}</button>@endunless
         @if(auth()->user()->role === 'administrator')
-            <button class="btn btn-outline-secondary d-print-none" type="button" data-class-records-open data-year="{{ $academicYear }}" data-class="{{ $view === 'students' ? $selected : '' }}" data-room="{{ $view === 'classrooms' ? $selected : '' }}">
+            <button class="btn btn-outline-secondary d-print-none" type="button" data-class-records-open data-program="Khmer" data-year="{{ $academicYear }}" data-class="{{ $view === 'students' ? $selected : '' }}" data-room="{{ $view === 'classrooms' ? $selected : '' }}">
                 <i class="bi bi-list-ul" aria-hidden="true"></i> {{ __('Class records') }}
             </button>
             <details class="timetable-calendar-actions d-print-none" @if($errors->has('renew')) open @endif>

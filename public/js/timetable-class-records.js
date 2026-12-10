@@ -303,7 +303,12 @@
         academicYear = opener.dataset.year;
         content.replaceChildren();
         dialog.showModal();
-        load(new URLSearchParams({ academic_year: opener.dataset.year, class: opener.dataset.class, classroom: opener.dataset.room }));
+        load(new URLSearchParams({
+            academic_year: academicYear,
+            program: opener.dataset.program,
+            class: opener.dataset.class,
+            classroom: opener.dataset.room,
+        }));
     });
 
     content.addEventListener('change', event => {
