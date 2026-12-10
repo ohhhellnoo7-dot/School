@@ -53,6 +53,7 @@ class ScheduleSettingsTest extends TestCase
 
     public function test_follow_requires_a_selected_hour_and_keeps_the_remaining_block(): void
     {
+        Storage::fake('local');
         $this->seed(\Database\Seeders\KhmerCurriculumSeeder::class);
         $this->actingAs(User::factory()->create(['role' => 'administrator']));
         $year = '2026-2027';
@@ -105,10 +106,15 @@ class ScheduleSettingsTest extends TestCase
         $this->assertSame(0, $classes['A']->subjects()->where('name', 'Chinese')->value('required_weekly_minutes'));
         $this->assertSame(1, \App\Models\Schedule::where('school_class_id', $classes['A']->id)->count());
 
-        // Simulate a class that used Follow before undo snapshots were recorded.
+        // Older schedules may reference a shared subject from another class.
+        $sharedMathId = $classes['A']->subjects()->where('name', 'Mathematics')->value('id');
+        DB::table('schedules')->where('school_class_id', $classes['B']->id)->where('starts_at', '07:00')
+            ->update(['subject_id' => $sharedMathId]);
         DB::table('schedule_follow_changes')->where('school_class_id', $classes['B']->id)->delete();
+        $this->postJson(route('timetables.schedule-settings.restore-hours'), ['academic_year' => $year, 'confirm' => true])->assertOk();
         $this->postJson($restore, ['academic_year' => $year, 'class' => $classes['B']->id])->assertNoContent();
         $this->assertNull(DB::table('schedules')->where('id', $lessons['B'])->value('cancelled_at'));
+        $this->assertSame(240, $classes['B']->subjects()->where('name', 'Mathematics')->value('required_weekly_minutes'));
     }
 
     public function test_replace_uses_the_selected_english_period(): void

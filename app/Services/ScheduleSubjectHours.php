@@ -330,7 +330,7 @@ class ScheduleSubjectHours
 
         $cancelled = Schedule::withoutGlobalScope('active')->forAcademicYear($year)->where('school_class_id', $class->id)
             ->whereIn('cancelled_at', $unassigned->pluck('created_at')->unique()->all())->whereNotNull('subject_id')
-            ->whereNull('reset_batch')->orderByDesc('cancelled_at')->get();
+            ->whereNull('reset_batch')->with('subject:id,name')->orderByDesc('cancelled_at')->get();
         $after = $this->classAllocations($class);
         foreach ($cancelled as $original) {
             $sameSlot = $lessons->filter(fn (Schedule $lesson) => $lesson->day === $original->day
@@ -348,12 +348,19 @@ class ScheduleSubjectHours
                 if (!$remainder) continue;
                 $parts->push($remainder);
             }
-            if (!isset($after[$original->subject_id], $after[$recipient->subject_id])
-                || $after[$recipient->subject_id]['required_weekly_minutes'] < 60) continue;
+            $donorName = KhmerCurriculumService::ALIASES[$original->subject?->name] ?? $original->subject?->name;
+            $donorId = isset($after[$original->subject_id]) ? $original->subject_id : collect($after)
+                ->search(fn ($subject) => (KhmerCurriculumService::ALIASES[$subject['name']] ?? $subject['name']) === $donorName
+                    && $subject['required_weekly_minutes'] > 0);
+            if ($donorId === false || !isset($after[$recipient->subject_id])) continue;
+
             $before = $after;
-            foreach ([$original->subject_id => 60, $recipient->subject_id => -60] as $id => $delta) {
-                $before[$id]['required_weekly_minutes'] += $delta;
-                $before[$id]['lesson_minutes'] = KhmerLessonDuration::forAllocation($before[$id]['name'], $before[$id]['required_weekly_minutes']);
+            // When original hours have already been restored, only the lesson records need changing.
+            if ($after[$recipient->subject_id]['required_weekly_minutes'] >= 60) {
+                foreach ([$donorId => 60, $recipient->subject_id => -60] as $id => $delta) {
+                    $before[$id]['required_weekly_minutes'] += $delta;
+                    $before[$id]['lesson_minutes'] = KhmerLessonDuration::forAllocation($before[$id]['name'], $before[$id]['required_weekly_minutes']);
+                }
             }
 
             return [
