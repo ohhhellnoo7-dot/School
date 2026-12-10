@@ -98,23 +98,6 @@
                 <button type="button" class="btn btn-sm btn-outline-secondary" data-open-schedule-settings aria-haspopup="dialog">
                     <i class="bi bi-clock" aria-hidden="true"></i> {{ __('Schedule settings') }}
                 </button>
-                <details class="timetable-calendar-actions" data-follow-hours hidden>
-                    <summary>{{ __('Follow') }} <i class="bi bi-chevron-down" aria-hidden="true"></i></summary>
-                    <div class="timetable-calendar-action-panel">
-                        <form method="post" action="{{ route('timetables.schedule-settings.follow', [], false) }}" data-follow-form
-                            data-error="{{ __('Could not apply the saved hours. Try again.') }}"
-                            data-success="{{ __('Saved hours applied to the selected classes.') }}">
-                            @csrf
-                            <label class="form-label w-100">{{ __('Saved grade hours') }}
-                                <select class="form-select" name="group" required></select>
-                            </label>
-                            <label class="form-label w-100">{{ __('Apply to') }}
-                                <select class="form-select" name="section" data-all="{{ __('All classes in this grade or stream') }}"></select>
-                            </label>
-                            <button type="submit" class="btn btn-sm btn-primary">{{ __('Apply saved hours') }}</button>
-                        </form>
-                    </div>
-                </details>
             </div>
             <form method="dialog"><button class="btn-close" aria-label="{{ __('Close') }}"></button></form>
         </header>

@@ -42,11 +42,6 @@
         </select>
     </label>
 </form>
-<template data-follow-options>
-    @foreach($followOptions as $option)
-        <option value="{{ $option['group'] }}" data-sections="{{ $option['sections']->toJson() }}">{{ __($option['label']) }}</option>
-    @endforeach
-</template>
 @if($selectedClass)
     <div class="class-record-cohort">
         <h3>{{ $selectedClass->label }}</h3>
@@ -65,6 +60,31 @@
                 @endif
             </span>
         @endforeach
+        @if($followOptions->isNotEmpty())
+            <details class="timetable-calendar-actions ms-auto" data-follow-hours>
+                <summary>{{ __('Follow') }} <i class="bi bi-chevron-down" aria-hidden="true"></i></summary>
+                <div class="timetable-calendar-action-panel">
+                    <form method="post" action="{{ route('timetables.schedule-settings.follow', [], false) }}" data-follow-form
+                        data-error="{{ __('Could not apply the saved hours. Try again.') }}"
+                        data-success="{{ __('Saved hours applied to the selected classes.') }}">
+                        @csrf
+                        <input type="hidden" name="academic_year" value="{{ $filters['academic_year'] }}">
+                        <label class="form-label w-100">{{ __('Saved grade hours') }}
+                            <select class="form-select" name="group" required>
+                                @foreach($followOptions as $option)
+                                    <option value="{{ $option['group'] }}" data-sections="{{ $option['sections']->toJson() }}">{{ __($option['label']) }}</option>
+                                @endforeach
+                            </select>
+                        </label>
+                        <label class="form-label w-100">{{ __('Apply to') }}
+                            <select class="form-select" name="section" required
+                                data-placeholder="{{ __('Choose a class') }}" data-all="{{ __('All classes in this grade or stream') }}"></select>
+                        </label>
+                        <button type="submit" class="btn btn-sm btn-primary">{{ __('Apply saved hours') }}</button>
+                    </form>
+                </div>
+            </details>
+        @endif
     </div>
     @php
         $formatMinutes = fn ($minutes) => $minutes % 60

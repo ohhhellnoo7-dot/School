@@ -20,8 +20,6 @@
     const saveHours = settings.querySelector('[data-save-schedule-edits]');
     const pendingHours = settings.querySelector('[data-pending-schedule-edits]');
     const restoreHours = settings.querySelector('[data-restore-confirm] button');
-    const follow = header.querySelector('[data-follow-hours]');
-    const followForm = follow.querySelector('form');
     let transfers = [];
     let lastSavedGroup;
     let settingsRequest;
@@ -256,6 +254,12 @@
             if (request.signal.aborted) return;
             const restoreFocus = document.activeElement === changedField;
             content.innerHTML = html;
+            const followForm = content.querySelector('[data-follow-form]');
+            if (followForm) {
+                const group = followForm.elements.group;
+                if ([...group.options].some(option => option.value === lastSavedGroup)) group.value = lastSavedGroup;
+                populateFollowSections(followForm);
+            }
             if (teacherPicker.open && teacherSlot && ![...content.querySelectorAll('[data-teachers-url]')].some(slot =>
                 slot.dataset.teachersUrl === teacherSlot.url && slot.dataset.draftSubjectId === String(teacherSlot.subject))) teacherPicker.close();
             const batch = content.querySelector('.class-record-filters').dataset.restoreBatch;
@@ -288,6 +292,10 @@
     });
 
     content.addEventListener('change', event => {
+        if (event.target.matches('[data-follow-form] [name="group"]')) {
+            populateFollowSections(event.target.form);
+            return;
+        }
         if (event.target.matches('[data-draft-subject]')) {
             saveDraftSubject(event.target);
             return;
@@ -295,6 +303,44 @@
         if (!event.target.matches('.class-record-filters select')) return;
         load(new URLSearchParams(new FormData(event.target.form)), event.target);
     });
+    function populateFollowSections(form) {
+        const section = form.elements.section;
+        const grade = form.elements.group.value.split(':')[0];
+        const sections = JSON.parse(form.elements.group.selectedOptions[0].dataset.sections);
+        section.replaceChildren(new Option(section.dataset.placeholder, ''),
+            ...sections.map(name => new Option(`${grade}${name}`, name)), new Option(section.dataset.all, '*'));
+    }
+
+    async function applyFollow(form) {
+        if (saving) return;
+        const button = form.querySelector('[type="submit"]');
+        const params = new URLSearchParams(new FormData(content.querySelector('.class-record-filters')));
+        saving = true;
+        button.disabled = true;
+        status.textContent = '';
+        try {
+            const response = await fetch(form.action, {
+                method: 'POST',
+                headers: { Accept: 'application/json' },
+                body: new FormData(form),
+            });
+            if (response.status === 422) {
+                const result = await response.json();
+                status.textContent = Object.values(result.errors ?? {}).flat()[0] ?? form.dataset.error;
+                return;
+            }
+            if (!response.ok || response.redirected) throw new Error();
+            refreshTimetable(params);
+            await load(params);
+            if (!status.textContent) status.textContent = form.dataset.success;
+            content.querySelector('[data-follow-hours] summary')?.focus();
+        } catch {
+            status.textContent = form.dataset.error;
+        } finally {
+            saving = false;
+            button.disabled = false;
+        }
+    }
     async function saveDraftSubject(select) {
         const slot = select.closest('[data-draft-slot]').dataset.draftSlot;
         const subject = select.value || null;
@@ -499,6 +545,10 @@
     content.addEventListener('submit', event => {
         event.preventDefault();
         const form = event.target;
+        if (form.matches('[data-follow-form]')) {
+            applyFollow(form);
+            return;
+        }
         if (!form.matches('[data-draft-transfer]')) return;
         const recipient = form.closest('[data-transfer-subject]').dataset.transferSubject;
         saveDraftChange(form.action, {
