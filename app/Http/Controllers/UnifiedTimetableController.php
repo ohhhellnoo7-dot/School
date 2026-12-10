@@ -52,7 +52,7 @@ class UnifiedTimetableController extends Controller
         return response()->noContent();
     }
 
-    public function classRecords(Request $request, ClassResetDraft $draft)
+    public function classRecords(Request $request, ClassResetDraft $draft, \App\Services\ScheduleSubjectHours $hours)
     {
         $filters = $request->validate([
             'academic_year' => 'required|regex:/^[0-9]{4}-[0-9]{4}$/',
@@ -102,12 +102,16 @@ class UnifiedTimetableController extends Controller
             : $records->collapse();
         $original = $classReset ? $draft->originalLessons($classReset) : collect();
         $snapshot = $classReset ? json_decode($classReset->snapshot, true, flags: JSON_THROW_ON_ERROR) : [];
-        $draftSlots = $classReset && ! Schedule::forAcademicYear($filters['academic_year'])
-            ->whereIn('school_class_id', $snapshot['class_scope']['class_ids'])->exists()
-            ? $draft->slots($original, $snapshot['draft_subjects'] ?? []) : collect();
+        $draftSlots = $classReset ? $draft->availableSlots($classReset, $snapshot, $original) : collect();
         $scheduledMinutes = $draftSlots->isEmpty() ? $draft->minutesBySubject($weeklyLessons) : $draft->plannedMinutes($draftSlots);
         $scheduledTeachers = $weeklyLessons->filter(fn (Schedule $lesson) => $lesson->subject_id && ! $lesson->isRelaxation() && $lesson->teacher)
             ->groupBy('subject_id')->map(fn ($entries) => $entries->pluck('teacher.name')->unique()->sort()->values()->all());
+        $draftTeacherNames = $draft->teacherNames($draftSlots);
+        if ($draftSlots->isNotEmpty()) {
+            $scheduledTeachers = $draftSlots->whereNotNull('teacher_id')->groupBy('subject_id')
+                ->map(fn ($slots) => $slots->pluck('teacher_id')->map(fn ($id) => $draftTeacherNames->get($id))
+                    ->filter()->unique()->sort()->values()->all());
+        }
         $bulkBatch = ! $classReset && $selectedClass ? DB::table('timetable_reset_settings')->where('id', 1)->value('batch') : null;
         $savedMinutes = $draft->minutesBySubject($bulkBatch ? Schedule::withoutGlobalScope('active')
             ->forAcademicYear($filters['academic_year'])->where('school_class_id', $selectedClass->timetableOwnerId())
@@ -117,18 +121,18 @@ class UnifiedTimetableController extends Controller
             ->where('school_class_id', $selectedClass->timetableOwnerId())
             ->orWhereIn('id', $scheduledMinutes->keys()->merge($savedMinutes->keys())->unique()))
             ->with('teacher:id,name')->orderBy('name')->get(['id', 'name', 'teacher_id', 'required_weekly_minutes'])
-            ->mapWithKeys(function (Subject $subject) use ($draft, $draftSlots, $snapshot, $scheduledMinutes, $savedMinutes, $scheduledTeachers) {
+            ->mapWithKeys(function (Subject $subject) use ($draft, $draftSlots, $snapshot, $scheduledMinutes, $savedMinutes, $scheduledTeachers, $classReset) {
                 $minutes = $scheduledMinutes->get($subject->id, 0);
                 $target = $draft->target($subject, $savedMinutes, $draftSlots->isEmpty() ? [] : $snapshot, $minutes);
 
                 return [$subject->id => [
                     'name' => $subject->name, 'minutes' => $minutes, 'target' => (int) $target,
-                    'teachers' => $scheduledTeachers->get($subject->id, $subject->teacher ? [$subject->teacher->name] : []),
+                    'teachers' => $scheduledTeachers->get($subject->id, ! $classReset && $subject->teacher ? [$subject->teacher->name] : []),
                 ]];
             })->filter(fn ($subject, $id) => $subject['minutes'] || $subject['target']
                 || ($draftSlots->isNotEmpty() && isset($snapshot['draft_targets'][$id]))) : collect();
 
-        $homeroomTeachers = $selectedClass?->classGroup
+        $homeroomTeachers = ! $classReset && $selectedClass?->classGroup
             ? $selectedClass->classGroup->loadMissing(['homeroomTeacher', 'secondHomeroomTeacher'])->homeroomTeachers()
             : collect();
         $homeroomSubjects = collect();
@@ -154,9 +158,108 @@ class UnifiedTimetableController extends Controller
             }
         }
 
+        $followOptions = $hours->followOptions();
         return response()->view('school.timetables._class-records', compact(
-            'filters', 'classes', 'rooms', 'matching', 'selectedClass', 'records', 'days', 'homeroomTeachers', 'homeroomSubjects', 'classResetBatch', 'weeklySubjects', 'showStream', 'draftSlots'
+            'followOptions',
+            'filters', 'classes', 'rooms', 'matching', 'selectedClass', 'records', 'days', 'homeroomTeachers', 'homeroomSubjects', 'classResetBatch', 'weeklySubjects', 'showStream', 'draftSlots', 'draftTeacherNames'
         ))->header('Cache-Control', 'private, no-store');
+    }
+
+    public function scheduleSettings(Request $request, \App\Services\ScheduleSubjectHours $hours)
+    {
+        $data = $request->validate(['academic_year' => 'required|regex:/^[0-9]{4}-[0-9]{4}$/']);
+        $groups = $hours->forAcademicYear($data['academic_year']);
+
+        return response()->view('school.timetables._schedule-settings', [
+            'groups' => $groups,
+            'subjectNames' => $hours->subjectNames($groups),
+            'academicYear' => $data['academic_year'],
+        ])->header('Cache-Control', 'private, no-store');
+    }
+
+    public function addScheduleSubject(Request $request, \App\Services\ScheduleSubjectHours $hours, TeacherManagementService $teachers)
+    {
+        $data = $request->validate([
+            'academic_year' => 'required|regex:/^[0-9]{4}-[0-9]{4}$/',
+            'name' => 'required|string|max:100',
+        ]);
+        $name = Str::squish($data['name']);
+        if ($name === '') {
+            throw ValidationException::withMessages(['name' => __('Enter a subject name.')]);
+        }
+
+        $teachers->locked(function () use ($hours, $data, $name) {
+            $key = Str::lower($name);
+            $names = $hours->subjectNames($hours->forAcademicYear($data['academic_year']));
+            if ($names->contains(fn (string $existing) => Str::lower($existing) === $key)) {
+                throw ValidationException::withMessages(['name' => __('This subject already exists.')]);
+            }
+
+            DB::table('schedule_catalog_subjects')->insert(['name' => $name, 'name_key' => $key]);
+        });
+
+        return $this->scheduleSettings($request, $hours);
+    }
+
+    public function transferScheduleSubjectHour(Request $request, \App\Services\ScheduleSubjectHours $hours)
+    {
+        $data = $request->validate([
+            'academic_year' => 'required|regex:/^[0-9]{4}-[0-9]{4}$/',
+            'grade' => 'required|integer|between:7,12',
+            'stream' => ['nullable', \Illuminate\Validation\Rule::in(array_keys(ClassGroup::STREAMS))],
+            'name' => 'required|string|max:100',
+            'donor' => 'required|string|max:100',
+        ]);
+        $grade = (int) $data['grade'];
+        $stream = $data['stream'] ?? '';
+        if (($grade >= 11) !== ($stream !== '')) {
+            throw ValidationException::withMessages(['stream' => __('Choose the study stream for this grade.')]);
+        }
+
+        $hours->transferHour($data['academic_year'], $grade, $stream, $data['donor'], $data['name']);
+
+        return $this->scheduleSettings($request, $hours);
+    }
+
+    public function restoreScheduleSubjectHours(Request $request, \App\Services\ScheduleSubjectHours $hours)
+    {
+        $request->validate([
+            'academic_year' => 'required|regex:/^[0-9]{4}-[0-9]{4}$/',
+            'confirm' => 'required|accepted',
+        ]);
+        $hours->restoreOriginalHours();
+
+        return $this->scheduleSettings($request, $hours);
+    }
+
+    public function saveScheduleSubjectHours(Request $request, \App\Services\ScheduleSubjectHours $hours, TeacherManagementService $teachers)
+    {
+        $data = $request->validate([
+            'academic_year' => 'required|regex:/^[0-9]{4}-[0-9]{4}$/',
+            'transfers' => 'required|array|max:100',
+            'transfers.*.group' => ['required', 'regex:/^(?:[7-9]:|10:|1[12]:(?:science|social_science))$/'],
+            'transfers.*.donor' => 'required|string|max:100',
+            'transfers.*.name' => 'required|string|max:100',
+        ]);
+        $teachers->locked(function () use ($hours, $data) {
+            foreach ($data['transfers'] as $transfer) {
+                [$grade, $stream] = explode(':', $transfer['group'], 2);
+                $hours->transferHour($data['academic_year'], (int) $grade, $stream, $transfer['donor'], $transfer['name'], applyToClasses: false);
+            }
+        });
+
+        return response()->noContent();
+    }
+
+    public function followScheduleSubjectHours(Request $request, \App\Services\ScheduleSubjectHours $hours)
+    {
+        $data = $request->validate([
+            'group' => ['required', 'regex:/^(?:[7-9]:|10:|1[12]:(?:science|social_science))$/'],
+            'section' => 'nullable|string|max:30',
+        ]);
+        $hours->follow($data['group'], $data['section'] ?? null);
+
+        return response()->noContent();
     }
 
     private function context(Request $request): array
@@ -479,7 +582,22 @@ class UnifiedTimetableController extends Controller
             }
         }
 
-        return compact('subjectSearch', 'subjectChoices', 'programs', 'timetableProgram', 'view', 'classes', 'teachers', 'rooms', 'selected', 'lessons', 'periods', 'breaks','roomIssues','curriculum','academicYear','studentClasses','teacherProgram','teacherSession','availableTeacherSessions','teacherId', 'parentSchedule', 'parentChildren', 'selectedChild', 'weeklyTeachingMinutes', 'unassignedTeachers', 'khmerTeacherSubjects', 'classTimetableLessonIds', 'pendingTeacherSessions', 'previousSubjects') + $grid;
+        $classDraftSlots = collect();
+        $classDraftSubjects = collect();
+        $classDraftTeachers = collect();
+        if ($user->role === 'administrator' && $view === 'students' && ($cohort = $classes->firstWhere('id', $selected))) {
+            $reset = DB::table('timetable_class_resets')->where('timetable_owner_id', $cohort->timetableOwnerId())
+                ->where('academic_year', $academicYear)->first();
+            if ($reset) {
+                $draft = app(ClassResetDraft::class);
+                $snapshot = json_decode($reset->snapshot, true, flags: JSON_THROW_ON_ERROR);
+                $classDraftSlots = $draft->availableSlots($reset, $snapshot, $draft->originalLessons($reset));
+                $classDraftSubjects = Subject::whereKey($classDraftSlots->pluck('subject_id')->filter()->unique()->all())->pluck('name', 'id');
+                $classDraftTeachers = $draft->teacherNames($classDraftSlots);
+            }
+        }
+
+        return compact('subjectSearch', 'subjectChoices', 'programs', 'timetableProgram', 'view', 'classes', 'teachers', 'rooms', 'selected', 'lessons', 'periods', 'breaks','roomIssues','curriculum','academicYear','studentClasses','teacherProgram','teacherSession','availableTeacherSessions','teacherId', 'parentSchedule', 'parentChildren', 'selectedChild', 'weeklyTeachingMinutes', 'unassignedTeachers', 'khmerTeacherSubjects', 'classTimetableLessonIds', 'pendingTeacherSessions', 'previousSubjects', 'classDraftSlots', 'classDraftSubjects', 'classDraftTeachers') + $grid;
     }
 
     public function index(Request $request)

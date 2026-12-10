@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Schedule;
 use App\Models\Subject;
+use App\Models\User;
 use Illuminate\Support\Collection;
 
 class ClassResetDraft
@@ -29,6 +30,16 @@ class ClassResetDraft
             ->orderBy('starts_at')->get(['day', 'subject_id', 'entry_type', 'starts_at', 'ends_at']);
     }
 
+    public function availableSlots(object $reset, array $snapshot, Collection $original): Collection
+    {
+        if (Schedule::forAcademicYear($reset->academic_year)
+            ->whereIn('school_class_id', $snapshot['class_scope']['class_ids'])->exists()) {
+            return collect();
+        }
+
+        return $this->slots($original, $snapshot['draft_subjects'] ?? [], $snapshot['draft_teachers'] ?? []);
+    }
+
     public function minutesBySubject(Collection $lessons): Collection
     {
         return $lessons->filter(fn ($lesson) => $lesson->subject_id && ! $lesson->isRelaxation())
@@ -37,7 +48,7 @@ class ClassResetDraft
             ));
     }
 
-    public function slots(Collection $lessons, array $choices): Collection
+    public function slots(Collection $lessons, array $choices, array $teachers = []): Collection
     {
         $slots = collect();
         foreach ($lessons as $lesson) {
@@ -50,6 +61,7 @@ class ClassResetDraft
                     'from' => sprintf('%02d:%02d', intdiv($start, 60), $start % 60),
                     'to' => sprintf('%02d:%02d', intdiv($stop, 60), $stop % 60),
                     'subject_id' => $choices[$key] ?? null,
+                    'teacher_id' => isset($choices[$key]) ? ($teachers[$key] ?? null) : null,
                 ]);
             }
         }
@@ -60,5 +72,10 @@ class ClassResetDraft
     public function plannedMinutes(Collection $slots): Collection
     {
         return $slots->whereNotNull('subject_id')->groupBy('subject_id')->map->sum('minutes');
+    }
+
+    public function teacherNames(Collection $slots): Collection
+    {
+        return User::whereKey($slots->pluck('teacher_id')->filter()->unique()->all())->pluck('name', 'id');
     }
 }

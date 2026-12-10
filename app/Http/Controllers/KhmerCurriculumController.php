@@ -2,6 +2,7 @@
 namespace App\Http\Controllers;
 use App\Models\{CurriculumProfile, SchoolClass};
 use App\Services\{KhmerCurriculumService, TeacherManagementService, TimetableBackup};
+use App\Support\KhmerLessonDuration;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 
@@ -15,8 +16,8 @@ class KhmerCurriculumController extends Controller
     {
         abort_unless($profile->program === 'Khmer',404);
         $data = $request->validate(['subjects'=>'required|array|min:2|max:30','subjects.*.name'=>'required|string|max:100|distinct:ignore_case','subjects.*.weekly_hours'=>'required|integer|min:1|max:20','notes'=>'nullable|string|max:2000']);
-        $rows = collect($data['subjects'])->map(fn ($row)=>['name'=>trim($row['name']), 'weekly_minutes'=>$row['weekly_hours']*60, 'lesson_minutes'=>in_array(trim($row['name']),['Khmer Literature','Mathematics'],true)?120:60]);
-        if ($rows->pluck('name')->duplicates()->isNotEmpty() || $rows->sum('weekly_minutes')!==1200 || ! $rows->pluck('name')->contains('Khmer Literature') || ! $rows->pluck('name')->contains('Mathematics') || $rows->contains(fn ($r)=>$r['weekly_minutes']%$r['lesson_minutes']!==0)) throw ValidationException::withMessages(['subjects'=>'Use distinct subjects totaling exactly 20 weekly hours, including Khmer Literature and Mathematics in complete two-hour blocks.']);
+        $rows = collect($data['subjects'])->map(fn ($row)=>['name'=>trim($row['name']), 'weekly_minutes'=>$row['weekly_hours']*60, 'lesson_minutes'=>KhmerLessonDuration::forAllocation($row['name'], $row['weekly_hours']*60)]);
+        if ($rows->pluck('name')->duplicates()->isNotEmpty() || $rows->sum('weekly_minutes')!==1200) throw ValidationException::withMessages(['subjects'=>'Use distinct subjects totaling exactly 20 weekly hours.']);
         $backup = app(TeacherManagementService::class)->locked(function () use ($profile,$data,$rows,$service) {
             $backup = app(TimetableBackup::class)->create();
             $ids=[];

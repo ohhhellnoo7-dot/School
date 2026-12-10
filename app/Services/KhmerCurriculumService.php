@@ -9,6 +9,17 @@ class KhmerCurriculumService
 {
     public const ALIASES = ['Khmer'=>'Khmer Literature', 'Computer Science'=>'ICT', 'Computer Studies'=>'ICT'];
 
+    public const DEFAULT_PROFILES = [
+        [7, '', ['Khmer Literature'=>4,'Mathematics'=>4,'English'=>3,'History'=>1,'Geography'=>1,'Civics'=>1,'Biology'=>2,'Physics'=>2,'ICT'=>1,'Physical Education'=>1]],
+        [8, '', ['Khmer Literature'=>4,'Mathematics'=>4,'English'=>2,'History'=>1,'Geography'=>1,'Civics'=>1,'Biology'=>2,'Physics'=>2,'Chemistry'=>1,'ICT'=>1,'Physical Education'=>1]],
+        [9, '', ['Khmer Literature'=>4,'Mathematics'=>4,'English'=>3,'History'=>1,'Geography'=>1,'Civics'=>1,'Biology'=>1,'Physics'=>2,'Chemistry'=>2,'ICT'=>1]],
+        [10, '', ['Khmer Literature'=>4,'Mathematics'=>4,'English'=>2,'History'=>1,'Geography'=>1,'Civics'=>1,'Biology'=>1,'Physics'=>2,'Chemistry'=>1,'Earth Science'=>1,'ICT'=>1,'Physical Education'=>1]],
+        [11, 'science', KhmerSeniorCurriculum::HOURS['science']],
+        [11, 'social_science', KhmerSeniorCurriculum::HOURS['social_science']],
+        [12, 'science', KhmerSeniorCurriculum::HOURS['science']],
+        [12, 'social_science', KhmerSeniorCurriculum::HOURS['social_science']],
+    ];
+
     public function profileFor(SchoolClass $class): ?CurriculumProfile
     {
         if ($class->program !== 'Khmer') return null;
@@ -18,10 +29,10 @@ class KhmerCurriculumService
         return CurriculumProfile::with('requirements')->where('program','Khmer')->where('grade',$grade)->where('stream',$stream)->first();
     }
 
-    public function configure(SchoolClass $class): array
+    public function configure(SchoolClass $class, ?CurriculumProfile $profile = null): array
     {
-        return app(TeacherManagementService::class)->locked(function () use ($class) {
-            $profile = $this->profileFor($class);
+        return app(TeacherManagementService::class)->locked(function () use ($class, $profile) {
+            $profile ??= $this->profileFor($class);
             if (! $profile) throw ValidationException::withMessages(['curriculum'=>$class->label.': choose a grade and study stream with a curriculum profile.']);
             if ($profile->requirements->sum('weekly_minutes') !== 1200) throw ValidationException::withMessages(['curriculum'=>$profile->label.': curriculum must total 20 hours per session.']);
             $subjects = $class->subjects()->get();

@@ -24,6 +24,12 @@ class TimetableProgramFilterTest extends TestCase
             ]);
         }
         $social = $classes[12]['social_science'];
+        $homeroom = User::factory()->create(['name' => 'Shared Homeroom Teacher', 'role' => 'teacher']);
+        $social->classGroup->update(['homeroom_teacher_id' => $homeroom->id]);
+        $sibling = SchoolClass::create([
+            'name' => '12 Social Afternoon', 'section' => 'A', 'program' => 'Khmer',
+            'session' => 'Afternoon', 'class_group_id' => $social->class_group_id,
+        ]);
         $history = \App\Models\Subject::create([
             'name' => 'History', 'code' => 'WEEK-HISTORY', 'school_class_id' => $social->id, 'required_weekly_minutes' => 0,
         ]);
@@ -36,27 +42,62 @@ class TimetableProgramFilterTest extends TestCase
             'school_class_id' => $social->id, 'subject_id' => $math->id, 'day' => 'Monday',
             'starts_at' => '08:00', 'ends_at' => '10:00', 'room' => '12A',
         ]);
-        $params = ['academic_year' => '2026-2027', 'grade' => '12', 'stream' => 'social_science', 'class' => $classes[12]['science']->id];
+        $params = ['academic_year' => '2026-2027', 'grade' => '12', 'stream' => 'social_science', 'session' => 'Morning', 'class' => $classes[12]['science']->id];
         $url = route('timetables.class-records', $params);
 
         $this->actingAs(User::factory()->create(['role' => 'administrator']))->get($url)->assertOk()
             ->assertSee('name="stream"', false)->assertViewHas('matching', fn ($classes) => $classes->pluck('id')->values()->all() === [$social->id])
-            ->assertSee('1/1 h');
+            ->assertSee('1/1 h')->assertSee('Shared Homeroom Teacher');
         $this->postJson(route('timetables.reset-class'), ['class' => $social->id, 'academic_year' => $params['academic_year'], 'password' => '2829'])->assertOk();
         $this->get($url)->assertOk()->assertSeeInOrder(['History', '0/1 h'])
-            ->assertSee('08:00–09:00')->assertSee('09:00–10:00');
+            ->assertSee('08:00–09:00')->assertSee('09:00–10:00')->assertDontSee('Shared Homeroom Teacher');
+        $this->get(route('timetables.class-records', ['academic_year' => $params['academic_year'], 'class' => $sibling->id]))
+            ->assertOk()->assertSee('Shared Homeroom Teacher');
+        $mainTimetable = route('timetables.index', ['view' => 'students', 'class' => $social->id, 'academic_year' => $params['academic_year']]);
+        $this->get($mainTimetable)->assertOk()->assertSee('data-class-draft-grid', false)->assertDontSee('Teacher unassigned');
         $batch = DB::table('timetable_class_resets')->where('timetable_owner_id', $social->id)->value('batch');
         $draft = route('timetables.reset-class.draft', $batch);
         $this->putJson($draft, ['slot' => 'Monday-420', 'subject_id' => $math->id])->assertNoContent();
         $this->get($url)->assertOk()->assertSeeInOrder(['Mathematics', '1/2 h']);
+        $this->get($mainTimetable)->assertOk()->assertSeeInOrder(['Draft weekly schedule', 'Mathematics', 'Teacher unassigned']);
+        $available = User::factory()->create(['name' => 'Available Math Teacher', 'role' => 'teacher', 'status' => 'active', 'program' => 'Khmer']);
+        $busy = User::factory()->create(['name' => 'Busy Math Teacher', 'role' => 'teacher', 'status' => 'active', 'program' => 'Khmer']);
+        foreach ([$available, $busy] as $teacher) {
+            app(\App\Services\TeacherManagementService::class)->saveProfile($teacher, ['Mathematics'], null, [[
+                'weekday' => 'Monday', 'start_time' => '07:00', 'end_time' => '11:00', 'unavailable' => false,
+            ]]);
+        }
+        DB::table('schedules')->insert([
+            'school_class_id' => $sibling->id, 'teacher_id' => $busy->id, 'day' => 'Monday',
+            'starts_at' => '07:00', 'ends_at' => '08:00', 'room' => '12B',
+        ]);
+        $picker = route('timetables.reset-class.teachers', ['batch' => $batch, 'slot' => 'Monday-420']);
+        $this->getJson($picker)->assertOk()->assertJsonPath('subject', 'Mathematics')
+            ->assertJsonCount(2, 'teachers')->assertJsonPath('teachers.0.id', $available->id)
+            ->assertJsonPath('teachers.0.availability', 'free')->assertJsonPath('teachers.0.subjects.Khmer.0', 'Mathematics')
+            ->assertJsonPath('teachers.1.id', $busy->id)->assertJsonPath('teachers.1.availability', 'busy')
+            ->assertJsonPath('teachers.1.assignable', false);
+        $availability = fn (User $teacher) => $picker.'/'.$teacher->id.'/availability?program=Khmer&session=Morning';
+        $this->get($availability($available))->assertOk()
+            ->assertViewHas('rows', fn ($rows) => $rows[0]['from'] === '07:00'
+                && $rows[0]['cells']['Monday'] === 'free' && $rows[0]['cells']['Tuesday'] === 'unavailable');
+        $this->get($availability($busy))->assertOk()
+            ->assertViewHas('rows', fn ($rows) => $rows[0]['cells']['Monday'] === 'busy');
+        $this->putJson($picker, ['subject_id' => $math->id, 'teacher_id' => $busy->id])
+            ->assertUnprocessable()->assertJsonValidationErrors('teacher_id');
+        $this->putJson($picker, ['subject_id' => $math->id, 'teacher_id' => $available->id])->assertNoContent();
+        $this->get($availability($available))->assertOk()
+            ->assertViewHas('rows', fn ($rows) => $rows[0]['cells']['Monday'] === 'busy');
+        $this->get($mainTimetable)->assertOk()->assertSeeInOrder(['Draft weekly schedule', 'Mathematics', $available->name]);
         $this->putJson($draft, ['slot' => 'Monday-480', 'subject_id' => $math->id])->assertNoContent();
         $this->putJson($draft, ['slot' => 'Monday-540', 'subject_id' => $math->id])
             ->assertUnprocessable()->assertJsonValidationErrors('subject_id');
         $transfer = route('timetables.reset-class.transfer', $batch);
+        $this->get($url)->assertOk()->assertSee('Mathematics · 2 h')->assertDontSee('Mathematics · Monday');
         $this->putJson($transfer, ['recipient' => $history->id, 'donor' => $math->id])
-            ->assertUnprocessable()->assertJsonValidationErrors('donor');
-        $this->putJson($transfer, ['recipient' => $history->id, 'donor' => $math->id, 'slot' => 'Monday-480'])
             ->assertNoContent();
+        $snapshot = json_decode(DB::table('timetable_class_resets')->where('batch', $batch)->value('snapshot'), true);
+        $this->assertSame($history->id, $snapshot['draft_subjects']['Monday-480']);
         $this->get($url)->assertOk()->assertSee('2/3 h')
             ->assertViewHas('weeklySubjects', fn ($subjects) => $subjects[$history->id]['minutes'] === 60
                 && $subjects[$history->id]['target'] === 120 && $subjects[$math->id]['minutes'] === 60
@@ -67,6 +108,8 @@ class TimetableProgramFilterTest extends TestCase
         $this->assertSame(0, \App\Models\Schedule::where('school_class_id', $social->id)->count());
         $this->postJson(route('timetables.restore'), ['batch' => $batch])->assertOk();
         $this->assertSame($history->id, \App\Models\Schedule::where('school_class_id', $social->id)->orderBy('starts_at')->first()->subject_id);
+        $this->get($mainTimetable)->assertOk()->assertDontSee('data-class-draft-grid', false);
+        $this->get($url)->assertOk()->assertSee('Shared Homeroom Teacher');
     }
 
     public function test_new_program_appears_in_teacher_menu_and_filters_teachers(): void

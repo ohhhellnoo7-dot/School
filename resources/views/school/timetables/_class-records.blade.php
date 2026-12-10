@@ -42,9 +42,20 @@
         </select>
     </label>
 </form>
+<template data-follow-options>
+    @foreach($followOptions as $option)
+        <option value="{{ $option['group'] }}" data-sections="{{ $option['sections']->toJson() }}">{{ __($option['label']) }}</option>
+    @endforeach
+</template>
 @if($selectedClass)
     <div class="class-record-cohort">
         <h3>{{ $selectedClass->label }}</h3>
+        @if($classResetBatch)
+            <span class="class-record-homeroom">
+                <i class="bi bi-person-badge" aria-hidden="true"></i>
+                {{ __('Homeroom teacher') }} <strong>{{ __('Unassigned') }}</strong>
+            </span>
+        @endif
         @foreach($homeroomTeachers as $homeroomTeacher)
             <span class="class-record-homeroom">
                 <i class="bi bi-person-badge" aria-hidden="true"></i>
@@ -88,14 +99,7 @@
                                         <select class="form-select" name="donor" required>
                                             <option value="">{{ __('Choose subject') }}</option>
                                             @foreach($availableDonors as $donorId => $donor)
-                                                @if($donor['target'] - $donor['minutes'] >= $transferMinutes)
-                                                    <option value="{{ $donorId }}">{{ $donor['name'] }} · {{ __('Unscheduled hour') }}</option>
-                                                @endif
-                                                @if($donor['minutes'] <= $donor['target'])
-                                                    @foreach($draftSlots->where('subject_id', $donorId)->where('minutes', $transferMinutes) as $slot)
-                                                        <option value="{{ $donorId }}:{{ $slot['key'] }}" data-slot="{{ $slot['key'] }}" data-donor="{{ $donorId }}">{{ $donor['name'] }} · {{ __($slot['day']) }} {{ $slot['from'] }}–{{ $slot['to'] }}</option>
-                                                    @endforeach
-                                                @endif
+                                                <option value="{{ $donorId }}">{{ $donor['name'] }} · {{ $formatMinutes($donor['target']) }}</option>
                                             @endforeach
                                         </select>
                                     </label>
@@ -124,10 +128,10 @@
                 <div class="class-record-subjects">
                     @foreach($draftSlots->where('day', $day) as $slot)
                         @php($choice = $weeklySubjects->get($slot['subject_id']))
-                        <details class="class-record-draft-slot" data-draft-slot="{{ $slot['key'] }}">
+                        <div class="class-record-draft-slot" data-draft-slot="{{ $slot['key'] }}" data-draft-subject-id="{{ $slot['subject_id'] }}" data-teachers-url="{{ route('timetables.reset-class.teachers', ['batch' => $classResetBatch, 'slot' => $slot['key']], false) }}">
+                        <details>
                             <summary>
                                 <time>{{ $slot['from'] }}–{{ $slot['to'] }}</time>
-                                @if($choice)<strong>{{ $choice['name'] }} · {{ $formatProgress($choice['minutes'], $choice['target']) }}</strong>@endif
                             </summary>
                             <select class="form-select" data-draft-subject aria-label="{{ __('Subject for :day :time', ['day' => __($day), 'time' => $slot['from']]) }}">
                                 <option value="">{{ $choice ? __('Clear subject') : __('Choose subject') }}</option>
@@ -137,6 +141,13 @@
                                 @endforeach
                             </select>
                         </details>
+                        @if($choice)
+                            <button type="button" class="class-draft-teacher-trigger" data-pick-draft-teacher aria-haspopup="dialog">
+                                <strong>{{ $choice['name'] }} · {{ $formatProgress($choice['minutes'], $choice['target']) }}</strong>
+                                <span>{{ $draftTeacherNames->get($slot['teacher_id']) ?? __('Choose teacher') }}</span>
+                            </button>
+                        @endif
+                        </div>
                     @endforeach
                     @foreach($dayRecords as $record)
                         <article class="class-record-lesson">

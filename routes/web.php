@@ -58,12 +58,21 @@ Route::middleware(['auth', 'role:administrator,teacher,student,parent', \App\Htt
     Route::get('/school/timetables/data', [\App\Http\Controllers\UnifiedTimetableController::class, 'data'])->name('timetables.data');
     Route::middleware('role:administrator')->prefix('school/timetables')->group(function () {
         Route::get('/class-records', [\App\Http\Controllers\UnifiedTimetableController::class, 'classRecords'])->name('timetables.class-records');
+        Route::get('/schedule-settings', [\App\Http\Controllers\UnifiedTimetableController::class, 'scheduleSettings'])->name('timetables.schedule-settings');
+        Route::post('/schedule-settings/subjects', [\App\Http\Controllers\UnifiedTimetableController::class, 'addScheduleSubject'])->name('timetables.schedule-settings.subjects.store');
+        Route::post('/schedule-settings/transfer-hour', [\App\Http\Controllers\UnifiedTimetableController::class, 'transferScheduleSubjectHour'])->name('timetables.schedule-settings.transfer-hour');
+        Route::post('/schedule-settings/restore-hours', [\App\Http\Controllers\UnifiedTimetableController::class, 'restoreScheduleSubjectHours'])->name('timetables.schedule-settings.restore-hours');
+        Route::post('/schedule-settings/save-hours', [\App\Http\Controllers\UnifiedTimetableController::class, 'saveScheduleSubjectHours'])->name('timetables.schedule-settings.save-hours');
+        Route::post('/schedule-settings/follow', [\App\Http\Controllers\UnifiedTimetableController::class, 'followScheduleSubjectHours'])->name('timetables.schedule-settings.follow');
         Route::get('/teacher-sessions', [\App\Http\Controllers\UnifiedTimetableController::class, 'teacherSessions'])->name('timetables.teacher-sessions');
         Route::post('/teacher-sessions/{teacher}', [\App\Http\Controllers\UnifiedTimetableController::class, 'addTeacherSession'])->name('timetables.teacher-sessions.store');
         Route::post('/reset', [\App\Http\Controllers\TimetableResetController::class, 'reset'])->middleware('throttle:5,1')->name('timetables.reset');
         Route::post('/reset-class', [\App\Http\Controllers\TimetableResetController::class, 'resetClass'])->middleware('throttle:5,1')->name('timetables.reset-class');
         Route::put('/reset-class/{batch}/draft', [\App\Http\Controllers\TimetableResetController::class, 'updateClassDraft'])->whereUuid('batch')->name('timetables.reset-class.draft');
         Route::put('/reset-class/{batch}/draft/transfer', [\App\Http\Controllers\TimetableResetController::class, 'transferDraftHour'])->whereUuid('batch')->name('timetables.reset-class.transfer');
+        Route::get('/reset-class/{batch}/draft/{slot}/teachers', [\App\Http\Controllers\TimetableResetController::class, 'draftTeacherCandidates'])->whereUuid('batch')->name('timetables.reset-class.teachers');
+        Route::get('/reset-class/{batch}/draft/{slot}/teachers/{teacher}/availability', [\App\Http\Controllers\TimetableResetController::class, 'draftTeacherAvailability'])->whereUuid('batch');
+        Route::put('/reset-class/{batch}/draft/{slot}/teachers', [\App\Http\Controllers\TimetableResetController::class, 'assignDraftTeacher'])->whereUuid('batch');
         Route::post('/restore', [\App\Http\Controllers\TimetableResetController::class, 'restore'])->name('timetables.restore');
         Route::post('/renew', [\App\Http\Controllers\TimetableResetController::class, 'renew'])->name('timetables.renew');
         Route::put('/reset-password', [\App\Http\Controllers\TimetableResetController::class, 'updatePassword'])->middleware('throttle:5,1')->name('timetables.reset-password');

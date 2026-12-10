@@ -1,3 +1,6 @@
+@if($classDraftSlots?->isNotEmpty() ?? false)
+    @include('school.timetables._class-draft-grid')
+@else
 @if(!empty($curriculum['unknown']))<div class="alert alert-warning">Weekly curriculum hours are not configured. Timetable completeness cannot be verified; empty periods have not been filled automatically.</div>@endif
 @if(!empty($curriculum['unknown']) && auth()->user()->role === 'administrator')
 <form method="post" action="{{ route('timetables.curriculum.setup') }}" class="panel p-3 mb-3">@csrf<p>Set missing weekly hours for all classes using school defaults. Existing configured hours and lessons are preserved. You can adjust the allocations in Scheduling Settings.</p><label class="d-block mb-2"><input type="checkbox" name="use_school_defaults" value="1" required> Use school defaults for missing weekly hours</label><button class="btn btn-primary">Configure missing curriculum for all classes</button></form>
@@ -72,3 +75,4 @@
     @include('school.timetables._weekend-lessons')
 @endif
 @if($outsideWeekdayLessons->isNotEmpty())<section class="panel p-3 mt-3"><h2 class="h5">Lessons outside the configured grid</h2><p>These records need review and are shown in full.</p>@foreach($outsideWeekdayLessons as $entry)@include('school.timetables.lesson')@endforeach</section>@endif
+@endif

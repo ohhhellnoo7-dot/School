@@ -95,11 +95,93 @@
                         @include('school.timetables._reset-controls', ['selected' => null, 'allowClassReset' => true])
                     </div>
                 </details>
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-open-schedule-settings aria-haspopup="dialog">
+                    <i class="bi bi-clock" aria-hidden="true"></i> {{ __('Schedule settings') }}
+                </button>
+                <details class="timetable-calendar-actions" data-follow-hours hidden>
+                    <summary>{{ __('Follow') }} <i class="bi bi-chevron-down" aria-hidden="true"></i></summary>
+                    <div class="timetable-calendar-action-panel">
+                        <form method="post" action="{{ route('timetables.schedule-settings.follow', [], false) }}" data-follow-form
+                            data-error="{{ __('Could not apply the saved hours. Try again.') }}"
+                            data-success="{{ __('Saved hours applied to the selected classes.') }}">
+                            @csrf
+                            <label class="form-label w-100">{{ __('Saved grade hours') }}
+                                <select class="form-select" name="group" required></select>
+                            </label>
+                            <label class="form-label w-100">{{ __('Apply to') }}
+                                <select class="form-select" name="section" data-all="{{ __('All classes in this grade or stream') }}"></select>
+                            </label>
+                            <button type="submit" class="btn btn-sm btn-primary">{{ __('Apply saved hours') }}</button>
+                        </form>
+                    </div>
+                </details>
             </div>
             <form method="dialog"><button class="btn-close" aria-label="{{ __('Close') }}"></button></form>
         </header>
         <p class="small mb-0" data-record-status role="status" data-action-error="{{ __('Could not confirm the schedule change. Check the schedule before trying again.') }}"></p>
         <div data-record-content></div>
+    <dialog id="class-draft-teacher-picker" class="class-records-dialog class-draft-teacher-picker" aria-labelledby="class-draft-teacher-title"
+        data-loading="{{ __('Finding teachers…') }}" data-empty="{{ __('No teachers match these filters.') }}"
+        data-free="{{ __('Free time') }}" data-busy="{{ __('Busy') }}" data-unavailable="{{ __('Unavailable') }}"
+        data-select="{{ __('Assign') }}" data-current="{{ __('Assigned') }}">
+        <header>
+            <h2 id="class-draft-teacher-title">{{ __('Choose teacher') }}</h2>
+            <form method="dialog"><button class="btn-close" aria-label="{{ __('Close') }}"></button></form>
+        </header>
+        <div data-record-content>
+            <p class="small text-secondary mb-2" data-teacher-slot-heading></p>
+            <div class="row g-2 mb-3">
+                <label class="col-sm">{{ __('Search teacher') }} <input type="search" class="form-control" data-draft-teacher-search></label>
+                <label class="col-sm">{{ __('Program') }}
+                    <select class="form-select" data-draft-teacher-program>
+                        <option value="">{{ __('All programs') }}</option>
+                        @foreach(\App\Models\Program::names() as $program)<option value="{{ $program }}">{{ __($program) }}</option>@endforeach
+                    </select>
+                </label>
+                <label class="col-sm">{{ __('Session') }}
+                    <select class="form-select" data-draft-teacher-session>
+                        <option value="">{{ __('All sessions') }}</option>
+                        @foreach(['Morning', 'Afternoon', 'Evening'] as $session)<option value="{{ $session }}">{{ __($session) }}</option>@endforeach
+                    </select>
+                </label>
+            </div>
+            <p class="small mb-2" data-draft-teacher-status role="status"></p>
+            <ul class="list-group" data-draft-teachers></ul>
+            <button type="button" class="btn btn-sm btn-outline-secondary mt-2" data-clear-draft-teacher hidden>{{ __('Remove teacher') }}</button>
+        </div>
+    </dialog>
+    </dialog>
+    <dialog id="schedule-settings-dialog" class="class-records-dialog schedule-settings-dialog" aria-labelledby="schedule-settings-title"
+        data-url="{{ route('timetables.schedule-settings', [], false) }}"
+        data-loading="{{ __('Loading weekly subject hours…') }}"
+        data-error="{{ __('Could not load weekly subject hours. Close and reopen the window to try again.') }}">
+        <header>
+            <h2 id="schedule-settings-title">{{ __('Schedule settings') }}</h2>
+            <div class="d-flex align-items-center gap-2">
+                <form method="post" action="{{ route('timetables.schedule-settings.restore-hours', [], false) }}" data-schedule-subject-form
+                    data-restore-confirm="{{ __('Restore the original 20-hour subject allocations for every grade and stream? This replaces custom hour allocations.') }}"
+                    data-error="{{ __('Could not restore the original hours. Try again.') }}"
+                    data-success="{{ __('Original subject hours restored.') }}">
+                    @csrf
+                    <button type="submit" class="btn btn-sm btn-outline-secondary">{{ __('Restore original hours') }}</button>
+                </form>
+                <form method="dialog"><button class="btn-close" aria-label="{{ __('Close') }}"></button></form>
+            </div>
+        </header>
+        <div data-record-content>
+            <p class="small mb-0" data-schedule-settings-status role="status"></p>
+            <div data-schedule-settings-content></div>
+        </div>
+        <footer class="d-flex justify-content-end align-items-center flex-wrap gap-2 pt-2">
+            <p class="small mb-0 me-auto" role="status" data-pending-schedule-edits
+                data-pending="{{ __('Unsaved subject hour changes') }}"></p>
+            <button type="button" class="btn btn-sm btn-outline-secondary" data-cancel-schedule-edits>{{ __('Cancel') }}</button>
+            <form method="post" action="{{ route('timetables.schedule-settings.save-hours', [], false) }}" data-save-schedule-edits
+                data-error="{{ __('Could not save subject hours. Try again.') }}">
+                @csrf
+                <button type="submit" class="btn btn-sm btn-primary" disabled>{{ __('Save') }}</button>
+            </form>
+        </footer>
     </dialog>
     <dialog id="teacher-slot-dialog" class="panel p-4 border" data-options-url="{{ route('timetables.teacher-slot-options') }}" data-csrf="{{ csrf_token() }}" aria-labelledby="teacher-slot-title">
         <header class="d-flex align-items-start justify-content-between gap-3">
@@ -207,13 +289,19 @@
             });
             if (!response.ok) throw new Error();
             const { html } = await response.json();
-            if (request.signal.aborted) return false;
+            if (request.signal.aborted || !schedule.isConnected) return false;
 
             const restoreFocus = field && document.activeElement === field;
             const filterSelector = field?.form?.matches('[data-parent-cohort]') ? '[data-parent-cohort]' : '.timetable-filters';
             schedule.innerHTML = html;
             history.replaceState(history.state, '', url);
-            if (restoreFocus) schedule.querySelector(filterSelector)?.elements.namedItem(field.name)?.focus();
+            if (restoreFocus && field.matches('a')) {
+                const replacement = [...schedule.querySelectorAll('.timetable-view-tabs a, [data-teacher-session-menu] a')]
+                    .find(link => link.href === field.href);
+                (replacement?.closest('.dropdown')?.querySelector('[data-bs-toggle="dropdown"]') ?? replacement)?.focus({ preventScroll: true });
+            } else if (restoreFocus) {
+                schedule.querySelector(filterSelector)?.elements.namedItem(field.name)?.focus();
+            }
             syncDisplay();
             return true;
         } catch (error) {
@@ -232,6 +320,9 @@
 
     schedule.addEventListener('teacher-replacement-refresh', event => {
         event.detail.resolve(loadSchedule(new URL(window.location.href), null, 30000));
+    });
+    schedule.addEventListener('class-records-refresh', event => {
+        loadSchedule(event.detail.url, null, 30000);
     });
 
     function applyFilters(form, field) {
@@ -341,14 +432,14 @@
             syncDisplay();
             return;
         }
-        const link = event.target.closest('[data-teacher-session-menu] a');
+        const link = event.target.closest('.timetable-view-tabs a, [data-teacher-session-menu] a');
         if (!link || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
         event.preventDefault();
-        loadSchedule(new URL(link.href));
+        loadSchedule(new URL(link.href), link);
     });
 
     setInterval(async () => {
-        if (document.hidden || pending || refresh) return;
+        if (!schedule.isConnected || document.hidden || pending || refresh) return;
         const request = new AbortController();
         refresh = request;
         try {

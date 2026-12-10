@@ -9,9 +9,17 @@ class KhmerLessonDuration
     public static function minutes(Subject $subject): int
     {
         if ($subject->schoolClass?->program !== 'Khmer') return (int) $subject->lesson_minutes;
-        $name = mb_strtolower(preg_replace('/\s+/u', ' ', trim($subject->name)));
+        if ($subject->curriculum_requirement_id && (int) $subject->lesson_minutes === 60) return 60;
+
+        return self::forAllocation($subject->name, 120);
+    }
+
+    public static function forAllocation(string $subjectName, int $weeklyMinutes): int
+    {
+        $name = mb_strtolower(preg_replace('/\s+/u', ' ', trim($subjectName)));
         // The existing catalog calls the Khmer language/literature subject "Khmer".
-        return in_array($name, ['mathematics', 'khmer literature', 'khmer', 'គណិតវិទ្យា', 'អក្សរសាស្ត្រខ្មែរ'], true) ? 120 : 60;
+        return $weeklyMinutes % 120 === 0
+            && in_array($name, ['mathematics', 'khmer literature', 'khmer', 'គណិតវិទ្យា', 'អក្សរសាស្ត្រខ្មែរ'], true) ? 120 : 60;
     }
 
     public static function validateWeeklyHours(Subject $subject, int $minutes): void

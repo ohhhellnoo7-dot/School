@@ -551,6 +551,21 @@
 .class-record-hours > strong span { color: var(--text-secondary); }
 .class-record-hours ul { display: flex; flex-wrap: wrap; gap: 3px; min-width: 0; list-style: none; margin: 0; padding: 0; }
 .class-record-hours li { padding: 1px 5px; border-radius: 5px; background: var(--surface-tint); overflow-wrap: anywhere; }
+.class-records-dialog.schedule-settings-dialog { width: min(900px, calc(100% - 20px)); }
+.schedule-settings-hours { display: grid; gap: 6px; padding: 8px 10px; }
+.schedule-settings-hours h3 { margin: 0; font-size: 14px; }
+.schedule-subject-hour-row { display: grid; grid-template-columns: 3ch minmax(0, 1fr); align-items: baseline; gap: 8px; }
+.schedule-subject-add[open] { flex-basis: 100%; }
+.schedule-subject-add form { margin-top: 8px; }
+.schedule-subject-available { color: var(--bs-blue); }
+.btn.schedule-subject-available {
+    --bs-btn-color: var(--bs-blue);
+    --bs-btn-border-color: var(--bs-blue);
+    --bs-btn-hover-bg: var(--bs-blue);
+    --bs-btn-hover-border-color: var(--bs-blue);
+    --bs-btn-disabled-color: var(--bs-blue);
+    --bs-btn-disabled-border-color: var(--bs-blue);
+}
 .class-record-hour-teacher { color: var(--text-secondary); }
 .class-record-hour-transfer summary { cursor: pointer; }
 .class-record-hour-transfer form { display: flex; flex-wrap: wrap; align-items: end; gap: 5px; margin-block: 4px; }
@@ -577,6 +592,29 @@
 .class-record-draft-slot summary { cursor: pointer; }
 .class-record-draft-slot summary strong { display: block; margin-top: 2px; }
 .class-record-draft-slot select { margin-top: 4px; }
+.class-draft-teacher-trigger { display: grid; text-align: start; gap: 2px; width: 100%; padding: 3px 0 0; border: 0; background: transparent; color: var(--primary); }
+.class-draft-teacher-trigger:hover strong { text-decoration: underline; }
+.class-draft-teacher-picker {
+    position: fixed;
+    inset: 0 10px 0 auto;
+    z-index: 20;
+    width: min(510px, calc(100% - 20px));
+    max-height: min(560px, calc(100dvh - 20px));
+    box-shadow: 0 10px 32px var(--shadow-color);
+}
+.class-draft-teacher-picker [hidden] { display: none !important; }
+.class-draft-teacher-picker .list-group-item { background: var(--surface-tint); color: var(--text-primary); border-color: var(--border-color); }
+.class-draft-teacher-photo { width: 36px; height: 36px; border-radius: 50%; object-fit: cover; }
+.class-draft-availability { font-size: 12px; font-weight: 700; }
+.class-draft-availability[data-availability="free"] { color: var(--success); }
+.class-draft-availability[data-availability="busy"] { color: var(--danger); }
+.draft-teacher-session { display: inline-block; max-width: 100%; }
+.draft-teacher-session[open] { display: block; }
+.draft-teacher-session summary { cursor: pointer; }
+.draft-teacher-session-panel { margin-block: 4px; }
+.draft-teacher-availability-grid { width: 100%; table-layout: fixed; text-align: center; font-size: 11px; }
+.draft-teacher-availability-grid th, .draft-teacher-availability-grid td { padding: 2px; overflow-wrap: anywhere; }
+.draft-teacher-availability-grid th:first-child { width: 27%; }
 .class-record-lesson {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;

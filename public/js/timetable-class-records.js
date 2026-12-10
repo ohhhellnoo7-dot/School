@@ -12,38 +12,232 @@
     const resetForm = classReset.querySelector('form');
     let pending;
     let saving = false;
-    let drag;
-    let offsetX = 0;
-    let offsetY = 0;
+    let academicYear;
+    const teacherPicker = workspace.querySelector('#class-draft-teacher-picker');
+    const settings = workspace.querySelector('#schedule-settings-dialog');
+    const settingsContent = settings.querySelector('[data-schedule-settings-content]');
+    const settingsStatus = settings.querySelector('[data-schedule-settings-status]');
+    const saveHours = settings.querySelector('[data-save-schedule-edits]');
+    const pendingHours = settings.querySelector('[data-pending-schedule-edits]');
+    const restoreHours = settings.querySelector('[data-restore-confirm] button');
+    const follow = header.querySelector('[data-follow-hours]');
+    const followForm = follow.querySelector('form');
+    let transfers = [];
+    let lastSavedGroup;
+    let settingsRequest;
+    const moveDialog = enableDragging(dialog, header);
+    enableDragging(teacherPicker, teacherPicker.querySelector(':scope > header'));
 
-    function moveDialog(deltaX = 0, deltaY = 0) {
-        const bounds = dialog.getBoundingClientRect();
-        const viewport = document.documentElement;
-        offsetX += Math.max(-bounds.left, Math.min(deltaX, viewport.clientWidth - bounds.right));
-        offsetY += Math.max(-bounds.top, Math.min(deltaY, viewport.clientHeight - bounds.bottom));
-        dialog.style.translate = `${offsetX}px ${offsetY}px`;
+    header.querySelector('[data-open-schedule-settings]').addEventListener('click', async () => {
+        settingsRequest?.abort();
+        const request = new AbortController();
+        settingsRequest = request;
+        const url = new URL(settings.dataset.url, window.location.href);
+        url.searchParams.set('academic_year', academicYear);
+        actions.open = false;
+        settingsContent.replaceChildren();
+        settingsStatus.textContent = settings.dataset.loading;
+        settings.showModal();
+
+        try {
+            const response = await fetch(url, { signal: request.signal });
+            if (!response.ok || response.redirected) throw new Error('Subject hours unavailable');
+            const html = await response.text();
+            if (request.signal.aborted) return;
+            settingsContent.innerHTML = html;
+            settingsStatus.textContent = '';
+        } catch (error) {
+            if (!request.signal.aborted) settingsStatus.textContent = settings.dataset.error;
+        }
+    });
+    function updatePendingHours() {
+        saveHours.querySelector('button').disabled = !transfers.length;
+        restoreHours.disabled = Boolean(transfers.length);
+        pendingHours.textContent = transfers.length ? pendingHours.dataset.pending : '';
     }
 
-    header.addEventListener('pointerdown', event => {
-        if (!event.isPrimary || event.button !== 0 || event.target.closest('button, a, details')) return;
-        drag = { id: event.pointerId, x: event.clientX, y: event.clientY };
-        header.setPointerCapture(drag.id);
-        header.classList.add('is-dragging');
+    function previewHours(form) {
+        const changes = transfers.filter(transfer => transfer.group === form.dataset.stageTransfer);
+        if (!changes.length) return;
+        const allocations = new Map(Object.entries(JSON.parse(form.dataset.allocations)));
+        for (const { donor, name } of changes) {
+            allocations.set(donor, allocations.get(donor) - 1);
+            allocations.set(name, (allocations.get(name) ?? 0) + 1);
+        }
+        const donor = form.elements.donor;
+        donor.length = 1;
+        const rows = form.closest('section').querySelector('[data-allocation-rows]');
+        const byHours = new Map();
+        for (const [name, hours] of [...allocations].sort(([a], [b]) => a.localeCompare(b))) {
+            if (!hours) continue;
+            donor.add(new Option(`${name} (${hours})`, name));
+            if (!byHours.has(hours)) byHours.set(hours, []);
+            byHours.get(hours).push(name);
+        }
+        donor.dispatchEvent(new Event('change', { bubbles: true }));
+        for (const button of form.querySelectorAll('button[name="name"]')) {
+            const assigned = [...allocations].some(([name, hours]) => hours > 0 && name.toLowerCase() === button.value.toLowerCase());
+            button.classList.toggle('btn-outline-danger', assigned);
+            button.classList.toggle('btn-outline-primary', !assigned);
+            button.classList.toggle('schedule-subject-available', !assigned);
+            button.setAttribute('aria-label', assigned ? button.dataset.assigned : button.dataset.available);
+        }
+        rows.replaceChildren();
+        for (const [hours, names] of [...byHours].sort(([a], [b]) => a - b)) {
+            const row = document.createElement('div');
+            row.className = 'schedule-subject-hour-row';
+            const heading = document.createElement('strong');
+            heading.textContent = rows.dataset.hourLabel.replace(':hours', String(hours));
+            const list = document.createElement('ul');
+            for (const name of names) {
+                const item = document.createElement('li');
+                item.textContent = name;
+                list.append(item);
+            }
+            row.append(heading, list);
+            rows.append(row);
+        }
+    }
+
+    settings.addEventListener('close', () => {
+        settingsRequest?.abort();
+        transfers = [];
+        updatePendingHours();
+    });
+    settings.querySelector('[data-cancel-schedule-edits]').addEventListener('click', () => settings.close());
+    saveHours.addEventListener('submit', async event => {
         event.preventDefault();
+        if (!transfers.length || settings.getAttribute('aria-busy') === 'true') return;
+        const changes = transfers.slice();
+        settings.setAttribute('aria-busy', 'true');
+        try {
+            const response = await fetch(saveHours.action, {
+                method: 'POST',
+                headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': saveHours.elements._token.value },
+                body: JSON.stringify({ academic_year: academicYear, transfers: changes }),
+            });
+            if (response.status === 422) {
+                const { message } = await response.json();
+                pendingHours.textContent = message;
+                return;
+            }
+            if (!response.ok || response.redirected) throw new Error();
+            lastSavedGroup = changes.at(-1).group;
+            settings.close();
+            await load(new URLSearchParams(new FormData(content.querySelector('.class-record-filters'))));
+        } catch {
+            pendingHours.textContent = saveHours.dataset.error;
+        } finally {
+            settings.removeAttribute('aria-busy');
+        }
     });
-    header.addEventListener('pointermove', event => {
-        if (drag?.id !== event.pointerId) return;
-        moveDialog(event.clientX - drag.x, event.clientY - drag.y);
-        drag.x = event.clientX;
-        drag.y = event.clientY;
+    settingsContent.addEventListener('change', event => {
+        const donor = event.target;
+        if (!donor.matches('[data-schedule-subject-form] select[name="donor"]')) return;
+        for (const button of donor.form.querySelectorAll('button[name="name"]')) {
+            button.disabled = !donor.value || button.value.toLowerCase() === donor.value.toLowerCase();
+        }
     });
-    header.addEventListener('lostpointercapture', () => {
-        drag = null;
-        header.classList.remove('is-dragging');
+    settings.addEventListener('submit', async event => {
+        const form = event.target;
+        if (!form.matches('[data-schedule-subject-form]')) return;
+        event.preventDefault();
+        const submit = event.submitter;
+        if (!submit || submit.disabled || settings.getAttribute('aria-busy') === 'true') return;
+        if (form.dataset.stageTransfer) {
+            if (transfers.length >= 100) return;
+            transfers.push({ group: form.dataset.stageTransfer, donor: form.elements.donor.value, name: submit.value });
+            previewHours(form);
+            updatePendingHours();
+            return;
+        }
+        if (form.dataset.restoreConfirm && !window.confirm(form.dataset.restoreConfirm)) return;
+        const body = new FormData(form, submit);
+        const error = form.querySelector('[data-subject-error]') ?? settingsStatus;
+        if (form.dataset.restoreConfirm) {
+            body.set('confirm', '1');
+            body.set('academic_year', academicYear);
+            settingsRequest?.abort();
+        }
+        settings.setAttribute('aria-busy', 'true');
+        error.textContent = '';
+
+        try {
+            const response = await fetch(form.action, {
+                method: 'POST',
+                headers: { Accept: 'application/json' },
+                body,
+            });
+            if (response.status === 422) {
+                const { errors } = await response.json();
+                const field = Object.keys(errors ?? {})[0];
+                error.textContent = errors?.[field]?.[0] ?? form.dataset.error;
+                if (field === 'donor') form.elements.donor?.focus();
+                else if (submit.name === 'name') submit.focus();
+                else form.elements.name?.focus();
+                return;
+            }
+            if (!response.ok || response.redirected) throw new Error();
+            const html = await response.text();
+            if (!settings.contains(form)) return;
+            settingsContent.innerHTML = html;
+            settingsContent.querySelectorAll('[data-stage-transfer]').forEach(previewHours);
+            if (form.dataset.success) settingsStatus.textContent = form.dataset.success;
+            if (settings.open) document.getElementById(form.dataset.focusHeading ?? 'schedule-settings-subjects').focus();
+        } catch {
+            error.textContent = form.dataset.error;
+        } finally {
+            settings.removeAttribute('aria-busy');
+        }
     });
-    window.addEventListener('resize', () => {
-        if (dialog.open) moveDialog();
-    });
+
+    function enableDragging(panel, titleBar) {
+        let drag;
+        let offsetX = 0;
+        let offsetY = 0;
+
+        function move(deltaX = 0, deltaY = 0) {
+            const bounds = panel.getBoundingClientRect();
+            const viewport = document.documentElement;
+            offsetX += Math.max(-bounds.left, Math.min(deltaX, viewport.clientWidth - bounds.right));
+            offsetY += Math.max(-bounds.top, Math.min(deltaY, viewport.clientHeight - bounds.bottom));
+            if (panel === dialog) {
+                panel.style.inset = `${offsetY}px ${-offsetX}px ${-offsetY}px ${offsetX}px`;
+            } else {
+                panel.style.translate = `${offsetX}px ${offsetY}px`;
+            }
+        }
+
+        titleBar.addEventListener('pointerdown', event => {
+            if (!event.isPrimary || event.button !== 0 || event.target.closest('button, a, details')) return;
+            drag = { id: event.pointerId, x: event.clientX, y: event.clientY };
+            titleBar.setPointerCapture(drag.id);
+            titleBar.classList.add('is-dragging');
+            event.preventDefault();
+        });
+        titleBar.addEventListener('pointermove', event => {
+            if (drag?.id !== event.pointerId) return;
+            move(event.clientX - drag.x, event.clientY - drag.y);
+            drag.x = event.clientX;
+            drag.y = event.clientY;
+        });
+        titleBar.addEventListener('lostpointercapture', () => {
+            drag = null;
+            titleBar.classList.remove('is-dragging');
+        });
+        window.addEventListener('resize', () => {
+            if (panel.open) move();
+        });
+        panel.addEventListener('close', () => {
+            if (drag && titleBar.hasPointerCapture(drag.id)) titleBar.releasePointerCapture(drag.id);
+            offsetX = 0;
+            offsetY = 0;
+            panel.style.translate = '';
+            panel.style.inset = '';
+        });
+
+        return move;
+    }
 
     async function load(params, changedField) {
         pending?.abort();
@@ -62,6 +256,8 @@
             if (request.signal.aborted) return;
             const restoreFocus = document.activeElement === changedField;
             content.innerHTML = html;
+            if (teacherPicker.open && teacherSlot && ![...content.querySelectorAll('[data-teachers-url]')].some(slot =>
+                slot.dataset.teachersUrl === teacherSlot.url && slot.dataset.draftSubjectId === String(teacherSlot.subject))) teacherPicker.close();
             const batch = content.querySelector('.class-record-filters').dataset.restoreBatch;
             const restore = actions.querySelector('[data-restore-selected-class]');
             restore.elements.batch.value = batch ?? '';
@@ -85,6 +281,7 @@
         }
         const opener = event.target.closest('[data-class-records-open]');
         if (!opener) return;
+        academicYear = opener.dataset.year;
         content.replaceChildren();
         dialog.showModal();
         load(new URLSearchParams({ academic_year: opener.dataset.year, class: opener.dataset.class, classroom: opener.dataset.room }));
@@ -100,18 +297,21 @@
     });
     async function saveDraftSubject(select) {
         const slot = select.closest('[data-draft-slot]').dataset.draftSlot;
-        await saveDraftChange(select.closest('[data-draft-url]').dataset.draftUrl,
-            { slot, subject_id: select.value || null }, select,
-            `[data-draft-slot="${CSS.escape(slot)}"] summary`);
+        const subject = select.value || null;
+        const selector = `[data-draft-slot="${CSS.escape(slot)}"]`;
+        const saved = await saveDraftChange(select.closest('[data-draft-url]').dataset.draftUrl,
+            { slot, subject_id: subject }, select, `${selector} summary`);
         select.selectedIndex = Math.max(0, [...select.options].findIndex(option => option.defaultSelected));
+        const updatedSlot = content.querySelector(selector);
+        if (saved && subject && dialog.open && updatedSlot) openTeacherPicker(updatedSlot);
     }
 
-    async function saveDraftChange(url, payload, control, focusSelector) {
+    async function saveDraftChange(url, payload, control, focusSelector, feedback = status) {
         if (saving) return;
         const filters = content.querySelector('.class-record-filters');
         saving = true;
         control.disabled = true;
-        status.textContent = '';
+        feedback.textContent = '';
         try {
             const response = await fetch(url, {
                 method: 'PUT',
@@ -124,28 +324,185 @@
             });
             if (!response.ok) {
                 const result = await response.json();
-                status.textContent = Object.values(result.errors ?? {}).flat()[0] ?? status.dataset.actionError;
+                feedback.textContent = Object.values(result.errors ?? {}).flat()[0] ?? status.dataset.actionError;
                 return;
             }
-            if (dialog.open && filters.isConnected) {
-                await load(new URLSearchParams(new FormData(filters)));
-                content.querySelector(focusSelector)?.focus({ preventScroll: true });
+            if (filters.isConnected) {
+                const params = new URLSearchParams(new FormData(filters));
+                refreshTimetable(params);
+                if (dialog.open) {
+                    await load(params);
+                    if (focusSelector) content.querySelector(focusSelector)?.focus({ preventScroll: true });
+                }
             }
+            return true;
         } catch {
-            status.textContent = status.dataset.actionError;
+            feedback.textContent = status.dataset.actionError;
         } finally {
             saving = false;
             control.disabled = false;
         }
     }
+    const teacherList = teacherPicker.querySelector('[data-draft-teachers]');
+    const teacherStatus = teacherPicker.querySelector('[data-draft-teacher-status]');
+    const teacherHeading = teacherPicker.querySelector('[data-teacher-slot-heading]');
+    const teacherSearch = teacherPicker.querySelector('[data-draft-teacher-search]');
+    const teacherProgram = teacherPicker.querySelector('[data-draft-teacher-program]');
+    const teacherSession = teacherPicker.querySelector('[data-draft-teacher-session]');
+    const clearTeacher = teacherPicker.querySelector('[data-clear-draft-teacher]');
+    let candidateRequest;
+    let teacherSlot;
+
+    async function openTeacherPicker(slot) {
+        candidateRequest?.abort();
+        const request = new AbortController();
+        candidateRequest = request;
+        teacherSlot = { key: slot.dataset.draftSlot, url: slot.dataset.teachersUrl, subject: slot.dataset.draftSubjectId };
+        teacherList.replaceChildren();
+        teacherHeading.textContent = '';
+        teacherSearch.value = '';
+        clearTeacher.hidden = true;
+        teacherStatus.textContent = teacherPicker.dataset.loading;
+        teacherSession.value = '';
+        if (!teacherPicker.open) teacherPicker.show();
+        try {
+            const response = await fetch(slot.dataset.teachersUrl, { headers: { Accept: 'application/json' }, signal: request.signal });
+            if (!response.ok) throw new Error();
+            const result = await response.json();
+            if (request.signal.aborted) return;
+            teacherSlot = { key: slot.dataset.draftSlot, url: slot.dataset.teachersUrl, subject: result.subject_id };
+            teacherHeading.textContent = `${result.subject} · ${result.day} ${result.from}–${result.to}`;
+            clearTeacher.hidden = !result.current;
+            teacherProgram.value = result.program ?? '';
+            if (teacherProgram.selectedIndex < 0) teacherProgram.value = '';
+            for (const teacher of result.teachers) {
+                const item = document.createElement('li');
+                item.className = 'list-group-item d-flex align-items-center gap-2 py-3';
+                item.dataset.teacherName = teacher.name.toLocaleLowerCase();
+                item.dataset.teacherId = teacher.id;
+                item.dataset.subjects = JSON.stringify(teacher.subjects);
+                item.dataset.sessions = JSON.stringify(teacher.sessions);
+                if (teacher.photo) {
+                    const photo = document.createElement('img');
+                    photo.src = teacher.photo;
+                    photo.alt = '';
+                    photo.className = 'class-draft-teacher-photo';
+                    item.append(photo);
+                }
+                const name = document.createElement('div');
+                name.className = 'flex-grow-1';
+                const label = document.createElement('strong');
+                label.textContent = teacher.name;
+                const program = document.createElement('div');
+                program.className = 'small text-secondary';
+                program.textContent = teacher.program ?? '';
+                const subjects = document.createElement('div');
+                subjects.className = 'small';
+                subjects.dataset.teacherSubjects = '';
+                const sessions = document.createElement('div');
+                sessions.className = 'small text-secondary';
+                sessions.dataset.teacherSessions = '';
+                const availability = document.createElement('span');
+                availability.className = 'class-draft-availability';
+                availability.dataset.availability = teacher.availability;
+                availability.textContent = teacherPicker.dataset[teacher.availability];
+                name.append(label, program, subjects, sessions, availability);
+                const assign = document.createElement('button');
+                assign.type = 'button';
+                assign.className = 'btn btn-sm btn-outline-primary';
+                assign.disabled = teacher.id === result.current || !teacher.assignable;
+                assign.textContent = teacher.id === result.current ? teacherPicker.dataset.current : teacherPicker.dataset.select;
+                assign.addEventListener('click', () => chooseTeacher(teacher.id, assign));
+                item.append(name, assign);
+                teacherList.append(item);
+            }
+            filterTeachers();
+        } catch {
+            if (!request.signal.aborted) teacherStatus.textContent = status.dataset.actionError;
+        }
+    }
+
+    function filterTeachers() {
+        if (!teacherSlot) return;
+        const query = teacherSearch.value.trim().toLocaleLowerCase();
+        const program = teacherProgram.value;
+        const session = teacherSession.value;
+        let matches = false;
+        for (const item of teacherList.children) {
+            const byProgram = JSON.parse(item.dataset.subjects);
+            const subjects = program ? byProgram[program] ?? [] : [...new Set(Object.values(byProgram).flat())];
+            const sessions = JSON.parse(item.dataset.sessions).filter(entry => !program || entry.program === program);
+            item.querySelector('[data-teacher-subjects]').textContent = subjects.join(', ');
+            const sessionList = item.querySelector('[data-teacher-sessions]');
+            sessionList.replaceChildren(...sessions.map(entry => sessionBadge(item.dataset.teacherId, entry, !program)));
+            item.hidden = !subjects.length || !(!session || sessions.some(entry => entry.session === session))
+                || !(item.dataset.teacherName.includes(query) || subjects.some(subject => subject.toLocaleLowerCase().includes(query)));
+            matches ||= !item.hidden;
+        }
+        teacherStatus.textContent = matches ? '' : teacherPicker.dataset.empty;
+    }
+
+    function sessionBadge(teacherId, entry, showProgram) {
+        const details = document.createElement('details');
+        details.className = 'draft-teacher-session';
+        const badge = document.createElement('summary');
+        badge.className = 'badge text-bg-light me-1';
+        badge.textContent = showProgram ? `${entry.session} · ${entry.program}` : entry.session;
+        const panel = document.createElement('div');
+        panel.className = 'draft-teacher-session-panel';
+        details.append(badge, panel);
+        details.addEventListener('toggle', async () => {
+            if (!details.open || panel.dataset.loaded || !teacherSlot) return;
+            panel.dataset.loaded = 'true';
+            panel.textContent = teacherPicker.dataset.loading;
+            try {
+                const url = new URL(`${teacherSlot.url}/${teacherId}/availability`, window.location.href);
+                url.search = new URLSearchParams({ program: entry.program, session: entry.session }).toString();
+                const response = await fetch(url);
+                if (!response.ok || response.redirected) throw new Error();
+                panel.innerHTML = await response.text();
+            } catch {
+                delete panel.dataset.loaded;
+                panel.textContent = status.dataset.actionError;
+            }
+        });
+        return details;
+    }
+
+    async function chooseTeacher(id, control) {
+        const slot = teacherSlot;
+        if (!slot) return;
+        const saved = await saveDraftChange(slot.url, { subject_id: slot.subject, teacher_id: id }, control, null, teacherStatus);
+        if (saved && teacherPicker.open) teacherPicker.close();
+    }
+
+    teacherSearch.addEventListener('input', filterTeachers);
+    teacherProgram.addEventListener('change', filterTeachers);
+    teacherSession.addEventListener('change', filterTeachers);
+    clearTeacher.addEventListener('click', () => chooseTeacher(null, clearTeacher));
+    teacherPicker.addEventListener('keydown', event => {
+        if (event.key !== 'Escape') return;
+        event.preventDefault();
+        event.stopPropagation();
+        teacherPicker.close();
+    });
+    teacherPicker.addEventListener('close', () => {
+        candidateRequest?.abort();
+        const slot = teacherSlot;
+        teacherSlot = null;
+        if (slot) content.querySelector(`[data-draft-slot="${CSS.escape(slot.key)}"] [data-pick-draft-teacher]`)?.focus({ preventScroll: true });
+    });
+    content.addEventListener('click', event => {
+        const button = event.target.closest('[data-pick-draft-teacher]');
+        if (button) openTeacherPicker(button.closest('[data-draft-slot]'));
+    });
     content.addEventListener('submit', event => {
         event.preventDefault();
         const form = event.target;
         if (!form.matches('[data-draft-transfer]')) return;
         const recipient = form.closest('[data-transfer-subject]').dataset.transferSubject;
-        const option = form.elements.donor.selectedOptions[0];
         saveDraftChange(form.action, {
-            recipient, donor: option.dataset.donor ?? option.value, slot: option.dataset.slot ?? null,
+            recipient, donor: form.elements.donor.value,
         }, form.querySelector('[type="submit"]'), `[data-transfer-subject="${CSS.escape(recipient)}"] summary`);
     });
     actions.addEventListener('click', event => {
@@ -200,6 +557,23 @@
         submitChange(form, dialog.open ? status : workspace.querySelector('#timetable-filter-status'));
     });
 
+    function refreshTimetable(params) {
+        const schedule = workspace.querySelector('#timetable-schedule');
+        if (!schedule) return;
+        const url = new URL(window.location.href);
+        const filters = schedule.querySelector('.timetable-filters');
+        if (params?.get('class') && filters?.elements.view.value === 'students') {
+            if (filters.elements.namedItem('class').value !== params.get('class')) {
+                for (const field of ['grade', 'subject', 'session', 'program']) url.searchParams.delete(field);
+                if (params.get('program')) url.searchParams.set('program', params.get('program'));
+            }
+            url.searchParams.set('view', 'students');
+            url.searchParams.set('class', params.get('class'));
+            url.searchParams.set('academic_year', params.get('academic_year'));
+        }
+        schedule.dispatchEvent(new CustomEvent('class-records-refresh', { detail: { url } }));
+    }
+
     async function submitChange(form, feedback) {
         if (saving) return;
         const button = form.querySelector('[type="submit"]');
@@ -234,9 +608,13 @@
                 dialog.showModal();
                 load(new URLSearchParams({ academic_year: result.academic_year, class: result.class }));
             }
-            workspace.querySelector('#timetable-schedule')?.dispatchEvent(new CustomEvent('teacher-replacement-refresh', {
-                detail: { resolve() {} },
-            }));
+            if (result.class && result.academic_year) {
+                refreshTimetable(new URLSearchParams({
+                    class: result.class, academic_year: result.academic_year, program: params?.get('program') ?? '',
+                }));
+            } else {
+                refreshTimetable(params);
+            }
             showCompletion(result.scope === 'class' ? classReset : bulkReset, result.operation);
         } catch {
             feedback.textContent = status.dataset.actionError;
@@ -258,12 +636,9 @@
         confirmation.querySelector('.schedule-reset-close').focus();
     }
     dialog.addEventListener('close', () => {
+        if (teacherPicker.open) teacherPicker.close();
         pending?.abort();
         actions.open = false;
-        if (drag && header.hasPointerCapture(drag.id)) header.releasePointerCapture(drag.id);
-        offsetX = 0;
-        offsetY = 0;
-        dialog.style.translate = '';
     });
     const completed = workspace.querySelector('[data-reset-completed]');
     if (completed) {

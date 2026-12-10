@@ -3,7 +3,13 @@ document.querySelectorAll('[data-curriculum-form]').forEach(form => {
     const updateSummary = () => {
         const total = [...body.querySelectorAll('input[type=number]')].reduce((sum, input) => sum + (Number(input.value) || 0), 0);
         form.querySelector('[data-curriculum-total]').textContent = total;
-        [...body.rows].forEach(row => { const name = row.querySelector('input').value.trim(); row.cells[2].textContent = ['Khmer Literature', 'Mathematics'].includes(name) ? '2 hours' : '1 hour'; });
+        for (const row of body.rows) {
+            const name = row.querySelector('input').value.trim().replace(/\s+/gu, ' ').toLowerCase();
+            const hours = Number(row.querySelector('input[type=number]').value);
+            const doubleBlock = hours > 0 && hours % 2 === 0
+                && ['khmer literature', 'mathematics', 'khmer', 'គណិតវិទ្យា', 'អក្សរសាស្ត្រខ្មែរ'].includes(name);
+            row.cells[2].textContent = doubleBlock ? '2 hours' : '1 hour';
+        }
     };
     form.addEventListener('input', updateSummary);
     const renumber = () => [...body.rows].forEach((row, index) => {
