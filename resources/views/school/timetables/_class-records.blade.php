@@ -99,6 +99,8 @@
     @endphp
     <section class="class-record-hours" aria-label="{{ __('Weekly hours by subject') }}">
         <strong>{{ $draftSlots->isEmpty() ? __('Weekly hours') : __('Draft weekly hours') }} <span>{{ $formatProgress($weeklySubjects->sum('minutes'), $weeklySubjects->sum('target')) }}</span></strong>
+        @php($subjectCount = $weeklySubjects->pluck('name')->unique()->count())
+        <span>{{ trans_choice('{1} :count subject|[0,*] :count subjects', $subjectCount) }} &middot; {{ trans_choice('{1} :count teacher|[0,*] :count teachers', $weeklyTeacherCount) }}</span>
         @if($weeklySubjects->isEmpty())
             <p class="text-secondary mb-0">{{ __('No subject hours scheduled') }}</p>
         @else

@@ -105,12 +105,11 @@ class UnifiedTimetableController extends Controller
         $draftSlots = $classReset ? $draft->availableSlots($classReset, $snapshot, $original) : collect();
         $scheduledMinutes = $draftSlots->isEmpty() ? $draft->minutesBySubject($weeklyLessons) : $draft->plannedMinutes($draftSlots);
         $scheduledTeachers = $weeklyLessons->filter(fn (Schedule $lesson) => $lesson->subject_id && ! $lesson->isRelaxation() && $lesson->teacher)
-            ->groupBy('subject_id')->map(fn ($entries) => $entries->pluck('teacher.name')->unique()->sort()->values()->all());
+            ->groupBy('subject_id')->map(fn ($entries) => $entries->pluck('teacher.name', 'teacher.id')->sort()->all());
         $draftTeacherNames = $draft->teacherNames($draftSlots);
         if ($draftSlots->isNotEmpty()) {
             $scheduledTeachers = $draftSlots->whereNotNull('teacher_id')->groupBy('subject_id')
-                ->map(fn ($slots) => $slots->pluck('teacher_id')->map(fn ($id) => $draftTeacherNames->get($id))
-                    ->filter()->unique()->sort()->values()->all());
+                ->map(fn ($slots) => $draftTeacherNames->only($slots->pluck('teacher_id')->all())->sort()->all());
         }
         $bulkBatch = ! $classReset && $selectedClass ? DB::table('timetable_reset_settings')->where('id', 1)->value('batch') : null;
         $savedMinutes = $draft->minutesBySubject($bulkBatch ? Schedule::withoutGlobalScope('active')
@@ -127,10 +126,14 @@ class UnifiedTimetableController extends Controller
 
                 return [$subject->id => [
                     'name' => $subject->name, 'minutes' => $minutes, 'target' => (int) $target,
-                    'teachers' => $scheduledTeachers->get($subject->id, ! $classReset && $subject->teacher ? [$subject->teacher->name] : []),
+                    'teachers' => $scheduledTeachers->get($subject->id, ! $classReset && $subject->teacher ? [$subject->teacher->id => $subject->teacher->name] : []),
                 ]];
             })->filter(fn ($subject, $id) => $subject['minutes'] || $subject['target']
                 || ($draftSlots->isNotEmpty() && isset($snapshot['draft_targets'][$id]))) : collect();
+        $weeklyTeacherCount = $weeklySubjects->flatMap(fn ($subject) => array_keys($subject['teachers']))->unique()->count();
+        $weeklySubjects = $weeklySubjects->map(fn ($subject) => array_replace($subject, [
+            'teachers' => array_values(array_unique($subject['teachers'])),
+        ]));
 
         $homeroomTeachers = ! $classReset && $selectedClass?->classGroup
             ? $selectedClass->classGroup->loadMissing(['homeroomTeacher', 'secondHomeroomTeacher'])->homeroomTeachers()
@@ -164,7 +167,7 @@ class UnifiedTimetableController extends Controller
         $replacementOptions = $selectedClass && $draftSlots->isEmpty()
             ? $hours->replacementOptions($selectedClass, $weeklySubjects) : [];
         return response()->view('school.timetables._class-records', compact(
-            'followOptions', 'canRestoreFollow', 'replacementOptions',
+            'followOptions', 'canRestoreFollow', 'replacementOptions', 'weeklyTeacherCount',
             'filters', 'classes', 'rooms', 'matching', 'selectedClass', 'records', 'days', 'homeroomTeachers', 'homeroomSubjects', 'classResetBatch', 'weeklySubjects', 'showStream', 'draftSlots', 'draftTeacherNames'
         ))->header('Cache-Control', 'private, no-store');
     }

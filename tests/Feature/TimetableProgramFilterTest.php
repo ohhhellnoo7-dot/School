@@ -198,6 +198,7 @@ class TimetableProgramFilterTest extends TestCase
             ->assertOk()->assertDontSee('12F Khmer');
         $this->get($recordsUrl.'&classroom='.$rooms['Khmer']->id.'&program=English&session=Morning')
             ->assertOk()->assertViewHas('records', fn ($records) => $records->keys()->all() === ['Tuesday'])
+            ->assertSee('1 subject')->assertSee('1 teacher')
             ->assertViewHas('weeklySubjects', fn ($subjects) => $subjects->values()->all() === [
                 ['name' => 'English Reading', 'minutes' => 60, 'target' => 60, 'teachers' => ['Homeroom Example']],
             ]);
