@@ -352,6 +352,7 @@ class UnifiedTimetableController extends Controller
             $query->whereHas('subject', fn ($q) => $q->where('name', $subjectSearch));
         }
         $availableTeacherSessions = \App\Support\ProgramSessions::for($teacherProgram);
+        $classroomSession = $view === 'classrooms' ? $request->input('session') : null;
         $teacherSession = ($teacherProgram || ($teacherId && $user->teacher_session_programs)) && ! $legacyTeacherView ? $request->input('session') : null;
         if ($teacherSession) $request->validate(['session' => \Illuminate\Validation\Rule::in($availableTeacherSessions)]);
         $teachers = User::where('role', 'teacher')->when($teacherId, fn ($q) => $q->whereKey($teacherId))->orderBy('name')->get()
@@ -422,6 +423,27 @@ class UnifiedTimetableController extends Controller
                 $allowed = \App\Models\ClassroomBooking::whereIn('class_group_id', $classes->pluck('class_group_id'))->pluck('classroom_id')->merge(Schedule::whereIn('school_class_id', $classes->modelKeys())->pluck('classroom_id'));
                 abort_if($requestedRoom && ! $allowed->contains($requestedRoom), 404);
                 $rooms = $rooms->whereIn('id', $allowed);
+            }
+            if ($request->filled('grade')) {
+                $grade = $request->integer('grade');
+                $classIds = $classes->loadMissing('classGroup')->filter(function (SchoolClass $class) use ($grade) {
+                    $classGrade = $class->classGroup?->grade;
+                    if ($classGrade === null && preg_match('/^(?:Grade\s+)?(\d{1,2})(?:[A-Z]?\b)/i', $class->name, $match)) {
+                        $classGrade = $match[1];
+                    }
+
+                    return (int) $classGrade === $grade;
+                })->map->timetableOwnerId()->unique()->values();
+                $query->whereIn('school_class_id', $classIds);
+            }
+            if ($classroomSession) {
+                $query->whereHas('schoolClass', fn ($classes) => $classes->where('session', $classroomSession));
+            }
+            if ($subjectSearch && !$teacherId) {
+                $query->whereHas('subject', fn ($subjects) => $subjects->where('name', $subjectSearch));
+            }
+            if ($request->filled('grade') || $classroomSession || $subjectSearch) {
+                $rooms = $rooms->whereIn('id', (clone $query)->distinct()->pluck('classroom_id'));
             }
             $selected = $rooms->contains('id', $requestedRoom) ? $requestedRoom : $rooms->first()?->id;
             if ($selected) $query->where('classroom_id', $selected); else $query->whereRaw('1 = 0');
@@ -523,8 +545,8 @@ class UnifiedTimetableController extends Controller
             [$start,$end] = $class->sessionHours(); $periods = [];
             for ($minute = TeacherManagementService::minute($start); $minute + 60 <= TeacherManagementService::minute($end); $minute += 60) $periods[] = [sprintf('%02d:%02d',intdiv($minute,60),$minute%60),sprintf('%02d:%02d',intdiv($minute+60,60),($minute+60)%60)];
         }
-        if ($teacherSession) {
-            $periods = array_values(array_filter($periods, fn ($p) => match ($teacherSession) {
+        if ($sessionFilter = $teacherSession ?? $classroomSession) {
+            $periods = array_values(array_filter($periods, fn ($p) => match ($sessionFilter) {
                 'Morning' => $p[0] < '12:00',
                 'Afternoon' => $p[0] >= '12:00' && $p[0] < '17:00',
                 'Evening' => $p[0] >= '17:00',

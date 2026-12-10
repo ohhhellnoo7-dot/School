@@ -11,6 +11,38 @@ class TimetableProgramFilterTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_classroom_fragment_filters_rooms_and_lessons_by_grade_and_session(): void
+    {
+        $oldRoom = Classroom::create(['name' => 'Grade Ten Room', 'room_number' => '10A']);
+        $matchingRoom = Classroom::create(['name' => 'Grade Seven Room', 'room_number' => '7A']);
+        foreach ([
+            [10, 'Afternoon', $oldRoom, 'Grade Ten Lesson'],
+            [7, 'Morning', $matchingRoom, 'Grade Seven Morning Lesson'],
+            [7, 'Afternoon', $matchingRoom, 'Grade Seven Afternoon Lesson'],
+        ] as [$grade, $session, $room, $name]) {
+            $class = SchoolClass::create(['name' => "Grade $grade", 'section' => 'A', 'program' => 'Khmer', 'session' => $session]);
+            $subject = \App\Models\Subject::create(['name' => $name, 'school_class_id' => $class->id, 'code' => str_replace(' ', '-', $name)]);
+            $lessonIds[$name] = DB::table('schedules')->insertGetId([
+                'school_class_id' => $class->id, 'classroom_id' => $room->id, 'subject_id' => $subject->id,
+                'academic_year' => '2026-2027', 'day' => 'Monday', 'room' => $room->room_number,
+                'starts_at' => $session === 'Morning' ? '07:00' : '13:00', 'ends_at' => $session === 'Morning' ? '08:00' : '14:00',
+            ]);
+        }
+
+        $html = $this->actingAs(User::factory()->create(['role' => 'administrator']))->getJson(route('timetables.data', [
+            'fragment' => 1, 'view' => 'classrooms', 'program' => 'Khmer', 'grade' => 7, 'session' => 'Afternoon',
+            'classroom' => $oldRoom->id, 'academic_year' => '2026-2027',
+        ]))->assertOk()->json('html');
+        $this->assertStringContainsString('name="grade"', $html);
+        $this->assertStringContainsString('name="session"', $html);
+        $this->assertStringContainsString('value="'.$matchingRoom->id.'" selected>7A', $html);
+        $this->assertStringContainsString('Grade Seven Afternoon Lesson', $html);
+        $this->assertStringNotContainsString('Grade Ten Room', $html);
+        $this->assertStringNotContainsString('Morning schedule', $html);
+        $this->assertStringContainsString(route('timetables.lessons.edit', $lessonIds['Grade Seven Afternoon Lesson']), $html);
+        $this->assertStringNotContainsString(route('timetables.lessons.edit', $lessonIds['Grade Seven Morning Lesson']), $html);
+    }
+
     public function test_upper_grade_stream_filters_classes_and_keeps_saved_hours_after_reset(): void
     {
         $classes = [];
