@@ -126,8 +126,12 @@ class ScheduleSubjectHours
                 'group' => $profile->grade.':'.$profile->stream,
                 'label' => $profile->label,
                 'sections' => $classes->get($profile->grade.':'.$profile->stream)->whereNotNull('section')
-                    ->sortBy('section', SORT_NATURAL)->unique('section')->map(fn (SchoolClass $class) => [
-                        'name' => $class->section, 'classId' => $class->id,
+                    ->sortBy([
+                        fn (SchoolClass $a, SchoolClass $b) => strnatcasecmp($a->section, $b->section),
+                        fn (SchoolClass $a, SchoolClass $b) => strnatcasecmp($b->session ?? '', $a->session ?? ''),
+                    ])->unique(fn (SchoolClass $class) => $class->section.':'.$class->session)->map(fn (SchoolClass $class) => [
+                        'label' => trim($profile->grade.$class->section.' '.($class->session ? __($class->session) : '')),
+                        'classId' => $class->id,
                     ])->values(),
             ])->values();
     }

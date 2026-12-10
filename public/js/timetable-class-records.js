@@ -325,11 +325,10 @@
     });
     function populateFollowSections(form) {
         const section = form.elements.section;
-        const grade = form.elements.group.value.split(':')[0];
         const sections = JSON.parse(form.elements.group.selectedOptions[0].dataset.sections);
         section.replaceChildren(new Option(section.dataset.placeholder, ''),
-            ...sections.map(({ name, classId }) => {
-                const option = new Option(`${grade}${name}`, name);
+            ...sections.map(({ label, classId }) => {
+                const option = new Option(label, String(classId));
                 option.dataset.classId = classId;
                 return option;
             }), new Option(section.dataset.all, '*'));
