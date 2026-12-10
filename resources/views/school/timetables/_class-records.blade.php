@@ -65,11 +65,7 @@
             <details class="timetable-calendar-actions ms-auto" data-follow-hours>
                 <summary>{{ __('Follow') }} <i class="bi bi-chevron-down" aria-hidden="true"></i></summary>
                 <div class="timetable-calendar-action-panel">
-                    <form method="post" action="{{ route('timetables.schedule-settings.follow', [], false) }}" data-follow-form
-                        data-error="{{ __('Could not apply the saved hours. Try again.') }}"
-                        data-success="{{ __('Saved hours applied to the selected classes.') }}">
-                        @csrf
-                        <input type="hidden" name="academic_year" value="{{ $filters['academic_year'] }}">
+                    <form data-follow-picker>
                         <label class="form-label w-100">{{ __('Saved grade hours') }}
                             <select class="form-select" name="group" required>
                                 @foreach($followOptions as $option)
@@ -81,7 +77,7 @@
                             <select class="form-select" name="section" required
                                 data-placeholder="{{ __('Choose a class') }}" data-all="{{ __('All classes in this grade or stream') }}"></select>
                         </label>
-                        <button type="submit" class="btn btn-sm btn-primary">{{ __('Apply saved hours') }}</button>
+                        <button type="submit" class="btn btn-sm btn-primary">{{ __('Choose lesson') }}</button>
                     </form>
                 </div>
             </details>
@@ -196,6 +192,24 @@
                                     <input type="hidden" name="group" value="{{ $replacementOptions['group'] }}">
                                     <input type="hidden" name="section" value="{{ $selectedClass->section ?: '*' }}">
                                     <input type="hidden" name="lesson" value="{{ $record->id }}">
+                                    @php
+                                        $start = \App\Services\TeacherManagementService::minute($record->starts_at);
+                                        $lastStart = \App\Services\TeacherManagementService::minute($record->ends_at) - 60;
+                                    @endphp
+                                    @if($lastStart > $start)
+                                        <select name="starts_at" class="form-select form-select-sm w-auto" aria-label="{{ __('Hour to replace') }}" required>
+                                            <option value="">{{ __('Choose hour') }}</option>
+                                            @for($minute = $start; $minute <= $lastStart; $minute += 60)
+                                                @php
+                                                    $from = sprintf('%02d:%02d', intdiv($minute, 60), $minute % 60);
+                                                    $to = sprintf('%02d:%02d', intdiv($minute + 60, 60), $minute % 60);
+                                                @endphp
+                                                <option value="{{ $from }}">{{ $from }}–{{ $to }}</option>
+                                            @endfor
+                                        </select>
+                                    @else
+                                        <input type="hidden" name="starts_at" value="{{ substr($record->starts_at, 0, 5) }}">
+                                    @endif
                                     @if($replacementOptions['recipients']->count() === 1)
                                         <input type="hidden" name="recipient" value="{{ $replacementOptions['recipients']->first() }}">
                                         <button type="submit" class="btn btn-sm btn-outline-primary">{{ __('Replace with :subject', ['subject' => $replacementOptions['recipients']->first()]) }}</button>

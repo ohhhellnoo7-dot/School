@@ -51,7 +51,7 @@ class ScheduleSettingsTest extends TestCase
         $this->assertSame(['curriculum_profiles', 'curriculum_requirements', 'school_classes', 'subjects'], array_keys($tables));
     }
 
-    public function test_follow_replaces_one_saved_hour_in_selected_sections_and_keeps_the_remaining_block(): void
+    public function test_follow_requires_a_selected_hour_and_keeps_the_remaining_block(): void
     {
         $this->seed(\Database\Seeders\KhmerCurriculumSeeder::class);
         $this->actingAs(User::factory()->create(['role' => 'administrator']));
@@ -72,17 +72,23 @@ class ScheduleSettingsTest extends TestCase
             'transfers' => [['group' => '7:', 'donor' => 'Mathematics', 'name' => 'Chinese']],
         ])->assertNoContent();
         $this->get(route('timetables.class-records', ['academic_year' => $year, 'class' => $classes['A']->id]))
-            ->assertOk()->assertSee('data-follow-form', false)->assertSee('All classes in this grade or stream');
+            ->assertOk()->assertSee('data-follow-picker', false)->assertSee('Choose hour')->assertSee('All classes in this grade or stream');
         $follow = route('timetables.schedule-settings.follow');
         $params = ['academic_year' => $year, 'group' => '7:'];
-        $this->postJson($follow, $params + ['section' => 'A'])->assertNoContent();
+        $this->postJson($follow, $params + ['section' => '*'])->assertUnprocessable()->assertJsonValidationErrors('lesson');
+        $this->assertNull(DB::table('schedules')->where('id', $lessons['A'])->value('cancelled_at'));
+        $this->postJson($follow, $params + [
+            'section' => 'A', 'lesson' => $lessons['A'], 'recipient' => 'Chinese', 'starts_at' => '07:00',
+        ])->assertNoContent();
         $this->assertNull(DB::table('schedules')->where('id', $lessons['B'])->value('cancelled_at'));
-        $this->postJson($follow, $params + ['section' => '*'])->assertNoContent();
+        $this->postJson($follow, $params + [
+            'section' => 'B', 'lesson' => $lessons['B'], 'recipient' => 'Chinese', 'starts_at' => '08:00',
+        ])->assertNoContent();
 
         foreach ($classes as $section => $class) {
             $this->assertNotNull(DB::table('schedules')->where('id', $lessons[$section])->value('cancelled_at'));
             $active = \App\Models\Schedule::where('school_class_id', $class->id)->with('subject')->orderBy('starts_at')->get();
-            $this->assertSame(['Mathematics', 'Chinese'], $active->pluck('subject.name')->all());
+            $this->assertSame($section === 'A' ? ['Chinese', 'Mathematics'] : ['Mathematics', 'Chinese'], $active->pluck('subject.name')->all());
             $this->assertSame(['07:00', '08:00'], $active->pluck('starts_at')->map(fn ($time) => substr($time, 0, 5))->all());
             $this->assertSame(['08:00', '09:00'], $active->pluck('ends_at')->map(fn ($time) => substr($time, 0, 5))->all());
         }
@@ -127,7 +133,7 @@ class ScheduleSettingsTest extends TestCase
 
         $this->postJson(route('timetables.schedule-settings.follow'), [
             'academic_year' => $year, 'group' => '7:', 'section' => 'A',
-            'lesson' => $lessons['Thursday'], 'recipient' => 'Chinese',
+            'lesson' => $lessons['Thursday'], 'recipient' => 'Chinese', 'starts_at' => '14:00',
         ])->assertNoContent();
 
         $active = \App\Models\Schedule::where('school_class_id', $class->id)

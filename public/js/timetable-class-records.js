@@ -264,7 +264,7 @@
             if (request.signal.aborted) return;
             const restoreFocus = document.activeElement === changedField;
             content.innerHTML = html;
-            const followForm = content.querySelector('[data-follow-hours] [data-follow-form]');
+            const followForm = content.querySelector('[data-follow-picker]');
             if (followForm) {
                 const group = followForm.elements.group;
                 if ([...group.options].some(option => option.value === lastSavedGroup)) group.value = lastSavedGroup;
@@ -307,7 +307,7 @@
     });
 
     content.addEventListener('change', event => {
-        if (event.target.matches('[data-follow-form] [name="group"]')) {
+        if (event.target.matches('[data-follow-picker] [name="group"]')) {
             populateFollowSections(event.target.form);
             return;
         }
@@ -335,7 +335,6 @@
         const button = form.querySelector('[type="submit"]');
         const params = new URLSearchParams(new FormData(content.querySelector('.class-record-filters')));
         const body = new FormData(form);
-        const targetClass = form.elements.section?.selectedOptions?.[0]?.dataset.classId;
         saving = true;
         button.disabled = true;
         status.textContent = '';
@@ -351,10 +350,6 @@
                 return;
             }
             if (!response.ok || response.redirected) throw new Error();
-            if (targetClass && targetClass !== params.get('class')) {
-                for (const filter of ['program', 'grade', 'stream', 'session', 'classroom']) params.delete(filter);
-                params.set('class', targetClass);
-            }
             refreshTimetable(params);
             actions.open = false;
             await load(params);
@@ -578,6 +573,19 @@
     content.addEventListener('submit', event => {
         event.preventDefault();
         const form = event.target;
+        if (form.matches('[data-follow-picker]')) {
+            const [grade, stream] = form.elements.group.value.split(':');
+            const year = content.querySelector('.class-record-filters').elements.academic_year.value;
+            const params = new URLSearchParams({ academic_year: year, program: 'Khmer', grade });
+            if (stream) params.set('stream', stream);
+            const selectedClass = form.elements.section.selectedOptions[0].dataset.classId;
+            if (selectedClass) params.set('class', selectedClass);
+            load(params).then(() => {
+                const control = selectedClass ? content.querySelector('[data-follow-form] [type="submit"]') : null;
+                (control ?? content.querySelector('.class-record-filters [name="class"]'))?.focus();
+            });
+            return;
+        }
         if (form.matches('[data-follow-form]')) {
             applyFollow(form);
             return;

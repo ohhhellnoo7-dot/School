@@ -69,7 +69,7 @@ class UnifiedTimetableController extends Controller
         $classes = SchoolClass::with('classGroup')->orderBy('name')->orderBy('section')->orderBy('id')->get()
             ->reject(fn (SchoolClass $class) => $class->classGroup?->status === 'inactive');
         $matching = $classes->filter(fn (SchoolClass $class) =>
-            (empty($filters['grade']) || (string) $class->classGroup?->grade === $filters['grade'])
+            (empty($filters['grade']) || (string) ($class->classGroup?->grade ?? (preg_match('/\d+/', $class->name, $grade) ? $grade[0] : '')) === $filters['grade'])
             && (empty($filters['program']) || $class->program === $filters['program'])
             && (empty($filters['session']) || $class->session === $filters['session'])
             && (empty($filters['stream']) || $class->classGroup?->stream === $filters['stream'])
@@ -261,11 +261,12 @@ class UnifiedTimetableController extends Controller
             'academic_year' => 'required|regex:/^[0-9]{4}-[0-9]{4}$/',
             'group' => ['required', 'regex:/^(?:[7-9]:|10:|1[12]:(?:science|social_science))$/'],
             'section' => 'required|string|max:30',
-            'lesson' => 'nullable|integer|min:1',
-            'recipient' => 'required_with:lesson|nullable|string|max:100',
+            'lesson' => 'required|integer|min:1',
+            'recipient' => 'required|string|max:100',
+            'starts_at' => 'required|date_format:H:i',
         ]);
         $hours->follow($data['academic_year'], $data['group'], $data['section'] === '*' ? null : $data['section'],
-            $data['lesson'] ?? null, $data['recipient'] ?? null);
+            $data['lesson'], $data['recipient'], $data['starts_at']);
 
         return response()->noContent();
     }
