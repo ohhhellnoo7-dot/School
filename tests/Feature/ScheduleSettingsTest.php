@@ -111,6 +111,7 @@ class ScheduleSettingsTest extends TestCase
 
     public function test_replace_uses_the_selected_english_period(): void
     {
+        Storage::fake('local');
         $this->seed(\Database\Seeders\KhmerCurriculumSeeder::class);
         $this->actingAs(User::factory()->create(['role' => 'administrator']));
         $year = '2026-2027';
@@ -143,11 +144,16 @@ class ScheduleSettingsTest extends TestCase
         $this->assertSame('English', $active['Tuesday']);
         $this->assertSame(120, $english->refresh()->required_weekly_minutes);
 
+        $this->postJson(route('timetables.schedule-settings.restore-hours'), [
+            'academic_year' => $year, 'confirm' => true,
+        ])->assertOk();
+        $this->assertSame(180, $english->refresh()->required_weekly_minutes);
         $this->postJson(route('timetables.schedule-settings.restore-follow'), [
             'academic_year' => $year, 'class' => $class->id,
         ])->assertNoContent();
         $this->assertSame(180, $english->refresh()->required_weekly_minutes);
         $this->assertNull(DB::table('schedules')->where('id', $lessons['Thursday'])->value('cancelled_at'));
+        $this->assertSame(0, $class->subjects()->where('name', 'Chinese')->value('required_weekly_minutes'));
     }
 
     public function test_grade_can_transfer_an_hour_from_math_to_a_new_or_existing_subject(): void

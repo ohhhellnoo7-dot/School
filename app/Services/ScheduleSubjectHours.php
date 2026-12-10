@@ -270,10 +270,7 @@ class ScheduleSubjectHours
                 : $this->legacyFollowSnapshot($year, $owner);
             $error = fn () => ValidationException::withMessages(['class' => __('The Follow change could not be restored because the timetable or subject hours have changed.')]);
             $current = $this->classAllocations($owner);
-            if (!$snapshot || $snapshot['after'] !== array_intersect_key($current, $snapshot['after'])
-                || collect(array_diff_key($current, $snapshot['after']))->contains(fn ($subject) => $subject['required_weekly_minutes'] > 0)) {
-                throw $error();
-            }
+            if (!$snapshot) throw $error();
 
             $originals = Schedule::withoutGlobalScope('active')->whereIn('id', $snapshot['originals'])->whereNotNull('cancelled_at')->get();
             $replacements = Schedule::whereIn('id', $snapshot['replacements'])->get();
@@ -294,12 +291,18 @@ class ScheduleSubjectHours
 
             Schedule::whereIn('id', $snapshot['replacements'])->update(['cancelled_at' => now()]);
             Schedule::withoutGlobalScope('active')->whereIn('id', $snapshot['originals'])->update(['cancelled_at' => null]);
-            foreach ($snapshot['after'] as $id => $fields) {
-                DB::table('subjects')->where('id', $id)->update($snapshot['before'][$id] ?? [
+            foreach ($snapshot['after'] as $id => $applied) {
+                $previous = $snapshot['before'][$id] ?? array_replace($applied, [
                     'required_weekly_minutes' => 0, 'curriculum_requirement_id' => null,
                 ]);
+                $changed = array_diff_assoc($previous, $applied);
+                $unchangedSinceFollow = array_intersect_assoc($current[$id] ?? [], $applied);
+                $restore = array_intersect_key($changed, $unchangedSinceFollow);
+                if ($restore) DB::table('subjects')->where('id', $id)->update($restore);
             }
-            $owner->update(['weekly_relaxation_minutes' => $snapshot['relaxation']]);
+            if ((int) $owner->weekly_relaxation_minutes === 0) {
+                $owner->update(['weekly_relaxation_minutes' => $snapshot['relaxation']]);
+            }
             if ($change) {
                 DB::table('schedule_follow_changes')->where('id', $change->id)->delete();
             }
