@@ -9,6 +9,15 @@
             <input type="hidden" name="batch">
             <button type="submit" class="btn btn-outline-primary btn-sm">{{ __('Restore this class') }}</button>
         </form>
+        <form method="post" action="{{ route('timetables.schedule-settings.restore-follow', [], false) }}" data-restore-follow hidden
+            data-confirm="{{ __('Restore the timetable for this class to before its latest Follow change?') }}"
+            data-error="{{ __('Could not restore the Follow change. Try again.') }}"
+            data-success="{{ __('The previous class schedule was restored.') }}">
+            @csrf
+            <input type="hidden" name="class">
+            <input type="hidden" name="academic_year">
+            <button type="submit" class="btn btn-outline-primary btn-sm">{{ __('Restore Follow change') }}</button>
+        </form>
     @endif
     <button type="button" class="btn btn-outline-danger btn-sm" data-open-timetable-reset>{{ __('Reset Khmer schedules') }}</button>
     @if($reset->batch)

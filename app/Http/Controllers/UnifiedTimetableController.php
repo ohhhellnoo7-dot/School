@@ -159,8 +159,10 @@ class UnifiedTimetableController extends Controller
         }
 
         $followOptions = $hours->followOptions();
+        $canRestoreFollow = $selectedClass?->program === 'Khmer'
+            && $hours->canRestoreFollow($filters['academic_year'], $selectedClass);
         return response()->view('school.timetables._class-records', compact(
-            'followOptions',
+            'followOptions', 'canRestoreFollow',
             'filters', 'classes', 'rooms', 'matching', 'selectedClass', 'records', 'days', 'homeroomTeachers', 'homeroomSubjects', 'classResetBatch', 'weeklySubjects', 'showStream', 'draftSlots', 'draftTeacherNames'
         ))->header('Cache-Control', 'private, no-store');
     }
@@ -259,6 +261,18 @@ class UnifiedTimetableController extends Controller
             'section' => 'required|string|max:30',
         ]);
         $hours->follow($data['academic_year'], $data['group'], $data['section'] === '*' ? null : $data['section']);
+
+        return response()->noContent();
+    }
+
+    public function restoreFollowScheduleSubjectHours(Request $request, \App\Services\ScheduleSubjectHours $hours)
+    {
+        $data = $request->validate([
+            'academic_year' => 'required|regex:/^[0-9]{4}-[0-9]{4}$/',
+            'class' => 'required|integer',
+        ]);
+        $class = SchoolClass::where('program', 'Khmer')->findOrFail($data['class']);
+        $hours->restoreFollow($data['academic_year'], $class);
 
         return response()->noContent();
     }

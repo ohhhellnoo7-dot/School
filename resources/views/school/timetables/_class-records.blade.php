@@ -1,4 +1,5 @@
-<form @class(['class-record-filters', 'class-record-filters-with-stream' => $showStream]) @if($classResetBatch) data-restore-batch="{{ $classResetBatch }}" @endif>
+<form @class(['class-record-filters', 'class-record-filters-with-stream' => $showStream]) @if($classResetBatch) data-restore-batch="{{ $classResetBatch }}" @endif
+    @if($canRestoreFollow) data-can-restore-follow @endif>
     <input type="hidden" name="academic_year" value="{{ $filters['academic_year'] }}">
     @foreach([
         'program' => [__('Program'), __('All programs'), $classes->pluck('program')->filter()->unique()->sort()],

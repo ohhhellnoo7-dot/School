@@ -48,6 +48,58 @@ class ScheduleSettingsTest extends TestCase
         $this->assertSame(['curriculum_profiles', 'curriculum_requirements', 'school_classes', 'subjects'], array_keys($tables));
     }
 
+    public function test_follow_replaces_one_saved_hour_in_selected_sections_and_keeps_the_remaining_block(): void
+    {
+        $this->seed(\Database\Seeders\KhmerCurriculumSeeder::class);
+        $this->actingAs(User::factory()->create(['role' => 'administrator']));
+        $year = '2026-2027';
+        foreach (['A', 'B'] as $section) {
+            $class = SchoolClass::create(['name' => 'Grade 7', 'section' => $section, 'program' => 'Khmer', 'session' => 'Morning']);
+            app(\App\Services\KhmerCurriculumService::class)->configure($class);
+            $math = $class->subjects()->where('name', 'Mathematics')->firstOrFail();
+            $classes[$section] = $class;
+            $lessons[$section] = DB::table('schedules')->insertGetId([
+                'school_class_id' => $class->id, 'subject_id' => $math->id, 'academic_year' => $year,
+                'day' => 'Monday', 'starts_at' => '07:00', 'ends_at' => '09:00', 'room' => '7'.$section,
+            ]);
+        }
+        $this->post(route('timetables.schedule-settings.subjects.store'), ['academic_year' => $year, 'name' => 'Chinese'])->assertOk();
+        $this->postJson(route('timetables.schedule-settings.save-hours'), [
+            'academic_year' => $year,
+            'transfers' => [['group' => '7:', 'donor' => 'Mathematics', 'name' => 'Chinese']],
+        ])->assertNoContent();
+        $this->get(route('timetables.class-records', ['academic_year' => $year, 'class' => $classes['A']->id]))
+            ->assertOk()->assertSee('data-follow-form', false)->assertSee('All classes in this grade or stream');
+        $follow = route('timetables.schedule-settings.follow');
+        $params = ['academic_year' => $year, 'group' => '7:'];
+        $this->postJson($follow, $params + ['section' => 'A'])->assertNoContent();
+        $this->assertNull(DB::table('schedules')->where('id', $lessons['B'])->value('cancelled_at'));
+        $this->postJson($follow, $params + ['section' => '*'])->assertNoContent();
+
+        foreach ($classes as $section => $class) {
+            $this->assertNotNull(DB::table('schedules')->where('id', $lessons[$section])->value('cancelled_at'));
+            $active = \App\Models\Schedule::where('school_class_id', $class->id)->with('subject')->orderBy('starts_at')->get();
+            $this->assertSame(['Mathematics', 'Chinese'], $active->pluck('subject.name')->all());
+            $this->assertSame(['07:00', '08:00'], $active->pluck('starts_at')->map(fn ($time) => substr($time, 0, 5))->all());
+            $this->assertSame(['08:00', '09:00'], $active->pluck('ends_at')->map(fn ($time) => substr($time, 0, 5))->all());
+        }
+
+        $restore = route('timetables.schedule-settings.restore-follow');
+        $this->get(route('timetables.class-records', ['academic_year' => $year, 'class' => $classes['A']->id]))
+            ->assertOk()->assertSee('data-can-restore-follow', false);
+        $this->postJson($restore, ['academic_year' => $year, 'class' => $classes['A']->id])->assertNoContent();
+        $this->assertNull(DB::table('schedules')->where('id', $lessons['A'])->value('cancelled_at'));
+        $this->assertNotNull(DB::table('schedules')->where('id', $lessons['B'])->value('cancelled_at'));
+        $this->assertSame(240, $classes['A']->subjects()->where('name', 'Mathematics')->value('required_weekly_minutes'));
+        $this->assertSame(0, $classes['A']->subjects()->where('name', 'Chinese')->value('required_weekly_minutes'));
+        $this->assertSame(1, \App\Models\Schedule::where('school_class_id', $classes['A']->id)->count());
+
+        // Simulate a class that used Follow before undo snapshots were recorded.
+        DB::table('schedule_follow_changes')->where('school_class_id', $classes['B']->id)->delete();
+        $this->postJson($restore, ['academic_year' => $year, 'class' => $classes['B']->id])->assertNoContent();
+        $this->assertNull(DB::table('schedules')->where('id', $lessons['B'])->value('cancelled_at'));
+    }
+
     public function test_grade_can_transfer_an_hour_from_math_to_a_new_or_existing_subject(): void
     {
         $profile = CurriculumProfile::create(['program' => 'Khmer', 'grade' => 7, 'stream' => '']);

@@ -241,6 +241,7 @@
         pending?.abort();
         resetButton().disabled = true;
         actions.querySelector('[data-restore-selected-class]').hidden = true;
+        actions.querySelector('[data-restore-follow]').hidden = true;
         const request = new AbortController();
         pending = request;
         const url = new URL(dialog.dataset.url);
@@ -262,10 +263,15 @@
             }
             if (teacherPicker.open && teacherSlot && ![...content.querySelectorAll('[data-teachers-url]')].some(slot =>
                 slot.dataset.teachersUrl === teacherSlot.url && slot.dataset.draftSubjectId === String(teacherSlot.subject))) teacherPicker.close();
-            const batch = content.querySelector('.class-record-filters').dataset.restoreBatch;
+            const filters = content.querySelector('.class-record-filters');
+            const batch = filters.dataset.restoreBatch;
             const restore = actions.querySelector('[data-restore-selected-class]');
             restore.elements.batch.value = batch ?? '';
             restore.hidden = !batch;
+            const restoreFollow = actions.querySelector('[data-restore-follow]');
+            restoreFollow.hidden = !filters.hasAttribute('data-can-restore-follow');
+            restoreFollow.elements.namedItem('class').value = filters.elements.namedItem('class').value;
+            restoreFollow.elements.academic_year.value = filters.elements.academic_year.value;
             resetButton().disabled = Boolean(batch) || !content.querySelector('select[name="class"]')?.value;
             moveDialog();
             if (restoreFocus) content.querySelector('form').elements.namedItem(changedField.name)?.focus();
@@ -308,13 +314,19 @@
         const grade = form.elements.group.value.split(':')[0];
         const sections = JSON.parse(form.elements.group.selectedOptions[0].dataset.sections);
         section.replaceChildren(new Option(section.dataset.placeholder, ''),
-            ...sections.map(name => new Option(`${grade}${name}`, name)), new Option(section.dataset.all, '*'));
+            ...sections.map(({ name, classId }) => {
+                const option = new Option(`${grade}${name}`, name);
+                option.dataset.classId = classId;
+                return option;
+            }), new Option(section.dataset.all, '*'));
     }
 
     async function applyFollow(form) {
         if (saving) return;
         const button = form.querySelector('[type="submit"]');
         const params = new URLSearchParams(new FormData(content.querySelector('.class-record-filters')));
+        const body = new FormData(form);
+        const targetClass = form.elements.section?.selectedOptions[0]?.dataset.classId;
         saving = true;
         button.disabled = true;
         status.textContent = '';
@@ -322,7 +334,7 @@
             const response = await fetch(form.action, {
                 method: 'POST',
                 headers: { Accept: 'application/json' },
-                body: new FormData(form),
+                body,
             });
             if (response.status === 422) {
                 const result = await response.json();
@@ -330,7 +342,12 @@
                 return;
             }
             if (!response.ok || response.redirected) throw new Error();
+            if (targetClass && targetClass !== params.get('class')) {
+                for (const filter of ['program', 'grade', 'stream', 'session', 'classroom']) params.delete(filter);
+                params.set('class', targetClass);
+            }
             refreshTimetable(params);
+            actions.open = false;
             await load(params);
             if (!status.textContent) status.textContent = form.dataset.success;
             content.querySelector('[data-follow-hours] summary')?.focus();
@@ -341,6 +358,13 @@
             button.disabled = false;
         }
     }
+
+    actions.addEventListener('submit', event => {
+        const form = event.target;
+        if (!form.matches('[data-restore-follow]')) return;
+        event.preventDefault();
+        if (!saving && window.confirm(form.dataset.confirm)) applyFollow(form);
+    });
     async function saveDraftSubject(select) {
         const slot = select.closest('[data-draft-slot]').dataset.draftSlot;
         const subject = select.value || null;

@@ -125,7 +125,10 @@ class ScheduleSubjectHours
             ->map(fn (CurriculumProfile $profile) => [
                 'group' => $profile->grade.':'.$profile->stream,
                 'label' => $profile->label,
-                'sections' => $classes->get($profile->grade.':'.$profile->stream)->pluck('section')->filter()->unique()->sort(SORT_NATURAL)->values(),
+                'sections' => $classes->get($profile->grade.':'.$profile->stream)->whereNotNull('section')
+                    ->sortBy('section', SORT_NATURAL)->unique('section')->map(fn (SchoolClass $class) => [
+                        'name' => $class->section, 'classId' => $class->id,
+                    ])->values(),
             ])->values();
     }
 
@@ -162,14 +165,17 @@ class ScheduleSubjectHours
             ->groupBy(fn (Schedule $lesson) => KhmerCurriculumService::ALIASES[$lesson->subject->name] ?? $lesson->subject->name);
         $duration = fn (Schedule $lesson) => TeacherManagementService::duration($lesson->starts_at, $lesson->ends_at);
         $scheduled = $lessons->map(fn (Collection $entries) => $entries->sum($duration));
-        $previous = $class->subjects()->get()->groupBy(fn (Subject $subject) => KhmerCurriculumService::ALIASES[$subject->name] ?? $subject->name)
+        $before = $this->classAllocations($class);
+        $previous = collect($before)->groupBy(fn (array $subject) => KhmerCurriculumService::ALIASES[$subject['name']] ?? $subject['name'])
             ->map(fn ($subjects) => (int) $subjects->max('required_weekly_minutes'));
+        $originals = $replacements = [];
+        $relaxation = $class->weekly_relaxation_minutes;
         $targets = $profile->requirements->pluck('weekly_minutes', 'name');
         app(KhmerCurriculumService::class)->configure($class, $profile);
         $subjects = $class->subjects()->whereNotNull('curriculum_requirement_id')->get()->keyBy('name');
 
         $donors = $lessons->keys()->mapWithKeys(fn (string $name) => [
-            $name => min($previous->get($name, $scheduled[$name]), $scheduled[$name]) - $targets->get($name, 0),
+            $name => min($previous->get($name, $scheduled[$name]) - $targets->get($name, 0), $scheduled[$name]),
         ])->filter(fn (int $minutes) => $minutes >= 60);
 
         foreach ($targets as $name => $target) {
@@ -183,7 +189,15 @@ class ScheduleSubjectHours
                     continue;
                 }
 
-                $remainder = $this->replaceLessonHour($lesson, $subjects[$name]);
+                [$remainder, $replacement] = $this->replaceLessonHour($lesson, $subjects[$name]);
+                // A previously created remainder may be split again in the same operation.
+                if (isset($replacements[$lesson->id])) {
+                    unset($replacements[$lesson->id]);
+                } else {
+                    $originals[] = $lesson->id;
+                }
+                $replacements[$replacement->id] = $replacement->id;
+                if ($remainder) $replacements[$remainder->id] = $remainder->id;
                 $lessons[$donor] = $lessons[$donor]->reject(fn (Schedule $entry) => $entry->is($lesson));
                 if ($remainder) $lessons[$donor]->push($remainder);
                 $donors[$donor] -= 60;
@@ -191,9 +205,128 @@ class ScheduleSubjectHours
                 $minutes -= 60;
             }
         }
+
+        $after = $this->classAllocations($class);
+        if ($originals || $before !== $after || (int) $relaxation !== 0) {
+            DB::table('schedule_follow_changes')->insert([
+                'school_class_id' => $class->id, 'academic_year' => $year,
+                'snapshot' => json_encode([
+                    'originals' => $originals, 'replacements' => array_values($replacements),
+                    'before' => $before, 'after' => $after, 'relaxation' => $relaxation,
+                ], JSON_THROW_ON_ERROR),
+            ]);
+        }
     }
 
-    private function replaceLessonHour(Schedule $lesson, Subject $recipient): ?Schedule
+    private function classAllocations(SchoolClass $class): array
+    {
+        return $class->subjects()->orderBy('id')->get(['id', 'name', 'required_weekly_minutes', 'lesson_minutes', 'curriculum_requirement_id'])
+            ->keyBy('id')->map(fn (Subject $subject) => $subject->only(['name', 'required_weekly_minutes', 'lesson_minutes', 'curriculum_requirement_id']))->all();
+    }
+
+    public function canRestoreFollow(string $year, SchoolClass $class): bool
+    {
+        return $this->followChange($year, $class->timetableOwnerId()) !== null
+            || $this->legacyFollowSnapshot($year, $class->timetableOwner()) !== null;
+    }
+
+    public function restoreFollow(string $year, SchoolClass $class): void
+    {
+        app(TeacherManagementService::class)->locked(function () use ($year, $class) {
+            $owner = $class->timetableOwner();
+            $change = $this->followChange($year, $owner->id);
+            $snapshot = $change ? json_decode($change->snapshot, true, flags: JSON_THROW_ON_ERROR)
+                : $this->legacyFollowSnapshot($year, $owner);
+            $error = fn () => ValidationException::withMessages(['class' => __('The Follow change could not be restored because the timetable or subject hours have changed.')]);
+            $current = $this->classAllocations($owner);
+            if (!$snapshot || $snapshot['after'] !== array_intersect_key($current, $snapshot['after'])
+                || collect(array_diff_key($current, $snapshot['after']))->contains(fn ($subject) => $subject['required_weekly_minutes'] > 0)) {
+                throw $error();
+            }
+
+            $originals = Schedule::withoutGlobalScope('active')->whereIn('id', $snapshot['originals'])->whereNotNull('cancelled_at')->get();
+            $replacements = Schedule::whereIn('id', $snapshot['replacements'])->get();
+            if ($originals->count() !== count($snapshot['originals']) || $replacements->count() !== count($snapshot['replacements'])) {
+                throw $error();
+            }
+            foreach ($originals as $lesson) {
+                $conflict = Schedule::forAcademicYear($year)->where('day', $lesson->day)
+                    ->whereNotIn('id', $snapshot['replacements'])
+                    ->where(function ($query) use ($lesson) {
+                        $query->where('school_class_id', $lesson->school_class_id)
+                            ->when($lesson->teacher_id, fn ($query) => $query->orWhere('teacher_id', $lesson->teacher_id))
+                            ->when($lesson->classroom_id, fn ($query) => $query->orWhere('classroom_id', $lesson->classroom_id));
+                    })->get(['starts_at', 'ends_at'])->contains(fn (Schedule $other) =>
+                        TeacherManagementService::overlaps($lesson->starts_at, $lesson->ends_at, $other->starts_at, $other->ends_at));
+                if ($conflict) throw $error();
+            }
+
+            Schedule::whereIn('id', $snapshot['replacements'])->update(['cancelled_at' => now()]);
+            Schedule::withoutGlobalScope('active')->whereIn('id', $snapshot['originals'])->update(['cancelled_at' => null]);
+            foreach ($snapshot['after'] as $id => $fields) {
+                DB::table('subjects')->where('id', $id)->update($snapshot['before'][$id] ?? [
+                    'required_weekly_minutes' => 0, 'curriculum_requirement_id' => null,
+                ]);
+            }
+            $owner->update(['weekly_relaxation_minutes' => $snapshot['relaxation']]);
+            if ($change) {
+                DB::table('schedule_follow_changes')->where('id', $change->id)->delete();
+            }
+        });
+    }
+
+    private function followChange(string $year, int $ownerId): ?object
+    {
+        return DB::table('schedule_follow_changes')->where('school_class_id', $ownerId)
+            ->where('academic_year', $year)->latest('id')->first();
+    }
+
+    private function legacyFollowSnapshot(string $year, SchoolClass $class): ?array
+    {
+        // Earlier Follow changes created unassigned replacements at the cancellation timestamp.
+        $lessons = Schedule::forAcademicYear($year)->where('school_class_id', $class->id)->whereNotNull('subject_id')->get();
+        $unassigned = $lessons->whereNull('teacher_id')->filter(fn (Schedule $lesson) => $lesson->created_at
+            && TeacherManagementService::duration($lesson->starts_at, $lesson->ends_at) === 60);
+        if ($unassigned->isEmpty()) return null;
+
+        $cancelled = Schedule::withoutGlobalScope('active')->forAcademicYear($year)->where('school_class_id', $class->id)
+            ->whereIn('cancelled_at', $unassigned->pluck('created_at')->unique()->all())->whereNotNull('subject_id')
+            ->whereNull('reset_batch')->orderByDesc('cancelled_at')->get();
+        $after = $this->classAllocations($class);
+        foreach ($cancelled as $original) {
+            $sameSlot = $lessons->filter(fn (Schedule $lesson) => $lesson->day === $original->day
+                && $lesson->academic_year === $original->academic_year && $lesson->room === $original->room
+                && $lesson->classroom_id === $original->classroom_id && $lesson->created_at?->eq($original->cancelled_at));
+            $recipients = $unassigned->intersect($sameSlot)->filter(fn (Schedule $lesson) =>
+                $lesson->subject_id !== $original->subject_id && substr($lesson->ends_at, 0, 5) === substr($original->ends_at, 0, 5));
+            if ($recipients->count() !== 1) continue;
+            $recipient = $recipients->first();
+            $parts = collect([$recipient]);
+            if (substr($recipient->starts_at, 0, 5) !== substr($original->starts_at, 0, 5)) {
+                $remainder = $sameSlot->first(fn (Schedule $lesson) => $lesson->subject_id === $original->subject_id
+                    && $lesson->teacher_id === $original->teacher_id && $lesson->starts_at === $original->starts_at
+                    && substr($lesson->ends_at, 0, 5) === substr($recipient->starts_at, 0, 5));
+                if (!$remainder) continue;
+                $parts->push($remainder);
+            }
+            if (!isset($after[$original->subject_id], $after[$recipient->subject_id])
+                || $after[$recipient->subject_id]['required_weekly_minutes'] < 60) continue;
+            $before = $after;
+            foreach ([$original->subject_id => 60, $recipient->subject_id => -60] as $id => $delta) {
+                $before[$id]['required_weekly_minutes'] += $delta;
+                $before[$id]['lesson_minutes'] = KhmerLessonDuration::forAllocation($before[$id]['name'], $before[$id]['required_weekly_minutes']);
+            }
+
+            return [
+                'originals' => [$original->id], 'replacements' => $parts->pluck('id')->all(),
+                'before' => $before, 'after' => $after, 'relaxation' => $class->weekly_relaxation_minutes,
+            ];
+        }
+
+        return null;
+    }
+
+    private function replaceLessonHour(Schedule $lesson, Subject $recipient): array
     {
         $end = TeacherManagementService::minute($lesson->ends_at);
         $split = $end - 60;
@@ -211,7 +344,7 @@ class ScheduleSubjectHours
             ]);
         }
 
-        return $remainder;
+        return [$remainder, $replacement];
     }
 
     private function applyToClasses(CurriculumProfile $profile, Collection $classes): void
