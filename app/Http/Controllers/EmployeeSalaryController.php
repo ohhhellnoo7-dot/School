@@ -600,6 +600,7 @@ class EmployeeSalaryController extends Controller
                     && $currentWeeklyHours !== $calculator->weeklyWorkHours($payment->day_sessions, $payment->evening_sessions)
                         ? $calculator->estimatedWeekdayBaseCents($currentWeeklyHours * 60, $month) : null,
                 'currentScheduledHours' => round($currentTimetableMinutes / 60, 2),
+                'currentTimetableMinutes' => $currentTimetableMinutes,
                 'timetableSalaryEstimate' => $showWeekday && $profile && $referenceMinutes > 0
                     && app(EmployeeSalaryRates::class)->weekdayHourly($month) !== null
                         ? $calculator->estimatedWeekdayBaseCents($currentTimetableMinutes, $month) : null,

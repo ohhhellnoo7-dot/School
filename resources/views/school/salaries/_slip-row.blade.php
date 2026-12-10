@@ -103,7 +103,15 @@
         </td>
         <td class="payroll-strip-amount">
             @if($showTimetableEstimate)
-                <strong title="{{ __('Timetable estimate') }}"><span class="visually-hidden">{{ __('Timetable estimate') }} </span>{{ $money($timetableSalaryEstimate) }}</strong>
+                @php
+                    $timetableRate = app(\App\Services\EmployeeSalaryRates::class)->weekdayHourly($month);
+                    $timetableHours = $currentTimetableMinutes * $workingDays / (5 * 60);
+                @endphp
+                <strong>{{ $money($timetableSalaryEstimate) }}</strong>
+                <small class="d-block">{{ __(':hours h × $:rate/h', [
+                    'hours' => rtrim(rtrim(number_format($timetableHours, 2, '.', ''), '0'), '.'),
+                    'rate' => \App\Support\Money::decimal($timetableRate),
+                ]) }}</small>
             @elseif($baseSalary !== null && (!empty($weekdayOnly) || empty($weekendCents))
                 && empty($salary['verified_evening_cents'])
                 && (isset($work['weekdayEstimate']) || (($salary['uses_weekday_hourly_rate'] ?? false) && !isset($salary['weekday_earnings_cents']) && !$payment))

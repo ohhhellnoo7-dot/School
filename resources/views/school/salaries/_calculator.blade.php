@@ -80,7 +80,8 @@
             </div>
         </dl>
         <div class="salary-calculator-total">
-            <label for="salary-monthly-estimate">Estimated monthly base salary</label>
+            <label for="salary-monthly-estimate" data-manual-estimate>{{ __('Estimated pay for selected days') }}</label>
+            <label for="salary-monthly-estimate" data-estimate="schedule-label" hidden>{{ __('Estimated monthly base salary') }}</label>
             <output id="salary-monthly-estimate" for="salary-morning-hours salary-afternoon-hours salary-evening-hours salary-days" data-estimate="total">${{ number_format($daytimeCents * $days / 100, 2) }}</output>
             <p class="salary-calculator-formula" data-manual-estimate><span data-estimate="daily">${{ number_format($daytimeCents / 100, 2) }}</span>/day × <span data-estimate="formula-days">{{ $days }} days</span></p>
             <p class="salary-calculator-formula" data-estimate="schedule-formula" data-rate-cents="{{ $weekdayRate }}" hidden></p>

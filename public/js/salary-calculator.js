@@ -14,6 +14,7 @@
         const update = () => {
             const schedule = weekdayTeacher?.value ? weekdayTeacher.selectedOptions[0].dataset : null;
             manualFields.forEach((field) => { field.hidden = Boolean(schedule); });
+            estimates['schedule-label'].hidden = !schedule;
             const formula = estimates['schedule-formula'];
             formula.hidden = !schedule;
             if (schedule) {
