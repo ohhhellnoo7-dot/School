@@ -255,7 +255,7 @@
             if (request.signal.aborted) return;
             const restoreFocus = document.activeElement === changedField;
             content.innerHTML = html;
-            const followForm = content.querySelector('[data-follow-form]');
+            const followForm = content.querySelector('[data-follow-hours] [data-follow-form]');
             if (followForm) {
                 const group = followForm.elements.group;
                 if ([...group.options].some(option => option.value === lastSavedGroup)) group.value = lastSavedGroup;
@@ -326,7 +326,7 @@
         const button = form.querySelector('[type="submit"]');
         const params = new URLSearchParams(new FormData(content.querySelector('.class-record-filters')));
         const body = new FormData(form);
-        const targetClass = form.elements.section?.selectedOptions[0]?.dataset.classId;
+        const targetClass = form.elements.section?.selectedOptions?.[0]?.dataset.classId;
         saving = true;
         button.disabled = true;
         status.textContent = '';

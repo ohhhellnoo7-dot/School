@@ -132,10 +132,10 @@ class ScheduleSubjectHours
             ])->values();
     }
 
-    public function follow(string $year, string $group, ?string $section): void
+    public function follow(string $year, string $group, ?string $section, ?int $lessonId = null, ?string $recipient = null): void
     {
         [$grade, $stream] = explode(':', $group, 2);
-        app(TeacherManagementService::class)->locked(function () use ($year, $group, $grade, $stream, $section) {
+        app(TeacherManagementService::class)->locked(function () use ($year, $group, $grade, $stream, $section, $lessonId, $recipient) {
             $profile = CurriculumProfile::where('program', 'Khmer')->where('grade', $grade)->where('stream', $stream)->first();
             $classes = $this->classesByGrade()->get($group, collect())
                 ->when($section !== null, fn (Collection $classes) => $classes->where('section', $section));
@@ -144,6 +144,13 @@ class ScheduleSubjectHours
             }
 
             $owners = $classes->map->timetableOwnerId()->unique()->values();
+            if ($lessonId !== null) {
+                $ownerId = Schedule::forAcademicYear($year)->whereIn('school_class_id', $owners)->whereKey($lessonId)->value('school_class_id');
+                if (!$ownerId) {
+                    throw ValidationException::withMessages(['lesson' => __('Choose an available lesson in this class.')]);
+                }
+                $owners = collect([$ownerId]);
+            }
             $resetBatch = DB::table('timetable_reset_settings')->where('id', 1)->value('batch');
             if (DB::table('timetable_class_resets')->whereIn('timetable_owner_id', $owners)->where('academic_year', $year)->exists()
                 || ($resetBatch && Schedule::withoutGlobalScope('active')->whereIn('school_class_id', $owners)
@@ -152,12 +159,31 @@ class ScheduleSubjectHours
             }
 
             foreach (SchoolClass::whereIn('id', $owners)->get() as $class) {
-                $this->followClass($year, $class, $profile);
+                $this->followClass($year, $class, $profile, $lessonId, $recipient);
             }
         });
     }
 
-    private function followClass(string $year, SchoolClass $class, CurriculumProfile $profile): void
+    public function replacementOptions(SchoolClass $class, Collection $weeklySubjects): array
+    {
+        $profile = app(KhmerCurriculumService::class)->profileFor($class);
+        if (!$profile || $profile->requirements->sum('weekly_minutes') !== 1200) return [];
+
+        $targets = $profile->requirements->pluck('weekly_minutes', 'name');
+        $current = $weeklySubjects->keyBy(fn ($subject) => KhmerCurriculumService::ALIASES[$subject['name']] ?? $subject['name']);
+        $recipients = $targets->filter(fn ($minutes, $name) =>
+            $minutes - max($current->get($name)['target'] ?? 0, $current->get($name)['minutes'] ?? 0) >= 60)->keys();
+        if ($recipients->isEmpty()) return [];
+
+        return [
+            'group' => $profile->grade.':'.$profile->stream,
+            'donors' => $weeklySubjects->filter(fn ($subject) => $subject['minutes'] >= 60
+                && $subject['target'] - $targets->get(KhmerCurriculumService::ALIASES[$subject['name']] ?? $subject['name'], 0) >= 60)->keys(),
+            'recipients' => $recipients,
+        ];
+    }
+
+    private function followClass(string $year, SchoolClass $class, CurriculumProfile $profile, ?int $lessonId, ?string $recipient): void
     {
         $lessons = Schedule::forAcademicYear($year)->where('school_class_id', $class->id)
             ->whereNotNull('subject_id')->with('subject:id,name')->orderBy('day')->orderBy('starts_at')->orderBy('id')
@@ -178,7 +204,38 @@ class ScheduleSubjectHours
             $name => min($previous->get($name, $scheduled[$name]) - $targets->get($name, 0), $scheduled[$name]),
         ])->filter(fn (int $minutes) => $minutes >= 60);
 
-        foreach ($targets as $name => $target) {
+        if ($lessonId !== null) {
+            $donor = $donors->keys()->first(fn ($name) => $lessons[$name]->contains('id', $lessonId));
+            $lesson = $donor === null ? null : $lessons[$donor]->firstWhere('id', $lessonId);
+            if (!$lesson || $duration($lesson) < 60
+                || $targets->get($recipient, 0) - max($previous->get($recipient, 0), $scheduled->get($recipient, 0)) < 60) {
+                throw ValidationException::withMessages(['lesson' => __('That replacement is no longer available. Reload the class schedule and choose again.')]);
+            }
+
+            [$remainder, $replacement] = $this->replaceLessonHour($lesson, $subjects[$recipient]);
+            $originals[] = $lesson->id;
+            $replacements = array_filter([$remainder?->id, $replacement->id]);
+            // Apply one hour to this class while the saved grade targets remain available for later replacements.
+            foreach ($this->classAllocations($class) as $id => $fields) {
+                $old = $before[$id] ?? ['required_weekly_minutes' => 0, 'curriculum_requirement_id' => null];
+                $name = KhmerCurriculumService::ALIASES[$fields['name']] ?? $fields['name'];
+                $delta = match ($id) {
+                    (int) $lesson->subject_id => -60,
+                    (int) $subjects[$recipient]->id => 60,
+                    default => 0,
+                };
+                if ($delta) {
+                    $minutes = max(0, $previous->get($name, $scheduled->get($name, 0)) + $delta);
+                    $old['required_weekly_minutes'] = $minutes;
+                    $old['lesson_minutes'] = KhmerLessonDuration::forAllocation($name, $minutes);
+                    $old['curriculum_requirement_id'] = $fields['curriculum_requirement_id'];
+                }
+                DB::table('subjects')->where('id', $id)->update($old);
+            }
+            $class->update(['weekly_relaxation_minutes' => $relaxation]);
+        }
+
+        foreach ($lessonId === null ? $targets : [] as $name => $target) {
             $minutes = $target - max($previous->get($name, 0), $scheduled->get($name, 0));
             while ($minutes >= 60 && $donors->isNotEmpty()) {
                 $donor = $donors->keys()->first();

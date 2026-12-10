@@ -100,6 +100,47 @@ class ScheduleSettingsTest extends TestCase
         $this->assertNull(DB::table('schedules')->where('id', $lessons['B'])->value('cancelled_at'));
     }
 
+    public function test_replace_uses_the_selected_english_period(): void
+    {
+        $this->seed(\Database\Seeders\KhmerCurriculumSeeder::class);
+        $this->actingAs(User::factory()->create(['role' => 'administrator']));
+        $year = '2026-2027';
+        $class = SchoolClass::create(['name' => 'Grade 7', 'section' => 'A', 'program' => 'Khmer', 'session' => 'Afternoon']);
+        app(\App\Services\KhmerCurriculumService::class)->configure($class);
+        $english = $class->subjects()->where('name', 'English')->firstOrFail();
+        foreach (['Monday', 'Tuesday', 'Thursday'] as $day) {
+            $lessons[$day] = DB::table('schedules')->insertGetId([
+                'school_class_id' => $class->id, 'subject_id' => $english->id, 'academic_year' => $year,
+                'day' => $day, 'starts_at' => '14:00', 'ends_at' => '15:00', 'room' => '7A',
+            ]);
+        }
+        $this->post(route('timetables.schedule-settings.subjects.store'), ['academic_year' => $year, 'name' => 'Chinese'])->assertOk();
+        $this->postJson(route('timetables.schedule-settings.save-hours'), [
+            'academic_year' => $year,
+            'transfers' => [['group' => '7:', 'donor' => 'English', 'name' => 'Chinese']],
+        ])->assertNoContent();
+        $page = $this->get(route('timetables.class-records', ['academic_year' => $year, 'class' => $class->id]))->assertOk();
+        $this->assertSame(3, substr_count($page->getContent(), 'Replace with Chinese'));
+
+        $this->postJson(route('timetables.schedule-settings.follow'), [
+            'academic_year' => $year, 'group' => '7:', 'section' => 'A',
+            'lesson' => $lessons['Thursday'], 'recipient' => 'Chinese',
+        ])->assertNoContent();
+
+        $active = \App\Models\Schedule::where('school_class_id', $class->id)
+            ->with('subject')->get()->pluck('subject.name', 'day');
+        $this->assertSame('Chinese', $active['Thursday']);
+        $this->assertSame('English', $active['Monday']);
+        $this->assertSame('English', $active['Tuesday']);
+        $this->assertSame(120, $english->refresh()->required_weekly_minutes);
+
+        $this->postJson(route('timetables.schedule-settings.restore-follow'), [
+            'academic_year' => $year, 'class' => $class->id,
+        ])->assertNoContent();
+        $this->assertSame(180, $english->refresh()->required_weekly_minutes);
+        $this->assertNull(DB::table('schedules')->where('id', $lessons['Thursday'])->value('cancelled_at'));
+    }
+
     public function test_grade_can_transfer_an_hour_from_math_to_a_new_or_existing_subject(): void
     {
         $profile = CurriculumProfile::create(['program' => 'Khmer', 'grade' => 7, 'stream' => '']);

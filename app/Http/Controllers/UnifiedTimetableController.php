@@ -161,8 +161,10 @@ class UnifiedTimetableController extends Controller
         $followOptions = $hours->followOptions();
         $canRestoreFollow = $selectedClass?->program === 'Khmer'
             && $hours->canRestoreFollow($filters['academic_year'], $selectedClass);
+        $replacementOptions = $selectedClass && $draftSlots->isEmpty()
+            ? $hours->replacementOptions($selectedClass, $weeklySubjects) : [];
         return response()->view('school.timetables._class-records', compact(
-            'followOptions', 'canRestoreFollow',
+            'followOptions', 'canRestoreFollow', 'replacementOptions',
             'filters', 'classes', 'rooms', 'matching', 'selectedClass', 'records', 'days', 'homeroomTeachers', 'homeroomSubjects', 'classResetBatch', 'weeklySubjects', 'showStream', 'draftSlots', 'draftTeacherNames'
         ))->header('Cache-Control', 'private, no-store');
     }
@@ -259,8 +261,11 @@ class UnifiedTimetableController extends Controller
             'academic_year' => 'required|regex:/^[0-9]{4}-[0-9]{4}$/',
             'group' => ['required', 'regex:/^(?:[7-9]:|10:|1[12]:(?:science|social_science))$/'],
             'section' => 'required|string|max:30',
+            'lesson' => 'nullable|integer|min:1',
+            'recipient' => 'required_with:lesson|nullable|string|max:100',
         ]);
-        $hours->follow($data['academic_year'], $data['group'], $data['section'] === '*' ? null : $data['section']);
+        $hours->follow($data['academic_year'], $data['group'], $data['section'] === '*' ? null : $data['section'],
+            $data['lesson'] ?? null, $data['recipient'] ?? null);
 
         return response()->noContent();
     }

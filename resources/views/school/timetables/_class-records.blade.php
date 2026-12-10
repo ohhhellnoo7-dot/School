@@ -185,6 +185,30 @@
                                 @endif
                             </div>
                             <small class="text-secondary">{{ collect([$record->teacher?->name, $record->classroom?->room_number ?: $record->room])->filter()->join(' · ') }}</small>
+                            @if($replacementOptions && $replacementOptions['donors']->contains($record->subject_id)
+                                && \App\Services\TeacherManagementService::duration($record->starts_at, $record->ends_at) >= 60)
+                                <form method="post" action="{{ route('timetables.schedule-settings.follow', [], false) }}"
+                                    class="d-flex flex-wrap align-items-center gap-1 mt-1" data-follow-form
+                                    data-error="{{ __('Could not replace this lesson. Try again.') }}"
+                                    data-success="{{ __('The selected lesson was replaced.') }}">
+                                    @csrf
+                                    <input type="hidden" name="academic_year" value="{{ $filters['academic_year'] }}">
+                                    <input type="hidden" name="group" value="{{ $replacementOptions['group'] }}">
+                                    <input type="hidden" name="section" value="{{ $selectedClass->section ?: '*' }}">
+                                    <input type="hidden" name="lesson" value="{{ $record->id }}">
+                                    @if($replacementOptions['recipients']->count() === 1)
+                                        <input type="hidden" name="recipient" value="{{ $replacementOptions['recipients']->first() }}">
+                                        <button type="submit" class="btn btn-sm btn-outline-primary">{{ __('Replace with :subject', ['subject' => $replacementOptions['recipients']->first()]) }}</button>
+                                    @else
+                                        <select name="recipient" class="form-select form-select-sm w-auto" aria-label="{{ __('Replacement subject') }}" required>
+                                            @foreach($replacementOptions['recipients'] as $recipient)
+                                                <option value="{{ $recipient }}">{{ $recipient }}</option>
+                                            @endforeach
+                                        </select>
+                                        <button type="submit" class="btn btn-sm btn-outline-primary">{{ __('Replace') }}</button>
+                                    @endif
+                                </form>
+                            @endif
                         </article>
                     @endforeach
                     @if($dayRecords->isEmpty() && ! $draftSlots->contains('day', $day))
