@@ -192,18 +192,14 @@
                                     <input type="hidden" name="group" value="{{ $replacementOptions['group'] }}">
                                     <input type="hidden" name="section" value="{{ $selectedClass->section ?: '*' }}">
                                     <input type="hidden" name="lesson" value="{{ $record->id }}">
-                                    @php
-                                        $start = \App\Services\TeacherManagementService::minute($record->starts_at);
-                                        $lastStart = \App\Services\TeacherManagementService::minute($record->ends_at) - 60;
-                                    @endphp
+                                    @php($start = \App\Services\TeacherManagementService::minute($record->starts_at))
+                                    @php($lastStart = \App\Services\TeacherManagementService::minute($record->ends_at) - 60)
                                     @if($lastStart > $start)
                                         <select name="starts_at" class="form-select form-select-sm w-auto" aria-label="{{ __('Hour to replace') }}" required>
                                             <option value="">{{ __('Choose hour') }}</option>
                                             @for($minute = $start; $minute <= $lastStart; $minute += 60)
-                                                @php
-                                                    $from = sprintf('%02d:%02d', intdiv($minute, 60), $minute % 60);
-                                                    $to = sprintf('%02d:%02d', intdiv($minute + 60, 60), $minute % 60);
-                                                @endphp
+                                                @php($from = sprintf('%02d:%02d', intdiv($minute, 60), $minute % 60))
+                                                @php($to = sprintf('%02d:%02d', intdiv($minute + 60, 60), $minute % 60))
                                                 <option value="{{ $from }}">{{ $from }}–{{ $to }}</option>
                                             @endfor
                                         </select>
