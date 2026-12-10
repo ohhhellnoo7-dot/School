@@ -71,8 +71,10 @@ class ScheduleSettingsTest extends TestCase
             'academic_year' => $year,
             'transfers' => [['group' => '7:', 'donor' => 'Mathematics', 'name' => 'Chinese']],
         ])->assertNoContent();
+        SchoolClass::create(['name' => 'Grade 7', 'section' => 'A', 'program' => 'Khmer', 'session' => 'Afternoon']);
         $this->get(route('timetables.class-records', ['academic_year' => $year, 'class' => $classes['A']->id]))
-            ->assertOk()->assertSee('data-follow-picker', false)->assertSee('Choose hour')->assertSee('All classes in this grade or stream');
+            ->assertOk()->assertSee('data-follow-picker', false)->assertSee('Choose hour')->assertSee('All classes in this grade or stream')
+            ->assertSeeInOrder(['7A Morning', '7A Afternoon', '7B Morning']);
         $follow = route('timetables.schedule-settings.follow');
         $params = ['academic_year' => $year, 'group' => '7:'];
         $this->postJson($follow, $params + ['section' => '*'])->assertUnprocessable()->assertJsonValidationErrors('lesson');

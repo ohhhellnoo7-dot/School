@@ -117,6 +117,7 @@ class ScheduleSubjectHours
     public function followOptions(): Collection
     {
         $classes = $this->classesByGrade();
+        $sessionOrder = array_flip(['Morning', 'Afternoon', 'Evening']);
 
         return CurriculumProfile::where('program', 'Khmer')->whereBetween('grade', [7, 12])
             ->with('requirements')->orderBy('grade')->orderBy('stream')->get()
@@ -128,7 +129,7 @@ class ScheduleSubjectHours
                 'sections' => $classes->get($profile->grade.':'.$profile->stream)->whereNotNull('section')
                     ->sortBy([
                         fn (SchoolClass $a, SchoolClass $b) => strnatcasecmp($a->section, $b->section),
-                        fn (SchoolClass $a, SchoolClass $b) => strnatcasecmp($b->session ?? '', $a->session ?? ''),
+                        fn (SchoolClass $a, SchoolClass $b) => ($sessionOrder[$a->session] ?? 3) <=> ($sessionOrder[$b->session] ?? 3),
                     ])->unique(fn (SchoolClass $class) => $class->section.':'.$class->session)->map(fn (SchoolClass $class) => [
                         'label' => trim($profile->grade.$class->section.' '.($class->session ? __($class->session) : '')),
                         'classId' => $class->id,
