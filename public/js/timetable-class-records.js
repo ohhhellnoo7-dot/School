@@ -181,6 +181,15 @@
             settingsContent.innerHTML = html;
             settingsContent.querySelectorAll('[data-stage-transfer]').forEach(previewHours);
             if (form.dataset.success) settingsStatus.textContent = form.dataset.success;
+            if (form.dataset.restoreConfirm) {
+                lastSavedGroup = undefined;
+                const filters = content.querySelector('.class-record-filters');
+                if (filters && dialog.open) {
+                    const params = new URLSearchParams(new FormData(filters));
+                    refreshTimetable(params);
+                    await load(params);
+                }
+            }
             if (settings.open) document.getElementById(form.dataset.focusHeading ?? 'schedule-settings-subjects').focus();
         } catch {
             error.textContent = form.dataset.error;

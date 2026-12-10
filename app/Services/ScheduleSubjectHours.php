@@ -119,8 +119,8 @@ class ScheduleSubjectHours
         $classes = $this->classesByGrade();
 
         return CurriculumProfile::where('program', 'Khmer')->whereBetween('grade', [7, 12])
-            ->withSum('requirements', 'weekly_minutes')->orderBy('grade')->orderBy('stream')->get()
-            ->filter(fn (CurriculumProfile $profile) => (int) $profile->requirements_sum_weekly_minutes === 1200
+            ->with('requirements')->orderBy('grade')->orderBy('stream')->get()
+            ->filter(fn (CurriculumProfile $profile) => $this->hasCustomHours($profile)
                 && $classes->has($profile->grade.':'.$profile->stream))
             ->map(fn (CurriculumProfile $profile) => [
                 'group' => $profile->grade.':'.$profile->stream,
@@ -130,6 +130,22 @@ class ScheduleSubjectHours
                         'name' => $class->section, 'classId' => $class->id,
                     ])->values(),
             ])->values();
+    }
+
+    private function hasCustomHours(CurriculumProfile $profile): bool
+    {
+        $saved = $profile->requirements->pluck('weekly_minutes', 'name')->map(fn ($minutes) => (int) $minutes)->filter()->sortKeys();
+        if ($saved->sum() !== 1200) return false;
+
+        foreach (KhmerCurriculumService::DEFAULT_PROFILES as [$grade, $stream, $hours]) {
+            if ((int) $profile->grade === $grade && $profile->stream === $stream) {
+                $original = collect($hours)->map(fn (int $hours) => $hours * 60)->sortKeys();
+
+                return $saved->all() !== $original->all();
+            }
+        }
+
+        return false;
     }
 
     public function follow(string $year, string $group, ?string $section, ?int $lessonId = null, ?string $recipient = null): void
@@ -167,7 +183,7 @@ class ScheduleSubjectHours
     public function replacementOptions(SchoolClass $class, Collection $weeklySubjects): array
     {
         $profile = app(KhmerCurriculumService::class)->profileFor($class);
-        if (!$profile || $profile->requirements->sum('weekly_minutes') !== 1200) return [];
+        if (!$profile || !$this->hasCustomHours($profile)) return [];
 
         $targets = $profile->requirements->pluck('weekly_minutes', 'name');
         $current = $weeklySubjects->keyBy(fn ($subject) => KhmerCurriculumService::ALIASES[$subject['name']] ?? $subject['name']);

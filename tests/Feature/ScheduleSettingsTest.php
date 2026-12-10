@@ -35,8 +35,11 @@ class ScheduleSettingsTest extends TestCase
             'day' => 'Monday', 'starts_at' => '07:00', 'ends_at' => '09:00', 'room' => '7A',
         ]);
 
+        $records = route('timetables.class-records', $params + ['class' => $class->id]);
+        $this->get($records)->assertOk()->assertSee('data-follow-hours', false);
         $this->post($restore, $params + ['confirm' => true])->assertOk()
             ->assertSeeInOrder(['Grade 7', '<strong>4 h</strong>', '<li>Mathematics</li>'], false);
+        $this->get($records)->assertOk()->assertDontSee('data-follow-hours', false);
         $this->assertSame(240, (int) $math->refresh()->required_weekly_minutes);
         $this->assertSame(120, KhmerLessonDuration::minutes($math));
         $this->assertSame(0, (int) $class->subjects()->where('name', 'Digital Art')->value('required_weekly_minutes'));
