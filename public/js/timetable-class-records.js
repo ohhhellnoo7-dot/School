@@ -41,13 +41,13 @@
         }
     }
 
-    function syncSubjectChoice() {
+    function syncSubjectChoice(refreshTeachers = true) {
         const subjects = JSON.parse(content.querySelector('[data-record-teacher-subjects]')?.dataset.recordTeacherSubjects ?? '[]');
         subjectChoice.replaceChildren(new Option(subjectChoice.dataset.placeholder, ''),
             ...subjects.map(subject => new Option(subject, subject)));
         if (selectedSubject && !subjects.includes(selectedSubject)) subjectChoice.add(new Option(selectedSubject, selectedSubject));
         subjectChoice.value = selectedSubject;
-        refreshSubjectTeachers();
+        if (refreshTeachers) refreshSubjectTeachers();
     }
 
     function selectTeacherSubject(subject, lesson = '') {
@@ -88,7 +88,7 @@
         if (!filters || !dialog.open) return;
         const params = new URLSearchParams(new FormData(filters));
         refreshTimetable(params);
-        load(params);
+        load(params, null, { assignmentSaved: true });
     });
 
     header.querySelector('[data-open-schedule-settings]').addEventListener('click', async () => {
@@ -312,7 +312,7 @@
         return move;
     }
 
-    async function load(params, changedField) {
+    async function load(params, changedField, { assignmentSaved = false } = {}) {
         pending?.abort();
         resetButton().disabled = true;
         actions.querySelector('[data-restore-selected-class]').hidden = true;
@@ -340,12 +340,13 @@
                 slot.dataset.teachersUrl === teacherSlot.url && slot.dataset.draftSubjectId === String(teacherSlot.subject))) teacherPicker.close();
             const filters = content.querySelector('.class-record-filters');
             const classId = filters.elements.namedItem('class').value;
-            if (subjectClass !== classId) {
+            const classChanged = subjectClass !== classId;
+            if (classChanged) {
                 selectedSubject = '';
                 selectedLesson = '';
             }
             subjectClass = classId;
-            syncSubjectChoice();
+            syncSubjectChoice(!assignmentSaved || classChanged);
             const batch = filters.dataset.restoreBatch;
             const restore = actions.querySelector('[data-restore-selected-class]');
             restore.elements.batch.value = batch ?? '';

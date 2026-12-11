@@ -27,7 +27,7 @@ function setupTimetableTeacherSessions(modal) {
         content.querySelector('[data-edit-teacher-empty]').hidden = visible;
     }
 
-    async function loadTeachers(saved) {
+    async function loadTeachers(saved, { assignmentSaved = false } = {}) {
         pendingLoad?.abort();
         const request = new AbortController();
         pendingLoad = request;
@@ -41,7 +41,7 @@ function setupTimetableTeacherSessions(modal) {
         url.searchParams.set('academic_year', academicYear);
         if (subjectChoice) url.searchParams.set('subject', subjectChoice.value);
         if (lesson) url.searchParams.set('lesson', lesson);
-        if (!saved) content.replaceChildren();
+        if (!saved && !assignmentSaved) content.replaceChildren();
         status.textContent = modal.dataset.loading;
 
         try {
@@ -85,6 +85,7 @@ function setupTimetableTeacherSessions(modal) {
                 schedule?.dispatchEvent(new CustomEvent('class-records-refresh', { detail: { url: timetableUrl } }));
                 return;
             }
+            const scroll = content.parentElement.scrollTop;
             content.innerHTML = html;
             filters.forEach((selector, index) => {
                 const field = content.querySelector(selector);
@@ -92,10 +93,13 @@ function setupTimetableTeacherSessions(modal) {
                 if (field.selectedIndex === -1) field.value = '';
             });
             applyFilters();
-            status.textContent = '';
+            if (assignmentSaved) content.parentElement.scrollTop = scroll;
+            status.textContent = assignmentSaved ? modal.dataset.lessonAssigned : '';
         } catch {
-            if (!request.signal.aborted) status.textContent = saved
-                ? `${modal.dataset.saved} ${modal.dataset.error}` : modal.dataset.error;
+            if (!request.signal.aborted) {
+                const message = assignmentSaved ? modal.dataset.lessonAssigned : saved ? modal.dataset.saved : '';
+                status.textContent = [message, modal.dataset.error].filter(Boolean).join(' ');
+            }
         }
     }
 
@@ -153,6 +157,7 @@ function setupTimetableTeacherSessions(modal) {
         const error = form.querySelector('[data-session-error]');
         const save = event.submitter ?? form.querySelector('[type="submit"]');
         const body = new FormData(form, save);
+        const requestedLesson = lesson;
         if (assigning) body.set('academic_year', academicYear);
         saving = true;
         save.disabled = true;
@@ -170,6 +175,9 @@ function setupTimetableTeacherSessions(modal) {
                 if (assigning) {
                     form.remove();
                     modal.dispatchEvent(new CustomEvent('lesson-teacher-assigned'));
+                    if (modal.open && lesson === requestedLesson) {
+                        await loadTeachers(null, { assignmentSaved: true });
+                    }
                     return;
                 }
                 const row = form.closest('[data-edit-teacher]');

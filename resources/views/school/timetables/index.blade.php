@@ -108,6 +108,7 @@
         <div data-record-content></div>
         <dialog id="class-subject-teachers" class="class-records-dialog class-subject-teachers" aria-labelledby="class-subject-teachers-title"
             data-url="{{ route('timetables.teacher-sessions', [], false) }}" data-csrf="{{ csrf_token() }}"
+            data-lesson-assigned="{{ __('Teacher assigned to this lesson.') }}"
             data-loading="{{ __('Loading teachers…') }}" data-error="{{ __('Could not load teachers. Try again.') }}"
             data-save-error="{{ __('Could not save the assignment. Try again.') }}" data-saved="{{ __('Teacher assignments saved.') }}">
             <header>
