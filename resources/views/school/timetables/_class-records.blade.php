@@ -177,10 +177,6 @@
                             @else
                                 <strong>{{ $subject }}</strong>
                             @endif
-                            <a class="class-record-edit" href="{{ route('timetables.lessons.edit', $record) }}"
-                                aria-label="{{ __('Edit :subject lesson', ['subject' => $subject]) }}" title="{{ __('Edit lesson') }}">
-                                <i class="bi bi-pencil" aria-hidden="true"></i>
-                            </a>
                             <div class="class-record-lesson-time">
                                 <time>{{ substr($record->starts_at, 0, 5) }}–{{ substr($record->ends_at, 0, 5) }}</time>
                                 @if(! $record->isRelaxation() && ($hours = $weeklySubjects->get($record->subject_id)))
