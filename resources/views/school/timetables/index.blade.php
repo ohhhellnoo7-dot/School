@@ -68,7 +68,7 @@
     <div class="modal fade" id="edit-teacher-sessions" tabindex="-1" aria-labelledby="edit-teacher-sessions-title" aria-hidden="true"
         data-url="{{ route('timetables.teacher-sessions', [], false) }}" data-csrf="{{ csrf_token() }}"
         data-loading="{{ __('Loading teachers…') }}" data-error="{{ __('Could not load teachers. Close and reopen the window to try again.') }}"
-        data-save-error="{{ __('Could not save the session. Try again.') }}" data-saved="{{ __('Teacher session added.') }}">
+        data-save-error="{{ __('Could not save the assignment. Try again.') }}" data-saved="{{ __('Teacher assignments saved.') }}">
         <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
             <div class="modal-content">
                 <div class="modal-header">
@@ -109,7 +109,7 @@
         <dialog id="class-subject-teachers" class="class-records-dialog class-subject-teachers" aria-labelledby="class-subject-teachers-title"
             data-url="{{ route('timetables.teacher-sessions', [], false) }}" data-csrf="{{ csrf_token() }}"
             data-loading="{{ __('Loading teachers…') }}" data-error="{{ __('Could not load teachers. Try again.') }}"
-            data-save-error="{{ __('Could not save the session. Try again.') }}" data-saved="{{ __('Teacher session added.') }}">
+            data-save-error="{{ __('Could not save the assignment. Try again.') }}" data-saved="{{ __('Teacher assignments saved.') }}">
             <header>
                 <h2 id="class-subject-teachers-title">{{ __('Subject teachers') }}</h2>
                 <form method="dialog"><button class="btn-close" aria-label="{{ __('Close') }}"></button></form>

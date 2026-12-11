@@ -2,7 +2,7 @@
 
 namespace Tests\Feature;
 
-use App\Models\{Classroom, SchoolClass, Subject, User};
+use App\Models\{ClassGroup, Classroom, ClassroomBooking, SchoolClass, Subject, User};
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
@@ -93,5 +93,77 @@ class TimetableTeacherSessionsTest extends TestCase
 
         $this->get($url)->assertOk()->assertDontSee('No schedule yet')
             ->assertSee($lessonMarker, false)->assertSee('8A');
+    }
+
+    public function test_editor_can_change_and_stop_primary_and_session_programs(): void
+    {
+        $admin = User::factory()->create(['role' => 'administrator']);
+        $teacher = User::factory()->create(['role' => 'teacher', 'status' => 'active', 'program' => 'English']);
+        $this->actingAs($admin);
+        $save = route('timetables.teacher-sessions.store', $teacher);
+
+        $class = SchoolClass::create(['name' => 'Grade 8', 'section' => 'A', 'program' => 'Khmer', 'session' => 'Morning']);
+        foreach (['Mathematics', 'Chemistry'] as $subject) {
+            Subject::create(['name' => $subject, 'code' => $subject, 'school_class_id' => $class->id]);
+        }
+        $changePrimary = ['operation' => 'change-primary', 'program' => 'Khmer', 'previous_program' => 'English'];
+        $this->postJson($save, $changePrimary)->assertUnprocessable()->assertJsonValidationErrors('subjects');
+        $this->postJson($save, $changePrimary + ['subjects' => ['Mathematics', 'Mathematics']])
+            ->assertUnprocessable()->assertJsonValidationErrors('subjects.1');
+        $this->postJson($save, $changePrimary + ['subjects' => ['Mathematics', 'Outside the catalog']])
+            ->assertUnprocessable()->assertJsonValidationErrors('subjects.1');
+        $this->assertSame('English', $teacher->fresh()->program);
+        $this->postJson($save, $changePrimary + ['subjects' => ['Mathematics', 'Chemistry']])->assertNoContent();
+        $this->assertSame(['Mathematics', 'Chemistry'], app(\App\Services\TeacherManagementService::class)->primaryQualifications($teacher)->all());
+        $this->postJson($save, ['slot' => 'Morning', 'program' => 'English'])->assertNoContent();
+        $this->get(route('timetables.teacher-sessions', ['academic_year' => '2026-2027']))->assertOk()
+            ->assertSee('Change primary program')->assertSee('Add program to a session')
+            ->assertSee('data-khmer-program-subjects', false)->assertSee('value="Chemistry" selected', false)
+            ->assertSee('value="stop-session"', false)->assertSee('value="stop-primary"', false);
+
+        $this->postJson($save, ['operation' => 'change-session', 'slot' => 'Morning', 'program' => 'Khmer', 'previous_program' => 'English'])
+            ->assertNoContent();
+        $this->postJson($save, ['operation' => 'stop-session', 'slot' => 'Morning', 'previous_program' => 'English'])
+            ->assertUnprocessable()->assertJsonValidationErrors('program');
+        $this->assertSame('Khmer', $teacher->fresh()->teacher_session_programs['Morning']['program']);
+        $this->postJson($save, ['operation' => 'stop-session', 'slot' => 'Morning', 'previous_program' => 'Khmer'])->assertNoContent();
+        $this->postJson($save, ['operation' => 'stop-primary', 'previous_program' => 'Khmer'])->assertNoContent();
+        $this->assertNull($teacher->fresh()->program);
+        $this->assertNull($teacher->fresh()->teacher_session_programs);
+    }
+
+    public function test_editor_preserves_lessons_when_removing_their_program_would_leave_them_unassigned(): void
+    {
+        $admin = User::factory()->create(['role' => 'administrator']);
+        $teacher = User::factory()->create(['role' => 'teacher', 'status' => 'active', 'program' => 'English']);
+        $class = SchoolClass::create(['name' => 'Grade 8', 'section' => 'A', 'program' => 'English', 'session' => 'Afternoon']);
+        $lessonId = DB::table('schedules')->insertGetId([
+            'school_class_id' => $class->id, 'teacher_id' => $teacher->id, 'day' => 'Monday', 'room' => '8A',
+            'academic_year' => '2026-2027', 'starts_at' => '13:00', 'ends_at' => '14:00',
+        ]);
+
+        $this->actingAs($admin)->postJson(route('timetables.teacher-sessions.store', $teacher), [
+            'operation' => 'stop-primary', 'previous_program' => 'English',
+        ])->assertUnprocessable()->assertJsonValidationErrors('program');
+        $this->assertSame('English', $teacher->fresh()->program);
+        $this->assertDatabaseHas('schedules', ['id' => $lessonId, 'teacher_id' => $teacher->id, 'cancelled_at' => null]);
+    }
+
+    public function test_editor_checks_the_class_groups_program_for_existing_room_bookings(): void
+    {
+        $admin = User::factory()->create(['role' => 'administrator']);
+        $teacher = User::factory()->create(['role' => 'teacher', 'status' => 'active', 'program' => 'English']);
+        $group = ClassGroup::create(['name' => 'Grade 8', 'grade' => '8', 'program' => 'English']);
+        $session = $group->sessions()->create(['session' => 'Morning', 'starts_at' => '07:00', 'ends_at' => '08:00']);
+        $room = Classroom::create(['name' => 'Room 8A', 'room_number' => '8A']);
+        ClassroomBooking::create([
+            'teacher_id' => $teacher->id, 'class_group_id' => $group->id, 'class_session_id' => $session->id,
+            'classroom_id' => $room->id, 'day_of_week' => 'Monday', 'starts_at' => '07:00', 'ends_at' => '08:00',
+        ]);
+
+        $this->actingAs($admin)->postJson(route('timetables.teacher-sessions.store', $teacher), [
+            'operation' => 'stop-primary', 'previous_program' => 'English',
+        ])->assertUnprocessable()->assertJsonValidationErrors('program');
+        $this->assertSame('English', $teacher->fresh()->program);
     }
 }

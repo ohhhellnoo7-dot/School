@@ -156,13 +156,22 @@ class TeacherManagementService
                 if (! in_array($p['weekday'], self::ALL_DAYS, true) || self::duration($p['start_time'], $p['end_time']) < 1) $this->fail('Working hours must be valid weekday intervals.');
             }
             DB::table('teacher_profiles')->updateOrInsert(['teacher_id' => $teacher->id], ['weekly_minutes' => $limit]);
-            DB::table('teacher_qualifications')->where('teacher_id', $teacher->id)->delete();
-            foreach (array_values($names) as $slot => $name) DB::table('teacher_qualifications')->insert(['teacher_id' => $teacher->id, 'subject_name' => $name, 'slot' => $slot + 1]);
+            $this->replacePrimaryQualifications($teacher, $names);
             DB::table('teacher_working_periods')->where('teacher_id', $teacher->id)->delete();
             foreach ($periods as $p) DB::table('teacher_working_periods')->insert(['teacher_id' => $teacher->id] + $p);
             foreach ($this->breaks($teacher) as $b) $this->validateBreak($teacher, (array) $b);
             // Legacy lessons are retained and surfaced for review, not rewritten as qualifications.
         });
+    }
+
+    public function replacePrimaryQualifications(User $teacher, array $names): void
+    {
+        DB::table('teacher_qualifications')->where('teacher_id', $teacher->id)->delete();
+        foreach (array_values($names) as $slot => $name) {
+            DB::table('teacher_qualifications')->insert([
+                'teacher_id' => $teacher->id, 'subject_name' => $name, 'slot' => $slot + 1,
+            ]);
+        }
     }
 
     public function onDuty(User $teacher, string $day, string $start, string $end): bool

@@ -87,6 +87,10 @@ function setupTimetableTeacherSessions(modal) {
     content.addEventListener('change', event => {
         const field = event.target;
         if (field.matches(filters.slice(1).join(','))) applyFilters();
+        const khmerSubjects = field.name === 'program' && field.form?.querySelector('[data-khmer-program-subjects]');
+        if (khmerSubjects) {
+            khmerSubjects.hidden = khmerSubjects.disabled = field.value !== 'Khmer';
+        }
         const form = field.closest('[data-add-teacher-session]');
         if (!form) return;
         const program = form.elements.program;
@@ -102,12 +106,13 @@ function setupTimetableTeacherSessions(modal) {
 
     content.addEventListener('submit', async event => {
         const form = event.target;
-        if (!form.matches('[data-add-teacher-session]')) return;
+        if (!form.matches('[data-add-teacher-session], [data-save-teacher-program]')) return;
         event.preventDefault();
         if (saving) return;
 
         const error = form.querySelector('[data-session-error]');
-        const save = form.querySelector('[type="submit"]');
+        const save = event.submitter ?? form.querySelector('[type="submit"]');
+        const body = new FormData(form, save);
         saving = true;
         save.disabled = true;
         error.textContent = '';
@@ -115,7 +120,7 @@ function setupTimetableTeacherSessions(modal) {
             const response = await fetch(form.action, {
                 method: 'POST',
                 headers: { Accept: 'application/json', 'X-CSRF-TOKEN': modal.dataset.csrf },
-                body: new FormData(form),
+                body,
             });
             if (response.status === 422) {
                 const result = await response.json();
@@ -129,7 +134,7 @@ function setupTimetableTeacherSessions(modal) {
             error.textContent = modal.dataset.saveError;
         } finally {
             saving = false;
-            save.disabled = !form.elements.program.value;
+            save.disabled = form.hasAttribute('data-add-teacher-session') && !form.elements.program.value;
         }
     });
 }

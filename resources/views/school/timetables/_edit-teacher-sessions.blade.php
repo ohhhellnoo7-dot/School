@@ -23,7 +23,7 @@
             $teacherLessons = $scheduledSessions->get($teacher->id, collect());
             $configured = collect($teacher->teacher_session_programs ?? [])->map(fn ($entry, $slot) => [
                 'session' => str_starts_with($slot, 'evening_') ? 'Evening' : $slot,
-                'label' => $sessionLabel($slot), 'program' => $entry['program'],
+                'label' => $sessionLabel($slot), 'program' => $entry['program'], 'slot' => $slot,
                 'hours' => $slots[$slot][$entry['program']] ?? null,
             ])->values();
             $scheduled = $teacherLessons
@@ -42,11 +42,21 @@
                     @if($teacher->program)<div class="small text-secondary">{{ __($teacher->program) }}</div>@endif
                 </div>
             </div>
+            <details class="mt-2">
+                <summary>{{ $teacher->program ? __('Change primary program') : __('Set primary program') }}</summary>
+                @include('school.timetables._teacher-program-editor', ['slot' => null, 'currentProgram' => $teacher->program, 'programOptions' => $schoolPrograms])
+            </details>
             <div class="d-flex flex-wrap gap-2 mt-2">
                 @forelse($assignments as $assignment)
                     <details class="teacher-session-hours">
                         <summary class="badge text-bg-light">{{ $assignment['label'] }} · {{ __($assignment['program']) }} <i class="bi bi-chevron-down" aria-hidden="true"></i></summary>
                         @include('school.timetables._teacher-session-hours', ['assignment' => $assignment, 'teacherLessons' => $teacherLessons])
+                        @if(isset($assignment['slot']))
+                            @include('school.timetables._teacher-program-editor', [
+                                'slot' => $assignment['slot'], 'currentProgram' => $assignment['program'],
+                                'programOptions' => array_keys($slots[$assignment['slot']] ?? []),
+                            ])
+                        @endif
                     </details>
                 @empty
                     <span class="small text-secondary">{{ __('No sessions assigned') }}</span>
@@ -54,7 +64,7 @@
             </div>
             @if($availableSlots)
                 <details class="mt-2">
-                    <summary>{{ __('Add session') }}</summary>
+                    <summary>{{ __('Add program to a session') }}</summary>
                     <form class="d-flex flex-wrap align-items-end gap-2 mt-2" action="{{ route('timetables.teacher-sessions.store', $teacher, false) }}" method="post"
                         data-add-teacher-session data-program-options="{{ json_encode(array_map(fn ($choices) => array_map(fn ($program) => ['value' => $program, 'label' => __($program)], array_keys($choices)), $availableSlots)) }}">
                         <label>{{ __('Session') }}

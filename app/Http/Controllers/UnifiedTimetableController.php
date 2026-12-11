@@ -2,7 +2,7 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\{ClassGroup, Classroom, Schedule, SchoolClass, Student, Subject, User};
+use App\Models\{ClassGroup, Classroom, ClassroomBooking, Program, Schedule, SchoolClass, Student, Subject, User};
 use App\Services\{ClassResetDraft, LessonManagementService, RotationTimetableGenerator, TeacherManagementService, TimetableDiagnostics, UnifiedTimetableGenerator};
 use App\Support\{AcademicYear, TeacherSessionPrograms, TimetableGrid};
 use Illuminate\Http\Request;
@@ -32,30 +32,86 @@ class UnifiedTimetableController extends Controller
             ->select('schedules.teacher_id', 'school_classes.session', 'school_classes.program', 'schedules.day', 'schedules.starts_at', 'schedules.ends_at')
             ->distinct()->get()->groupBy('teacher_id');
         $slots = array_filter($sessions->slots());
-        $programs = collect(array_keys(\App\Models\Program::sessionMap()))
+        $schoolPrograms = Program::names();
+        $khmerSubjects = $rules->programFormOptions()['Khmer']['subjects'] ?? [];
+        $primaryQualifications = DB::table('teacher_qualifications')->whereIn('teacher_id', $teachers->modelKeys())
+            ->orderBy('slot')->get(['teacher_id', 'subject_name'])->groupBy('teacher_id');
+        $programs = collect($schoolPrograms)
             ->merge($teachers->flatMap(fn (User $teacher) => $teacher->teachingPrograms()))
             ->merge($scheduledSessions->flatten(1)->pluck('program'))->unique()->sort();
 
-        return response()->view('school.timetables._edit-teacher-sessions', compact('teachers', 'scheduledSessions', 'slots', 'programs'))
+        return response()->view('school.timetables._edit-teacher-sessions', compact(
+            'teachers', 'scheduledSessions', 'slots', 'programs', 'schoolPrograms', 'khmerSubjects', 'primaryQualifications',
+        ))
             ->header('Cache-Control', 'private, no-store');
     }
 
-    public function addTeacherSession(Request $request, User $teacher, TeacherSessionPrograms $sessions)
+    public function saveTeacherProgram(Request $request, User $teacher, TeacherSessionPrograms $sessions, TeacherManagementService $rules)
     {
-        $data = $request->validate(['slot' => 'required|string|max:40', 'program' => 'required|string|max:100']);
+        $operation = $request->input('operation', 'add-session');
+        $selectingKhmer = $operation === 'change-primary' && $request->input('program') === 'Khmer';
+        $data = $request->validate([
+            'operation' => 'sometimes|in:add-session,change-session,stop-session,change-primary,stop-primary',
+            'slot' => ['required_unless:operation,change-primary,stop-primary', 'nullable', 'in:Morning,Afternoon,evening_1,evening_2'],
+            'program' => ['required_unless:operation,stop-primary,stop-session', 'nullable', 'string', 'max:100'],
+            'previous_program' => ['sometimes', 'nullable', 'string', 'max:100'],
+            ...($selectingKhmer ? [
+                'subjects' => ['required', 'array', 'list', 'size:2'],
+                'subjects.*' => ['required', 'string', 'distinct:strict', \Illuminate\Validation\Rule::in($rules->programFormOptions()['Khmer']['subjects'] ?? [])],
+            ] : []),
+        ]);
 
-        DB::transaction(function () use ($teacher, $data, $sessions) {
+        $rules->locked(function () use ($teacher, $data, $sessions, $operation, $rules, $selectingKhmer) {
             $teacher = User::whereKey($teacher->id)->where('role', 'teacher')->where('status', 'active')->lockForUpdate()->firstOrFail();
             $existing = $teacher->teacher_session_programs ?? [];
-            if (isset($existing[$data['slot']])) {
-                throw ValidationException::withMessages(['slot' => __('This session is already configured for this teacher.')]);
+            $primary = $teacher->program;
+            $reportedProgram = str_ends_with($operation, 'primary') ? $primary : ($existing[$data['slot']]['program'] ?? null);
+            if (array_key_exists('previous_program', $data) && $reportedProgram !== $data['previous_program']) {
+                throw ValidationException::withMessages(['program' => __('The assignment has changed. Reopen the teacher editor and try again.')]);
+            }
+            if ($operation === 'change-primary' || $operation === 'stop-primary') {
+                $primary = $operation === 'stop-primary' ? null : $data['program'];
+                if ($primary !== null && ! in_array($primary, Program::names(), true)) {
+                    throw ValidationException::withMessages(['program' => __('Choose an existing school program.')]);
+                }
+            } else {
+                $slot = $data['slot'];
+                if ($operation === 'add-session' && isset($existing[$slot])) {
+                    throw ValidationException::withMessages(['slot' => __('This session is already configured for this teacher.')]);
+                }
+                if ($operation !== 'add-session' && ! isset($existing[$slot])) {
+                    throw ValidationException::withMessages(['slot' => __('This session is no longer assigned to this teacher.')]);
+                }
+                if ($operation === 'stop-session') {
+                    unset($existing[$slot]);
+                } else {
+                    $existing[$slot] = $sessions->assignments([$slot => $data['program']], $existing)[$slot];
+                }
             }
 
-            $assignment = $sessions->assignments([$data['slot'] => $data['program']]);
-            $teacher->update(['teacher_session_programs' => $existing + $assignment]);
+            $remaining = [$primary, ...array_column($existing, 'program')];
+            $removed = array_diff($teacher->teachingPrograms(), $remaining);
+            if ($removed && $this->teacherHasProgramWork($teacher, $removed)) {
+                throw ValidationException::withMessages(['program' => __('Reassign this teacher’s lessons and classes in the program before removing it.')]);
+            }
+            $teacher->update(['program' => $primary, 'teacher_session_programs' => $existing ?: null]);
+            if ($selectingKhmer) {
+                $rules->replacePrimaryQualifications($teacher, $data['subjects']);
+            }
         });
 
         return response()->noContent();
+    }
+
+    private function teacherHasProgramWork(User $teacher, array $programs): bool
+    {
+        $inPrograms = fn ($classes) => $classes->whereIn('program', $programs);
+
+        return Schedule::where('teacher_id', $teacher->id)->whereHas('schoolClass', $inPrograms)->exists()
+            || Subject::forTeaching()->where('teacher_id', $teacher->id)->whereHas('schoolClass', $inPrograms)->exists()
+            || SchoolClass::withoutGlobalScope('unmerged')->where('teacher_id', $teacher->id)->whereIn('program', $programs)->exists()
+            || ClassGroup::where('teacher_id', $teacher->id)->whereIn('program', $programs)->exists()
+            || ClassroomBooking::where('teacher_id', $teacher->id)->whereHas('classGroup', $inPrograms)->exists();
     }
 
     public function classRecords(Request $request, ClassResetDraft $draft, \App\Services\ScheduleSubjectHours $hours)
