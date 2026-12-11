@@ -554,7 +554,7 @@
 }
 .class-record-lesson-subject:is(:hover, :focus-visible) { text-decoration: underline; }
 @media (min-width: 1050px) {
-    #class-records-dialog:has(.class-subject-teachers[open]) {
+    #class-records-dialog:has(.class-subject-teachers[open]:not(:modal)) {
         width: min(1080px, calc(100% - 440px));
         margin-inline-start: 10px;
     }

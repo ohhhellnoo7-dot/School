@@ -18,6 +18,7 @@
     const subjectChoice = subjectTeachers.querySelector('[data-subject-teacher-choice]');
     const subjectTeachersButton = header.querySelector('[data-open-subject-teachers]');
     let selectedSubject = '';
+    let settingsSubject = '';
     let subjectClass;
     const settings = workspace.querySelector('#schedule-settings-dialog');
     const settingsContent = settings.querySelector('[data-schedule-settings-content]');
@@ -39,6 +40,11 @@
     }
 
     function syncSubjectChoice() {
+        if (settingsSubject) {
+            subjectChoice.replaceChildren(new Option(settingsSubject, settingsSubject));
+            refreshSubjectTeachers();
+            return;
+        }
         const subjects = JSON.parse(content.querySelector('[data-record-teacher-subjects]')?.dataset.recordTeacherSubjects ?? '[]');
         subjectChoice.replaceChildren(new Option(subjectChoice.dataset.placeholder, ''),
             ...subjects.map(subject => new Option(subject, subject)));
@@ -72,6 +78,10 @@
         subjectTeachers.close();
     });
     subjectTeachers.addEventListener('close', () => {
+        if (settingsSubject) {
+            settingsSubject = '';
+            return;
+        }
         subjectTeachersButton.setAttribute('aria-expanded', 'false');
         if (dialog.open && dialog.contains(document.activeElement) && subjectTeachers.contains(document.activeElement)) {
             subjectTeachersButton.focus({ preventScroll: true });
@@ -79,6 +89,7 @@
     });
 
     header.querySelector('[data-open-schedule-settings]').addEventListener('click', async () => {
+        if (subjectTeachers.open) subjectTeachers.close();
         settingsRequest?.abort();
         const request = new AbortController();
         settingsRequest = request;
@@ -200,6 +211,10 @@
             transfers.push({ group: form.dataset.stageTransfer, donor: form.elements.donor.value, name: submit.value });
             previewHours(form);
             updatePendingHours();
+            settingsSubject = submit.value;
+            form.elements.donor.focus();
+            subjectTeachers.showModal();
+            syncSubjectChoice();
             return;
         }
         if (form.dataset.restoreConfirm && !window.confirm(form.dataset.restoreConfirm)) return;
