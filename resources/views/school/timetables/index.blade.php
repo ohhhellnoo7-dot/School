@@ -271,8 +271,11 @@
     const parentView = schedule.closest('.parent-timetable') !== null;
     let pending;
     let refresh;
+    let teacherSearchTimer;
 
     async function loadSchedule(url, field, timeoutMs) {
+        window.clearTimeout(teacherSearchTimer);
+        teacherSearchTimer = undefined;
         pending?.abort();
         refresh?.abort();
         const request = new AbortController();
@@ -295,12 +298,22 @@
 
             const restoreFocus = field && document.activeElement === field;
             const filterSelector = field?.form?.matches('[data-parent-cohort]') ? '[data-parent-cohort]' : '.timetable-filters';
+            const teacherSearch = schedule.querySelector('.timetable-filters [name="teacher_search"]');
+            const preserveSearch = teacherSearch && url.searchParams.get('teacher_search') === teacherSearch.value;
+            const searchHadFocus = preserveSearch && document.activeElement === teacherSearch;
+            const selection = searchHadFocus ? [teacherSearch.selectionStart, teacherSearch.selectionEnd, teacherSearch.selectionDirection] : null;
             schedule.innerHTML = html;
+            const nextSearch = schedule.querySelector('.timetable-filters [name="teacher_search"]');
+            if (preserveSearch && nextSearch) nextSearch.value = teacherSearch.value;
             history.replaceState(history.state, '', url);
-            if (restoreFocus && field.matches('a')) {
+            if (selection && nextSearch) {
+                nextSearch.focus({ preventScroll: true });
+                nextSearch.setSelectionRange(...selection);
+            } else if (restoreFocus && field.matches('a')) {
                 const replacement = [...schedule.querySelectorAll('.timetable-view-tabs a, [data-teacher-session-menu] a')]
                     .find(link => link.href === field.href);
-                (replacement?.closest('.dropdown')?.querySelector('[data-bs-toggle="dropdown"]') ?? replacement)?.focus({ preventScroll: true });
+                const sessionButton = field.closest('[data-teacher-session-menu]') && schedule.querySelector('#teacher-session-button');
+                (sessionButton || replacement?.closest('.dropdown')?.querySelector('[data-bs-toggle="dropdown"]') || replacement)?.focus({ preventScroll: true });
             } else if (restoreFocus) {
                 schedule.querySelector(filterSelector)?.elements.namedItem(field.name)?.focus();
             }
@@ -373,8 +386,25 @@
     schedule.addEventListener('input', filterUnassignedTeachers);
     schedule.addEventListener('change', filterUnassignedTeachers);
 
+    function queueTeacherSearch(event) {
+        const field = event.target;
+        if (!field.matches('.timetable-filters [name="teacher_search"]')) return;
+        pending?.abort();
+        refresh?.abort();
+        window.clearTimeout(teacherSearchTimer);
+        teacherSearchTimer = undefined;
+        if (event.isComposing) return;
+        teacherSearchTimer = window.setTimeout(() => {
+            teacherSearchTimer = undefined;
+            if (field.form) applyFilters(field.form, field);
+        }, 250);
+    }
+    schedule.addEventListener('input', queueTeacherSearch);
+    schedule.addEventListener('compositionend', queueTeacherSearch);
+
     schedule.addEventListener('change', event => {
         const field = event.target;
+        if (field.name === 'teacher_search') return;
         if (field.form?.matches('.timetable-filters, [data-parent-cohort]')) applyFilters(field.form, field);
     });
 
@@ -437,11 +467,14 @@
         const link = event.target.closest('.timetable-view-tabs a, [data-teacher-session-menu] a');
         if (!link || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
         event.preventDefault();
-        loadSchedule(new URL(link.href), link);
+        const url = new URL(link.href);
+        const teacherSearch = link.closest('[data-teacher-session-menu]')?.closest('form')?.elements.namedItem('teacher_search');
+        if (teacherSearch) url.searchParams.set('teacher_search', teacherSearch.value);
+        loadSchedule(url, link);
     });
 
     setInterval(async () => {
-        if (!schedule.isConnected || document.hidden || pending || refresh) return;
+        if (!schedule.isConnected || document.hidden || pending || refresh || teacherSearchTimer) return;
         const request = new AbortController();
         refresh = request;
         try {

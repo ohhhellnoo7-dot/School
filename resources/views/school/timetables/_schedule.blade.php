@@ -43,22 +43,28 @@
 @else
 <label><span class="timetable-filter-label"><i class="bi bi-layers" aria-hidden="true"></i>{{ __('Program') }}</span><select class="form-select" name="program"><option value="">{{ __('All programs') }}</option>@foreach($programs as $program)<option value="{{ $program }}" @selected($timetableProgram === $program)>{{ __($program) }}</option>@endforeach</select></label>
 @endif
-@if($teacherId || $timetableProgram === 'Khmer')
+@if($showTeacherSearch)
+<label><span class="timetable-filter-label"><i class="bi bi-search" aria-hidden="true"></i>{{ __('Teacher name') }}</span><input type="search" class="form-control" name="teacher_search" value="{{ $teacherSearch }}" maxlength="150" placeholder="{{ __('Search by name') }}"></label>
+@endif
+@if($teacherId || $showTeacherSearch || $timetableProgram === 'Khmer')
 <label><span class="timetable-filter-label"><i class="bi bi-book" aria-hidden="true"></i>{{ __('Subject') }}</span><select class="form-select" name="subject"><option value="">{{ __('All subjects') }}</option>@foreach($subjectChoices as $subjectName)<option value="{{ $subjectName }}" @selected($subjectSearch === $subjectName)>{{ $subjectName }}</option>@endforeach</select></label>
 @endif
 @if($view === 'teachers')
 <label><span class="timetable-filter-label"><i class="bi bi-person-workspace" aria-hidden="true"></i>{{ $teacherProgram ? $teacherProgram.' teacher' : 'Teacher' }}</span><select class="form-select" name="teacher">@forelse($teachers as $teacher)<option value="{{ $teacher->id }}" @selected($selected === $teacher->id)>{{ $teacher->name }} · {{ $teacher->program === 'Khmer' ? $khmerTeacherSubjects->get($teacher->id, __('No subject assigned')) : ($teacher->program ?: 'Program not set') }}{{ $teacher->requiresTeacherConfirmation() ? ' (unverified)' : '' }}</option>@empty<option value="" disabled selected>{{ $teacherSession ? 'No teachers in this session' : 'No teachers in this program' }}</option>@endforelse</select></label>
-@if($teacherProgram)
+@if($teacherProgram || $showTeacherSearch)
 @if($teacherSession)<input type="hidden" name="session" value="{{ $teacherSession }}">@endif
 <div class="dropdown timetable-filter-field" data-teacher-session-menu>
     <span id="teacher-session-label" class="timetable-filter-label"><i class="bi bi-clock" aria-hidden="true"></i>{{ __('Session') }}</span>
     <button type="button" class="form-select text-start" id="teacher-session-button" data-bs-toggle="dropdown" aria-expanded="false" aria-labelledby="teacher-session-label teacher-session-button">{{ __($teacherSession ?: 'All sessions') }}</button>
     <ul class="dropdown-menu" aria-labelledby="teacher-session-button">
         @foreach(['' => 'All sessions'] + array_combine($availableTeacherSessions, $availableTeacherSessions) as $sessionValue => $sessionLabel)
-        <li><a class="dropdown-item {{ ($teacherSession ?? '') === $sessionValue ? 'active' : '' }}" href="{{ route('timetables.index', ['view'=>'teachers', 'program'=>$teacherProgram, 'academic_year'=>$academicYear, 'teacher'=>$selected, 'session'=>$sessionValue ?: null, 'subject'=>$subjectSearch]) }}" @if(($teacherSession ?? '') === $sessionValue) aria-current="page" @endif>{{ __($sessionLabel) }}</a></li>
+        <li><a class="dropdown-item {{ ($teacherSession ?? '') === $sessionValue ? 'active' : '' }}" href="{{ route('timetables.index', ['view'=>'teachers', 'program'=>$teacherProgram, 'academic_year'=>$academicYear, 'teacher'=>$selected, 'session'=>$sessionValue ?: null, 'subject'=>$subjectSearch, 'teacher_search'=>$teacherSearch ?: null]) }}" @if(($teacherSession ?? '') === $sessionValue) aria-current="page" @endif>{{ __($sessionLabel) }}</a></li>
         @endforeach
     </ul>
 </div>
+@endif
+@if($showTeacherSearch)
+<noscript><button type="submit" class="btn btn-outline-secondary">{{ __('Search') }}</button></noscript>
 @endif
 @elseif($view === 'classrooms')
 <label><span class="timetable-filter-label"><i class="bi bi-mortarboard" aria-hidden="true"></i>{{ __('Grade') }}</span><select class="form-select" name="grade"><option value="">{{ __('All grades') }}</option>@foreach(range(1, 12) as $grade)<option value="{{ $grade }}" @selected(request('grade') == $grade)>{{ $grade }}</option>@endforeach</select></label>

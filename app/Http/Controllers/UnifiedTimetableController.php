@@ -348,10 +348,15 @@ class UnifiedTimetableController extends Controller
             $query->whereHas('schoolClass', fn ($classes) => $classes->where('program', $timetableProgram));
         }
         $teacherProgram = $view === 'teachers' ? $timetableProgram : null;
-        $request->validate(['subject' => 'nullable|string|max:255']);
-        $subjectSearch = $teacherId || $timetableProgram === 'Khmer' ? $request->input('subject') : null;
+        $showTeacherSearch = $view === 'teachers' && $user->role === 'administrator';
+        $request->validate(['subject' => 'nullable|string|max:255', 'teacher_search' => 'nullable|string|max:150']);
+        $teacherSearch = $showTeacherSearch ? trim($request->input('teacher_search') ?? '') : '';
+        $subjectSearch = $teacherId || $showTeacherSearch || $timetableProgram === 'Khmer' ? $request->input('subject') : null;
         $subjectChoices = match (true) {
             (bool) $teacherId => Subject::whereIn('id', (clone $query)->select('subject_id'))->distinct()->orderBy('name')->pluck('name'),
+            $showTeacherSearch => Subject::query()
+                ->when($teacherProgram, fn ($subjects) => $subjects->whereHas('schoolClass', fn ($classes) => $classes->where('program', $teacherProgram)))
+                ->distinct()->orderBy('name')->pluck('name'),
             $timetableProgram === 'Khmer' => Subject::whereHas('schoolClass', fn ($q) => $q->where('program', 'Khmer'))
                 ->when($user->role === 'student', fn ($q) => $q->whereIn('school_class_id', $classes->map->timetableOwnerId()->unique()))
                 ->distinct()->orderBy('name')->pluck('name'),
@@ -362,7 +367,7 @@ class UnifiedTimetableController extends Controller
         }
         $availableTeacherSessions = \App\Support\ProgramSessions::for($teacherProgram);
         $classroomSession = $view === 'classrooms' ? $request->input('session') : null;
-        $teacherSession = ($teacherProgram || ($teacherId && $user->teacher_session_programs)) && ! $legacyTeacherView ? $request->input('session') : null;
+        $teacherSession = ($teacherProgram || $showTeacherSearch || ($teacherId && $user->teacher_session_programs)) && ! $legacyTeacherView ? $request->input('session') : null;
         if ($teacherSession) $request->validate(['session' => \Illuminate\Validation\Rule::in($availableTeacherSessions)]);
         $teachers = User::where('role', 'teacher')->when($teacherId, fn ($q) => $q->whereKey($teacherId))->orderBy('name')->get()
             ->when(! $teacherId && $teacherProgram, fn ($teachers) => $teachers
@@ -386,6 +391,9 @@ class UnifiedTimetableController extends Controller
         if ($view === 'teachers') {
             abort_if($restricted, 404);
             $programTeacherIds = $teachers->modelKeys();
+            if ($teacherSearch !== '') {
+                $teachers = $teachers->filter(fn (User $teacher) => mb_stripos($teacher->name, $teacherSearch) !== false)->values();
+            }
             if ($teacherId && $teacherSession) {
                 $query->whereHas('schoolClass', fn ($q) => $q->where('session', $teacherSession));
             }
@@ -397,7 +405,7 @@ class UnifiedTimetableController extends Controller
                 if ($teacherSession && ! $subjectSearch) {
                     $sessionTeacherIds = $sessionTeacherIds->merge($teachers->filter(fn (User $teacher) =>
                         collect($teacher->teacher_session_programs ?? [])->contains(fn ($assignment, $slot) =>
-                            $assignment['program'] === $teacherProgram
+                            (! $teacherProgram || $assignment['program'] === $teacherProgram)
                             && (str_starts_with($slot, 'evening_') ? 'Evening' : $slot) === $teacherSession
                         )
                     )->modelKeys());
@@ -407,7 +415,7 @@ class UnifiedTimetableController extends Controller
                     // have been scheduled for the selected academic year.
                     $assignedTeacherIds = Subject::where('name', $subjectSearch)
                         ->whereHas('schoolClass', function ($q) use ($teacherProgram, $teacherSession) {
-                            $q->where('program', $teacherProgram);
+                            if ($teacherProgram) $q->where('program', $teacherProgram);
                             if ($teacherSession) $q->where('session', $teacherSession);
                         })->whereNotNull('teacher_id')->pluck('teacher_id');
                     $sessionTeacherIds = $sessionTeacherIds->merge($assignedTeacherIds)->unique();
@@ -419,7 +427,7 @@ class UnifiedTimetableController extends Controller
             $requestedTeacher = $request->integer('teacher');
             abort_if($teacherId && $requestedTeacher && $requestedTeacher !== $teacherId, 404);
             if ($requestedTeacher && User::withoutGlobalScope('archived')->whereKey($requestedTeacher)->where('role','teacher')->whereNotNull('archived_at')->exists()) $requestedTeacher = null;
-            if (($teacherSession || $subjectSearch) && $requestedTeacher) {
+            if (($teacherSession || $subjectSearch || $teacherSearch !== '') && $requestedTeacher) {
                 abort_unless(in_array($requestedTeacher, $programTeacherIds, true), 404);
                 if (! $teachers->contains('id', $requestedTeacher)) $requestedTeacher = null;
             }
@@ -649,7 +657,7 @@ class UnifiedTimetableController extends Controller
             }
         }
 
-        return compact('subjectSearch', 'subjectChoices', 'programs', 'timetableProgram', 'view', 'classes', 'teachers', 'rooms', 'selected', 'lessons', 'periods', 'breaks','roomIssues','curriculum','academicYear','studentClasses','teacherProgram','teacherSession','availableTeacherSessions','teacherId', 'parentSchedule', 'parentChildren', 'selectedChild', 'weeklyTeachingMinutes', 'unassignedTeachers', 'khmerTeacherSubjects', 'classTimetableLessonIds', 'pendingTeacherSessions', 'previousSubjects', 'classDraftSlots', 'classDraftSubjects', 'classDraftTeachers') + $grid;
+        return compact('showTeacherSearch', 'teacherSearch', 'subjectSearch', 'subjectChoices', 'programs', 'timetableProgram', 'view', 'classes', 'teachers', 'rooms', 'selected', 'lessons', 'periods', 'breaks','roomIssues','curriculum','academicYear','studentClasses','teacherProgram','teacherSession','availableTeacherSessions','teacherId', 'parentSchedule', 'parentChildren', 'selectedChild', 'weeklyTeachingMinutes', 'unassignedTeachers', 'khmerTeacherSubjects', 'classTimetableLessonIds', 'pendingTeacherSessions', 'previousSubjects', 'classDraftSlots', 'classDraftSubjects', 'classDraftTeachers') + $grid;
     }
 
     public function index(Request $request)

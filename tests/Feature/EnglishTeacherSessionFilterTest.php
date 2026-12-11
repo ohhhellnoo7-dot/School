@@ -11,13 +11,13 @@ class EnglishTeacherSessionFilterTest extends TestCase
 {
     use RefreshDatabase;
 
-    private function lesson(User $teacher, string $session, string $year = '2026-2027', bool $cancelled = false): void
+    private function lesson(User $teacher, string $session, string $year = '2026-2027', bool $cancelled = false, string $day = 'Monday'): void
     {
         $class = SchoolClass::firstOrCreate(['name' => 'Grade 5', 'section' => 'A', 'program' => 'English', 'session' => $session]);
         $subject = Subject::firstOrCreate(['name' => 'English Grammar', 'code' => 'FILTER-'.$class->id, 'school_class_id' => $class->id]);
         $room = Classroom::firstOrCreate(['name' => 'English room '.$class->id, 'room_number' => 'E'.$class->id, 'capacity' => 40, 'status' => 'active']);
         [$from, $to] = ['Morning' => ['07:00', '08:00'], 'Afternoon' => ['15:00', '16:00'], 'Evening' => ['17:30', '18:30']][$session];
-        DB::table('schedules')->insert(['school_class_id' => $class->id, 'subject_id' => $subject->id, 'teacher_id' => $teacher->id, 'classroom_id' => $room->id, 'entry_type' => 'academic', 'day' => 'Monday', 'starts_at' => $from, 'ends_at' => $to, 'room' => $room->room_number, 'academic_year' => $year, 'cancelled_at' => $cancelled ? now() : null]);
+        DB::table('schedules')->insert(['school_class_id' => $class->id, 'subject_id' => $subject->id, 'teacher_id' => $teacher->id, 'classroom_id' => $room->id, 'entry_type' => 'academic', 'day' => $day, 'starts_at' => $from, 'ends_at' => $to, 'room' => $room->room_number, 'academic_year' => $year, 'cancelled_at' => $cancelled ? now() : null]);
     }
 
     public function test_session_menu_filters_teacher_options_grid_and_live_refresh_and_preserves_year(): void
@@ -37,11 +37,12 @@ class EnglishTeacherSessionFilterTest extends TestCase
             // Switching session while another teacher is selected chooses an eligible teacher.
             $params = ['view' => 'teachers', 'program' => 'English', 'session' => $session, 'teacher' => $teachers['Afternoon']->id, 'academic_year' => '2026-2027'];
             $response = $this->get(route('timetables.index', $params))->assertOk()
-                ->assertSee('data-teacher-session-menu', false)->assertSee('Session: '.$session)
+                ->assertSee('data-teacher-session-menu', false)->assertSee('>'.$session.'</button>', false)
                 ->assertSee('name="session" value="'.$session.'"', false)
                 ->assertSee($teacher->name)->assertViewHas('selected', $teacher->id)
                 ->assertViewHas('academicYear', '2026-2027')->assertViewHas('teacherSession', $session)
-                ->assertSee($session.' schedule')->assertDontSee($old->name)->assertDontSee($cancelled->name);
+                ->assertSee($session.' schedule')
+                ->assertViewHas('teachers', fn ($rows) => $rows->modelKeys() === [$teacher->id]);
             foreach ($teachers as $otherSession => $other) if ($otherSession !== $session) {
                 $response->assertDontSee($other->name)->assertDontSee($otherSession.' schedule');
             }
@@ -61,5 +62,32 @@ class EnglishTeacherSessionFilterTest extends TestCase
             ->assertOk()->assertSee('No teachers in this session')->assertViewHas('selected', null)
             ->assertViewHas('lessons', fn ($rows) => $rows->isEmpty());
         $this->getJson(route('timetables.data', ['view' => 'teachers', 'program' => 'English', 'session' => 'Invalid']))->assertUnprocessable();
+    }
+
+    public function test_all_teachers_view_combines_name_subject_and_session_filters(): void
+    {
+        $this->actingAs(User::factory()->create(['role' => 'administrator']));
+        $match = User::factory()->create(['role' => 'teacher', 'program' => 'English', 'name' => 'Dara Morning']);
+        $wrongSession = User::factory()->create(['role' => 'teacher', 'program' => 'English', 'name' => 'Dara Evening']);
+        $wrongName = User::factory()->create(['role' => 'teacher', 'program' => 'English', 'name' => 'Vuthy Morning']);
+        $this->lesson($match, 'Morning');
+        $this->lesson($wrongSession, 'Evening');
+        $this->lesson($wrongName, 'Morning', day: 'Tuesday');
+
+        $filters = [
+            'view' => 'teachers', 'academic_year' => '2026-2027', 'teacher_search' => 'dArA',
+            'subject' => 'English Grammar', 'session' => 'Morning', 'teacher' => $wrongName->id,
+        ];
+
+        $this->get(route('timetables.index', $filters))->assertOk()
+            ->assertSee('name="teacher_search"', false)->assertSee('name="subject"', false)
+            ->assertSee('data-teacher-session-menu', false)
+            ->assertViewHas('selected', $match->id)
+            ->assertViewHas('teachers', fn ($teachers) => $teachers->modelKeys() === [$match->id]);
+
+        $html = $this->getJson(route('timetables.data', $filters + ['fragment' => 1]))->assertOk()->json('html');
+        $this->assertStringContainsString($match->name, $html);
+        $this->assertStringNotContainsString($wrongName->name, $html);
+        $this->assertStringNotContainsString($wrongSession->name, $html);
     }
 }
