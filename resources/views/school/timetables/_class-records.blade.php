@@ -175,7 +175,7 @@
                             @php($unassigned = ! $record->isRelaxation() && $record->subject && ! $record->teacher)
                             @if(! $record->isRelaxation() && $record->subject)
                                 <button type="button" class="class-record-lesson-subject" data-record-lesson-subject="{{ $subject }}"
-                                    @if($unassigned) data-open-unassigned-subject aria-controls="class-subject-teachers" @endif>{{ $subject }}</button>
+                                    @if($unassigned) data-open-unassigned-subject="{{ $record->id }}" aria-controls="class-subject-teachers" @endif>{{ $subject }}</button>
                             @else
                                 <strong>{{ $subject }}</strong>
                             @endif
@@ -192,7 +192,7 @@
                             <small class="text-secondary">
                                 @if($unassigned)
                                     <button type="button" class="class-record-lesson-subject" data-record-lesson-subject="{{ $subject }}"
-                                        data-open-unassigned-subject aria-controls="class-subject-teachers">{{ $lessonDetails }}</button>
+                                        data-open-unassigned-subject="{{ $record->id }}" aria-controls="class-subject-teachers">{{ $lessonDetails }}</button>
                                 @else
                                     {{ $lessonDetails }}
                                 @endif

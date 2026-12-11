@@ -12,15 +12,34 @@ use Illuminate\Validation\ValidationException;
 
 class UnifiedTimetableController extends Controller
 {
-    public function teacherSessions(Request $request, TeacherSessionPrograms $sessions, TeacherManagementService $rules)
+    public function teacherSessions(Request $request, TeacherSessionPrograms $sessions, TeacherManagementService $rules, LessonManagementService $lessons)
     {
         $data = $request->validate([
             'academic_year' => 'required|regex:/^\d{4}-\d{4}$/',
             'subject' => 'nullable|string|max:255',
+            'lesson' => 'nullable|integer',
         ]);
         $teachers = User::where('role', 'teacher')->where('status', 'active')->orderBy('name')->get();
         if (filled($data['subject'] ?? null)) {
             $teachers = $teachers->filter(fn (User $teacher) => $rules->qualifications($teacher)->containsStrict($data['subject']));
+        }
+        $assignmentLesson = isset($data['lesson']) ? Schedule::forAcademicYear($data['academic_year'])
+            ->with(['subject', 'schoolClass'])->find($data['lesson']) : null;
+        if ($assignmentLesson && ($assignmentLesson->isRelaxation() || ! $assignmentLesson->schoolClass
+            || $assignmentLesson->subject?->name !== ($data['subject'] ?? null))) {
+            $assignmentLesson = null;
+        }
+        $assignmentErrors = [];
+        $assignmentVersion = null;
+        if ($assignmentLesson && ! $assignmentLesson->teacher_id) {
+            $assignmentVersion = $lessons->version($assignmentLesson);
+            foreach ($teachers as $teacher) {
+                try {
+                    $lessons->checkUnassignedTeacher($assignmentLesson, $teacher, $data['academic_year']);
+                } catch (ValidationException $exception) {
+                    $assignmentErrors[$teacher->id] = $exception->validator->errors()->first();
+                }
+            }
         }
         $scheduledSessions = DB::query()
             ->fromSub(Schedule::forAcademicYear($data['academic_year'])
@@ -42,8 +61,21 @@ class UnifiedTimetableController extends Controller
 
         return response()->view('school.timetables._edit-teacher-sessions', compact(
             'teachers', 'scheduledSessions', 'slots', 'programs', 'schoolPrograms', 'khmerSubjects', 'primaryQualifications',
+            'assignmentLesson', 'assignmentErrors', 'assignmentVersion',
         ))
             ->header('Cache-Control', 'private, no-store');
+    }
+
+    public function assignLessonTeacher(Request $request, int $lesson, LessonManagementService $lessons)
+    {
+        $data = $request->validate([
+            'academic_year' => 'required|regex:/^\d{4}-\d{4}$/',
+            'teacher_id' => 'required|integer|exists:users,id',
+            'version' => 'required|string|size:64',
+        ]);
+        $lessons->assignUnassignedTeacher($lesson, User::findOrFail($data['teacher_id']), $data['academic_year'], $data['version']);
+
+        return response()->noContent();
     }
 
     public function saveTeacherProgram(Request $request, User $teacher, TeacherSessionPrograms $sessions, TeacherManagementService $rules)

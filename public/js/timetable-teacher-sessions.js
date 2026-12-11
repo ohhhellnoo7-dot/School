@@ -7,6 +7,7 @@ function setupTimetableTeacherSessions(modal) {
     const filters = ['search', 'program', 'session'].map(name => `[data-edit-teacher-${name}]`);
     const subjectChoice = modal.querySelector('[data-subject-teacher-choice]');
     let academicYear;
+    let lesson;
     let pendingLoad;
     let saving = false;
 
@@ -39,6 +40,7 @@ function setupTimetableTeacherSessions(modal) {
         const url = new URL(modal.dataset.url, window.location.href);
         url.searchParams.set('academic_year', academicYear);
         if (subjectChoice) url.searchParams.set('subject', subjectChoice.value);
+        if (lesson) url.searchParams.set('lesson', lesson);
         if (!saved) content.replaceChildren();
         status.textContent = modal.dataset.loading;
 
@@ -100,6 +102,7 @@ function setupTimetableTeacherSessions(modal) {
     if (subjectChoice) {
         modal.addEventListener('subject-teachers-refresh', event => {
             academicYear = event.detail.year;
+            lesson = event.detail.lesson;
             loadTeachers();
         });
         modal.addEventListener('close', () => {
@@ -142,13 +145,15 @@ function setupTimetableTeacherSessions(modal) {
 
     content.addEventListener('submit', async event => {
         const form = event.target;
-        if (!form.matches('[data-add-teacher-session], [data-save-teacher-program]')) return;
+        const assigning = form.matches('[data-assign-lesson-teacher]');
+        if (!assigning && !form.matches('[data-add-teacher-session], [data-save-teacher-program]')) return;
         event.preventDefault();
         if (saving) return;
 
         const error = form.querySelector('[data-session-error]');
         const save = event.submitter ?? form.querySelector('[type="submit"]');
         const body = new FormData(form, save);
+        if (assigning) body.set('academic_year', academicYear);
         saving = true;
         save.disabled = true;
         error.textContent = '';
@@ -162,6 +167,10 @@ function setupTimetableTeacherSessions(modal) {
                 const result = await response.json();
                 error.textContent = Object.values(result.errors ?? {}).flat()[0] ?? modal.dataset.saveError;
             } else if (response.status === 204) {
+                if (assigning) {
+                    modal.dispatchEvent(new CustomEvent('lesson-teacher-assigned'));
+                    return;
+                }
                 const row = form.closest('[data-edit-teacher]');
                 const editor = form.closest('[data-teacher-editor]').dataset.teacherEditor;
                 const restoreFocus = form.contains(document.activeElement) || document.activeElement === document.body;

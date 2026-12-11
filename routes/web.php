@@ -66,6 +66,7 @@ Route::middleware(['auth', 'role:administrator,teacher,student,parent', \App\Htt
         Route::post('/schedule-settings/follow', [\App\Http\Controllers\UnifiedTimetableController::class, 'followScheduleSubjectHours'])->name('timetables.schedule-settings.follow');
         Route::post('/schedule-settings/restore-follow', [\App\Http\Controllers\UnifiedTimetableController::class, 'restoreFollowScheduleSubjectHours'])->name('timetables.schedule-settings.restore-follow');
         Route::get('/teacher-sessions', [\App\Http\Controllers\UnifiedTimetableController::class, 'teacherSessions'])->name('timetables.teacher-sessions');
+        Route::post('/teacher-sessions/lessons/{lesson}', [\App\Http\Controllers\UnifiedTimetableController::class, 'assignLessonTeacher'])->whereNumber('lesson')->name('timetables.teacher-sessions.assign-lesson');
         Route::post('/teacher-sessions/{teacher}', [\App\Http\Controllers\UnifiedTimetableController::class, 'saveTeacherProgram'])->name('timetables.teacher-sessions.store');
         Route::post('/reset', [\App\Http\Controllers\TimetableResetController::class, 'reset'])->middleware('throttle:5,1')->name('timetables.reset');
         Route::post('/reset-class', [\App\Http\Controllers\TimetableResetController::class, 'resetClass'])->middleware('throttle:5,1')->name('timetables.reset-class');

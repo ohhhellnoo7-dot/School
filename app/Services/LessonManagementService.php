@@ -189,6 +189,49 @@ class LessonManagementService
                 $this->rules->fail($subject->name.' has a '.$schedule.' limit of '.($subjectLimit / 60).' hours per week. Only '.(max(0, $subjectLimit - $usedMinutes) / 60).' hours remain.');
             }
         }
+        $this->validateTeacherAssignment($lesson, $class, $subject, $teacherRules);
+    }
+
+    public function checkUnassignedTeacher(Schedule $lesson, User $teacher, string $year): void
+    {
+        $candidate = clone $lesson;
+        $candidate->academic_year = $year;
+        $candidate->teacher_id = $teacher->id;
+        $overlapping = fn ($query) => $query->where('starts_at', '<', $lesson->ends_at)
+            ->where('ends_at', '>', $lesson->starts_at);
+        if ($overlapping(Schedule::forAcademicYear($year)->where('teacher_id', $teacher->id)
+            ->where('day', $lesson->day)->whereKeyNot($lesson->id))->exists()
+            || $overlapping(ClassroomBooking::where('teacher_id', $teacher->id)
+                ->where('day_of_week', $lesson->day))->exists()) {
+            $this->rules->fail('Teacher is busy during this lesson.');
+        }
+        $this->validateTeacherAssignment($candidate, $lesson->schoolClass, $lesson->subject, teacher: $teacher);
+    }
+
+    public function assignUnassignedTeacher(int $lessonId, User $teacher, string $year, string $version): void
+    {
+        $this->rules->locked(function () use ($lessonId, $teacher, $year, $version) {
+            $lesson = Schedule::forAcademicYear($year)->lockForUpdate()->findOrFail($lessonId);
+            if ($lesson->teacher_id || $lesson->isRelaxation() || ! $lesson->subject || ! $lesson->schoolClass
+                || ! hash_equals($this->version($lesson), $version)) {
+                $this->rules->fail('The lesson changed. Reopen it before assigning a teacher.');
+            }
+            $teacher = $teacher->fresh();
+            $this->checkUnassignedTeacher($lesson, $teacher, $year);
+            $lesson->teacher_id = $teacher->id;
+            $lesson->saveQuietly();
+            $this->startAttendanceForAssignment($lesson, $teacher);
+            if ($this->rules->breaks($teacher)->isEmpty() && $this->rules->eligibleForBreaks($teacher)) {
+                $this->rules->saveBreaks($teacher, $this->rules->proposeBreaks($teacher));
+            }
+        });
+    }
+
+    private function validateTeacherAssignment(Schedule $lesson, SchoolClass $class, Subject $subject, bool $teacherRules = true, ?User $teacher = null): void
+    {
+        $weekend = in_array($lesson->day, TeacherManagementService::WEEKEND_DAYS, true);
+        $days = $weekend ? TeacherManagementService::WEEKEND_DAYS : TeacherManagementService::DAYS;
+        $studyPeriod = $class->session === 'Evening' ? \App\Models\EveningStudyPeriod::where('program', $class->program)->where('starts_at', '<=', $lesson->starts_at)->where('ends_at', '>=', $lesson->ends_at)->first() : null;
         $otherTeachers = Schedule::where('school_class_id', $class->id)
             ->whereIn('day', $days)
             ->whereHas('subject', fn ($query) => $query->where('name', $subject->name))
@@ -202,7 +245,7 @@ class LessonManagementService
             $this->rules->fail('Each subject must have one teacher per '.$schedule.' timetable. Use the same teacher for all '.$schedule.' '.$subject->name.' lessons in this class, academic year, and study time, or reassign those lessons together.');
         }
         if (! $teacherRules) return;
-        $teacher = User::findOrFail($lesson->teacher_id);
+        $teacher ??= User::findOrFail($lesson->teacher_id);
         if ($teacher->program !== $class->program
             && ! app(\App\Support\TeacherSessionPrograms::class)->covers($teacher, $class, $lesson->starts_at, $lesson->ends_at)) {
             $this->rules->fail('Choose a teacher assigned to this program and session.');

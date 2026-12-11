@@ -18,6 +18,7 @@
     const subjectChoice = subjectTeachers.querySelector('[data-subject-teacher-choice]');
     const subjectTeachersButton = header.querySelector('[data-open-subject-teachers]');
     let selectedSubject = '';
+    let selectedLesson = '';
     let subjectClass;
     const settings = workspace.querySelector('#schedule-settings-dialog');
     const settingsContent = settings.querySelector('[data-schedule-settings-content]');
@@ -34,7 +35,9 @@
 
     function refreshSubjectTeachers() {
         if (subjectTeachers.open) {
-            subjectTeachers.dispatchEvent(new CustomEvent('subject-teachers-refresh', { detail: { year: academicYear } }));
+            subjectTeachers.dispatchEvent(new CustomEvent('subject-teachers-refresh', {
+                detail: { year: academicYear, lesson: selectedLesson },
+            }));
         }
     }
 
@@ -47,9 +50,10 @@
         refreshSubjectTeachers();
     }
 
-    function selectTeacherSubject(subject) {
-        if (selectedSubject === subject) return;
+    function selectTeacherSubject(subject, lesson = '') {
+        if (selectedSubject === subject && selectedLesson === lesson) return;
         selectedSubject = subject;
+        selectedLesson = lesson;
         syncSubjectChoice();
     }
 
@@ -73,10 +77,18 @@
         subjectTeachers.close();
     });
     subjectTeachers.addEventListener('close', () => {
+        selectedLesson = '';
         subjectTeachersButton.setAttribute('aria-expanded', 'false');
         if (dialog.open && dialog.contains(document.activeElement) && subjectTeachers.contains(document.activeElement)) {
             subjectTeachersButton.focus({ preventScroll: true });
         }
+    });
+    subjectTeachers.addEventListener('lesson-teacher-assigned', () => {
+        const filters = content.querySelector('.class-record-filters');
+        if (!filters || !dialog.open) return;
+        const params = new URLSearchParams(new FormData(filters));
+        refreshTimetable(params);
+        load(params);
     });
 
     header.querySelector('[data-open-schedule-settings]').addEventListener('click', async () => {
@@ -328,7 +340,10 @@
                 slot.dataset.teachersUrl === teacherSlot.url && slot.dataset.draftSubjectId === String(teacherSlot.subject))) teacherPicker.close();
             const filters = content.querySelector('.class-record-filters');
             const classId = filters.elements.namedItem('class').value;
-            if (subjectClass !== classId) selectedSubject = '';
+            if (subjectClass !== classId) {
+                selectedSubject = '';
+                selectedLesson = '';
+            }
             subjectClass = classId;
             syncSubjectChoice();
             const batch = filters.dataset.restoreBatch;
@@ -647,8 +662,9 @@
         }
         const subject = event.target.closest('[data-record-lesson-subject]');
         if (subject) {
-            selectTeacherSubject(subject.dataset.recordLessonSubject);
-            if (subject.hasAttribute('data-open-unassigned-subject') && !subjectTeachers.open) {
+            const lesson = subject.dataset.openUnassignedSubject;
+            selectTeacherSubject(subject.dataset.recordLessonSubject, lesson);
+            if (lesson && !subjectTeachers.open) {
                 openSubjectTeachers();
             }
         }
