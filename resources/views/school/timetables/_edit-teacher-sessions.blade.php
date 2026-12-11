@@ -1,6 +1,14 @@
 @php
     $sessionLabel = fn ($slot) => __(str_starts_with($slot, 'evening_') ? 'Evening '.substr($slot, 8) : $slot);
 @endphp
+@if($assignmentLesson)
+    <p class="small mb-2">
+        <strong>{{ $assignmentLesson->subject->name }}</strong>
+        &middot; {{ $assignmentLesson->schoolClass->label }}
+        &middot; {{ __($assignmentLesson->day) }}
+        &middot; {{ substr($assignmentLesson->starts_at, 0, 5) }}–{{ substr($assignmentLesson->ends_at, 0, 5) }}
+    </p>
+@endif
 <div class="row g-2 mb-3">
     <label class="col-md">{{ __('Search teacher') }}<input type="search" class="form-control" data-edit-teacher-search></label>
     <label class="col-md">{{ __('Program') }}
@@ -46,13 +54,31 @@
                     @endif
                 </div>
             </div>
+            @if($assignmentVersion)
+                @if(isset($assignmentErrors[$teacher->id]))
+                    <p class="small text-secondary mt-2 mb-0">{{ __($assignmentErrors[$teacher->id]) }}</p>
+                @else
+                    <form class="mt-2" method="post" data-assign-lesson-teacher
+                        action="{{ route('timetables.teacher-sessions.assign-lesson', $assignmentLesson->id, false) }}">
+                        <input type="hidden" name="teacher_id" value="{{ $teacher->id }}">
+                        <input type="hidden" name="version" value="{{ $assignmentVersion }}">
+                        <button type="submit" class="btn btn-sm btn-primary">{{ __('Assign to this lesson') }}</button>
+                        <p class="small text-danger mb-0" data-session-error role="alert"></p>
+                    </form>
+                @endif
+            @elseif($assignmentLesson && (int) $assignmentLesson->teacher_id === $teacher->id)
+                <p class="small mt-2 mb-0" role="status">{{ __('Assigned to this lesson') }}</p>
+            @endif
             <details class="mt-2" data-teacher-editor="primary">
                 <summary>{{ $teacher->program ? __('Change primary program') : __('Set primary program') }}</summary>
                 @include('school.timetables._teacher-program-editor', ['slot' => null, 'currentProgram' => $teacher->program, 'programOptions' => $schoolPrograms])
             </details>
             <div class="d-flex flex-wrap gap-2 mt-2">
                 @forelse($assignments as $assignment)
-                    <details class="teacher-session-hours" @if(isset($assignment['slot'])) data-teacher-editor="{{ $assignment['slot'] }}" @endif>
+                    <details class="teacher-session-hours" @if(isset($assignment['slot'])) data-teacher-editor="{{ $assignment['slot'] }}" @endif
+                        @if($assignmentLesson && (int) $assignmentLesson->teacher_id === $teacher->id
+                            && $assignment['session'] === $assignmentLesson->schoolClass->session
+                            && $assignment['program'] === $assignmentLesson->schoolClass->program) open @endif>
                         <summary class="badge text-bg-light">{{ $assignment['label'] }} · {{ __($assignment['program']) }} <i class="bi bi-chevron-down" aria-hidden="true"></i></summary>
                         @include('school.timetables._teacher-session-hours', ['assignment' => $assignment, 'teacherLessons' => $teacherLessons])
                         @if(isset($assignment['slot']))

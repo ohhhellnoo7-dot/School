@@ -168,6 +168,7 @@ function setupTimetableTeacherSessions(modal) {
                 error.textContent = Object.values(result.errors ?? {}).flat()[0] ?? modal.dataset.saveError;
             } else if (response.status === 204) {
                 if (assigning) {
+                    form.remove();
                     modal.dispatchEvent(new CustomEvent('lesson-teacher-assigned'));
                     return;
                 }

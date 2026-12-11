@@ -64,6 +64,47 @@ class TimetableTeacherSessionsTest extends TestCase
         $this->assertSame('Khmer', $assignments['Afternoon']['program']);
     }
 
+    public function test_assigning_an_unassigned_lesson_rechecks_conflicts_and_marks_the_time_scheduled(): void
+    {
+        $admin = User::factory()->create(['role' => 'administrator']);
+        $teachers = User::factory()->count(2)->create([
+            'role' => 'teacher', 'status' => 'active', 'program' => 'Khmer',
+            'teacher_session_programs' => ['Morning' => ['program' => 'Khmer', 'period' => null]],
+        ]);
+        [$free, $busy] = $teachers->all();
+        foreach ($teachers as $teacher) {
+            DB::table('teacher_qualifications')->insert([
+                'teacher_id' => $teacher->id, 'subject_name' => 'Chemistry', 'slot' => 1,
+            ]);
+        }
+        $class = SchoolClass::create(['name' => 'Grade 7', 'section' => 'A', 'program' => 'Khmer', 'session' => 'Morning']);
+        $otherClass = SchoolClass::create(['name' => 'Grade 8', 'section' => 'A', 'program' => 'Khmer', 'session' => 'Morning']);
+        $subject = Subject::create(['name' => 'Chemistry', 'code' => 'CHEM', 'school_class_id' => $class->id]);
+        $year = '2026-2027';
+        $slot = ['academic_year' => $year, 'day' => 'Thursday', 'starts_at' => '07:00', 'ends_at' => '08:00'];
+        $lessonId = DB::table('schedules')->insertGetId($slot + [
+            'school_class_id' => $class->id, 'subject_id' => $subject->id, 'room' => '7A',
+        ]);
+        $list = route('timetables.teacher-sessions', ['academic_year' => $year, 'subject' => 'Chemistry', 'lesson' => $lessonId]);
+        $assign = route('timetables.teacher-sessions.assign-lesson', $lessonId);
+        $response = $this->actingAs($admin)->get($list)->assertOk()->assertSee('Assign to this lesson');
+        $payload = ['academic_year' => $year, 'version' => $response->viewData('assignmentVersion')];
+
+        DB::table('schedules')->insert($slot + ['school_class_id' => $otherClass->id, 'teacher_id' => $busy->id, 'room' => '8A']);
+        $this->postJson($assign, $payload + ['teacher_id' => $busy->id])
+            ->assertUnprocessable()->assertJsonValidationErrors('teacher');
+        $this->get($list)->assertSee('Teacher is busy during this lesson.');
+        $this->postJson($assign, $payload + ['teacher_id' => $free->id])->assertNoContent();
+        $this->assertDatabaseHas('schedules', ['id' => $lessonId, 'teacher_id' => $free->id]);
+        $this->postJson($assign, $payload + ['teacher_id' => $busy->id])->assertUnprocessable();
+        $assigned = $this->get($list)->assertSee('Assigned to this lesson')->assertDontSee('Assign to this lesson');
+        $document = new \DOMDocument;
+        @$document->loadHTML($assigned->getContent());
+        $xpath = new \DOMXPath($document);
+        $thursdaySlot = $xpath->query("//li[@data-edit-teacher='{$free->id}']//details[@open]//tbody/tr[1]/td[4]/span")->item(0);
+        $this->assertStringContainsString('teacher-session-slot-busy', $thursdaySlot?->getAttribute('class') ?? '');
+    }
+
     public function test_new_session_stays_empty_until_a_lesson_is_assigned_to_the_teacher(): void
     {
         $admin = User::factory()->create(['role' => 'administrator']);
