@@ -93,14 +93,41 @@ class EmployeeSalaryTest extends TestCase
 
         $this->actingAs($admin)->get(route('employee-salaries.teacher-reports', [
             'teacher' => $teacher->id, 'month' => '2026-12',
-        ]), ['X-Requested-With' => 'XMLHttpRequest'])->assertOk()
-            ->assertSee('data-completed-session-pay><strong>$0.00 USD</strong>', false);
+        ]))->assertOk()
+            ->assertSee('data-completed-session-pay><strong>$0.00 USD</strong>', false)
+            ->assertDontSee('<td>23</td>', false)
+            ->assertViewHas('reports', fn ($reports) => ! $reports->first()['hasWeekdayWork']
+                && $reports->first()['workedDays'] === 0 && $reports->first()['counts']->isEmpty());
+        $this->get(route('employee-salaries.show', ['teacher' => $teacher, 'month' => '2026-12', 'slip' => 'salary']))
+            ->assertOk()->assertViewHas('workedDays', 0)->assertViewHas('hasWeekdayWork', false)
+            ->assertDontSee('<td>23</td>', false);
         $salary = app(EmployeeSalaryCalculator::class)->calculate($profile, today(), 0);
         $this->assertSame(0, $salary['total_cents']);
         $this->postJson(route('employee-salaries.pay', $teacher), [
             'month' => '2026-12', 'paid_on' => '2026-12-05', 'confirm' => true, 'expected_total_cents' => 0,
         ])->assertUnprocessable()->assertJsonValidationErrors('salary');
         $this->assertDatabaseCount('employee_salary_payments', 0);
+    }
+
+    public function test_configured_morning_session_displays_twenty_hours_even_with_an_older_evening_payroll_profile(): void
+    {
+        $this->travelTo(Carbon::parse('2026-12-11 12:00'));
+        $admin = User::factory()->create(['role' => 'administrator']);
+        $teacher = $this->employee();
+        $profile = $this->profile($teacher, $admin);
+        $profile->update(['day_sessions' => 0, 'evening_sessions' => 1]);
+        $teacher->update(['program' => 'Khmer', 'teacher_session_programs' => [
+            'Morning' => ['program' => 'Khmer', 'period' => null, 'attendance_starts_on' => '2026-12-11', 'assigned_lessons_only' => true],
+        ]]);
+        $filters = ['teacher' => $teacher->id, 'month' => '2026-12'];
+
+        $this->actingAs($admin)->get(route('employee-salaries.teacher-reports', $filters))->assertOk()
+            ->assertSee('0/20')->assertDontSee('0/5')
+            ->assertSee('data-completed-session-pay><strong>$0.00 USD</strong>', false)
+            ->assertViewHas('reports', fn ($reports) => ! $reports->first()['hasWeekdayWork']);
+        $this->get(route('employee-salaries.show', $filters + ['slip' => 'salary']))
+            ->assertOk()->assertSee('0/20')->assertViewHas('workedDays', 0);
+        $this->assertSame(1, $profile->fresh()->evening_sessions);
     }
 
     public function test_teacher_report_earned_pay_uses_timetable_hours_for_confirmed_days(): void
@@ -1546,6 +1573,7 @@ class EmployeeSalaryTest extends TestCase
         $admin = User::factory()->create(['role' => 'administrator']);
         $teacher = $this->employee();
         $this->profile($teacher, $admin)->update(['day_sessions' => 2, 'evening_sessions' => 0]);
+        $this->assignHours($teacher, 20);
         foreach ([
             ['2026-11-23', 'Morning', 'present'],
             ['2026-11-23', 'Afternoon', 'absent'],

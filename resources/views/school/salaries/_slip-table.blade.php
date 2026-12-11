@@ -5,6 +5,8 @@
         'earlyPayout' => $earlyPayout ?? null,
         'earlyPayoutAwaiting' => $earlyPayoutAwaiting ?? false,
         'weekendWork' => $weekendWork ?? collect(),
+        'hasWeekdayWork' => $hasWeekdayWork ?? false,
+        'workedDays' => $workedDays ?? 0,
         'paidExcuseDays' => $paidExcuseDays ?? 0,
     ]];
     $khmerMonths = ['មករា', 'កុម្ភៈ', 'មីនា', 'មេសា', 'ឧសភា', 'មិថុនា', 'កក្កដា', 'សីហា', 'កញ្ញា', 'តុលា', 'វិច្ឆិកា', 'ធ្នូ'];

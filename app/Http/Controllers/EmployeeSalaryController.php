@@ -532,7 +532,10 @@ class EmployeeSalaryController extends Controller
             $id = $teacher->id;
             $profile = $profiles->get($id);
             $payment = $payments->get($id);
-            $currentWeeklyHours = $profile ? $calculator->weeklyWorkHours($profile->day_sessions, $profile->evening_sessions) : null;
+            $configuredSessions = $this->reportConfiguredSessions($teacher, $month);
+            $daySessions = $configuredSessions['day'] ?? $profile?->day_sessions;
+            $eveningSessions = $configuredSessions['evening'] ?? $profile?->evening_sessions;
+            $currentWeeklyHours = $daySessions === null ? null : $calculator->weeklyWorkHours($daySessions, $eveningSessions);
             $referenceMinutes = $teacher->teacher_session_programs
                 ? app(\App\Services\TeachingAttendance::class)->additionalWeekdayTimetableMinutes($teacher, \App\Support\AcademicYear::current())
                 : 0;
@@ -559,6 +562,8 @@ class EmployeeSalaryController extends Controller
                 : collect();
             $weekendDaysWorked = $weekendCounts->get('worked', 0);
             $weekdayMarks = array_map(fn ($records) => $records->reject(fn ($record) => $record->date->isWeekend()), $marks);
+            $hasWeekdayWork = $showWeekday && ($salaryMinutes > 0 || $referenceMinutes > 0
+                || app(TeacherWeekdaySalary::class)->settings($id, $month) !== null);
             $workedDays = 0;
             $earnedThisMonth = null;
             $forgotScanThisMonth = 0;
@@ -567,7 +572,9 @@ class EmployeeSalaryController extends Controller
                 $salaryMonthMarks = array_map(fn ($records) => $records->get($id, collect())->filter(
                     fn ($record) => $record->date->isSameMonth($month) && $record->date->isWeekday() && $record->date->lte($through),
                 ), [$daily, $sessions, $overrides]);
-                $workedDays = $deductions->slipCounts(...[...$salaryMonthMarks, $payment ?? $salaryProfile])->get('worked');
+                if ($hasWeekdayWork) {
+                    $workedDays = $deductions->slipCounts(...[...$salaryMonthMarks, $payment ?? $salaryProfile])->get('worked');
+                }
                 if ($salaryProfile) {
                     $forgotScanThisMonth = $deductions->forgotScanDeductions(
                         $salaryProfile, $month, $through, $salaryMonthMarks[1], $salaryMonthMarks[2], $salaryMonthMarks[0],
@@ -583,19 +590,20 @@ class EmployeeSalaryController extends Controller
                 $coverage->get($id, 0),
             ), $advances->get($id, collect())) : null;
 
-            $report = compact('teacher', 'payment', 'salary', 'workedDays') + [
-                'paidExcuseDays' => $daily->get($id, collect())->filter(
+            $report = compact('teacher', 'payment', 'salary', 'workedDays', 'hasWeekdayWork') + [
+                'paidExcuseDays' => $hasWeekdayWork ? $daily->get($id, collect())->filter(
                     fn (TeacherAttendance $record) => $record->date->isSameMonth($month)
                         && $record->date->isWeekday() && $record->isPaidExcuse(),
-                )->count(),
+                )->count() : 0,
                 'earlyPayout' => $earlyPayouts->get($id),
                 'earlyPayoutAwaiting' => $approvedEarlyRequests->has($id),
                 'counts' => $showWeekend
                     ? $weekendCounts
-                    : $deductions->slipCounts($weekdayMarks[0], $weekdayMarks[1], $weekdayMarks[2], $attendanceMonth->isSameMonth($month) ? ($payment ?? $salaryProfile) : $attendanceProfile),
+                    : ($hasWeekdayWork ? $deductions->slipCounts($weekdayMarks[0], $weekdayMarks[1], $weekdayMarks[2], $attendanceMonth->isSameMonth($month) ? ($payment ?? $salaryProfile) : $attendanceProfile) : collect()),
                 'work' => $this->reportWork($payment ?? $salaryProfile, $salaryMinutes, $calculator, $asOf, $requiredMonths),
-                'currentSessionCount' => $profile ? $profile->day_sessions + $profile->evening_sessions : null,
+                'currentSessionCount' => $currentWeeklyHours === null ? null : $daySessions + $eveningSessions,
                 'currentWeeklyHours' => $currentWeeklyHours,
+                'hasConfiguredSessions' => $configuredSessions !== null,
                 'currentFullSalaryEstimate' => $payment && $profile
                     && $currentWeeklyHours !== $calculator->weeklyWorkHours($payment->day_sessions, $payment->evening_sessions)
                         ? $calculator->estimatedWeekdayBaseCents($currentWeeklyHours * 60, $month) : null,
@@ -668,8 +676,15 @@ class EmployeeSalaryController extends Controller
 
         if ($slip) {
             $workedDays = 0;
+            $hasWeekdayWork = false;
+            $referenceMinutes = 0;
             $paidExcuseDays = $attendance->filter->isPaidExcuse()->count();
             if ($slip === 'salary') {
+                $referenceMinutes = $teacher->teacher_session_programs
+                    ? app(\App\Services\TeachingAttendance::class)->additionalWeekdayTimetableMinutes($teacher, \App\Support\AcademicYear::current())
+                    : 0;
+                $hasWeekdayWork = $salaryMinutes > 0 || $referenceMinutes > 0
+                    || app(TeacherWeekdaySalary::class)->settings($teacher->id, $month) !== null;
                 $deductions = app(EmployeeSalaryDeductions::class);
                 $marks = [$attendance->values(), $scans->flatten(1), $overrides->flatten(1)];
                 $through = today();
@@ -684,10 +699,19 @@ class EmployeeSalaryController extends Controller
                         [TeacherAttendance::class, TeacherSessionAttendance::class, EmployeeSalaryAttendance::class]);
                 }
                 $counts = $deductions->slipCounts(...[...$marks, $source->isSameMonth($month) ? ($payment ?? $salaryProfile) : $attendanceProfile]);
+                if (! $hasWeekdayWork) {
+                    $workedDays = $paidExcuseDays = 0;
+                    $counts = collect();
+                }
             }
             $requiredMonths = app(EmployeeAttendanceBonus::class)->requiredServiceMonths();
             $work = $this->reportWork($payment ?? $salaryProfile, $salaryMinutes, $calculator, $asOf, $requiredMonths);
-            $data = compact('slip', 'teacher', 'month', 'profile', 'salary', 'payment', 'counts', 'work', 'workedDays', 'paidExcuseDays');
+            if ($slip === 'salary' && ! $payment && ($configuredSessions = $this->reportConfiguredSessions($teacher, $month))) {
+                $work['sessions'] = $configuredSessions['day'] + $configuredSessions['evening'];
+                $work['weeklyHours'] = $calculator->weeklyWorkHours($configuredSessions['day'], $configuredSessions['evening']);
+                $work['scheduledHours'] = round(($salaryMinutes + $referenceMinutes) / 60, 2);
+            }
+            $data = compact('slip', 'teacher', 'month', 'profile', 'salary', 'payment', 'counts', 'work', 'workedDays', 'paidExcuseDays', 'hasWeekdayWork');
             if ($slip === 'salary') {
                 $advances = app(EmployeeSalaryAdvances::class);
                 $data['weekendWork'] = $this->reportWeekendWork($calculator->weekendWorkPeriods([$teacher->id])->get($teacher->id, collect()));
@@ -753,6 +777,19 @@ class EmployeeSalaryController extends Controller
         }
 
         return $total;
+    }
+
+    private function reportConfiguredSessions(User $teacher, Carbon $month): ?array
+    {
+        $end = $month->copy()->endOfMonth()->toDateString();
+        $slots = collect($teacher->teacher_session_programs ?? [])
+            ->filter(fn (array $assignment) => $month->isCurrentMonth() || ($assignment['attendance_starts_on'] ?? $end) <= $end)
+            ->keys();
+
+        return $slots->isEmpty() ? null : [
+            'day' => $slots->intersect(['Morning', 'Afternoon'])->count(),
+            'evening' => $slots->intersect(['evening_1', 'evening_2'])->count(),
+        ];
     }
 
     private function reportWork(EmployeeSalaryPayment|EmployeeSalaryProfile|null $settings, int $assignedMinutes, EmployeeSalaryCalculator $calculator, Carbon $asOf, int $requiredMonths): array

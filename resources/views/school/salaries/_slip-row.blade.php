@@ -44,8 +44,9 @@
         default => 'មិនបានបញ្ជាក់',
     };
     $statementSessions = $work['sessions'] ?? null;
-    $showCurrentSessions = $isBatch && $payment && isset($currentSessionCount) && $currentSessionCount !== $statementSessions;
-    $showCurrentHours = $isBatch && ($payment || ($hasClassTimetableHours ?? false)) && isset($currentWeeklyHours)
+    $showCurrentSessions = $isBatch && ($payment || ($slip === 'salary' && ($hasConfiguredSessions ?? false)))
+        && isset($currentSessionCount) && $currentSessionCount !== $statementSessions;
+    $showCurrentHours = $isBatch && ($payment || ($hasClassTimetableHours ?? false) || ($hasConfiguredSessions ?? false)) && isset($currentWeeklyHours)
         && ($currentWeeklyHours !== ($work['weeklyHours'] ?? null) || $currentScheduledHours !== $work['scheduledHours']);
     if ($slip === 'salary' && !empty($pendingForgotScanCents) && $displaySalary) {
         $displaySalary['deduction_cents'] += $pendingForgotScanCents;
@@ -85,7 +86,7 @@
                 <td>{{ $dayWork['sessions'] }} / {{ $dayWork['hours'] }}</td>
             @endforeach
         @endempty
-        <td>{{ $workingDays }}</td>
+        <td>{{ $hasWeekdayWork ? $workingDays : 0 }}</td>
         <td>{{ $workedDays }}</td>
         @foreach(['present', 'late', 'absent_full', 'absent_partial', 'excused'] as $status)
             <td>{{ $counts->get($status, 0) }}</td>
