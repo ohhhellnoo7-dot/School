@@ -755,6 +755,7 @@
         if (!schedule) return;
         const url = new URL(window.location.href);
         const filters = schedule.querySelector('.timetable-filters');
+        if (filters) url.search = new URLSearchParams(new FormData(filters)).toString();
         if (params?.get('class') && filters?.elements.view.value === 'students') {
             if (filters.elements.namedItem('class').value !== params.get('class')) {
                 for (const field of ['grade', 'subject', 'session', 'program']) url.searchParams.delete(field);

@@ -269,10 +269,14 @@
     const schedule = document.getElementById('timetable-schedule');
     const status = document.getElementById('timetable-filter-status');
     const dataUrl = @json(route('timetables.data'));
-    const parentView = schedule.closest('.parent-timetable') !== null;
     let pending;
     let refresh;
     let teacherSearchTimer;
+
+    function displayedScheduleQuery() {
+        const form = schedule.querySelector('.timetable-filters');
+        return form ? new URLSearchParams(new FormData(form)).toString() : window.location.search.slice(1);
+    }
 
     async function loadSchedule(url, field, timeoutMs) {
         window.clearTimeout(teacherSearchTimer);
@@ -480,23 +484,21 @@
         refresh = request;
         try {
             const url = new URL(dataUrl);
-            url.search = location.search;
-            const teacherView = schedule.querySelector('.timetable-filters [name="view"]')?.value === 'teachers';
-            if (parentView || teacherView) url.searchParams.set('fragment', '1');
+            const query = displayedScheduleQuery();
+            url.search = query;
+            url.searchParams.set('fragment', '1');
             const response = await fetch(url, {
                 headers: { Accept: 'application/json' },
                 signal: request.signal,
             });
             if (!response.ok) return;
             const { html } = await response.json();
-            if (request.signal.aborted) return;
+            if (request.signal.aborted || pending || query !== displayedScheduleQuery()) return;
             const shared = document.getElementById('shared-timetable');
-            if (!parentView && !teacherView) {
-                shared.innerHTML = html;
-                return;
-            }
             const fragment = document.createElement('template');
             fragment.innerHTML = html;
+            const nextFilters = fragment.content.querySelector('.timetable-filters');
+            if (nextFilters && new URLSearchParams(new FormData(nextFilters)).toString() !== query) return;
             const scrollLeft = shared.querySelector('.timetable-scroll')?.scrollLeft ?? 0;
             for (const selector of ['[data-parent-timetable-metrics]', '#shared-timetable', '[data-parent-timetable-side]', '[data-parent-timetable-updated]', '[data-parent-timetable-legend]']) {
                 const next = fragment.content.querySelector(selector);
