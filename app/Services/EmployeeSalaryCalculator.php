@@ -175,7 +175,7 @@ class EmployeeSalaryCalculator
         $weekendRate = $weekendSetting->hourly_cents ?? $rateSettings->amounts()['weekend_hourly'];
         $weekendCents = (int) round($weekendMinutes * $weekendRate / 60);
         $weekdayEligible = $weeklyMinutes > 0 && $started->lte($weekdayRate === null ? $asOf : $workMonth->copy()->endOfMonth());
-        $eligible = $weekdayEligible || $weekendMinutes > 0;
+        $eligible = ($weekdayEligible && $assignedMinutes > 0) || $weekendMinutes > 0;
         $base = ($weekdayEligible ? $base : 0) + $weekendCents;
 
         $homeroomCents = $started->lte($asOf) ? app(KhmerHomerooms::class)->allowance($profile->teacher_id, $asOf) : 0;

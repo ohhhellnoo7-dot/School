@@ -18,6 +18,15 @@ class EmployeeSalaryTest extends TestCase
         $admin = User::factory()->create(['role' => 'administrator']);
         $teacher = $this->employee();
         $this->profile($teacher, $admin)->update(['day_sessions' => 2, 'evening_sessions' => 1, 'service_started_on' => '2026-12-01']);
+        foreach (['Morning' => ['07:00', '11:00'], 'Afternoon' => ['13:00', '17:00'], 'Evening' => ['17:30', '18:30']] as $session => [$start, $end]) {
+            $class = \App\Models\SchoolClass::create(['name' => $session, 'section' => 'A', 'program' => 'Khmer', 'session' => $session]);
+            foreach (['Monday', 'Tuesday', 'Wednesday'] as $day) {
+                \App\Models\Schedule::create([
+                    'teacher_id' => $teacher->id, 'school_class_id' => $class->id, 'day' => $day,
+                    'academic_year' => '2026-2027', 'entry_type' => 'academic', 'starts_at' => $start, 'ends_at' => $end, 'room' => 'A1',
+                ]);
+            }
+        }
         $url = route('employee-salaries.teacher-reports', ['teacher' => $teacher->id, 'month' => '2026-12']);
         $this->actingAs($admin);
         $assertEarned = fn (string $amount) => $this->get($url, ['X-Requested-With' => 'XMLHttpRequest'])
@@ -62,13 +71,14 @@ class EmployeeSalaryTest extends TestCase
         $this->assertDatabaseCount('employee_salary_payments', 0);
     }
 
-    public function test_teacher_report_earned_pay_counts_staff_confirmed_workdays(): void
+    public function test_teacher_report_earned_pay_is_zero_without_scheduled_work_hours(): void
     {
         $this->travelTo(Carbon::parse('2026-12-05 12:00'));
         $admin = User::factory()->create(['role' => 'administrator']);
         $teacher = $this->employee();
-        $this->profile($teacher, $admin)->update([
-            'day_sessions' => 0, 'evening_sessions' => 2, 'service_started_on' => '2026-12-01',
+        $profile = $this->profile($teacher, $admin);
+        $profile->update([
+            'day_sessions' => 0, 'evening_sessions' => 2, 'service_started_on' => '2026-06-01',
         ]);
 
         foreach (['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04'] as $date) {
@@ -84,7 +94,13 @@ class EmployeeSalaryTest extends TestCase
         $this->actingAs($admin)->get(route('employee-salaries.teacher-reports', [
             'teacher' => $teacher->id, 'month' => '2026-12',
         ]), ['X-Requested-With' => 'XMLHttpRequest'])->assertOk()
-            ->assertSee('data-completed-session-pay><strong>$10.00 USD</strong>', false);
+            ->assertSee('data-completed-session-pay><strong>$0.00 USD</strong>', false);
+        $salary = app(EmployeeSalaryCalculator::class)->calculate($profile, today(), 0);
+        $this->assertSame(0, $salary['total_cents']);
+        $this->postJson(route('employee-salaries.pay', $teacher), [
+            'month' => '2026-12', 'paid_on' => '2026-12-05', 'confirm' => true, 'expected_total_cents' => 0,
+        ])->assertUnprocessable()->assertJsonValidationErrors('salary');
+        $this->assertDatabaseCount('employee_salary_payments', 0);
     }
 
     public function test_teacher_report_earned_pay_uses_timetable_hours_for_confirmed_days(): void
