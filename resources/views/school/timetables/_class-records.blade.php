@@ -172,8 +172,10 @@
                     @foreach($dayRecords as $record)
                         <article class="class-record-lesson">
                             @php($subject = $record->isRelaxation() ? __('Relaxation Period') : ($record->subject?->name ?? __('Missing subject')))
+                            @php($unassigned = ! $record->isRelaxation() && $record->subject && ! $record->teacher)
                             @if(! $record->isRelaxation() && $record->subject)
-                                <button type="button" class="class-record-lesson-subject" data-record-lesson-subject="{{ $subject }}">{{ $subject }}</button>
+                                <button type="button" class="class-record-lesson-subject" data-record-lesson-subject="{{ $subject }}"
+                                    @if($unassigned) data-open-unassigned-subject aria-controls="class-subject-teachers" @endif>{{ $subject }}</button>
                             @else
                                 <strong>{{ $subject }}</strong>
                             @endif
@@ -183,10 +185,18 @@
                                     <span title="{{ __('Scheduled / target weekly hours') }}">{{ $formatProgress($hours['minutes'], $hours['target']) }}</span>
                                 @endif
                             </div>
-                            <small class="text-secondary">{{ collect([
+                            @php($lessonDetails = collect([
                                 $record->teacher?->name ?? ($record->isRelaxation() ? null : __('Unassigned')),
                                 $record->classroom?->room_number ?: $record->room,
-                            ])->filter()->join(' · ') }}</small>
+                            ])->filter()->join(' · '))
+                            <small class="text-secondary">
+                                @if($unassigned)
+                                    <button type="button" class="class-record-lesson-subject" data-record-lesson-subject="{{ $subject }}"
+                                        data-open-unassigned-subject aria-controls="class-subject-teachers">{{ $lessonDetails }}</button>
+                                @else
+                                    {{ $lessonDetails }}
+                                @endif
+                            </small>
                             @if($replacementOptions && $replacementOptions['donors']->contains($record->subject_id)
                                 && \App\Services\TeacherManagementService::duration($record->starts_at, $record->ends_at) >= 60)
                                 <form method="post" action="{{ route('timetables.schedule-settings.follow', [], false) }}"
