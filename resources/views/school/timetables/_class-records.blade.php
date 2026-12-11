@@ -106,7 +106,7 @@
             <p class="text-secondary mb-0">{{ __('No subject hours scheduled') }}</p>
         @else
             <ul>
-                @foreach($weeklySubjects as $subjectId => $subject)
+                @foreach($weeklySubjects->sortBy('target') as $subjectId => $subject)
                     <li>
                         @php($availableDonors = $donors->except($subjectId))
                         @if($availableDonors->isNotEmpty())
