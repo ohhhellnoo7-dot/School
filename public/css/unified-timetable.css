@@ -305,26 +305,26 @@
     margin-inline-start: auto;
 }
 
-#edit-teacher-sessions .teacher-session-hours > summary {
+:is(#edit-teacher-sessions, #class-subject-teachers) .teacher-session-hours > summary {
     cursor: pointer;
 }
 
-#edit-teacher-sessions .teacher-session-hours[open] {
+:is(#edit-teacher-sessions, #class-subject-teachers) .teacher-session-hours[open] {
     flex-basis: 100%;
     min-width: 0;
 }
 
-#edit-teacher-sessions .teacher-session-hours-grid {
+:is(#edit-teacher-sessions, #class-subject-teachers) .teacher-session-hours-grid {
     width: 100%;
     table-layout: fixed;
 }
 
-#edit-teacher-sessions .teacher-session-hours-grid :is(th, td) {
+:is(#edit-teacher-sessions, #class-subject-teachers) .teacher-session-hours-grid :is(th, td) {
     padding: .25rem .125rem;
     font-size: .75rem;
 }
 
-#edit-teacher-sessions .teacher-session-hours-grid th:first-child {
+:is(#edit-teacher-sessions, #class-subject-teachers) .teacher-session-hours-grid th:first-child {
     width: 24%;
     overflow-wrap: anywhere;
 }
@@ -530,6 +530,41 @@
 .class-records-dialog > header.is-dragging { cursor: grabbing; }
 .class-records-dialog h2 { margin: 0; font-size: clamp(18px, 2vw, 23px); }
 .class-records-header-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; }
+.class-subject-teachers {
+    position: fixed;
+    inset: 10px 10px auto auto;
+    margin: 0;
+    z-index: 25;
+    width: min(420px, calc(100% - 20px));
+    max-height: min(720px, calc(100dvh - 20px));
+}
+.class-subject-teachers [hidden] { display: none !important; }
+.class-subject-teachers .list-group-item {
+    background: var(--surface-tint);
+    color: var(--text-primary);
+    border-color: var(--border-color);
+}
+.class-record-lesson-subject {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font-weight: 700;
+    text-align: start;
+}
+.class-record-lesson-subject:is(:hover, :focus-visible) { text-decoration: underline; }
+@media (min-width: 1050px) {
+    #class-records-dialog:has(.class-subject-teachers[open]) {
+        width: min(1080px, calc(100% - 440px));
+        margin-inline-start: 10px;
+    }
+}
+@media (max-width: 1049px) {
+    .class-subject-teachers {
+        inset: auto 10px 10px auto;
+        max-height: 55dvh;
+    }
+}
 .class-records-header-actions .timetable-calendar-action-panel { inset-inline: 0 auto; max-height: 60dvh; overflow: auto; }
 .class-record-filters {
     display: grid;
@@ -597,7 +632,7 @@
 .class-draft-teacher-picker {
     position: fixed;
     inset: 0 10px 0 auto;
-    z-index: 20;
+    z-index: 26;
     width: min(510px, calc(100% - 20px));
     max-height: min(560px, calc(100dvh - 20px));
     box-shadow: 0 10px 32px var(--shadow-color);

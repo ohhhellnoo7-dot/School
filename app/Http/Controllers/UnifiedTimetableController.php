@@ -12,10 +12,16 @@ use Illuminate\Validation\ValidationException;
 
 class UnifiedTimetableController extends Controller
 {
-    public function teacherSessions(Request $request, TeacherSessionPrograms $sessions)
+    public function teacherSessions(Request $request, TeacherSessionPrograms $sessions, TeacherManagementService $rules)
     {
-        $data = $request->validate(['academic_year' => 'required|regex:/^\d{4}-\d{4}$/']);
+        $data = $request->validate([
+            'academic_year' => 'required|regex:/^\d{4}-\d{4}$/',
+            'subject' => 'nullable|string|max:255',
+        ]);
         $teachers = User::where('role', 'teacher')->where('status', 'active')->orderBy('name')->get();
+        if (filled($data['subject'] ?? null)) {
+            $teachers = $teachers->filter(fn (User $teacher) => $rules->qualifications($teacher)->containsStrict($data['subject']));
+        }
         $scheduledSessions = DB::query()
             ->fromSub(Schedule::forAcademicYear($data['academic_year'])
                 ->where(fn ($query) => $query->whereNull('entry_type')->orWhere('entry_type', '!=', Schedule::TYPE_RELAXATION))

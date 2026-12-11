@@ -11,6 +11,24 @@ class TimetableTeacherSessionsTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_subject_filter_lists_only_active_teachers_qualified_for_that_subject(): void
+    {
+        $admin = User::factory()->create(['role' => 'administrator']);
+        $qualified = User::factory()->create(['name' => 'Chemistry Teacher', 'role' => 'teacher', 'status' => 'active']);
+        $other = User::factory()->create(['name' => 'Physics Teacher', 'role' => 'teacher', 'status' => 'active']);
+        $inactive = User::factory()->create(['name' => 'Inactive Teacher', 'role' => 'teacher', 'status' => 'inactive']);
+
+        DB::table('teacher_qualifications')->insert([
+            ['teacher_id' => $qualified->id, 'subject_name' => 'Chemistry', 'slot' => 1],
+            ['teacher_id' => $other->id, 'subject_name' => 'Physics', 'slot' => 1],
+            ['teacher_id' => $inactive->id, 'subject_name' => 'Chemistry', 'slot' => 1],
+        ]);
+
+        $this->actingAs($admin)->get(route('timetables.teacher-sessions', [
+            'academic_year' => '2026-2027', 'subject' => 'Chemistry',
+        ]))->assertOk()->assertSee($qualified->name)->assertDontSee($other->name)->assertDontSee($inactive->name);
+    }
+
     public function test_editor_lists_scheduled_sessions_and_adds_a_valid_assignment(): void
     {
         $admin = User::factory()->create(['role' => 'administrator']);

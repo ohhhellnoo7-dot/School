@@ -98,11 +98,30 @@
                 <button type="button" class="btn btn-sm btn-outline-secondary" data-open-schedule-settings aria-haspopup="dialog">
                     <i class="bi bi-clock" aria-hidden="true"></i> {{ __('Schedule settings') }}
                 </button>
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-open-subject-teachers aria-haspopup="dialog" aria-controls="class-subject-teachers" aria-expanded="false">
+                    <i class="bi bi-people" aria-hidden="true"></i> {{ __('Subject teachers') }}
+                </button>
             </div>
             <form method="dialog"><button class="btn-close" aria-label="{{ __('Close') }}"></button></form>
         </header>
         <p class="small mb-0" data-record-status role="status" data-action-error="{{ __('Could not confirm the schedule change. Check the schedule before trying again.') }}"></p>
         <div data-record-content></div>
+        <dialog id="class-subject-teachers" class="class-records-dialog class-subject-teachers" aria-labelledby="class-subject-teachers-title"
+            data-url="{{ route('timetables.teacher-sessions', [], false) }}" data-csrf="{{ csrf_token() }}"
+            data-loading="{{ __('Loading teachers…') }}" data-error="{{ __('Could not load teachers. Try again.') }}"
+            data-save-error="{{ __('Could not save the session. Try again.') }}" data-saved="{{ __('Teacher session added.') }}">
+            <header>
+                <h2 id="class-subject-teachers-title">{{ __('Subject teachers') }}</h2>
+                <form method="dialog"><button class="btn-close" aria-label="{{ __('Close') }}"></button></form>
+            </header>
+            <div data-record-content>
+                <label class="form-label w-100">{{ __('Subject') }}
+                    <select class="form-select" data-subject-teacher-choice data-placeholder="{{ __('Choose subject') }}"></select>
+                </label>
+                <p class="small" data-teacher-session-status role="status"></p>
+                <div data-teacher-session-content></div>
+            </div>
+        </dialog>
     <dialog id="class-draft-teacher-picker" class="class-records-dialog class-draft-teacher-picker" aria-labelledby="class-draft-teacher-title"
         data-loading="{{ __('Finding teachers…') }}" data-empty="{{ __('No teachers match these filters.') }}"
         data-free="{{ __('Free time') }}" data-busy="{{ __('Busy') }}" data-unavailable="{{ __('Unavailable') }}"

@@ -44,6 +44,7 @@
     </label>
 </form>
 @if($selectedClass)
+    <div hidden data-record-teacher-subjects="{{ $weeklySubjects->pluck('name')->concat($replacementOptions['recipients'] ?? [])->unique()->values()->toJson() }}"></div>
     <div class="class-record-cohort">
         <h3>{{ $selectedClass->label }}</h3>
         @if($classResetBatch)
@@ -147,7 +148,7 @@
                 <div class="class-record-subjects">
                     @foreach($draftSlots->where('day', $day) as $slot)
                         @php($choice = $weeklySubjects->get($slot['subject_id']))
-                        <div class="class-record-draft-slot" data-draft-slot="{{ $slot['key'] }}" data-draft-subject-id="{{ $slot['subject_id'] }}" data-teachers-url="{{ route('timetables.reset-class.teachers', ['batch' => $classResetBatch, 'slot' => $slot['key']], false) }}">
+                        <div class="class-record-draft-slot" data-draft-slot="{{ $slot['key'] }}" data-draft-subject-id="{{ $slot['subject_id'] }}" data-teacher-subject="{{ $choice['name'] ?? '' }}" data-teachers-url="{{ route('timetables.reset-class.teachers', ['batch' => $classResetBatch, 'slot' => $slot['key']], false) }}">
                         <details>
                             <summary>
                                 <time>{{ $slot['from'] }}–{{ $slot['to'] }}</time>
@@ -171,7 +172,11 @@
                     @foreach($dayRecords as $record)
                         <article class="class-record-lesson">
                             @php($subject = $record->isRelaxation() ? __('Relaxation Period') : ($record->subject?->name ?? __('Missing subject')))
-                            <strong>{{ $subject }}</strong>
+                            @if(! $record->isRelaxation() && $record->subject)
+                                <button type="button" class="class-record-lesson-subject" data-record-lesson-subject="{{ $subject }}">{{ $subject }}</button>
+                            @else
+                                <strong>{{ $subject }}</strong>
+                            @endif
                             <a class="class-record-edit" href="{{ route('timetables.lessons.edit', $record) }}"
                                 aria-label="{{ __('Edit :subject lesson', ['subject' => $subject]) }}" title="{{ __('Edit lesson') }}">
                                 <i class="bi bi-pencil" aria-hidden="true"></i>

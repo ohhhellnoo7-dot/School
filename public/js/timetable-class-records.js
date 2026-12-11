@@ -14,6 +14,11 @@
     let saving = false;
     let academicYear;
     const teacherPicker = workspace.querySelector('#class-draft-teacher-picker');
+    const subjectTeachers = dialog.querySelector('#class-subject-teachers');
+    const subjectChoice = subjectTeachers.querySelector('[data-subject-teacher-choice]');
+    const subjectTeachersButton = header.querySelector('[data-open-subject-teachers]');
+    let selectedSubject = '';
+    let subjectClass;
     const settings = workspace.querySelector('#schedule-settings-dialog');
     const settingsContent = settings.querySelector('[data-schedule-settings-content]');
     const settingsStatus = settings.querySelector('[data-schedule-settings-status]');
@@ -25,6 +30,53 @@
     let settingsRequest;
     const moveDialog = enableDragging(dialog, header);
     enableDragging(teacherPicker, teacherPicker.querySelector(':scope > header'));
+    enableDragging(subjectTeachers, subjectTeachers.querySelector(':scope > header'));
+
+    function refreshSubjectTeachers() {
+        if (subjectTeachers.open) {
+            subjectTeachers.dispatchEvent(new CustomEvent('subject-teachers-refresh', { detail: { year: academicYear } }));
+        }
+    }
+
+    function syncSubjectChoice() {
+        const subjects = JSON.parse(content.querySelector('[data-record-teacher-subjects]')?.dataset.recordTeacherSubjects ?? '[]');
+        subjectChoice.replaceChildren(new Option(subjectChoice.dataset.placeholder, ''),
+            ...subjects.map(subject => new Option(subject, subject)));
+        if (selectedSubject && !subjects.includes(selectedSubject)) subjectChoice.add(new Option(selectedSubject, selectedSubject));
+        subjectChoice.value = selectedSubject;
+        refreshSubjectTeachers();
+    }
+
+    function selectTeacherSubject(subject) {
+        if (selectedSubject === subject) return;
+        selectedSubject = subject;
+        syncSubjectChoice();
+    }
+
+    subjectTeachersButton.addEventListener('click', () => {
+        if (subjectTeachers.open) {
+            subjectTeachers.close();
+            return;
+        }
+        subjectTeachers.show();
+        subjectTeachersButton.setAttribute('aria-expanded', 'true');
+        moveDialog();
+        syncSubjectChoice();
+        subjectChoice.focus({ preventScroll: true });
+    });
+    subjectChoice.addEventListener('change', () => selectTeacherSubject(subjectChoice.value));
+    subjectTeachers.addEventListener('keydown', event => {
+        if (event.key !== 'Escape') return;
+        event.preventDefault();
+        event.stopPropagation();
+        subjectTeachers.close();
+    });
+    subjectTeachers.addEventListener('close', () => {
+        subjectTeachersButton.setAttribute('aria-expanded', 'false');
+        if (dialog.open && dialog.contains(document.activeElement) && subjectTeachers.contains(document.activeElement)) {
+            subjectTeachersButton.focus({ preventScroll: true });
+        }
+    });
 
     header.querySelector('[data-open-schedule-settings]').addEventListener('click', async () => {
         settingsRequest?.abort();
@@ -144,6 +196,7 @@
         if (!submit || submit.disabled || settings.getAttribute('aria-busy') === 'true') return;
         if (form.dataset.stageTransfer) {
             if (transfers.length >= 100) return;
+            selectTeacherSubject(submit.value);
             transfers.push({ group: form.dataset.stageTransfer, donor: form.elements.donor.value, name: submit.value });
             previewHours(form);
             updatePendingHours();
@@ -273,6 +326,10 @@
             if (teacherPicker.open && teacherSlot && ![...content.querySelectorAll('[data-teachers-url]')].some(slot =>
                 slot.dataset.teachersUrl === teacherSlot.url && slot.dataset.draftSubjectId === String(teacherSlot.subject))) teacherPicker.close();
             const filters = content.querySelector('.class-record-filters');
+            const classId = filters.elements.namedItem('class').value;
+            if (subjectClass !== classId) selectedSubject = '';
+            subjectClass = classId;
+            syncSubjectChoice();
             const batch = filters.dataset.restoreBatch;
             const restore = actions.querySelector('[data-restore-selected-class]');
             restore.elements.batch.value = batch ?? '';
@@ -301,6 +358,8 @@
         const opener = event.target.closest('[data-class-records-open]');
         if (!opener) return;
         academicYear = opener.dataset.year;
+        selectedSubject = '';
+        subjectClass = undefined;
         content.replaceChildren();
         dialog.showModal();
         load(new URLSearchParams({
@@ -312,6 +371,10 @@
     });
 
     content.addEventListener('change', event => {
+        if (event.target.matches('[data-follow-form] [name="recipient"]')) {
+            selectTeacherSubject(event.target.value);
+            return;
+        }
         if (event.target.matches('[data-follow-picker] [name="group"]')) {
             populateFollowSections(event.target.form);
             return;
@@ -339,6 +402,7 @@
         const button = form.querySelector('[type="submit"]');
         const params = new URLSearchParams(new FormData(content.querySelector('.class-record-filters')));
         const body = new FormData(form);
+        if (body.has('recipient')) selectTeacherSubject(body.get('recipient'));
         saving = true;
         button.disabled = true;
         status.textContent = '';
@@ -381,7 +445,10 @@
             { slot, subject_id: subject }, select, `${selector} summary`);
         select.selectedIndex = Math.max(0, [...select.options].findIndex(option => option.defaultSelected));
         const updatedSlot = content.querySelector(selector);
-        if (saved && subject && dialog.open && updatedSlot) openTeacherPicker(updatedSlot);
+        if (saved && dialog.open && updatedSlot) {
+            selectTeacherSubject(updatedSlot.dataset.teacherSubject);
+            if (subject) openTeacherPicker(updatedSlot);
+        }
     }
 
     async function saveDraftChange(url, payload, control, focusSelector, feedback = status) {
@@ -572,7 +639,15 @@
     });
     content.addEventListener('click', event => {
         const button = event.target.closest('[data-pick-draft-teacher]');
-        if (button) openTeacherPicker(button.closest('[data-draft-slot]'));
+        if (button) {
+            const slot = button.closest('[data-draft-slot]');
+            selectTeacherSubject(slot.dataset.teacherSubject);
+            openTeacherPicker(slot);
+        }
+        const subject = event.target.closest('[data-record-lesson-subject]');
+        if (subject) selectTeacherSubject(subject.dataset.recordLessonSubject);
+        const replacement = event.target.closest('[data-follow-form] [type="submit"]');
+        if (replacement) selectTeacherSubject(replacement.form.elements.recipient.value);
     });
     content.addEventListener('submit', event => {
         event.preventDefault();
@@ -731,6 +806,7 @@
         confirmation.querySelector('.schedule-reset-close').focus();
     }
     dialog.addEventListener('close', () => {
+        if (subjectTeachers.open) subjectTeachers.close();
         if (teacherPicker.open) teacherPicker.close();
         pending?.abort();
         actions.open = false;

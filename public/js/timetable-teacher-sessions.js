@@ -1,11 +1,11 @@
-(() => {
-    const modal = document.getElementById('edit-teacher-sessions');
+function setupTimetableTeacherSessions(modal) {
     if (!modal) return;
 
     const content = modal.querySelector('[data-teacher-session-content]');
     const status = modal.querySelector('[data-teacher-session-status]');
     const workspace = modal.parentElement;
     const filters = ['search', 'program', 'session'].map(name => `[data-edit-teacher-${name}]`);
+    const subjectChoice = modal.querySelector('[data-subject-teacher-choice]');
     let academicYear;
     let pendingLoad;
     let saving = false;
@@ -30,9 +30,15 @@
         pendingLoad?.abort();
         const request = new AbortController();
         pendingLoad = request;
+        if (subjectChoice && (!modal.open || !subjectChoice.value)) {
+            content.replaceChildren();
+            status.textContent = '';
+            return;
+        }
         const values = filters.map(selector => content.querySelector(selector)?.value ?? '');
         const url = new URL(modal.dataset.url, window.location.href);
         url.searchParams.set('academic_year', academicYear);
+        if (subjectChoice) url.searchParams.set('subject', subjectChoice.value);
         content.replaceChildren();
         status.textContent = saved ? modal.dataset.saved : modal.dataset.loading;
 
@@ -55,14 +61,26 @@
         }
     }
 
-    modal.addEventListener('show.bs.modal', event => {
-        // Keep the modal above the sticky toolbar and outside the workspace stacking context.
-        document.body.append(modal);
-        academicYear = event.relatedTarget.dataset.year;
-        content.replaceChildren();
-        loadTeachers();
-    });
-    modal.addEventListener('hidden.bs.modal', () => workspace.append(modal));
+    if (subjectChoice) {
+        modal.addEventListener('subject-teachers-refresh', event => {
+            academicYear = event.detail.year;
+            loadTeachers();
+        });
+        modal.addEventListener('close', () => {
+            pendingLoad?.abort();
+            content.replaceChildren();
+            status.textContent = '';
+        });
+    } else {
+        modal.addEventListener('show.bs.modal', event => {
+            // Keep the modal above the sticky toolbar and outside the workspace stacking context.
+            document.body.append(modal);
+            academicYear = event.relatedTarget.dataset.year;
+            content.replaceChildren();
+            loadTeachers();
+        });
+        modal.addEventListener('hidden.bs.modal', () => workspace.append(modal));
+    }
     content.addEventListener('input', event => {
         if (event.target.matches(filters[0])) applyFilters();
     });
@@ -114,4 +132,7 @@
             save.disabled = !form.elements.program.value;
         }
     });
-})();
+}
+
+setupTimetableTeacherSessions(document.getElementById('edit-teacher-sessions'));
+setupTimetableTeacherSessions(document.getElementById('class-subject-teachers'));
