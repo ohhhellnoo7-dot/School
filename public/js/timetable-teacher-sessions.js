@@ -26,7 +26,7 @@ function setupTimetableTeacherSessions(modal) {
         content.querySelector('[data-edit-teacher-empty]').hidden = visible;
     }
 
-    async function loadTeachers(saved = false) {
+    async function loadTeachers(saved) {
         pendingLoad?.abort();
         const request = new AbortController();
         pendingLoad = request;
@@ -39,14 +39,50 @@ function setupTimetableTeacherSessions(modal) {
         const url = new URL(modal.dataset.url, window.location.href);
         url.searchParams.set('academic_year', academicYear);
         if (subjectChoice) url.searchParams.set('subject', subjectChoice.value);
-        content.replaceChildren();
-        status.textContent = saved ? modal.dataset.saved : modal.dataset.loading;
+        if (!saved) content.replaceChildren();
+        status.textContent = modal.dataset.loading;
 
         try {
             const response = await fetch(url, { signal: request.signal });
             if (!response.ok || response.redirected) throw new Error();
             const html = await response.text();
             if (request.signal.aborted) return;
+            if (saved) {
+                const fragment = document.createElement('template');
+                fragment.innerHTML = html;
+                const selector = `[data-edit-teacher="${CSS.escape(saved.teacher)}"]`;
+                const current = content.querySelector(selector);
+                const updated = fragment.content.querySelector(selector);
+                if (current && updated) {
+                    const editor = updated.querySelector(`[data-teacher-editor="${CSS.escape(saved.editor)}"]`);
+                    if (editor) editor.open = true;
+                    current.replaceWith(updated);
+                    applyFilters();
+                    const search = content.querySelector(filters[0]).value.trim().toLocaleLowerCase();
+                    if (updated.hidden && updated.dataset.name.toLocaleLowerCase().includes(search)) {
+                        content.querySelector(filters[1]).value = '';
+                        content.querySelector(filters[2]).value = '';
+                        applyFilters();
+                    }
+                    if (saved.restoreFocus && !updated.hidden) {
+                        (editor?.querySelector('summary') ?? updated.querySelector('a'))?.focus({ preventScroll: true });
+                    }
+                } else if (current) {
+                    current.remove();
+                    applyFilters();
+                }
+                status.textContent = modal.dataset.saved;
+
+                const schedule = document.getElementById('timetable-schedule');
+                const timetableUrl = new URL(window.location.href);
+                const program = timetableUrl.searchParams.get('program');
+                if (program && timetableUrl.searchParams.get('teacher') === saved.teacher
+                    && updated && !JSON.parse(updated.dataset.programs).includes(program)) {
+                    timetableUrl.searchParams.delete('teacher');
+                }
+                schedule?.dispatchEvent(new CustomEvent('class-records-refresh', { detail: { url: timetableUrl } }));
+                return;
+            }
             content.innerHTML = html;
             filters.forEach((selector, index) => {
                 const field = content.querySelector(selector);
@@ -54,7 +90,7 @@ function setupTimetableTeacherSessions(modal) {
                 if (field.selectedIndex === -1) field.value = '';
             });
             applyFilters();
-            if (!saved) status.textContent = '';
+            status.textContent = '';
         } catch {
             if (!request.signal.aborted) status.textContent = saved
                 ? `${modal.dataset.saved} ${modal.dataset.error}` : modal.dataset.error;
@@ -126,7 +162,16 @@ function setupTimetableTeacherSessions(modal) {
                 const result = await response.json();
                 error.textContent = Object.values(result.errors ?? {}).flat()[0] ?? modal.dataset.saveError;
             } else if (response.status === 204) {
-                await loadTeachers(true);
+                const row = form.closest('[data-edit-teacher]');
+                const editor = form.closest('[data-teacher-editor]').dataset.teacherEditor;
+                const restoreFocus = form.contains(document.activeElement) || document.activeElement === document.body;
+                if (row.isConnected) {
+                    await loadTeachers({
+                        teacher: row.dataset.editTeacher,
+                        editor: editor === 'add' ? body.get('slot') : editor,
+                        restoreFocus,
+                    });
+                }
             } else {
                 error.textContent = modal.dataset.saveError;
             }

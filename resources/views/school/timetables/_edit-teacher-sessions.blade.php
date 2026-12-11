@@ -32,23 +32,27 @@
                 ->map(fn ($entry) => ['session' => $entry->session, 'label' => __($entry->session), 'program' => $entry->program, 'hours' => null]);
             $assignments = $configured->concat($scheduled)->values();
             $availableSlots = array_diff_key($slots, $teacher->teacher_session_programs ?? []);
+            $teacherSubjects = $primaryQualifications->get($teacher->id, collect())->pluck('subject_name');
         @endphp
-        <li class="list-group-item py-3" data-edit-teacher data-name="{{ $teacher->name }}"
+        <li class="list-group-item py-3" data-edit-teacher="{{ $teacher->id }}" data-name="{{ $teacher->name }}"
             data-programs="{{ json_encode($teacher->teachingPrograms()) }}" data-assignments="{{ $assignments->toJson() }}">
             <div class="d-flex align-items-center gap-2">
                 @include('school.partials.avatar', ['person' => $teacher, 'size' => 40, 'teacherIcon' => true])
                 <div>
                     <a class="fw-semibold" href="{{ route('teacher-management.show', $teacher) }}">{{ $teacher->name }}</a>
                     @if($teacher->program)<div class="small text-secondary">{{ __($teacher->program) }}</div>@endif
+                    @if($teacher->program === 'Khmer' && $teacherSubjects->isNotEmpty())
+                        <div class="small text-secondary" data-teacher-qualifications>{{ $teacherSubjects->join(' · ') }}</div>
+                    @endif
                 </div>
             </div>
-            <details class="mt-2">
+            <details class="mt-2" data-teacher-editor="primary">
                 <summary>{{ $teacher->program ? __('Change primary program') : __('Set primary program') }}</summary>
                 @include('school.timetables._teacher-program-editor', ['slot' => null, 'currentProgram' => $teacher->program, 'programOptions' => $schoolPrograms])
             </details>
             <div class="d-flex flex-wrap gap-2 mt-2">
                 @forelse($assignments as $assignment)
-                    <details class="teacher-session-hours">
+                    <details class="teacher-session-hours" @if(isset($assignment['slot'])) data-teacher-editor="{{ $assignment['slot'] }}" @endif>
                         <summary class="badge text-bg-light">{{ $assignment['label'] }} · {{ __($assignment['program']) }} <i class="bi bi-chevron-down" aria-hidden="true"></i></summary>
                         @include('school.timetables._teacher-session-hours', ['assignment' => $assignment, 'teacherLessons' => $teacherLessons])
                         @if(isset($assignment['slot']))
@@ -63,7 +67,7 @@
                 @endforelse
             </div>
             @if($availableSlots)
-                <details class="mt-2">
+                <details class="mt-2" data-teacher-editor="add">
                     <summary>{{ __('Add program to a session') }}</summary>
                     <form class="d-flex flex-wrap align-items-end gap-2 mt-2" action="{{ route('timetables.teacher-sessions.store', $teacher, false) }}" method="post"
                         data-add-teacher-session data-program-options="{{ json_encode(array_map(fn ($choices) => array_map(fn ($program) => ['value' => $program, 'label' => __($program)], array_keys($choices)), $availableSlots)) }}">

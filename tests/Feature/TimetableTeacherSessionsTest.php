@@ -119,6 +119,7 @@ class TimetableTeacherSessionsTest extends TestCase
         $this->get(route('timetables.teacher-sessions', ['academic_year' => '2026-2027']))->assertOk()
             ->assertSee('Change primary program')->assertSee('Add program to a session')
             ->assertSee('data-khmer-program-subjects', false)->assertSee('value="Chemistry" selected', false)
+            ->assertSee('data-teacher-qualifications>Mathematics · Chemistry', false)
             ->assertSee('value="stop-session"', false)->assertSee('value="stop-primary"', false);
 
         $this->postJson($save, ['operation' => 'change-session', 'slot' => 'Morning', 'program' => 'Khmer', 'previous_program' => 'English'])
