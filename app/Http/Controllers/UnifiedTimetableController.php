@@ -125,14 +125,14 @@ class UnifiedTimetableController extends Controller
         $weeklySubjects = $selectedClass ? Subject::where(fn ($subjects) => $subjects
             ->where('school_class_id', $selectedClass->timetableOwnerId())
             ->orWhereIn('id', $scheduledMinutes->keys()->merge($savedMinutes->keys())->unique()))
-            ->with('teacher:id,name')->orderBy('name')->get(['id', 'name', 'teacher_id', 'required_weekly_minutes'])
-            ->mapWithKeys(function (Subject $subject) use ($draft, $draftSlots, $snapshot, $scheduledMinutes, $savedMinutes, $scheduledTeachers, $classReset) {
+            ->orderBy('name')->get(['id', 'name', 'required_weekly_minutes'])
+            ->mapWithKeys(function (Subject $subject) use ($draft, $draftSlots, $snapshot, $scheduledMinutes, $savedMinutes, $scheduledTeachers) {
                 $minutes = $scheduledMinutes->get($subject->id, 0);
                 $target = $draft->target($subject, $savedMinutes, $draftSlots->isEmpty() ? [] : $snapshot, $minutes);
 
                 return [$subject->id => [
                     'name' => $subject->name, 'minutes' => $minutes, 'target' => (int) $target,
-                    'teachers' => $scheduledTeachers->get($subject->id, ! $classReset && $subject->teacher ? [$subject->teacher->id => $subject->teacher->name] : []),
+                    'teachers' => $scheduledTeachers->get($subject->id, []),
                 ]];
             })->filter(fn ($subject, $id) => $subject['minutes'] || $subject['target']
                 || ($draftSlots->isNotEmpty() && isset($snapshot['draft_targets'][$id]))) : collect();

@@ -187,7 +187,10 @@
                                     <span title="{{ __('Scheduled / target weekly hours') }}">{{ $formatProgress($hours['minutes'], $hours['target']) }}</span>
                                 @endif
                             </div>
-                            <small class="text-secondary">{{ collect([$record->teacher?->name, $record->classroom?->room_number ?: $record->room])->filter()->join(' · ') }}</small>
+                            <small class="text-secondary">{{ collect([
+                                $record->teacher?->name ?? ($record->isRelaxation() ? null : __('Unassigned')),
+                                $record->classroom?->room_number ?: $record->room,
+                            ])->filter()->join(' · ') }}</small>
                             @if($replacementOptions && $replacementOptions['donors']->contains($record->subject_id)
                                 && \App\Services\TeacherManagementService::duration($record->starts_at, $record->ends_at) >= 60)
                                 <form method="post" action="{{ route('timetables.schedule-settings.follow', [], false) }}"

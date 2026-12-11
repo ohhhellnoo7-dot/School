@@ -152,6 +152,19 @@ class ScheduleSettingsTest extends TestCase
         $this->assertSame('English', $active['Tuesday']);
         $this->assertSame(120, $english->refresh()->required_weekly_minutes);
 
+        $catalogTeacher = User::factory()->create(['role' => 'teacher', 'name' => 'Catalog Teacher']);
+        $chinese = $class->subjects()->where('name', 'Chinese')->firstOrFail();
+        DB::table('subjects')->where('id', $chinese->id)->update(['teacher_id' => $catalogTeacher->id]);
+        $recordsUrl = route('timetables.class-records', ['academic_year' => $year, 'class' => $class->id]);
+        $this->get($recordsUrl)->assertOk()->assertSee('Unassigned · 7A')->assertDontSee($catalogTeacher->name)
+            ->assertViewHas('weeklyTeacherCount', 0)
+            ->assertViewHas('weeklySubjects', fn ($subjects) => $subjects->get($chinese->id)['teachers'] === []);
+        \App\Models\Schedule::where('school_class_id', $class->id)->where('subject_id', $chinese->id)
+            ->update(['teacher_id' => $catalogTeacher->id]);
+        $this->get($recordsUrl)->assertOk()->assertSee($catalogTeacher->name)
+            ->assertViewHas('weeklyTeacherCount', 1)
+            ->assertViewHas('weeklySubjects', fn ($subjects) => $subjects->get($chinese->id)['teachers'] === [$catalogTeacher->name]);
+
         $this->postJson(route('timetables.schedule-settings.restore-hours'), [
             'academic_year' => $year, 'confirm' => true,
         ])->assertOk();

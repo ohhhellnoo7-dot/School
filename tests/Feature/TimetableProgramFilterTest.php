@@ -186,7 +186,7 @@ class TimetableProgramFilterTest extends TestCase
             'teacher_id' => $homeroom->id,
         ]);
         DB::table('schedules')->where('school_class_id', $classes['English']->id)->where('day', 'Monday')
-            ->update(['subject_id' => $reading->id, 'entry_type' => 'academic']);
+            ->update(['subject_id' => $reading->id, 'teacher_id' => $homeroom->id, 'entry_type' => 'academic']);
         $inactive = ClassGroup::create(['name' => '12F Khmer', 'grade' => 12, 'section' => 'F', 'program' => 'Khmer', 'status' => 'inactive']);
         $retiredClass = SchoolClass::create(['name' => '12F Khmer', 'section' => 'F', 'program' => 'Khmer', 'session' => 'Morning', 'class_group_id' => $inactive->id]);
         $this->get($recordsUrl)->assertOk()
