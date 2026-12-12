@@ -102,13 +102,20 @@
                     <i class="bi bi-people" aria-hidden="true"></i> {{ __('Subject teachers') }}
                 </button>
             </div>
-            <form method="dialog"><button class="btn-close" aria-label="{{ __('Close') }}"></button></form>
+            <div class="d-flex align-items-center gap-2">
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-undo-class-step disabled
+                    aria-label="{{ __('Undo last lesson change') }}" title="{{ __('Undo last lesson change') }}">
+                    <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>
+                </button>
+                <form method="dialog"><button class="btn-close" aria-label="{{ __('Close') }}"></button></form>
+            </div>
         </header>
         <p class="small mb-0" data-record-status role="status" data-action-error="{{ __('Could not confirm the schedule change. Check the schedule before trying again.') }}"></p>
         <div data-record-content></div>
         <dialog id="class-subject-teachers" class="class-records-dialog class-subject-teachers" aria-labelledby="class-subject-teachers-title"
             data-url="{{ route('timetables.teacher-sessions', [], false) }}" data-csrf="{{ csrf_token() }}"
             data-lesson-assigned="{{ __('Teacher assigned to this lesson.') }}"
+            data-choose-lesson="{{ __('Click an unassigned lesson in Class schedule records to choose its time.') }}"
             data-loading="{{ __('Loading teachers…') }}" data-error="{{ __('Could not load teachers. Try again.') }}"
             data-save-error="{{ __('Could not save the assignment. Try again.') }}" data-saved="{{ __('Teacher assignments saved.') }}">
             <header>

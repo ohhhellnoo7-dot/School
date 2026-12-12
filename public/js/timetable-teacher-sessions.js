@@ -8,6 +8,8 @@ function setupTimetableTeacherSessions(modal) {
     const subjectChoice = modal.querySelector('[data-subject-teacher-choice]');
     let academicYear;
     let lesson;
+    let chooseLesson;
+    let classSession;
     let pendingLoad;
     let saving = false;
 
@@ -41,6 +43,7 @@ function setupTimetableTeacherSessions(modal) {
         url.searchParams.set('academic_year', academicYear);
         if (subjectChoice) url.searchParams.set('subject', subjectChoice.value);
         if (lesson) url.searchParams.set('lesson', lesson);
+        if (classSession) url.searchParams.set('class_session', classSession);
         if (!saved && !assignmentSaved) content.replaceChildren();
         status.textContent = modal.dataset.loading;
 
@@ -94,7 +97,7 @@ function setupTimetableTeacherSessions(modal) {
             });
             applyFilters();
             if (assignmentSaved) content.parentElement.scrollTop = scroll;
-            status.textContent = assignmentSaved ? modal.dataset.lessonAssigned : '';
+            status.textContent = assignmentSaved ? modal.dataset.lessonAssigned : chooseLesson ? modal.dataset.chooseLesson : '';
         } catch {
             if (!request.signal.aborted) {
                 const message = assignmentSaved ? modal.dataset.lessonAssigned : saved ? modal.dataset.saved : '';
@@ -107,6 +110,8 @@ function setupTimetableTeacherSessions(modal) {
         modal.addEventListener('subject-teachers-refresh', event => {
             academicYear = event.detail.year;
             lesson = event.detail.lesson;
+            chooseLesson = event.detail.chooseLesson;
+            classSession = event.detail.classSession;
             loadTeachers();
         });
         modal.addEventListener('close', () => {
@@ -174,8 +179,11 @@ function setupTimetableTeacherSessions(modal) {
             } else if (response.status === 204) {
                 if (assigning) {
                     form.remove();
-                    modal.dispatchEvent(new CustomEvent('lesson-teacher-assigned'));
-                    if (modal.open && lesson === requestedLesson) {
+                    const sameLesson = modal.open && lesson === requestedLesson;
+                    modal.dispatchEvent(new CustomEvent('lesson-teacher-assigned', {
+                        detail: { lesson: sameLesson ? requestedLesson : '' },
+                    }));
+                    if (sameLesson) {
                         await loadTeachers(null, { assignmentSaved: true });
                     }
                     return;

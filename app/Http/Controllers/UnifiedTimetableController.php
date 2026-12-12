@@ -18,6 +18,7 @@ class UnifiedTimetableController extends Controller
             'academic_year' => 'required|regex:/^\d{4}-\d{4}$/',
             'subject' => 'nullable|string|max:255',
             'lesson' => 'nullable|integer',
+            'class_session' => 'nullable|in:Morning,Afternoon,Evening',
         ]);
         $teachers = User::where('role', 'teacher')->where('status', 'active')->orderBy('name')->get();
         if (filled($data['subject'] ?? null)) {
@@ -59,9 +60,10 @@ class UnifiedTimetableController extends Controller
             ->merge($teachers->flatMap(fn (User $teacher) => $teacher->teachingPrograms()))
             ->merge($scheduledSessions->flatten(1)->pluck('program'))->unique()->sort();
 
+        $classSession = $assignmentLesson?->schoolClass->session ?? $data['class_session'] ?? null;
         return response()->view('school.timetables._edit-teacher-sessions', compact(
             'teachers', 'scheduledSessions', 'slots', 'programs', 'schoolPrograms', 'khmerSubjects', 'primaryQualifications',
-            'assignmentLesson', 'assignmentErrors', 'assignmentVersion',
+            'assignmentLesson', 'assignmentErrors', 'assignmentVersion', 'classSession',
         ))
             ->header('Cache-Control', 'private, no-store');
     }
@@ -73,7 +75,9 @@ class UnifiedTimetableController extends Controller
             'teacher_id' => 'required|integer|exists:users,id',
             'version' => 'required|string|size:64',
         ]);
-        $lessons->assignUnassignedTeacher($lesson, User::findOrFail($data['teacher_id']), $data['academic_year'], $data['version']);
+        $lessons->assignUnassignedTeacher(
+            $lesson, User::findOrFail($data['teacher_id']), $data['academic_year'], $data['version'],
+        );
 
         return response()->noContent();
     }
@@ -256,12 +260,11 @@ class UnifiedTimetableController extends Controller
         }
 
         $followOptions = $hours->followOptions();
-        $canRestoreFollow = $selectedClass?->program === 'Khmer'
-            && $hours->canRestoreFollow($filters['academic_year'], $selectedClass);
+        $undoStep = $selectedClass && ! $classResetBatch ? $hours->latestUndoStep($filters['academic_year'], $selectedClass) : null;
         $replacementOptions = $selectedClass && $draftSlots->isEmpty()
             ? $hours->replacementOptions($selectedClass, $weeklySubjects) : [];
         return response()->view('school.timetables._class-records', compact(
-            'followOptions', 'canRestoreFollow', 'replacementOptions', 'weeklyTeacherCount',
+            'followOptions', 'undoStep', 'replacementOptions', 'weeklyTeacherCount',
             'filters', 'classes', 'rooms', 'matching', 'selectedClass', 'records', 'days', 'homeroomTeachers', 'homeroomSubjects', 'classResetBatch', 'weeklySubjects', 'showStream', 'draftSlots', 'draftTeacherNames'
         ))->header('Cache-Control', 'private, no-store');
     }
@@ -373,9 +376,10 @@ class UnifiedTimetableController extends Controller
         $data = $request->validate([
             'academic_year' => 'required|regex:/^[0-9]{4}-[0-9]{4}$/',
             'class' => 'required|integer',
+            'step' => 'nullable|string|max:30',
         ]);
-        $class = SchoolClass::where('program', 'Khmer')->findOrFail($data['class']);
-        $hours->restoreFollow($data['academic_year'], $class);
+        $class = SchoolClass::findOrFail($data['class']);
+        $hours->restoreFollow($data['academic_year'], $class, $data['step'] ?? null);
 
         return response()->noContent();
     }

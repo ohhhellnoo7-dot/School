@@ -605,24 +605,35 @@
 .class-record-hour-transfer summary { cursor: pointer; }
 .class-record-hour-transfer form { display: flex; flex-wrap: wrap; align-items: end; gap: 5px; margin-block: 4px; }
 .class-record-hour-transfer label { min-width: 0; }
-.class-record-week { display: grid; gap: 5px; }
-.class-record-day {
+.class-record-week {
     display: grid;
-    grid-template-columns: 88px minmax(0, 1fr);
-    gap: 6px;
-    padding: 5px;
-    border-radius: 10px;
+    grid-template-columns: 100px repeat(var(--class-record-days), minmax(132px, 1fr));
+    grid-template-rows: auto;
+    grid-auto-rows: minmax(60px, auto);
+    gap: 5px;
+    overflow-x: auto;
+}
+.class-record-day { display: contents; }
+.class-record-week-heading, .class-record-week-time {
+    display: grid;
+    place-items: center;
+    margin: 0;
+    padding: 6px;
+    border-radius: 8px;
     background: var(--surface-tint);
+    color: var(--text-primary);
+    font-size: 13px;
 }
-.class-record-day > header { padding: 6px; color: var(--text-secondary); }
-.class-record-day h4 { margin: 0 0 3px; font-size: 14px; color: var(--text-primary); }
-.class-record-subjects {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr));
-    align-items: stretch;
-    gap: 6px;
+.timetable-slot-match {
+    outline: 2px solid var(--primary);
+    outline-offset: -2px;
 }
-.class-record-subjects > p { grid-column: 1 / -1; align-self: center; }
+@media (prefers-reduced-motion: no-preference) {
+    .timetable-slot-pending { animation: timetable-slot-pulse 850ms ease-in-out infinite; }
+    @keyframes timetable-slot-pulse {
+        50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--primary) 35%, transparent); }
+    }
+}
 .class-record-draft-slot { min-width: 0; padding: 5px 7px; border: 1px solid var(--border-color); border-radius: 8px; background: var(--surface); font-size: 12px; }
 .class-record-draft-slot summary { cursor: pointer; }
 .class-record-draft-slot summary strong { display: block; margin-top: 2px; }
@@ -674,8 +685,6 @@
     .class-record-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .class-record-filters label:last-child,
     .class-record-filters:not(.class-record-filters-with-stream) label:last-child { grid-column: 1 / -1; }
-    .class-record-day { grid-template-columns: minmax(0, 1fr); gap: 4px; }
-    .class-record-day > header { display: flex; align-items: baseline; gap: 8px; }
 }
 @media screen {
     :root:root:root:root .timetable-workspace:not(.parent-timetable) .weekday-timetable thead th {

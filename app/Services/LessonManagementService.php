@@ -218,9 +218,19 @@ class LessonManagementService
             }
             $teacher = $teacher->fresh();
             $this->checkUnassignedTeacher($lesson, $teacher, $year);
+            $previousAttendance = $lesson->getRawOriginal('teacher_attendance_starts_on');
             $lesson->teacher_id = $teacher->id;
             $lesson->saveQuietly();
             $this->startAttendanceForAssignment($lesson, $teacher);
+            DB::table('schedule_follow_changes')->insert([
+                'school_class_id' => $lesson->school_class_id,
+                'academic_year' => $year,
+                'snapshot' => json_encode([
+                    'assignment' => $lesson->id,
+                    'version' => $this->version($lesson->refresh()),
+                    'previous_attendance' => $previousAttendance,
+                ], JSON_THROW_ON_ERROR),
+            ]);
             if ($this->rules->breaks($teacher)->isEmpty() && $this->rules->eligibleForBreaks($teacher)) {
                 $this->rules->saveBreaks($teacher, $this->rules->proposeBreaks($teacher));
             }
@@ -257,7 +267,6 @@ class LessonManagementService
             && ! $this->rules->canAddWeekendWork($teacher, $class, $lesson->day, $lesson->starts_at, $lesson->ends_at)) $this->rules->fail('Teacher is unavailable during this lesson.');
         if ($this->rules->breaks($teacher)->contains(fn ($b) => $b->weekday === $lesson->day && $this->rules::overlaps($lesson->starts_at, $lesson->ends_at, $b->start_time, $b->end_time))) $this->rules->fail('Teacher has a designated free period.');
         $others = Schedule::with('subject')->where('teacher_id', $teacher->id)->when($lesson->academic_year,fn ($q)=>$q->where(fn ($year)=>$year->where('academic_year',$lesson->academic_year)->orWhereNull('academic_year')))->when($lesson->id, fn ($q) => $q->where('id', '!=', $lesson->id))->get();
-        if ($this->rules->exceedsTeachingLimit($teacher, $others, $lesson->day, $lesson->starts_at, $lesson->ends_at)) $this->rules->fail('Teacher weekly workload limit exceeded.');
         if ($this->rules->exceedsSubjectLimit($teacher, $subject, $others)) $this->rules->fail('Khmer teacher exceeds the two-subject limit.');
     }
 

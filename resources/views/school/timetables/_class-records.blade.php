@@ -1,5 +1,6 @@
 <form @class(['class-record-filters', 'class-record-filters-with-stream' => $showStream]) @if($classResetBatch) data-restore-batch="{{ $classResetBatch }}" @endif
-    @if($canRestoreFollow) data-can-restore-follow @endif>
+    data-class-session="{{ $selectedClass?->session }}"
+    @if($undoStep !== null) data-can-restore-follow="{{ $undoStep }}" @endif>
     <input type="hidden" name="academic_year" value="{{ $filters['academic_year'] }}">
     @foreach([
         'program' => [__('Program'), __('All programs'), $classes->pluck('program')->filter()->unique()->sort()],
@@ -97,6 +98,19 @@
                 $subject['target'] - $subject['minutes'] >= $transferMinutes
                 || ($subject['minutes'] <= $subject['target'] && $draftSlots->where('subject_id', $id)->contains('minutes', $transferMinutes))
             ));
+        [$sessionStart, $sessionEnd] = $selectedClass->sessionHours();
+        $clock = fn ($minute) => sprintf('%02d:%02d', intdiv($minute, 60), $minute % 60);
+        $minuteOf = \App\Services\TeacherManagementService::minute(...);
+        $boundaries = collect(range($minuteOf($sessionStart), $minuteOf($sessionEnd), 60))
+            ->map($clock)->push($sessionEnd);
+        foreach ($records->flatten(1) as $record) {
+            $boundaries->push(substr($record->starts_at, 0, 5), substr($record->ends_at, 0, 5));
+        }
+        foreach ($draftSlots as $slot) {
+            $boundaries->push($slot['from'], $slot['to']);
+        }
+        $boundaries = $boundaries->unique()->sort()->values();
+        $columns = $boundaries->flip();
     @endphp
     <section class="class-record-hours" aria-label="{{ __('Weekly hours by subject') }}">
         <strong>{{ $draftSlots->isEmpty() ? __('Weekly hours') : __('Draft weekly hours') }} <span>{{ $formatProgress($weeklySubjects->sum('minutes'), $weeklySubjects->sum('target')) }}</span></strong>
@@ -135,20 +149,21 @@
             </ul>
         @endif
     </section>
-    <div class="class-record-week" @if($draftSlots->isNotEmpty()) data-draft-url="{{ route('timetables.reset-class.draft', $classResetBatch, false) }}" @endif>
-        @foreach($days as $day)
+    <div class="class-record-week" style="--class-record-days: {{ count($days) }}"
+        @if($draftSlots->isNotEmpty()) data-draft-url="{{ route('timetables.reset-class.draft', $classResetBatch, false) }}" @endif>
+        <strong class="class-record-week-heading" style="grid-area: 1 / 1">{{ __('Time') }}</strong>
+        @foreach($boundaries->slice(0, -1) as $index => $from)
+            <strong class="class-record-week-time" style="grid-area: {{ $index + 2 }} / 1">{{ $from }}–{{ $boundaries[$index + 1] }}</strong>
+        @endforeach
+        @foreach($days as $index => $day)
             @php($dayRecords = $records->get($day, collect()))
+            @php($dayColumn = $index + 2)
             <section class="class-record-day" aria-labelledby="class-record-{{ $day }}">
-                <header>
-                    <h4 id="class-record-{{ $day }}">{{ __($day) }}</h4>
-                    @if($draftSlots->isEmpty())
-                        <small>{{ __(':count lessons', ['count' => $dayRecords->count()]) }}</small>
-                    @endif
-                </header>
-                <div class="class-record-subjects">
+                <h4 id="class-record-{{ $day }}" class="class-record-week-heading" style="grid-area: 1 / {{ $dayColumn }}">{{ __($day) }}</h4>
                     @foreach($draftSlots->where('day', $day) as $slot)
                         @php($choice = $weeklySubjects->get($slot['subject_id']))
-                        <div class="class-record-draft-slot" data-draft-slot="{{ $slot['key'] }}" data-draft-subject-id="{{ $slot['subject_id'] }}" data-teacher-subject="{{ $choice['name'] ?? '' }}" data-teachers-url="{{ route('timetables.reset-class.teachers', ['batch' => $classResetBatch, 'slot' => $slot['key']], false) }}">
+                        <div class="class-record-draft-slot" style="grid-area: {{ $columns[$slot['from']] + 2 }} / {{ $dayColumn }} / {{ $columns[$slot['to']] + 2 }}"
+                            data-draft-slot="{{ $slot['key'] }}" data-draft-subject-id="{{ $slot['subject_id'] }}" data-teacher-subject="{{ $choice['name'] ?? '' }}" data-teachers-url="{{ route('timetables.reset-class.teachers', ['batch' => $classResetBatch, 'slot' => $slot['key']], false) }}">
                         <details>
                             <summary>
                                 <time>{{ $slot['from'] }}–{{ $slot['to'] }}</time>
@@ -170,7 +185,8 @@
                         </div>
                     @endforeach
                     @foreach($dayRecords as $record)
-                        <article class="class-record-lesson">
+                        <article class="class-record-lesson" style="grid-area: {{ $columns[substr($record->starts_at, 0, 5)] + 2 }} / {{ $dayColumn }} / {{ $columns[substr($record->ends_at, 0, 5)] + 2 }}"
+                            data-record-lesson-id="{{ $record->id }}">
                             @php($subject = $record->isRelaxation() ? __('Relaxation Period') : ($record->subject?->name ?? __('Missing subject')))
                             @php($unassigned = ! $record->isRelaxation() && $record->subject && ! $record->teacher)
                             @if(! $record->isRelaxation() && $record->subject)
@@ -237,10 +253,6 @@
                             @endif
                         </article>
                     @endforeach
-                    @if($dayRecords->isEmpty() && ! $draftSlots->contains('day', $day))
-                        <p class="text-secondary mb-0">{{ __('No lessons scheduled') }}</p>
-                    @endif
-                </div>
             </section>
         @endforeach
     </div>

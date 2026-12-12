@@ -157,6 +157,9 @@ class ScheduleSettingsTest extends TestCase
         DB::table('subjects')->where('id', $chinese->id)->update(['teacher_id' => $catalogTeacher->id]);
         $recordsUrl = route('timetables.class-records', ['academic_year' => $year, 'class' => $class->id]);
         $this->get($recordsUrl)->assertOk()->assertSee('Unassigned · 7A')->assertDontSee($catalogTeacher->name)
+            ->assertSee('class="class-record-week-time" style="grid-area: 3 / 1">14:00–15:00', false)
+            ->assertSee('class="class-record-week-heading" style="grid-area: 1 / 2">Monday', false)
+            ->assertSee('class="class-record-lesson" style="grid-area: 3 / 2 / 4"', false)
             ->assertViewHas('weeklyTeacherCount', 0)
             ->assertViewHas('weeklySubjects', fn ($subjects) => $subjects->get($chinese->id)['teachers'] === []);
         \App\Models\Schedule::where('school_class_id', $class->id)->where('subject_id', $chinese->id)

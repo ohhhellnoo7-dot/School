@@ -346,7 +346,7 @@ class ClassroomSetupTest extends TestCase
         $this->assertModelExists($afternoon);
     }
 
-    public function test_weekday_teacher_can_add_weekend_work_with_a_separate_teaching_limit(): void
+    public function test_weekday_teacher_can_add_weekend_work_when_available(): void
     {
         $f = $this->fixture('English');
         $f['subject']->update(['required_weekly_minutes' => 60]);
@@ -375,7 +375,7 @@ class ClassroomSetupTest extends TestCase
         $this->getJson(route('classrooms.setup-options', array_replace($query, [
             'starts_at' => '08:00', 'ends_at' => '09:00', 'classroom_id' => Classroom::where('room_number', 'NEW1')->sole()->id,
         ])))
-            ->assertOk()->assertJsonPath('teachers.0.reasons', ['Weekly teaching limit reached']);
+            ->assertOk()->assertJsonPath('teachers.0.available', true);
         $data['day'] = $data['slots'][0]['day'] = 'Sunday';
         $data['room_number'] = 'SUNDAY';
         $this->post(route('classrooms.store'), $data)->assertSessionHasErrors([

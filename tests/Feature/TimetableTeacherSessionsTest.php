@@ -59,6 +59,13 @@ class TimetableTeacherSessionsTest extends TestCase
         $this->postJson($save, ['slot' => 'Afternoon', 'program' => 'English'])
             ->assertUnprocessable()->assertJsonValidationErrors('slot');
 
+        $afternoon = $this->get(route('timetables.teacher-sessions', [
+            'academic_year' => '2026-2027', 'class_session' => 'Afternoon',
+        ]))->assertOk()->getContent();
+        $openSession = '/<details class="teacher-session-hours"[^>]*\bopen\b[^>]*>\s*<summary[^>]*>';
+        $this->assertMatchesRegularExpression($openSession.'Afternoon/', $afternoon);
+        $this->assertDoesNotMatchRegularExpression($openSession.'Morning/', $afternoon);
+
         $assignments = $teacher->fresh()->teacher_session_programs;
         $this->assertSame($existing, $assignments['Morning']);
         $this->assertSame('Khmer', $assignments['Afternoon']['program']);
@@ -87,7 +94,8 @@ class TimetableTeacherSessionsTest extends TestCase
         ]);
         $list = route('timetables.teacher-sessions', ['academic_year' => $year, 'subject' => 'Chemistry', 'lesson' => $lessonId]);
         $assign = route('timetables.teacher-sessions.assign-lesson', $lessonId);
-        $response = $this->actingAs($admin)->get($list)->assertOk()->assertSee('Assign to this lesson');
+        $response = $this->actingAs($admin)->get($list)->assertOk()->assertSee('Assign to this lesson')
+            ->assertSee('timetable-slot-pending');
         $payload = ['academic_year' => $year, 'version' => $response->viewData('assignmentVersion')];
 
         DB::table('schedules')->insert($slot + ['school_class_id' => $otherClass->id, 'teacher_id' => $busy->id, 'room' => '8A']);
@@ -103,6 +111,44 @@ class TimetableTeacherSessionsTest extends TestCase
         $xpath = new \DOMXPath($document);
         $thursdaySlot = $xpath->query("//li[@data-edit-teacher='{$free->id}']//details[@open]//tbody/tr[1]/td[4]/span")->item(0);
         $this->assertStringContainsString('teacher-session-slot-busy', $thursdaySlot?->getAttribute('class') ?? '');
+        $this->assertStringContainsString('timetable-slot-match', $thursdaySlot?->getAttribute('class') ?? '');
+        $this->assertStringNotContainsString('timetable-slot-pending', $thursdaySlot->getAttribute('class'));
+        $wednesdaySlot = $xpath->query("//li[@data-edit-teacher='{$free->id}']//details[@open]//tbody/tr[1]/td[3]/span")->item(0);
+        $this->assertStringNotContainsString('timetable-slot-match', $wednesdaySlot->getAttribute('class'));
+
+        $records = route('timetables.class-records', ['academic_year' => $year, 'class' => $class->id]);
+        $firstStep = $this->get($records)->assertOk()->viewData('undoStep');
+        $secondId = DB::table('schedules')->insertGetId(array_replace($slot, ['day' => 'Friday']) + [
+            'school_class_id' => $class->id, 'subject_id' => $subject->id, 'room' => '7A',
+        ]);
+        $secondList = route('timetables.teacher-sessions', ['academic_year' => $year, 'subject' => 'Chemistry', 'lesson' => $secondId]);
+        $secondVersion = $this->get($secondList)->assertOk()->viewData('assignmentVersion');
+        $this->postJson(route('timetables.teacher-sessions.assign-lesson', $secondId), [
+            'academic_year' => $year, 'version' => $secondVersion, 'teacher_id' => $free->id,
+        ])->assertNoContent();
+        $secondStep = $this->get($records)->assertOk()->viewData('undoStep');
+        $undo = route('timetables.schedule-settings.restore-follow');
+        $scope = ['academic_year' => $year, 'class' => $class->id];
+        $this->postJson($undo, $scope + ['step' => $firstStep])->assertUnprocessable();
+        $this->postJson($undo, $scope + ['step' => $secondStep])->assertNoContent();
+        $this->assertDatabaseHas('schedules', ['id' => $secondId, 'teacher_id' => null, 'teacher_attendance_starts_on' => null]);
+        $this->assertDatabaseHas('schedules', ['id' => $lessonId, 'teacher_id' => $free->id]);
+        $this->postJson($undo, $scope + ['step' => $firstStep])->assertNoContent();
+        $this->assertDatabaseHas('schedules', ['id' => $lessonId, 'teacher_id' => null]);
+        $this->get($records)->assertOk()->assertViewHas('undoStep', null);
+
+        DB::table('teacher_profiles')->updateOrInsert(['teacher_id' => $free->id], ['weekly_minutes' => 60]);
+        $currentVersion = $this->get($list)->assertOk()->viewData('assignmentVersion');
+        $this->postJson($assign, ['academic_year' => $year, 'version' => $currentVersion, 'teacher_id' => $busy->id])
+            ->assertUnprocessable()->assertJsonPath('errors.teacher.0', 'Teacher is busy during this lesson.');
+        $this->postJson($assign, ['academic_year' => $year, 'version' => $currentVersion, 'teacher_id' => $free->id])
+            ->assertNoContent();
+        $atLimitVersion = $this->get($secondList)->assertOk()->assertSee('Assign to this lesson')
+            ->viewData('assignmentVersion');
+        $assignSecond = route('timetables.teacher-sessions.assign-lesson', $secondId);
+        $this->postJson($assignSecond, ['academic_year' => $year, 'version' => $atLimitVersion, 'teacher_id' => $free->id])
+            ->assertNoContent();
+        $this->assertDatabaseHas('schedules', ['id' => $secondId, 'teacher_id' => $free->id]);
     }
 
     public function test_new_session_stays_empty_until_a_lesson_is_assigned_to_the_teacher(): void

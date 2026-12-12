@@ -46,6 +46,7 @@ class UnifiedTimetableTest extends TestCase
         $monday = $service->save($this->data($f));
         $tuesday = $service->save(array_replace($this->data($f), ['day' => 'Tuesday']));
         $teacher = $f['substitute']->id;
+        DB::table('teacher_profiles')->updateOrInsert(['teacher_id' => $teacher], ['weekly_minutes' => 60]);
         $year = '2026-2027';
         $options = route('timetables.teacher-slot-options', [
             'teacher' => $teacher, 'academic_year' => $year, 'subject' => 'Mathematics',

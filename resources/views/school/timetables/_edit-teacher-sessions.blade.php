@@ -76,9 +76,7 @@
             <div class="d-flex flex-wrap gap-2 mt-2">
                 @forelse($assignments as $assignment)
                     <details class="teacher-session-hours" @if(isset($assignment['slot'])) data-teacher-editor="{{ $assignment['slot'] }}" @endif
-                        @if($assignmentLesson && (int) $assignmentLesson->teacher_id === $teacher->id
-                            && $assignment['session'] === $assignmentLesson->schoolClass->session
-                            && $assignment['program'] === $assignmentLesson->schoolClass->program) open @endif>
+                        @if($assignment['session'] === $classSession) open @endif>
                         <summary class="badge text-bg-light">{{ $assignment['label'] }} · {{ __($assignment['program']) }} <i class="bi bi-chevron-down" aria-hidden="true"></i></summary>
                         @include('school.timetables._teacher-session-hours', ['assignment' => $assignment, 'teacherLessons' => $teacherLessons])
                         @if(isset($assignment['slot']))

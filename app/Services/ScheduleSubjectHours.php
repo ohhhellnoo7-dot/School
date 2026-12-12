@@ -260,22 +260,38 @@ class ScheduleSubjectHours
             ->keyBy('id')->map(fn (Subject $subject) => $subject->only(['name', 'required_weekly_minutes', 'lesson_minutes', 'curriculum_requirement_id']))->all();
     }
 
-    public function canRestoreFollow(string $year, SchoolClass $class): bool
+    public function latestUndoStep(string $year, SchoolClass $class): ?string
     {
-        return $this->followChange($year, $class->timetableOwnerId()) !== null
-            || $this->legacyFollowSnapshot($year, $class->timetableOwner()) !== null;
+        $change = $this->followChange($year, $class->timetableOwnerId());
+        if ($change) return (string) $change->id;
+
+        return $class->program === 'Khmer' && $this->legacyFollowSnapshot($year, $class->timetableOwner()) ? 'legacy' : null;
     }
 
-    public function restoreFollow(string $year, SchoolClass $class): void
+    public function restoreFollow(string $year, SchoolClass $class, ?string $expectedStep = null): void
     {
-        app(TeacherManagementService::class)->locked(function () use ($year, $class) {
+        app(TeacherManagementService::class)->locked(function () use ($year, $class, $expectedStep) {
             $owner = $class->timetableOwner();
             $change = $this->followChange($year, $owner->id);
             $snapshot = $change ? json_decode($change->snapshot, true, flags: JSON_THROW_ON_ERROR)
-                : $this->legacyFollowSnapshot($year, $owner);
-            $error = fn () => ValidationException::withMessages(['class' => __('The Follow change could not be restored because the timetable or subject hours have changed.')]);
+                : ($owner->program === 'Khmer' ? $this->legacyFollowSnapshot($year, $owner) : null);
+            $error = fn () => ValidationException::withMessages(['class' => __('The change could not be undone because the class schedule has changed.')]);
+            if (!$snapshot || ($expectedStep !== null && $expectedStep !== ($change ? (string) $change->id : 'legacy'))) {
+                throw $error();
+            }
+            if (isset($snapshot['assignment'])) {
+                $lesson = Schedule::forAcademicYear($year)->where('school_class_id', $owner->id)->find($snapshot['assignment']);
+                if (!$lesson || ! hash_equals($snapshot['version'], app(LessonManagementService::class)->version($lesson))) {
+                    throw $error();
+                }
+                $lesson->forceFill([
+                    'teacher_id' => null,
+                    'teacher_attendance_starts_on' => $snapshot['previous_attendance'],
+                ])->saveQuietly();
+                DB::table('schedule_follow_changes')->where('id', $change->id)->delete();
+                return;
+            }
             $current = $this->classAllocations($owner);
-            if (!$snapshot) throw $error();
 
             $originals = Schedule::withoutGlobalScope('active')->whereIn('id', $snapshot['originals'])->whereNotNull('cancelled_at')->get();
             $replacements = Schedule::whereIn('id', $snapshot['replacements'])->get();

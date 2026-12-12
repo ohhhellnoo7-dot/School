@@ -47,9 +47,16 @@
                     <th scope="row">{{ $from }}–{{ $to }}</th>
                     @foreach($days as $day)
                         @php($busy = $lessonsByDay->get($day, collect())->contains(fn ($lesson) => $service::overlaps($from, $to, $lesson->starts_at, $lesson->ends_at)))
-                        <td><span @class(['teacher-session-slot', 'teacher-session-slot-busy' => $busy, 'teacher-session-slot-open' => ! $busy]) title="{{ $busy ? __('Scheduled') : __('Open') }}">
+                        @php($matchesLesson = $assignmentLesson && $assignment['session'] === $classSession && $assignmentLesson->day === $day
+                            && $service::overlaps($from, $to, $assignmentLesson->starts_at, $assignmentLesson->ends_at))
+                        <td><span @class([
+                            'teacher-session-slot', 'teacher-session-slot-busy' => $busy, 'teacher-session-slot-open' => ! $busy,
+                            'timetable-slot-match' => $matchesLesson, 'timetable-slot-pending' => $matchesLesson && ! $assignmentLesson->teacher_id,
+                        ])
+                            title="{{ $busy ? __('Scheduled') : __('Open') }}">
                             <span aria-hidden="true">{{ $busy ? '●' : '✓' }}</span>
                             <span class="visually-hidden">{{ $busy ? __('Scheduled') : __('Open') }}</span>
+                            @if($matchesLesson)<span class="visually-hidden">{{ __('Matches the selected lesson time') }}</span>@endif
                         </span></td>
                     @endforeach
                 </tr>
