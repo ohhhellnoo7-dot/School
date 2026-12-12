@@ -185,71 +185,90 @@
                         </div>
                     @endforeach
                     @foreach($dayRecords as $record)
-                        <article class="class-record-lesson" style="grid-area: {{ $columns[substr($record->starts_at, 0, 5)] + 2 }} / {{ $dayColumn }} / {{ $columns[substr($record->ends_at, 0, 5)] + 2 }}"
+                        @php($duration = \App\Services\TeacherManagementService::duration($record->starts_at, $record->ends_at))
+                        @php($twoHour = ! $record->isRelaxation() && $duration === 120)
+                        @php($start = \App\Services\TeacherManagementService::minute($record->starts_at))
+                        @php($midpoint = $twoHour ? sprintf('%02d:%02d', intdiv($start + 60, 60), $start % 60) : null)
+                        <article @class(['class-record-lesson', 'class-record-lesson-two-hour' => $twoHour]) style="grid-area: {{ $columns[substr($record->starts_at, 0, 5)] + 2 }} / {{ $dayColumn }} / {{ $columns[substr($record->ends_at, 0, 5)] + 2 }}"
                             data-record-lesson-id="{{ $record->id }}">
-                            @php($subject = $record->isRelaxation() ? __('Relaxation Period') : ($record->subject?->name ?? __('Missing subject')))
-                            @php($unassigned = ! $record->isRelaxation() && $record->subject && ! $record->teacher)
-                            @if(! $record->isRelaxation() && $record->subject)
-                                <button type="button" class="class-record-lesson-subject" data-record-lesson-subject="{{ $subject }}"
-                                    @if($unassigned) data-open-unassigned-subject="{{ $record->id }}" aria-controls="class-subject-teachers" @endif>{{ $subject }}</button>
-                            @else
-                                <strong>{{ $subject }}</strong>
-                            @endif
-                            <div class="class-record-lesson-time">
-                                <time>{{ substr($record->starts_at, 0, 5) }}–{{ substr($record->ends_at, 0, 5) }}</time>
-                                @if(! $record->isRelaxation() && ($hours = $weeklySubjects->get($record->subject_id)))
-                                    <span title="{{ __('Scheduled / target weekly hours') }}">{{ $formatProgress($hours['minutes'], $hours['target']) }}</span>
+                            <div class="class-record-lesson-details">
+                                @php($subject = $record->isRelaxation() ? __('Relaxation Period') : ($record->subject?->name ?? __('Missing subject')))
+                                @php($unassigned = ! $record->isRelaxation() && $record->subject && ! $record->teacher)
+                                @if(! $record->isRelaxation() && $record->subject)
+                                    <button type="button" class="class-record-lesson-subject" data-record-lesson-subject="{{ $subject }}"
+                                        @if($unassigned) data-open-unassigned-subject="{{ $record->id }}" aria-controls="class-subject-teachers" @endif>{{ $subject }}</button>
+                                @else
+                                    <strong>{{ $subject }}</strong>
+                                @endif
+                                <div class="class-record-lesson-time">
+                                    <time>{{ substr($record->starts_at, 0, 5) }}–{{ $midpoint ?? substr($record->ends_at, 0, 5) }}</time>
+                                    @if(! $record->isRelaxation() && ($hours = $weeklySubjects->get($record->subject_id)))
+                                        <span title="{{ __('Scheduled / target weekly hours') }}">{{ $formatProgress($hours['minutes'], $hours['target']) }}</span>
+                                    @endif
+                                </div>
+                                @php($lessonDetails = collect([
+                                    $record->teacher?->name ?? ($record->isRelaxation() ? null : __('Unassigned')),
+                                    $record->classroom?->room_number ?: $record->room,
+                                ])->filter()->join(' · '))
+                                <small class="text-secondary">
+                                    @if($unassigned)
+                                        <button type="button" class="class-record-lesson-subject" data-record-lesson-subject="{{ $subject }}"
+                                            data-open-unassigned-subject="{{ $record->id }}" aria-controls="class-subject-teachers">{{ $lessonDetails }}</button>
+                                    @else
+                                        {{ $lessonDetails }}
+                                    @endif
+                                </small>
+                                @if($replacementOptions && $replacementOptions['donors']->contains($record->subject_id)
+                                    && $duration >= 60)
+                                    <form method="post" action="{{ route('timetables.schedule-settings.follow', [], false) }}"
+                                        class="d-flex flex-wrap align-items-center gap-1 mt-1" data-follow-form
+                                        data-error="{{ __('Could not replace this lesson. Try again.') }}"
+                                        data-success="{{ __('The selected lesson was replaced.') }}">
+                                        @csrf
+                                        <input type="hidden" name="academic_year" value="{{ $filters['academic_year'] }}">
+                                        <input type="hidden" name="group" value="{{ $replacementOptions['group'] }}">
+                                        <input type="hidden" name="section" value="{{ $selectedClass->section ?: '*' }}">
+                                        <input type="hidden" name="lesson" value="{{ $record->id }}">
+                                        @php($lastStart = \App\Services\TeacherManagementService::minute($record->ends_at) - 60)
+                                        @if($lastStart > $start)
+                                            <select name="starts_at" class="form-select form-select-sm w-auto" aria-label="{{ __('Hour to replace') }}" required>
+                                                <option value="">{{ __('Choose hour') }}</option>
+                                                @for($minute = $start; $minute <= $lastStart; $minute += 60)
+                                                    @php($from = sprintf('%02d:%02d', intdiv($minute, 60), $minute % 60))
+                                                    @php($to = sprintf('%02d:%02d', intdiv($minute + 60, 60), $minute % 60))
+                                                    <option value="{{ $from }}">{{ $from }}–{{ $to }}</option>
+                                                @endfor
+                                            </select>
+                                        @else
+                                            <input type="hidden" name="starts_at" value="{{ substr($record->starts_at, 0, 5) }}">
+                                        @endif
+                                        @if($replacementOptions['recipients']->count() === 1)
+                                            <input type="hidden" name="recipient" value="{{ $replacementOptions['recipients']->first() }}">
+                                            <button type="submit" class="btn btn-sm btn-outline-primary">{{ __('Replace with :subject', ['subject' => $replacementOptions['recipients']->first()]) }}</button>
+                                        @else
+                                            <select name="recipient" class="form-select form-select-sm w-auto" aria-label="{{ __('Replacement subject') }}" required>
+                                                @foreach($replacementOptions['recipients'] as $recipient)
+                                                    <option value="{{ $recipient }}">{{ $recipient }}</option>
+                                                @endforeach
+                                            </select>
+                                            <button type="submit" class="btn btn-sm btn-outline-primary">{{ __('Replace') }}</button>
+                                        @endif
+                                    </form>
                                 @endif
                             </div>
-                            @php($lessonDetails = collect([
-                                $record->teacher?->name ?? ($record->isRelaxation() ? null : __('Unassigned')),
-                                $record->classroom?->room_number ?: $record->room,
-                            ])->filter()->join(' · '))
-                            <small class="text-secondary">
-                                @if($unassigned)
-                                    <button type="button" class="class-record-lesson-subject" data-record-lesson-subject="{{ $subject }}"
-                                        data-open-unassigned-subject="{{ $record->id }}" aria-controls="class-subject-teachers">{{ $lessonDetails }}</button>
-                                @else
-                                    {{ $lessonDetails }}
-                                @endif
-                            </small>
-                            @if($replacementOptions && $replacementOptions['donors']->contains($record->subject_id)
-                                && \App\Services\TeacherManagementService::duration($record->starts_at, $record->ends_at) >= 60)
-                                <form method="post" action="{{ route('timetables.schedule-settings.follow', [], false) }}"
-                                    class="d-flex flex-wrap align-items-center gap-1 mt-1" data-follow-form
-                                    data-error="{{ __('Could not replace this lesson. Try again.') }}"
-                                    data-success="{{ __('The selected lesson was replaced.') }}">
-                                    @csrf
-                                    <input type="hidden" name="academic_year" value="{{ $filters['academic_year'] }}">
-                                    <input type="hidden" name="group" value="{{ $replacementOptions['group'] }}">
-                                    <input type="hidden" name="section" value="{{ $selectedClass->section ?: '*' }}">
-                                    <input type="hidden" name="lesson" value="{{ $record->id }}">
-                                    @php($start = \App\Services\TeacherManagementService::minute($record->starts_at))
-                                    @php($lastStart = \App\Services\TeacherManagementService::minute($record->ends_at) - 60)
-                                    @if($lastStart > $start)
-                                        <select name="starts_at" class="form-select form-select-sm w-auto" aria-label="{{ __('Hour to replace') }}" required>
-                                            <option value="">{{ __('Choose hour') }}</option>
-                                            @for($minute = $start; $minute <= $lastStart; $minute += 60)
-                                                @php($from = sprintf('%02d:%02d', intdiv($minute, 60), $minute % 60))
-                                                @php($to = sprintf('%02d:%02d', intdiv($minute + 60, 60), $minute % 60))
-                                                <option value="{{ $from }}">{{ $from }}–{{ $to }}</option>
-                                            @endfor
-                                        </select>
+                            @if($twoHour)
+                                <div class="class-record-lesson-details class-record-lesson-continuation">
+                                    @if($record->subject)
+                                        <button type="button" class="class-record-lesson-subject" data-record-lesson-subject="{{ $subject }}"
+                                            @if($unassigned) data-open-unassigned-subject="{{ $record->id }}" aria-controls="class-subject-teachers" @endif>{{ $subject }}</button>
                                     @else
-                                        <input type="hidden" name="starts_at" value="{{ substr($record->starts_at, 0, 5) }}">
+                                        <strong>{{ $subject }}</strong>
                                     @endif
-                                    @if($replacementOptions['recipients']->count() === 1)
-                                        <input type="hidden" name="recipient" value="{{ $replacementOptions['recipients']->first() }}">
-                                        <button type="submit" class="btn btn-sm btn-outline-primary">{{ __('Replace with :subject', ['subject' => $replacementOptions['recipients']->first()]) }}</button>
-                                    @else
-                                        <select name="recipient" class="form-select form-select-sm w-auto" aria-label="{{ __('Replacement subject') }}" required>
-                                            @foreach($replacementOptions['recipients'] as $recipient)
-                                                <option value="{{ $recipient }}">{{ $recipient }}</option>
-                                            @endforeach
-                                        </select>
-                                        <button type="submit" class="btn btn-sm btn-outline-primary">{{ __('Replace') }}</button>
-                                    @endif
-                                </form>
+                                    <div class="class-record-lesson-time">
+                                        <time>{{ $midpoint }}–{{ substr($record->ends_at, 0, 5) }}</time>
+                                    </div>
+                                    <small class="text-secondary">{{ $lessonDetails }}</small>
+                                </div>
                             @endif
                         </article>
                     @endforeach
