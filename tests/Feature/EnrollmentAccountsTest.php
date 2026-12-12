@@ -194,6 +194,21 @@ class EnrollmentAccountsTest extends TestCase
         $this->post('/school/users', ['name' => 'Admin', 'email' => 'admin@gmail.com', 'role' => 'administrator', 'password' => '123'])->assertSessionHasErrors('password');
     }
 
+    public function test_administrator_can_set_a_short_password_for_an_existing_teacher(): void
+    {
+        $this->administrator();
+        $teacher = User::factory()->create(['role' => 'teacher']);
+        $url = route('modules.update', ['users', $teacher->id]);
+        $details = ['name' => $teacher->name, 'email' => $teacher->email, 'role' => 'teacher'];
+
+        $this->put($url, $details + ['password' => '0'])->assertSessionHasNoErrors();
+        $passwordHash = $teacher->fresh()->password;
+        $this->assertTrue(Hash::check('0', $passwordHash));
+
+        $this->put($url, $details + ['password' => ''])->assertSessionHasNoErrors();
+        $this->assertSame($passwordHash, $teacher->fresh()->password);
+    }
+
     public function test_enrollment_saves_parent_contact_details_and_automatic_profile_number(): void
     {
         $this->administrator();

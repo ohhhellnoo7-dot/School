@@ -574,6 +574,7 @@ class SchoolModuleController extends Controller
         $meta = SchoolModules::get($module);
         $optional = ['phone', 'notes', 'remarks', 'paid_at', 'teacher_id', 'profile_number', 'gender', 'address', 'qualification', 'hire_date', 'salary', 'status', 'program', 'session'];
         $options = SchoolModules::options($request->user(), $module);
+        $administratorPasswordEdit = $module === 'users' && $record->exists && $request->user()->role === 'administrator';
         foreach ($meta['fields'] as $field => $type) {
             $rules[$field] = [in_array($field, $optional) || ($field === 'password' && $record->exists) ? 'nullable' : 'required'];
             if (is_array($type)) {
@@ -585,7 +586,9 @@ class SchoolModuleController extends Controller
                     'number' => ['numeric', 'min:0', 'max:99999999'],
                     'email' => ['email', 'max:255', Rule::unique('users', 'email')->ignore($record->id)],
                     'date' => ['date'], 'time' => ['date_format:H:i'],
-                    'password' => ['string', 'max:255', (in_array($module, ['parents', 'users']) && ($module === 'parents' || in_array($request->input('role'), ['student', 'parent'])) ? Password::min(3) : Password::min(10)->mixedCase()->numbers())],
+                    'password' => $administratorPasswordEdit
+                        ? ['string', 'max:255']
+                        : ['string', 'max:255', (in_array($module, ['parents', 'users']) && ($module === 'parents' || in_array($request->input('role'), ['student', 'parent'])) ? Password::min(3) : Password::min(10)->mixedCase()->numbers())],
                     'textarea' => ['string', 'max:10000'], default => ['string', 'max:255'],
                 });
             }
@@ -700,7 +703,7 @@ class SchoolModuleController extends Controller
                 throw ValidationException::withMessages(['program' => 'Move this teacher?s lessons into the evening before selecting Chinese.']);
             }
         }
-        if (empty($data['password'])) {
+        if (($data['password'] ?? '') === '') {
             unset($data['password']);
         }
 
