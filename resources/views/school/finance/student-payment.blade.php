@@ -137,7 +137,7 @@
                 'bank_transfer' => ['🏦', 'Bank transfer'],
                 'other' => ['⋯', 'Other'],
             ] as $value => [$icon, $label])
-                <option value="{{ $value }}" @selected(old('method') === $value)>
+                <option value="{{ $value }}" @selected(($resumeAttempt ? 'qr' : old('method')) === $value)>
                     @if($value === 'qr')
                         <img class="tuition-method-mark" src="{{ asset('images/bakong-mark.svg') }}" width="19" height="19" alt="">
                         <span class="tuition-method-mark-fallback" aria-hidden="true">{{ $icon }}</span>
@@ -154,7 +154,7 @@
                 @if(count(array_filter($quote['totals'])) > 1)
                     <p class="mb-0">{{ __('Collect one currency at a time when using KHQR.') }}</p>
                 @elseif($hasBakong && count(array_filter($quote['totals'])) === 1)
-                    <div data-bakong-url="{{ route($checkoutRoute.'.bakong', $student) }}">
+                    <div data-bakong-url="{{ route($checkoutRoute.'.bakong', $student) }}" @if($resumeAttempt) data-bakong-resume="{{ $resumeAttempt }}" @endif>
                         <div class="student-payment-khqr-header">
                             <div class="d-flex align-items-center gap-2">
                                 <img src="{{ asset('images/bakong-mark.svg') }}" alt="" width="24" height="24">

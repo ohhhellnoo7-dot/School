@@ -322,7 +322,7 @@
             if (!panel.isConnected) return;
             const remaining = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
             time.textContent = Math.floor(remaining / 60) + ':' + String(remaining % 60).padStart(2, '0');
-            timer.style.setProperty('--qr-time-remaining', Math.max(0, deadline - Date.now()) / (seconds * 1000) || 0);
+            timer.style.setProperty('--qr-time-remaining', Math.max(0, deadline - Date.now()) / 60000);
             timer.hidden = remaining === 0;
             if (remaining > 0) {
                 state.expiryTimer = setTimeout(tick, Math.min(250, deadline - Date.now()));
@@ -366,6 +366,10 @@
         const form = panel.closest('form');
         const fields = new FormData(form);
         fields.delete('reference');
+        if (panel.dataset.bakongResume) {
+            fields.set('resume', panel.dataset.bakongResume);
+            delete panel.dataset.bakongResume;
+        }
         if (attempt) fields.set('attempt', attempt);
         if (checkAvailability) fields.set('check_availability', '1');
         const response = await fetch(panel.dataset.bakongUrl, {
@@ -517,4 +521,11 @@
             button.disabled = false;
         }
     });
+
+    const resume = section.querySelector('[data-bakong-resume]');
+    if (resume) {
+        resume.closest('form').elements.method.value = 'qr';
+        resume.querySelector('[data-bakong-start]').click();
+        resume.scrollIntoView({ block: 'center' });
+    }
 })();

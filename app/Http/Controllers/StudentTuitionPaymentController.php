@@ -30,6 +30,21 @@ class StudentTuitionPaymentController extends Controller
             'enrollments' => 'nullable|array',
             'enrollments.*' => ['required', 'string', 'distinct', 'regex:/^(group|class):[0-9]+$/'],
         ]);
+        $resume = null;
+        if (! $isParentCheckout && ! $request->ajax() && ! isset($filters['search'])) {
+            $actorId = $request->user()->id;
+            $id = $filters['student'] ?? $request->session()->get("last_tuition_bakong.$actorId");
+            $pending = $id ? $request->session()->get("tuition_bakong.$actorId.$id") : null;
+            if ($pending && $pending['expiration'] > now()->timestamp
+                && FeePayment::where('receipt_group', $pending['id'])->doesntExist()
+                && Student::whereKey($id)->where('status', 'active')->exists()) {
+                $filters['student'] = $id;
+                if (! isset($filters['months']) && ! isset($filters['select_programs']) && ! isset($filters['enrollments'])) {
+                    $filters += $pending['checkout'];
+                }
+                $resume = $pending;
+            }
+        }
         $search = $isParentCheckout ? '' : trim($filters['search'] ?? '');
         $children = $isParentCheckout
             ? $request->user()->children()->where('status', 'active')->orderBy('name')->orderBy('id')->get()
@@ -77,6 +92,9 @@ class StudentTuitionPaymentController extends Controller
             && (! $isParentCheckout || ! config('services.bakong.sandbox'));
         $bakongLimited = $hasBakong && $bakong->isLimited();
         $view = view('school.finance.student-payment', compact('students', 'search', 'student', 'months', 'quote', 'problem', 'rateIssue', 'receipts', 'invoices', 'choices', 'selection', 'hasBakong', 'bakongLimited', 'isParentCheckout', 'checkoutRoute', 'children'));
+
+        $view->with('resumeAttempt', $hasBakong && ! $bakongLimited && $resume
+            && hash_equals($resume['checkout']['fingerprint'], $quote['fingerprint']) ? $resume['id'] : null);
 
         return $request->ajax()
             ? response($view->fragment('student-payment-preview'))->header('Cache-Control', 'private, no-store')
@@ -131,6 +149,9 @@ class StudentTuitionPaymentController extends Controller
         $reserved = Cache::get($reservation);
         if ($reserved && (int) $reserved['actor'] === (int) $actor->id) {
             $attempt = $reserved['attempt'];
+        }
+        if ($request->filled('resume')) {
+            abort_unless($attempt && $request->input('resume') === $attempt['id'], 409);
         }
         if ($request->filled('attempt')) {
             abort_unless($attempt && $request->input('attempt') === $attempt['id'], 404);
@@ -201,6 +222,10 @@ class StudentTuitionPaymentController extends Controller
             }
         }
 
+        // A page restore must never issue a replacement QR.
+        if ($request->filled('resume')) {
+            return response()->json(['attempt' => $attempt['id'], 'status' => 'check']);
+        }
         $bakong->ensureCanStart();
         $quote = $tuition->quote($student, (int) $checkout['months'], $checkout['enrollments'] ?? null);
         if (! hash_equals($quote['fingerprint'], $checkout['fingerprint'])) {
@@ -210,6 +235,7 @@ class StudentTuitionPaymentController extends Controller
         $result = $this->bakongQr($attempt, $bakong);
         Cache::put($reservation, ['actor' => $actor->id, 'attempt' => $attempt], now()->addDay());
         $request->session()->put($key, $attempt);
+        $request->session()->put("last_tuition_bakong.$actor->id", $student->id);
 
         return $result;
     }

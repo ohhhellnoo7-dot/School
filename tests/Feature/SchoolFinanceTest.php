@@ -252,6 +252,7 @@ class SchoolFinanceTest extends TestCase
         Http::fake([$gateway => Http::sequence()
             ->push(['responseCode' => 1, 'responseMessage' => 'Transaction could not be found.', 'data' => null])
             ->push(['responseCode' => 1, 'responseMessage' => 'Transaction could not be found.', 'data' => null])
+            ->push(['responseCode' => 1, 'responseMessage' => 'Transaction could not be found.', 'data' => null])
             ->push(['responseCode' => 0, 'data' => array_replace($transaction, ['amount' => 24.0])])
             ->push(['responseCode' => 1, 'errorCode' => 1, 'data' => null])
             ->push(['responseCode' => 1, 'errorCode' => 1, 'data' => null])
@@ -275,10 +276,17 @@ class SchoolFinanceTest extends TestCase
         $check = ['attempt' => $started['attempt']];
         $this->postJson($checkout, $check)->assertOk()->assertJsonPath('status', 'pending');
         $this->travel(10)->seconds();
+        $this->get(route('finance.student-payment'))->assertOk()
+            ->assertSee('data-bakong-resume="'.$started['attempt'].'"', false)
+            ->assertViewHas('student', fn ($selected) => $selected->is($student));
+        $this->postJson($checkout, ['resume' => $started['attempt'], 'months' => 1, 'fingerprint' => $quote['fingerprint']])
+            ->assertOk()->assertJsonPath('qr', $started['qr'])->assertJsonPath('expiresIn', 50);
         $this->postJson($checkout, ['months' => 1, 'fingerprint' => $quote['fingerprint']])
             ->assertOk()->assertJsonPath('expiresIn', 50)->assertJsonMissingPath('qr')
             ->assertJsonPath('verificationMessage', 'Bakong did not return a matching payment. Check the transaction before collecting again.');
         $this->travel(50)->seconds();
+        $this->get(route('finance.student-payment'))->assertOk()->assertViewHas('resumeAttempt', null)
+            ->assertDontSee('data-bakong-resume');
         $this->postJson($checkout, $check)->assertOk()->assertJsonPath('status', 'expired')->assertJsonPath('retryAfter', 20);
         $this->postJson($checkout, ['months' => 1, 'fingerprint' => $quote['fingerprint']])
             ->assertOk()->assertJsonPath('attempt', $started['attempt'])->assertJsonMissingPath('qr');
