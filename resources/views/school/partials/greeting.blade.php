@@ -1,7 +1,7 @@
 @php($hour = now('Asia/Phnom_Penh')->hour)
-@php($morning = __('Good morning,') . ' 🌅')
-@php($afternoon = __('Good afternoon,') . ' ☀️')
-@php($evening = __('Good evening,') . ' 🌙')
+@php($morning = __('Good morning') . ' 🌅,')
+@php($afternoon = __('Good afternoon') . ' ☀️,')
+@php($evening = __('Good evening') . ' 🌙,')
 <span data-greeting data-morning="{{ $morning }}" data-afternoon="{{ $afternoon }}" data-evening="{{ $evening }}">{{ $hour < 12 ? $morning : ($hour < 18 ? $afternoon : $evening) }}</span>
 @pushOnce('scripts', 'school-greeting')
 <script>
