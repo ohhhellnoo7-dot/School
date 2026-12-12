@@ -582,6 +582,16 @@
 .class-record-cohort h3 { margin: 0; font-size: 14px; }
 .class-record-homeroom { color: var(--text-secondary); font-size: 12px; }
 .class-record-homeroom strong { color: var(--text-primary); }
+.class-record-homeroom-actions { display: inline-block; }
+.class-record-homeroom-actions > summary { padding: 0; text-decoration: underline; }
+.class-record-homeroom-actions .timetable-calendar-action-panel {
+    inset-inline: 0 auto;
+    max-height: min(360px, 55dvh);
+    overflow: auto;
+}
+.class-record-homeroom-candidates { display: grid; gap: 4px; margin-block-start: 8px; }
+.class-record-homeroom-candidates summary { display: flex; flex-wrap: wrap; }
+.class-record-homeroom-candidates summary > :last-child { margin-inline-start: auto; }
 .class-record-hours { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 9px; margin-bottom: 6px; padding: 5px 8px; border: 1px solid var(--border-color); border-radius: 8px; font-size: 12px; }
 .class-record-hours > strong span { color: var(--text-secondary); }
 .class-record-hours ul { display: flex; flex-wrap: wrap; gap: 3px; min-width: 0; list-style: none; margin: 0; padding: 0; }

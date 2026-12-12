@@ -55,13 +55,25 @@
             </span>
         @endif
         @foreach($homeroomTeachers as $homeroomTeacher)
-            <span class="class-record-homeroom">
+            <div class="class-record-homeroom">
                 <i class="bi bi-person-badge" aria-hidden="true"></i>
-                {{ __('Homeroom teacher') }} <strong>{{ $homeroomTeacher->name }}</strong>
+                {{ __('Homeroom teacher') }}
+                @if($selectedClass->classGroup->program === 'Khmer' && $selectedClass->classGroup->status === 'active')
+                    <details class="timetable-calendar-actions class-record-homeroom-actions">
+                        <summary><strong>{{ $homeroomTeacher->name }}</strong></summary>
+                        <div class="timetable-calendar-action-panel">
+                            <button type="button" class="btn btn-sm btn-outline-primary" data-homeroom-swap-options="{{ route('homeroom-teachers.class-swap-options', [$selectedClass->classGroup, $homeroomTeacher], false) }}">{{ __('Swap') }}</button>
+                            <div data-homeroom-swap-content></div>
+                            <p class="small text-danger mb-0" data-homeroom-swap-error role="alert"></p>
+                        </div>
+                    </details>
+                @else
+                    <strong>{{ $homeroomTeacher->name }}</strong>
+                @endif
                 @if($subjects = $homeroomSubjects->get($homeroomTeacher->id)?->join(', '))
                     <span>&middot; {{ $subjects }}</span>
                 @endif
-            </span>
+            </div>
         @endforeach
         @if($followOptions->isNotEmpty())
             <details class="timetable-calendar-actions ms-auto" data-follow-hours>
@@ -79,7 +91,7 @@
                             <select class="form-select" name="section" required
                                 data-placeholder="{{ __('Choose a class') }}" data-all="{{ __('All classes in this grade or stream') }}"></select>
                         </label>
-                        <button type="submit" class="btn btn-sm btn-primary">{{ __('Choose lesson') }}</button>
+                        <button type="submit" class="btn btn-sm btn-primary" hidden>{{ __('Choose lesson') }}</button>
                     </form>
                 </div>
             </details>

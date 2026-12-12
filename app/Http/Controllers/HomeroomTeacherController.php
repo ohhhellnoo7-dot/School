@@ -129,6 +129,96 @@ class HomeroomTeacherController extends Controller
         return response()->json(['message' => $message]);
     }
 
+    public function classSwapOptions(ClassGroup $classGroup, User $teacher, KhmerHomerooms $homerooms)
+    {
+        $sourceSessions = $this->classSwapSourceSessions($classGroup, $teacher);
+        $candidates = User::where('role', 'teacher')->where('status', 'active')
+            ->whereKeyNot($teacher->id)->whereIn('id', $homerooms->teachersForClass($classGroup))
+            ->orderBy('name')->get();
+        $assignments = ClassGroup::forProgram('Khmer')->active()->get()
+            ->groupBy(fn (ClassGroup $group) => array_keys($group->homeroomAssignments()));
+        $teachingSessions = $homerooms->taughtClasses($teacher)->get(['class_group_id', 'session'])
+            ->groupBy('class_group_id')->map(fn ($classes) => $classes->pluck('session')->filter()->unique()->count());
+        $choices = $candidates->map(function (User $candidate) use ($assignments, $classGroup, $homerooms, $sourceSessions, $teachingSessions) {
+            $owned = $assignments->get($candidate->id, collect());
+            $incoming = $this->classTeachingSessions($homerooms, $candidate, $classGroup);
+            $limit = min($sourceSessions, $incoming);
+            $targets = $owned->map(fn (ClassGroup $target) => [
+                'group' => $target,
+                'sessions' => $target->homeroomAssignments()[$candidate->id],
+                'limit' => $target->is($classGroup) ? 0 : min(
+                    $limit, $target->homeroomAssignments()[$candidate->id], $teachingSessions->get($target->id, 0),
+                ),
+            ]);
+
+            return ['teacher' => $candidate, 'targets' => $targets, 'limit' => $limit, 'teaching_sessions' => $incoming];
+        });
+
+        return view('school.timetables._homeroom-swap', compact('classGroup', 'teacher', 'sourceSessions', 'choices'));
+    }
+
+    public function classSwap(Request $request, ClassGroup $classGroup, User $teacher, KhmerHomerooms $homerooms, TeacherManagementService $management)
+    {
+        $data = $request->validate([
+            'candidate' => 'required|integer',
+            'expected_sessions' => 'required|integer|between:1,2',
+            'target' => 'nullable|integer',
+            'target_sessions' => 'required|integer|between:0,2',
+            'sessions' => 'required|integer|between:1,2',
+        ]);
+
+        $management->locked(function () use ($classGroup, $teacher, $homerooms, $data) {
+            $classGroup->refresh();
+            $sourceSessions = $this->classSwapSourceSessions($classGroup, $teacher);
+            $sessions = (int) $data['sessions'];
+            $candidate = User::where('role', 'teacher')->where('status', 'active')
+                ->whereKeyNot($teacher->id)->findOrFail($data['candidate']);
+            if ($sourceSessions !== (int) $data['expected_sessions'] || $sessions > $sourceSessions
+                || $sessions > $this->classTeachingSessions($homerooms, $candidate, $classGroup)) {
+                $this->reject(__('The assignment changed or the teacher does not teach that many sessions in this class.'));
+            }
+
+            $owned = ClassGroup::forProgram('Khmer')->active()
+                ->where(fn ($query) => $query->where('homeroom_teacher_id', $candidate->id)
+                    ->orWhere('second_homeroom_teacher_id', $candidate->id))->get();
+            $source = $classGroup->homeroomAssignments();
+            $target = $owned->find($data['target'] ?? 0);
+            if ($owned->isNotEmpty() || !empty($data['target'])) {
+                $destination = $target?->homeroomAssignments() ?? [];
+                $available = $destination[$candidate->id] ?? 0;
+                if (!$target || $target->is($classGroup) || $available !== (int) $data['target_sessions']
+                    || $sessions > $available || $sessions > $this->classTeachingSessions($homerooms, $teacher, $target)) {
+                    $this->reject(__('Both teachers must teach the selected number of sessions in the homerooms they would take over.'));
+                }
+                $destination[$candidate->id] -= $sessions;
+                $destination[$teacher->id] = ($destination[$teacher->id] ?? 0) + $sessions;
+                $homerooms->changeAssignment($target, $destination);
+            }
+            $source[$teacher->id] -= $sessions;
+            $source[$candidate->id] = ($source[$candidate->id] ?? 0) + $sessions;
+            $homerooms->changeAssignment($classGroup, $source);
+        });
+
+        return response()->json(['message' => __('Homeroom assignment updated.')]);
+    }
+
+    private function classSwapSourceSessions(ClassGroup $group, User $teacher): int
+    {
+        abort_unless($group->program === 'Khmer' && $group->status === 'active', 404);
+        $sessions = $group->homeroomAssignments()[$teacher->id] ?? 0;
+        if (!$sessions) {
+            $this->reject(__('This homeroom assignment changed. Reopen the class schedule and try again.'));
+        }
+
+        return $sessions;
+    }
+
+    private function classTeachingSessions(KhmerHomerooms $homerooms, User $teacher, ClassGroup $group): int
+    {
+        return $homerooms->taughtClasses($teacher)->where('class_group_id', $group->id)
+            ->where('session', '<>', '')->distinct()->count('session');
+    }
+
     private function khmerTeachers(): Builder
     {
         return User::query()->where('role', 'teacher')->where('program', 'Khmer');

@@ -21,6 +21,7 @@
     let selectedSubject = '';
     let selectedLesson = '';
     let subjectClass;
+    let followClassChosen;
     const settings = workspace.querySelector('#schedule-settings-dialog');
     const settingsContent = settings.querySelector('[data-schedule-settings-content]');
     const settingsStatus = settings.querySelector('[data-schedule-settings-status]');
@@ -350,16 +351,20 @@
             if (request.signal.aborted) return;
             const restoreFocus = document.activeElement === changedField;
             content.innerHTML = html;
+            const filters = content.querySelector('.class-record-filters');
+            const classId = filters.elements.namedItem('class').value;
             const followForm = content.querySelector('[data-follow-picker]');
             if (followForm) {
                 const group = followForm.elements.group;
-                if ([...group.options].some(option => option.value === lastSavedGroup)) group.value = lastSavedGroup;
-                populateFollowSections(followForm);
+                const savedGroup = [...group.options].find(option => option.value === lastSavedGroup);
+                const classGroup = [...group.options].find(option =>
+                    JSON.parse(option.dataset.sections).some(section => String(section.classId) === classId));
+                group.value = (savedGroup ?? classGroup ?? group.options[0]).value;
+                populateFollowSections(followForm, classId);
+                followForm.closest('[data-follow-hours]').hidden = followClassChosen === classId;
             }
             if (teacherPicker.open && teacherSlot && ![...content.querySelectorAll('[data-teachers-url]')].some(slot =>
                 slot.dataset.teachersUrl === teacherSlot.url && slot.dataset.draftSubjectId === String(teacherSlot.subject))) teacherPicker.close();
-            const filters = content.querySelector('.class-record-filters');
-            const classId = filters.elements.namedItem('class').value;
             const classChanged = subjectClass !== classId;
             if (classChanged) {
                 if (!subjectTeachers.open) selectedSubject = '';
@@ -400,6 +405,7 @@
         academicYear = opener.dataset.year;
         selectedSubject = '';
         subjectClass = undefined;
+        followClassChosen = undefined;
         content.replaceChildren();
         dialog.showModal();
         load(new URLSearchParams({
@@ -416,7 +422,13 @@
             return;
         }
         if (event.target.matches('[data-follow-picker] [name="group"]')) {
-            populateFollowSections(event.target.form);
+            populateFollowSections(event.target.form, subjectClass);
+            return;
+        }
+        if (event.target.matches('[data-follow-picker] [name="section"]')) {
+            const section = event.target;
+            section.form.querySelector('[type="submit"]').hidden = section.value !== '*';
+            if (section.selectedOptions[0].dataset.classId) section.form.requestSubmit();
             return;
         }
         if (event.target.matches('[data-draft-subject]')) {
@@ -424,9 +436,10 @@
             return;
         }
         if (!event.target.matches('.class-record-filters select')) return;
+        if (event.target.name === 'class') followClassChosen = event.target.value;
         load(new URLSearchParams(new FormData(event.target.form)), event.target);
     });
-    function populateFollowSections(form) {
+    function populateFollowSections(form, classId) {
         const section = form.elements.section;
         const sections = JSON.parse(form.elements.group.selectedOptions[0].dataset.sections);
         section.replaceChildren(new Option(section.dataset.placeholder, ''),
@@ -435,6 +448,8 @@
                 option.dataset.classId = classId;
                 return option;
             }), new Option(section.dataset.all, '*'));
+        if (sections.some(section => String(section.classId) === classId)) section.value = classId;
+        form.querySelector('[type="submit"]').hidden = true;
     }
 
     async function applyFollow(form, button = form.querySelector('[type="submit"]')) {
@@ -463,7 +478,10 @@
             actions.open = false;
             await load(params);
             if (!status.textContent) status.textContent = form.dataset.success;
-            if (!undoing) content.querySelector('[data-follow-hours] summary')?.focus();
+            if (!undoing) {
+                (content.querySelector('[data-follow-hours]:not([hidden]) summary')
+                    ?? content.querySelector('.class-record-filters [name="class"]'))?.focus();
+            }
         } catch {
             status.textContent = form.dataset.error;
         } finally {
@@ -680,7 +698,65 @@
         teacherSlot = null;
         if (slot) content.querySelector(`[data-draft-slot="${CSS.escape(slot.key)}"] [data-pick-draft-teacher]`)?.focus({ preventScroll: true });
     });
+    async function showHomeroomCandidates(button) {
+        const panel = button.parentElement;
+        const target = panel.querySelector('[data-homeroom-swap-content]');
+        const feedback = panel.querySelector('[data-homeroom-swap-error]');
+        button.disabled = true;
+        feedback.textContent = '';
+        try {
+            const response = await fetch(button.dataset.homeroomSwapOptions);
+            if (!response.ok || response.redirected) throw new Error();
+            target.innerHTML = await response.text();
+            (target.querySelector('summary') ?? button).focus();
+        } catch {
+            feedback.textContent = dialog.dataset.error;
+        } finally {
+            button.disabled = false;
+        }
+    }
+
+    async function swapHomeroom(form) {
+        if (saving) return;
+        const filters = content.querySelector('.class-record-filters');
+        const panel = form.closest('.timetable-calendar-action-panel');
+        const feedback = panel.querySelector('[data-homeroom-swap-error]');
+        const button = form.querySelector('[type="submit"]');
+        saving = true;
+        button.disabled = true;
+        feedback.textContent = '';
+        try {
+            const response = await fetch(form.action, {
+                method: 'POST',
+                headers: { Accept: 'application/json' },
+                body: new FormData(form),
+            });
+            const result = await response.json();
+            if (!response.ok || response.redirected) {
+                feedback.textContent = Object.values(result.errors ?? {}).flat()[0] ?? status.dataset.actionError;
+                return;
+            }
+            if (filters.isConnected && dialog.open) {
+                const params = new URLSearchParams(new FormData(filters));
+                refreshTimetable(params);
+                await load(params);
+                if (!status.textContent) status.textContent = result.message;
+                content.querySelector('.class-record-homeroom-actions > summary')?.focus();
+            }
+        } catch {
+            feedback.textContent = status.dataset.actionError;
+        } finally {
+            saving = false;
+            button.disabled = false;
+        }
+    }
+
     content.addEventListener('click', event => {
+        const homeroomSwap = event.target.closest('[data-homeroom-swap-options]');
+        if (homeroomSwap) {
+            showHomeroomCandidates(homeroomSwap);
+            return;
+        }
         const button = event.target.closest('[data-pick-draft-teacher]');
         if (button) {
             const slot = button.closest('[data-draft-slot]');
@@ -701,15 +777,28 @@
     content.addEventListener('submit', event => {
         event.preventDefault();
         const form = event.target;
+        if (form.matches('[data-homeroom-swap]')) {
+            swapHomeroom(form);
+            return;
+        }
         if (form.matches('[data-follow-picker]')) {
+            const follow = form.closest('[data-follow-hours]');
+            follow.open = false;
+            const selectedClass = form.elements.section.selectedOptions[0].dataset.classId;
+            followClassChosen = selectedClass;
+            const lessonControl = () => content.querySelector('[data-follow-form] [type="submit"]');
+            if (selectedClass === subjectClass && lessonControl()) {
+                follow.hidden = true;
+                lessonControl().focus();
+                return;
+            }
             const [grade, stream] = form.elements.group.value.split(':');
             const year = content.querySelector('.class-record-filters').elements.academic_year.value;
             const params = new URLSearchParams({ academic_year: year, program: 'Khmer', grade });
             if (stream) params.set('stream', stream);
-            const selectedClass = form.elements.section.selectedOptions[0].dataset.classId;
             if (selectedClass) params.set('class', selectedClass);
             load(params).then(() => {
-                const control = selectedClass ? content.querySelector('[data-follow-form] [type="submit"]') : null;
+                const control = selectedClass ? lessonControl() : null;
                 (control ?? content.querySelector('.class-record-filters [name="class"]'))?.focus();
             });
             return;

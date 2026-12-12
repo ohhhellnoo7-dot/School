@@ -201,6 +201,8 @@ Route::middleware(['auth', 'role:administrator,teacher,student,parent', \App\Htt
     Route::middleware('role:administrator')->group(function () {
         Route::get('/school/homeroom-teachers', [\App\Http\Controllers\HomeroomTeacherController::class, 'index'])->name('homeroom-teachers.index');
         Route::post('/school/homeroom-teachers/{classGroup}', [\App\Http\Controllers\HomeroomTeacherController::class, 'update'])->name('homeroom-teachers.update');
+        Route::get('/school/homeroom-teachers/{classGroup}/swap/{teacher}', [\App\Http\Controllers\HomeroomTeacherController::class, 'classSwapOptions'])->name('homeroom-teachers.class-swap-options');
+        Route::post('/school/homeroom-teachers/{classGroup}/swap/{teacher}', [\App\Http\Controllers\HomeroomTeacherController::class, 'classSwap'])->name('homeroom-teachers.class-swap');
         Route::post('/school/khmer-curriculum/publish', [\App\Http\Controllers\KhmerCurriculumController::class, 'publish'])->name('khmer-curriculum.publish');
         Route::get('/school/khmer-curriculum', [\App\Http\Controllers\KhmerCurriculumController::class, 'index'])->name('khmer-curriculum.index');
         Route::put('/school/khmer-curriculum/{profile}', [\App\Http\Controllers\KhmerCurriculumController::class, 'update'])->name('khmer-curriculum.update');

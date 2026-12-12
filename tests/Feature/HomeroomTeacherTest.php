@@ -14,6 +14,56 @@ class HomeroomTeacherTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_class_records_list_free_and_busy_teachers_and_enforce_swap_session_eligibility(): void
+    {
+        $admin = User::factory()->create(['role' => 'administrator']);
+        [$current, $busy, $free] = User::factory()->count(3)->create([
+            'role' => 'teacher', 'program' => 'Khmer', 'status' => 'active',
+        ])->all();
+        $class = fn ($grade, $teacher) => ClassGroup::create([
+            'name' => 'Grade '.$grade, 'grade' => $grade, 'section' => 'A', 'program' => 'Khmer',
+            'status' => 'active', 'homeroom_teacher_id' => $teacher->id, 'homeroom_sessions' => 2,
+        ]);
+        $source = $class(7, $current);
+        $target = $class(8, $busy);
+        $cohort = fn ($group, $session) => SchoolClass::create([
+            'name' => $group->name, 'section' => $group->section, 'program' => 'Khmer',
+            'session' => $session, 'class_group_id' => $group->id, 'capacity' => 30,
+        ]);
+        $morning = $cohort($source, 'Morning');
+        $afternoon = $cohort($source, 'Afternoon');
+        $targetMorning = $cohort($target, 'Morning');
+        $teach = fn ($teacher, $cohort) => Subject::create([
+            'name' => 'Subject '.$teacher->id, 'code' => 'SUB-'.$teacher->id.'-'.$cohort->id,
+            'teacher_id' => $teacher->id, 'school_class_id' => $cohort->id,
+        ]);
+        $teach($busy, $morning);
+        $teach($free, $morning);
+        $teach($current, $targetMorning);
+
+        $options = route('homeroom-teachers.class-swap-options', [$source, $current]);
+        $swap = route('homeroom-teachers.class-swap', [$source, $current]);
+        $this->actingAs($free)->get($options)->assertForbidden();
+        $this->actingAs($admin)->get(route('timetables.class-records', [
+            'class' => $morning->id, 'academic_year' => \App\Support\AcademicYear::current(),
+        ]))->assertOk()->assertSee($current->name)->assertSee('data-homeroom-swap-options', false);
+        $this->get($options)->assertOk()
+            ->assertSee([$busy->name, $free->name, 'Busy', 'Free'])->assertDontSee('2 sessions');
+        $payload = ['candidate' => $busy->id, 'expected_sessions' => 2, 'target' => $target->id, 'target_sessions' => 2, 'sessions' => 2];
+        $this->postJson($swap, $payload)->assertUnprocessable();
+        $teach($busy, $afternoon);
+        $this->postJson($swap, $payload)->assertUnprocessable();
+        $teach($current, $cohort($target, 'Afternoon'));
+        $this->get($options)->assertOk()->assertSee('2 sessions');
+        $this->postJson($swap, $payload)->assertOk();
+        $this->assertSame([$busy->id => 2], $source->refresh()->homeroomAssignments());
+        $this->assertSame([$current->id => 2], $target->refresh()->homeroomAssignments());
+        $this->postJson(route('homeroom-teachers.class-swap', [$source, $busy]), [
+            'candidate' => $free->id, 'expected_sessions' => 2, 'target_sessions' => 0, 'sessions' => 1,
+        ])->assertOk();
+        $this->assertSame([$busy->id => 1, $free->id => 1], $source->refresh()->homeroomAssignments());
+    }
+
     public function test_admin_can_swap_reduce_end_and_fill_khmer_homerooms_without_changing_prior_months(): void
     {
         $admin = User::factory()->create(['role' => 'administrator']);
