@@ -4,10 +4,13 @@
             <path d="M12 18 36 5 60 18 36 31Z M22 26 12 32 36 46 60 32 50 26" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round"/>
             @break
         @case('English')
-            <g stroke="#7549de" fill="none" stroke-linejoin="round">
-                <path stroke-width="3" d="M36 1V9M35 8Q33 36 13 50H23Q36 31 49 50H59Q39 36 37 8ZM22 38H50M29 27H43M32 13H40"/>
-                <path stroke-width="1.6" d="M33 18 40 26H31L44 37H27L41 26 34 20M25 39 27 43H21M47 39 45 43H51"/>
-            </g>
+            <title>Big Ben</title>
+            <path fill="#c47a27" d="M25 52V17H47V52Z"/>
+            <path fill="#ffc965" d="M27 51V19H44V51ZM23 16H49V19H23ZM23 34H49V37H23Z"/>
+            <path fill="#3e536b" d="M36 0L38 7 42 12H30L34 7ZM29 12H43L49 17H23ZM25 9L27 16H23ZM47 9L49 16H45Z"/>
+            <circle cx="36" cy="26" r="7.6" fill="#fff9df" stroke="#77532a" stroke-width="1.5"/>
+            <path fill="none" stroke="#273d56" stroke-width="2" stroke-linecap="round" d="M36 21V26L40 28"/>
+            <path stroke="#95531f" stroke-width="2" d="M30 38V51M34 38V51M38 38V51M42 38V51M23 52H49"/>
             @break
         @case('Chinese')
             <path fill="#c92537" d="M25 17H47V26H25ZM19 28H53V38H19ZM15 39H57V49H15Z"/>

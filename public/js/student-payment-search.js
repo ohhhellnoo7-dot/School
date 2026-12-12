@@ -1,6 +1,12 @@
 (() => {
     const form = document.querySelector('[data-student-payment-search]');
     if (!form) return;
+    const motion = document.querySelector('#fee-search .fs-motion');
+    motion?.addEventListener('click', () => {
+        const paused = motion.parentElement.classList.toggle('is-paused');
+        motion.setAttribute('aria-pressed', String(paused));
+        motion.querySelector('i').className = paused ? 'bi bi-play-fill' : 'bi bi-pause-fill';
+    });
     const status = document.querySelector('[data-student-payment-status]');
     let timer;
     let pending;

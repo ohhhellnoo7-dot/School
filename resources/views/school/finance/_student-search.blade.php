@@ -1,9 +1,15 @@
 <section id="fee-search" aria-labelledby="fee-search-title">
     <div class="fs-card">
         <div class="fs-art">
+            <div class="fs-slides" aria-hidden="true">
+                @foreach(['study', 'tree', 'campus', 'study'] as $scene)
+                    <img src="{{ asset('images/fee-search-'.$scene.'.png') }}" alt="">
+                @endforeach
+            </div>
+            <button type="button" class="fs-motion" aria-label="{{ __('Pause slideshow') }}" aria-pressed="false"><i class="bi bi-pause-fill" aria-hidden="true"></i></button>
             <h2 id="fee-search-title">{{ __('Student Search') }}</h2>
             <p>{{ __("Look up a student's record, check tuition status, and make a payment.") }}</p>
-            <span aria-hidden="true"></span>
+            <span aria-hidden="true"><b></b><b></b><b></b></span>
         </div>
         <form action="{{ route('finance.student-payment') }}" method="get" data-student-payment-search>
             <div class="fs-bar">
