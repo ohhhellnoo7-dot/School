@@ -217,7 +217,8 @@ class SchoolModuleController extends Controller
                 break;
             }
         }
-        if ($module === 'users' && $request->input('filter') === 'teacher' && $request->boolean('homeroom')) {
+        $showHomerooms = $module === 'users' && $request->input('filter') === 'teacher' && $request->boolean('homeroom');
+        if ($showHomerooms) {
             $query->where('users.program', 'Khmer')
                 ->where(fn ($teachers) => $teachers
                     ->whereIn('users.id', ClassGroup::forProgram('Khmer')->active()->select('homeroom_teacher_id'))
@@ -313,11 +314,22 @@ class SchoolModuleController extends Controller
             if ($choice !== null) {
                 [$sort, $direction] = explode(':', $choice);
             }
+            $records = $query->orderBy($sort, $direction)->orderBy('id')->paginate($perPage)
+                ->appends(array_replace($request->query(), ['per_page' => $perPage]));
+            $homerooms = collect();
+            if ($showHomerooms) {
+                $ids = $records->getCollection()->modelKeys();
+                $homerooms = ClassGroup::forProgram('Khmer')->active()
+                    ->where(fn ($classes) => $classes->whereIn('homeroom_teacher_id', $ids)
+                        ->orWhereIn('second_homeroom_teacher_id', $ids))
+                    ->orderBy('name')->orderBy('section')->get()
+                    ->groupBy(fn (ClassGroup $group) => array_keys($group->homeroomAssignments()));
+            }
+
             return view('school.modules.user-accounts', [
                 'module' => $module, 'meta' => $meta, 'accountPrograms' => $accountPrograms,
                 'accountSummary' => $accountSummary, 'sortable' => $sortable, 'sortChoice' => $sort.':'.$direction,
-                'records' => $query->orderBy($sort, $direction)->orderBy('id')->paginate($perPage)
-                    ->appends(array_replace($request->query(), ['per_page' => $perPage])),
+                'records' => $records, 'homerooms' => $homerooms,
             ]);
         }
 

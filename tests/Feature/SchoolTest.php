@@ -261,6 +261,7 @@ class SchoolTest extends TestCase
             ->assertDontSee('data-account-homeroom-filter  hidden', false)
             ->assertViewHas('records', fn ($records) => $records->total() === 3);
         $this->get($url.'?filter=teacher&homeroom=1', ['X-Requested-With' => 'XMLHttpRequest'])->assertOk()
+            ->assertSeeInOrder([$homeroom->name, 'Khmer Grade 1', 'Khmer Grade 2'])
             ->assertViewHas('records', fn ($records) => $records->modelKeys() === [$homeroom->id]);
     }
 

@@ -112,7 +112,12 @@
                             <td><input class="form-check-input" type="checkbox" data-account-select aria-label="{{ __('Select :name', ['name' => $record->name]) }}"></td>
                             <td>@include('school.partials.avatar', ['person' => $record, 'avatarClass' => 'accounts-avatar', 'size' => 32])</td>
                             <td class="accounts-id">{{ $record->id }}</td>
-                            <th scope="row">{{ $record->name }}</th>
+                            <th scope="row">
+                                {{ $record->name }}
+                                @foreach($homerooms->get($record->id, []) as $classroom)
+                                    <div class="mt-1"><span class="badge rounded-pill text-bg-info"><i class="bi bi-building me-1" aria-hidden="true"></i>{{ $classroom->display_name }}</span></div>
+                                @endforeach
+                            </th>
                             <td><span class="accounts-email"><i class="bi bi-envelope" aria-hidden="true"></i>{{ $record->email }}</span></td>
                             @if($canWrite)
                                 <td><a class="btn btn-sm btn-light accounts-password" href="{{ route('modules.edit', ['users', $record->id]) }}#password"><i class="bi bi-lock me-1" aria-hidden="true"></i>{{ __('Change password') }}</a></td>
