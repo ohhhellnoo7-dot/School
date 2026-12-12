@@ -201,10 +201,9 @@ a.attendance-status-tile:hover, a.attendance-status-tile:focus-visible { outline
         @if($errors->any())<div class="alert alert-danger" role="alert"><strong>{{ __('Please check the following:') }}</strong><ul class="mb-0">@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
         @include('school.students.enrollment-accounts')
         @yield('content')
-        @php($isDashboard = request()->routeIs('dashboard'))
-        @unless($isDashboard && auth()->user()->role === 'student' && ($section ?? null) === 'overview')
-            <div class="d-print-none" data-school-day-off-announcements="{{ route('school.days-off.announcements', $isDashboard ? ['dashboard' => 1] : []) }}" aria-live="polite">
-                @include('school.partials.school-day-off-announcements', ['showEmpty' => $isDashboard])
+        @unless(request()->routeIs('dashboard'))
+            <div class="d-print-none" data-school-day-off-announcements="{{ route('school.days-off.announcements') }}" aria-live="polite">
+                @include('school.partials.school-day-off-announcements', ['showEmpty' => false])
             </div>
         @endunless
         @yield('after-announcements')
