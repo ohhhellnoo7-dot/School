@@ -100,6 +100,24 @@ class SchoolFinanceTest extends TestCase
             ->assertViewHas('fees', fn ($fees) => $fees->total() === 2);
     }
 
+    public function test_fee_search_matches_program_grade_and_session_on_one_enrollment(): void
+    {
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-01-12'));
+        $e = $this->setupEnrollment();
+        $other = SchoolClass::create(['name' => 'Grade 7', 'program' => 'English', 'section' => 'B', 'session' => 'Afternoon']);
+        $e['student']->studyClasses()->attach($other);
+        $url = route('finance.student-payment');
+        $this->actingAs($e['actor'])->get($url.'?program=Khmer&grade=8&session=Morning')
+            ->assertOk()->assertSee(['All programs', 'All grades', 'All sessions', $e['student']->student_number]);
+        $headers = ['X-Requested-With' => 'XMLHttpRequest'];
+        $this->get($url.'?program=Khmer&session=Afternoon', $headers)
+            ->assertOk()->assertSee('No matching active students.');
+        $this->get($url.'?program=English&grade=7&session=Afternoon', $headers)
+            ->assertOk()->assertSee($e['student']->student_number);
+        $this->get($url.'?program=English&grade=8', $headers)
+            ->assertOk()->assertSee('No matching active students.');
+    }
+
     public function test_student_tuition_search_and_checkout_extend_every_program_without_duplicate_months(): void
     {
         $this->travelTo(\Illuminate\Support\Carbon::parse('2026-01-12'));
