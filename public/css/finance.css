@@ -1476,7 +1476,6 @@ html.pd-drawer-open {
     color: var(--ink);
     margin-bottom: 1.4rem;
 }
-[data-theme="windy-breeze"] #fee-search { --tone: #006bb1; --ink: #0b1945; }
 #fee-search .fs-card {
     display: grid;
     grid-template-columns: 25.6% minmax(0, 1fr);
@@ -1495,36 +1494,39 @@ html.pd-drawer-open {
     overflow: hidden;
     --slide-base: color-mix(in srgb, var(--tone) 50%, #071121);
     --slide-light: color-mix(in srgb, var(--tone) 16%, white);
-    background: var(--slide-base);
+    background: linear-gradient(155deg, var(--tone), var(--slide-base) 53%);
     color: #fff;
     text-shadow: 0 1px 4px #0004;
     padding: 0 2.3cqw 2.5cqw 3cqw;
 }
 #fee-search-title { font-size: 2.28cqw; color: inherit; font-weight: 800; margin: 0 0 .5cqw; letter-spacing: -.04em; }
 #fee-search .fs-art p { font-size: 1.12cqw; margin: 0; color: inherit; line-height: 1.5; }
+#fee-search .fs-scene {
+    flex: 1;
+    overflow: hidden;
+    position: relative;
+    margin: 0 -2.3cqw 1cqw -3cqw;
+    background:
+        radial-gradient(ellipse 88% 28% at 64% 107%, var(--slide-base) 25%, transparent 100%),
+        radial-gradient(ellipse 100% 80% at 33% 87%, transparent 94%, #ffffff24 95%, transparent 96%),
+        radial-gradient(ellipse at 50% 42%, var(--paper), transparent 75%),
+        linear-gradient(155deg, color-mix(in srgb, var(--tone) 38%, var(--paper)), var(--tone));
+    mask-image: linear-gradient(black 88%, transparent);
+}
+[data-theme="monochrome"] #fee-search .fs-scene { filter: grayscale(1); }
 #fee-search .fs-slides {
     position: absolute;
-    inset: 0;
-    z-index: -3;
+    inset: 10% 0 7%;
     display: flex;
     animation: fee-slide 3s ease-in-out infinite;
 }
-#fee-search .fs-slides img { flex: 0 0 100%; width: 100%; height: 100%; }
-#fee-search .fs-art::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    z-index: -2;
-    background: var(--tone);
-    mix-blend-mode: color;
-    mask-image: radial-gradient(ellipse 53% 33% at 50% 34%, transparent 48%, black 100%);
-}
-#fee-search .fs-art::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    background: linear-gradient(transparent 49%, var(--slide-base) 63%, var(--slide-base) 85%, color-mix(in srgb, var(--slide-base) 78%, var(--tone)));
+#fee-search .fs-slides img {
+    flex: 0 0 100%;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    padding: 0 4%;
+    filter: drop-shadow(0 5px 5px color-mix(in srgb, var(--slide-base) 40%, transparent));
 }
 #fee-search .fs-art span { display: flex; gap: .55cqw; align-self: center; margin-top: 2cqw; }
 #fee-search .fs-art b { width: .75cqw; aspect-ratio: 1; border-radius: 50%; background: var(--slide-light); animation: fee-dot 3s infinite; }
@@ -1633,10 +1635,9 @@ html.pd-drawer-open {
 @container (max-width: 950px) {
     #fee-search .fs-card { grid-template-columns: minmax(0, 1fr); border-radius: 24px; }
     #fee-search .fs-art { border-radius: 18px; padding: 18px 16px 18px 150px; min-height: 108px; }
-    #fee-search .fs-slides img { object-fit: cover; object-position: center 33%; }
-    #fee-search .fs-slides { width: 142px; }
-    #fee-search .fs-art::after { width: 142px; }
-    #fee-search .fs-art::before { background: linear-gradient(to right, transparent 100px, var(--slide-base) 142px); }
+    #fee-search .fs-scene { position: absolute; inset: 0 auto 0 0; width: 148px; margin: 0; mask-image: linear-gradient(to right, black 78%, transparent); }
+    #fee-search .fs-slides { inset: 15% 0 0; }
+    #fee-search .fs-art { background: var(--slide-base); }
     #fee-search .fs-art .fs-motion { top: 4px; left: 4px; width: 26px; height: 26px; }
     #fee-search .fs-art span { display: none; }
     #fee-search-title { font-size: 22px; }
@@ -1655,9 +1656,7 @@ html.pd-drawer-open {
     #fee-search button[type=submit] { width: 100%; }
     #fee-search .fs-pickers { grid-template-columns: 1fr; }
     #fee-search .fs-art { padding-left: 112px; }
-    #fee-search .fs-slides { width: 106px; }
-    #fee-search .fs-art::after { width: 106px; }
-    #fee-search .fs-art::before { background: linear-gradient(to right, transparent 80px, var(--slide-base) 106px); }
+    #fee-search .fs-scene { width: 110px; }
     #fee-search-title { font-size: 18px; }
     #fee-search .fs-art p { font-size: 12px; }
 }

@@ -1,10 +1,12 @@
 <section id="fee-search" aria-labelledby="fee-search-title">
     <div class="fs-card">
         <div class="fs-art">
-            <div class="fs-slides" aria-hidden="true">
-                @foreach(['study', 'tree', 'campus', 'study'] as $scene)
-                    <img src="{{ asset('images/fee-search-'.$scene.'.png') }}" alt="">
-                @endforeach
+            <div class="fs-scene" aria-hidden="true">
+                <div class="fs-slides">
+                    @foreach(['study', 'tree', 'campus', 'study'] as $scene)
+                        <img src="{{ asset('images/fee-search-'.$scene.'-cutout.png') }}" alt="">
+                    @endforeach
+                </div>
             </div>
             <button type="button" class="fs-motion" aria-label="{{ __('Pause slideshow') }}" aria-pressed="false"><i class="bi bi-pause-fill" aria-hidden="true"></i></button>
             <h2 id="fee-search-title">{{ __('Student Search') }}</h2>
