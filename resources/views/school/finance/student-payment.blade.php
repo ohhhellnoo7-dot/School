@@ -28,6 +28,24 @@
     <h2><i class="bi bi-people" aria-hidden="true"></i> {{ __('Find a Student') }}</h2>
     <form action="{{ route('finance.student-payment') }}" method="get" class="student-payment-search-form" data-student-payment-search>
         <div><i class="bi bi-search" aria-hidden="true"></i><input class="form-control" type="search" name="search" value="{{ $search }}" maxlength="100" aria-label="{{ __('Student name or ID') }}" placeholder="{{ __('Start typing a student name or ID…') }}" autocomplete="off"></div>
+        <select name="program" class="form-select" aria-label="{{ __('Program') }}">
+            <option value="">{{ __('All programs') }}</option>
+            @foreach($searchPrograms as $program)
+                <option value="{{ $program }}" @selected(request('program') === $program)>{{ $program }}</option>
+            @endforeach
+        </select>
+        <select name="grade" class="form-select" aria-label="{{ __('Grade') }}">
+            <option value="">{{ __('All grades') }}</option>
+            @foreach($searchGrades as $grade)
+                <option value="{{ $grade }}" @selected(request('grade') === (string) $grade)>{{ __('Grade') }} {{ $grade }}</option>
+            @endforeach
+        </select>
+        <select name="session" class="form-select" aria-label="{{ __('Session') }}">
+            <option value="">{{ __('All sessions') }}</option>
+            @foreach(['Morning', 'Afternoon', 'Evening'] as $session)
+                <option value="{{ $session }}" @selected(request('session') === $session)>{{ __($session) }}</option>
+            @endforeach
+        </select>
         <button class="btn btn-primary"><i class="bi bi-search me-1" aria-hidden="true"></i>{{ __('Search') }}</button>
     </form>
     <p class="small text-secondary mb-2" data-student-payment-status role="status"></p>

@@ -13,6 +13,23 @@ class UserAccountProgramFilterTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_totals_match_the_selected_teacher_program_and_session(): void
+    {
+        $admin = User::factory()->create(['role' => 'administrator']);
+        Program::firstOrCreate(['name' => 'Japan'], ['sessions' => ['Evening']]);
+        $teacher = User::factory()->create(['role' => 'teacher', 'program' => 'English',
+            'teacher_session_programs' => ['evening_1' => ['program' => 'Japan'], 'evening_2' => ['program' => 'Japan']]]);
+        User::factory()->create(['role' => 'teacher', 'program' => 'Japan',
+            'teacher_session_programs' => ['evening_1' => ['program' => 'English']]]);
+        $url = '/school/users?filter=teacher&program=Japan&session=';
+        $this->actingAs($admin)->get($url.'Evening', ['X-Requested-With' => 'XMLHttpRequest'])
+            ->assertOk()->assertSee('All sessions')
+            ->assertViewHas('records', fn ($records) => $records->modelKeys() === [$teacher->id])
+            ->assertViewHas('accountSummary', fn ($summary) => $summary['total'] === 1 && $summary['teacher'] === 1);
+        $this->get($url.'Morning')->assertOk()
+            ->assertViewHas('accountSummary', fn ($summary) => $summary['total'] === 0);
+    }
+
     public function test_teacher_accounts_can_be_filtered_by_program(): void
     {
         $admin = User::factory()->create(['role' => 'administrator']);

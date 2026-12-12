@@ -45,14 +45,6 @@ class SchoolModuleController extends Controller
                 'per_page' => 'nullable|in:5,10,15,25,50,100',
             ]);
             $perPage = max(50, (int) ($accountFilters['per_page'] ?? 50));
-            $roles = (clone $query)->selectRaw('role, count(*) as total')->groupBy('role')->pluck('total', 'role');
-            $total = $roles->sum();
-            $recent = (clone $query)->where('created_at', '>=', today()->subDays(30))->count();
-            $accountSummary = [
-                'total' => $total, 'student' => $roles->get('student', 0), 'teacher' => $roles->get('teacher', 0),
-                'parent' => $roles->get('parent', 0), 'staff' => $roles->get('administrator', 0),
-                'growth' => $recent > 0 && $total > $recent ? round(100 * $recent / ($total - $recent), 1) : null,
-            ];
             $query->when($accountFilters['status'] ?? null, fn ($accounts, $status) => $accounts->where(
                 fn ($matching) => $matching->where('status', $status)
                     ->when($status === 'active', fn ($active) => $active->orWhereNull('status')),
@@ -226,14 +218,39 @@ class SchoolModuleController extends Controller
         }
         $accountPrograms = $module === 'users' ? Program::names() : [];
         if ($module === 'users' && in_array($request->input('filter'), ['student', 'teacher'], true)) {
-            $program = $request->validate(['program' => ['nullable', Rule::in($accountPrograms)]])['program'] ?? null;
-            if ($program !== null && $request->input('filter') === 'student') {
-                $query->whereHas('student.studyClasses', fn ($classes) => $classes->where('school_classes.program', $program));
-            } elseif ($program !== null) {
-                $query->where(function ($teachers) use ($program) {
-                    $teachers->where('program', $program);
-                    if ($program === 'Khmer') {
-                        $teachers->orWhereNull('program')->orWhere('program', '');
+            $filters = $request->validate([
+                'program' => ['nullable', Rule::in($accountPrograms)],
+                'session' => 'nullable|in:Morning,Afternoon,Evening',
+            ]);
+            $program = $filters['program'] ?? null;
+            $session = $filters['session'] ?? null;
+            $matchingClass = fn ($classes) => $classes
+                ->when($program, fn ($q) => $q->where('school_classes.program', $program))
+                ->when($session, fn ($q) => $q->where('school_classes.session', $session));
+            if (($program || $session) && $request->input('filter') === 'student') {
+                $query->whereHas('student.studyClasses', $matchingClass);
+            } elseif ($program || $session) {
+                $slots = match ($session) {
+                    'Morning', 'Afternoon' => [$session],
+                    'Evening' => ['evening_1', 'evening_2'],
+                    default => ['Morning', 'Afternoon', 'evening_1', 'evening_2'],
+                };
+                $query->where(function ($teachers) use ($program, $session, $slots, $matchingClass) {
+                    $teachers->whereIn('users.id', Schedule::whereNotNull('subject_id')
+                        ->whereHas('schoolClass', $matchingClass)->select('teacher_id'));
+                    foreach ($slots as $slot) {
+                        $field = "teacher_session_programs->{$slot}->program";
+                        if ($program) {
+                            $teachers->orWhere($field, $program);
+                        } else {
+                            $teachers->orWhereNotNull($field);
+                        }
+                    }
+                    if (! $session) {
+                        $teachers->orWhere('users.program', $program);
+                        if ($program === 'Khmer') {
+                            $teachers->orWhereNull('users.program')->orWhere('users.program', '');
+                        }
                     }
                 });
             }
@@ -314,6 +331,14 @@ class SchoolModuleController extends Controller
             if ($choice !== null) {
                 [$sort, $direction] = explode(':', $choice);
             }
+            $roles = (clone $query)->selectRaw('role, count(*) as total')->groupBy('role')->pluck('total', 'role');
+            $total = $roles->sum();
+            $recent = (clone $query)->where('created_at', '>=', today()->subDays(30))->count();
+            $accountSummary = [
+                'total' => $total, 'student' => $roles->get('student', 0), 'teacher' => $roles->get('teacher', 0),
+                'parent' => $roles->get('parent', 0), 'staff' => $roles->get('administrator', 0),
+                'growth' => $recent > 0 && $total > $recent ? round(100 * $recent / ($total - $recent), 1) : null,
+            ];
             $records = $query->orderBy($sort, $direction)->orderBy('id')->paginate($perPage)
                 ->appends(array_replace($request->query(), ['per_page' => $perPage]));
             $homerooms = collect();

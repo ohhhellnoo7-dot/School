@@ -1,19 +1,18 @@
 (() => {
     const form = document.querySelector('[data-student-payment-search]');
     if (!form) return;
-    const input = form.elements.search;
     const status = document.querySelector('[data-student-payment-status]');
     let timer;
     let pending;
 
-    input.addEventListener('input', () => {
+    form.addEventListener('input', () => {
         clearTimeout(timer);
         pending?.abort();
         timer = setTimeout(async () => {
             const request = new AbortController();
             pending = request;
             const url = new URL(form.action);
-            url.searchParams.set('search', input.value);
+            url.search = new URLSearchParams(new FormData(form)).toString();
             status.textContent = 'Searching…';
             try {
                 const response = await fetch(url, { signal: request.signal, headers: { 'X-Requested-With': 'XMLHttpRequest' } });

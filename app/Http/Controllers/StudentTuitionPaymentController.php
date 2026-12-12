@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Exceptions\StudentTuitionRateException;
 use App\Models\Fee;
 use App\Models\FeePayment;
+use App\Models\SchoolClass;
 use App\Models\Student;
 use App\Services\BakongTuitionCheckout;
 use App\Services\StudentTuitionPayment;
@@ -24,6 +25,9 @@ class StudentTuitionPaymentController extends Controller
         $checkoutRoute = $isParentCheckout ? 'finance.family-payment' : 'finance.student-payment';
         $filters = $request->validate([
             'search' => 'nullable|string|max:100',
+            'program' => 'nullable|string|max:100',
+            'grade' => 'nullable|integer|min:0',
+            'session' => 'nullable|in:Morning,Afternoon,Evening',
             'student' => 'nullable|integer',
             'months' => 'nullable|integer|in:1,6,12',
             'select_programs' => 'nullable|in:1',
@@ -31,7 +35,8 @@ class StudentTuitionPaymentController extends Controller
             'enrollments.*' => ['required', 'string', 'distinct', 'regex:/^(group|class):[0-9]+$/'],
         ]);
         $resume = null;
-        if (! $isParentCheckout && ! $request->ajax() && ! isset($filters['search'])) {
+        $hasSearch = ! $isParentCheckout && $request->anyFilled(['search', 'program', 'grade', 'session']);
+        if (! $isParentCheckout && ! $request->ajax() && ! $hasSearch) {
             $actorId = $request->user()->id;
             $id = $filters['student'] ?? $request->session()->get("last_tuition_bakong.$actorId");
             $pending = $id ? $request->session()->get("tuition_bakong.$actorId.$id") : null;
@@ -53,10 +58,27 @@ class StudentTuitionPaymentController extends Controller
         if ($isParentCheckout && $studentId !== null) {
             abort_unless($children->contains('id', (int) $studentId), 404);
         }
-        $students = $search === '' ? collect() : Student::where('status', 'active')->search($search)
+        $classes = ! $isParentCheckout && (! $request->ajax() || isset($filters['grade']))
+            ? SchoolClass::with('classGroup:id,grade')->get(['id', 'class_group_id', 'name', 'program'])
+            : collect();
+        $students = ! $hasSearch ? collect() : Student::where('status', 'active')
+            ->when($search !== '', fn ($query) => $query->search($search))
+            ->when($request->anyFilled(['program', 'grade', 'session']), function ($query) use ($filters, $classes) {
+                $query->whereHas('studyClasses', function ($enrollment) use ($filters, $classes) {
+                    foreach (['program', 'session'] as $field) {
+                        if (isset($filters[$field])) {
+                            $enrollment->where("school_classes.$field", $filters[$field]);
+                        }
+                    }
+                    if (isset($filters['grade'])) {
+                        $matching = $classes->filter(fn ($class) => StudentTuitionPayment::level($class) === (int) $filters['grade']);
+                        $enrollment->whereIntegerInRaw('school_classes.id', $matching->modelKeys());
+                    }
+                });
+            })
             ->with(['studyClasses.classGroup', 'user'])->orderBy('name')->orderBy('id')->limit(31)->get();
         if (! $isParentCheckout && $request->ajax() && $studentId === null) {
-            return response()->view('school.finance._student-payment-results', compact('students', 'search'))
+            return response()->view('school.finance._student-payment-results', compact('students', 'search', 'hasSearch'))
                 ->header('Cache-Control', 'private, no-store');
         }
 
@@ -91,7 +113,9 @@ class StudentTuitionPaymentController extends Controller
         $hasBakong = $quote && $bakong->available()
             && (! $isParentCheckout || ! config('services.bakong.sandbox'));
         $bakongLimited = $hasBakong && $bakong->isLimited();
-        $view = view('school.finance.student-payment', compact('students', 'search', 'student', 'months', 'quote', 'problem', 'rateIssue', 'receipts', 'invoices', 'choices', 'selection', 'hasBakong', 'bakongLimited', 'isParentCheckout', 'checkoutRoute', 'children'));
+        $view = view('school.finance.student-payment', compact('students', 'search', 'hasSearch', 'student', 'months', 'quote', 'problem', 'rateIssue', 'receipts', 'invoices', 'choices', 'selection', 'hasBakong', 'bakongLimited', 'isParentCheckout', 'checkoutRoute', 'children'))
+            ->with('searchPrograms', $classes->pluck('program')->filter()->unique()->sort())
+            ->with('searchGrades', $classes->map(fn ($class) => StudentTuitionPayment::level($class))->reject(fn ($grade) => $grade === null)->unique()->sort());
 
         $view->with('resumeAttempt', $hasBakong && ! $bakongLimited && $resume
             && hash_equals($resume['checkout']['fingerprint'], $quote['fingerprint']) ? $resume['id'] : null);

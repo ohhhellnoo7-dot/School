@@ -1,5 +1,5 @@
 <div data-student-payment-results>
-    @if($search !== '')
+    @if($hasSearch)
         @forelse($students->take(30) as $result)
             <a href="{{ route('finance.student-payment', ['student' => $result->id]) }}#student-payment-quote"
                 class="student-payment-result border rounded-3 p-3 mb-2 d-flex align-items-center gap-3 text-reset text-decoration-none">

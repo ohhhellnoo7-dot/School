@@ -67,6 +67,14 @@
                     @endforeach
                 </select>
             </div>
+            <div data-account-session-filter @unless($showProgram) hidden @endunless>
+                <select class="form-select" name="session" aria-label="{{ __('Session') }}" @disabled(!$showProgram)>
+                    <option value="">{{ __('All sessions') }}</option>
+                    @foreach(['Morning', 'Afternoon', 'Evening'] as $session)
+                        <option value="{{ $session }}" @selected($showProgram && request('session') === $session)>{{ __($session) }}</option>
+                    @endforeach
+                </select>
+            </div>
             <select class="form-select" name="status" aria-label="{{ __('Status') }}">
                 <option value="">{{ __('All statuses') }}</option>
                 <option value="active" @selected(request('status') === 'active')>{{ __('Active') }}</option>
@@ -153,7 +161,7 @@
                 </div>
             @endif
             <form method="get" action="{{ route('modules.index', 'users') }}" class="accounts-page-size">
-                @foreach(request()->only(['search', 'filter', 'program', 'status', 'order', 'sort', 'direction', 'homeroom']) as $key => $value)
+                @foreach(request()->only(['search', 'filter', 'program', 'session', 'status', 'order', 'sort', 'direction', 'homeroom']) as $key => $value)
                     <input type="hidden" name="{{ $key }}" value="{{ $value }}">
                 @endforeach
                 <label for="accounts-per-page">{{ __('Rows per page') }}</label>

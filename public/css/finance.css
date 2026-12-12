@@ -1464,8 +1464,9 @@ html.pd-drawer-open {
 .student-payment-search-panel, .student-payment-workspace { padding: clamp(14px, 2vw, 24px); margin-bottom: 1rem; }
 .student-payment-search-panel h2 { margin: 0 0 .55rem; font-size: 1.2rem; font-weight: 800; }
 .student-payment-search-panel h2 i, .student-payment-program-table td i, .student-payment-periods p i, .student-payment-record-form label i { color: var(--action); }
-.student-payment-search-form { display: flex; gap: .75rem; }
-.student-payment-search-form > div { flex: 1; position: relative; min-width: 0; }
+.student-payment-search-form { display: flex; flex-wrap: wrap; gap: .75rem; }
+.student-payment-search-form > div { flex: 3 1 19rem; position: relative; min-width: 0; }
+.student-payment-search-form > select { flex: 1 1 10rem; min-width: 0; }
 .student-payment-search-form > div > i { position: absolute; inset-block-start: 50%; inset-inline-start: .85rem; transform: translateY(-50%); color: var(--action); pointer-events: none; }
 :root:root:root:root .student-payment-search-form .form-control { padding-inline-start: 2.4rem; }
 .student-payment-search-form button { min-width: 108px; }

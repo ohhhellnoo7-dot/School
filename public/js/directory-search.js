@@ -39,6 +39,9 @@ const initializeDirectorySearch = () => {
                     if (!replacement || !existing) throw new Error('Missing results');
                     existing.replaceWith(replacement);
                 }
+                const accountSummary = panel.closest('.user-accounts')?.querySelector('.accounts-summary');
+                const nextAccounts = html.querySelector('.user-accounts .accounts-summary');
+                if (accountSummary && nextAccounts) accountSummary.replaceWith(nextAccounts);
                 // Student attendance totals must follow the same live search as the roster.
                 const summary = document.querySelector('.students-page .attendance-summary');
                 const nextSummary = html.querySelector('.students-page .attendance-summary');
@@ -98,10 +101,14 @@ const initializeDirectorySearch = () => {
             const homeroom = form.elements.namedItem('homeroom');
             const role = form.elements.namedItem('filter');
             const program = form.elements.namedItem('program');
+            const session = form.elements.namedItem('session');
+            const sessionFilter = form.querySelector('[data-account-session-filter]');
             const syncAccountFilters = () => {
                 const showProgram = ['student', 'teacher'].includes(role.value);
                 accountProgramFilter.hidden = program.disabled = !showProgram;
                 if (!showProgram) program.value = '';
+                sessionFilter.hidden = session.disabled = !showProgram;
+                if (!showProgram) session.value = '';
                 homeroomFilter.hidden = homeroom.disabled = role.value !== 'teacher';
                 if (homeroom.disabled) homeroom.checked = false;
             };
