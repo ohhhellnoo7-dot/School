@@ -1,7 +1,7 @@
 <div class="student-dashboard">
     <header class="student-dashboard-hero">
         <p class="sd-greeting">@include('school.partials.greeting')</p>
-        <h1>{{ $student?->name ?? auth()->user()->name }} <span aria-hidden="true">👋</span></h1>
+        <h1>{{ $student?->name ?? auth()->user()->name }} @include('school.partials.greeting-emoji')</h1>
         <p>{{ __('Continue your learning journey today!') }}</p>
     </header>
 

@@ -1518,7 +1518,7 @@ html.pd-drawer-open {
     position: absolute;
     inset: 10% 0 7%;
     display: flex;
-    animation: fee-slide 3s ease-in-out infinite;
+    animation: fee-slide 9s ease-in-out infinite;
 }
 #fee-search .fs-slides img {
     flex: 0 0 100%;
@@ -1529,9 +1529,9 @@ html.pd-drawer-open {
     filter: drop-shadow(0 5px 5px color-mix(in srgb, var(--slide-base) 40%, transparent));
 }
 #fee-search .fs-art span { display: flex; gap: .55cqw; align-self: center; margin-top: 2cqw; }
-#fee-search .fs-art b { width: .75cqw; aspect-ratio: 1; border-radius: 50%; background: var(--slide-light); animation: fee-dot 3s infinite; }
-#fee-search .fs-art b:nth-child(2) { animation-delay: -2s; }
-#fee-search .fs-art b:nth-child(3) { animation-delay: -1s; }
+#fee-search .fs-art b { width: .75cqw; aspect-ratio: 1; border-radius: 50%; background: var(--slide-light); animation: fee-dot 9s infinite; }
+#fee-search .fs-art b:nth-child(2) { animation-delay: -6s; }
+#fee-search .fs-art b:nth-child(3) { animation-delay: -3s; }
 #fee-search .fs-art.is-paused :is(.fs-slides,b) { animation-play-state: paused; }
 #fee-search .fs-art .fs-motion {
     position: absolute;
