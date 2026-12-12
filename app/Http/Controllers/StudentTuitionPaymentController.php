@@ -25,6 +25,7 @@ class StudentTuitionPaymentController extends Controller
         $checkoutRoute = $isParentCheckout ? 'finance.family-payment' : 'finance.student-payment';
         $filters = $request->validate([
             'search' => 'nullable|string|max:100',
+            'payment_status' => 'nullable|in:paid,partially_paid,unpaid,waived,no_invoices',
             'program' => 'nullable|string|max:100',
             'grade' => 'nullable|integer|min:0',
             'session' => 'nullable|in:Morning,Afternoon,Evening',
@@ -35,7 +36,7 @@ class StudentTuitionPaymentController extends Controller
             'enrollments.*' => ['required', 'string', 'distinct', 'regex:/^(group|class):[0-9]+$/'],
         ]);
         $resume = null;
-        $hasSearch = ! $isParentCheckout && $request->anyFilled(['search', 'program', 'grade', 'session']);
+        $hasSearch = ! $isParentCheckout && $request->anyFilled(['search', 'program', 'grade', 'session', 'payment_status']);
         if (! $isParentCheckout && ! $request->ajax() && ! $hasSearch) {
             $actorId = $request->user()->id;
             $id = $filters['student'] ?? $request->session()->get("last_tuition_bakong.$actorId");
@@ -61,9 +62,9 @@ class StudentTuitionPaymentController extends Controller
         $classes = ! $isParentCheckout && (! $request->ajax() || isset($filters['grade']))
             ? SchoolClass::with('classGroup:id,grade')->get(['id', 'class_group_id', 'name', 'program'])
             : collect();
-        $students = ! $hasSearch ? collect() : Student::where('status', 'active')
+        $matches = Student::where('status', 'active')
             ->when($search !== '', fn ($query) => $query->search($search))
-            ->when($request->anyFilled(['program', 'grade', 'session']), function ($query) use ($filters, $classes) {
+            ->when($hasSearch && $request->anyFilled(['program', 'grade', 'session']), function ($query) use ($filters, $classes) {
                 $query->whereHas('studyClasses', function ($enrollment) use ($filters, $classes) {
                     foreach (['program', 'session'] as $field) {
                         if (isset($filters[$field])) {
@@ -76,7 +77,21 @@ class StudentTuitionPaymentController extends Controller
                     }
                 });
             })
-            ->with(['studyClasses.classGroup', 'user'])->orderBy('name')->orderBy('id')->limit(31)->get();
+            ->orderBy('name')->orderBy('id');
+        $students = collect();
+        if ($hasSearch) {
+            $status = $filters['payment_status'] ?? null;
+            if ($status === 'no_invoices') {
+                $matches->whereDoesntHave('fees');
+            } elseif ($status) {
+                $matches->whereHas('fees');
+                $ids = (clone $matches)->select('students.id')->with('fees.adjustments')->lazy(150)
+                    ->filter(fn ($student) => Fee::aggregateStatus($student->fees) === $status)
+                    ->take(31)->pluck('id')->all();
+                $matches->whereKey($ids);
+            }
+            $students = $matches->with(['studyClasses.classGroup', 'user'])->limit(31)->get();
+        }
         if (! $isParentCheckout && $request->ajax() && $studentId === null) {
             return response()->view('school.finance._student-payment-results', compact('students', 'search', 'hasSearch'))
                 ->header('Cache-Control', 'private, no-store');
@@ -114,7 +129,9 @@ class StudentTuitionPaymentController extends Controller
             && (! $isParentCheckout || ! config('services.bakong.sandbox'));
         $bakongLimited = $hasBakong && $bakong->isLimited();
         $view = view('school.finance.student-payment', compact('students', 'search', 'hasSearch', 'student', 'months', 'quote', 'problem', 'rateIssue', 'receipts', 'invoices', 'choices', 'selection', 'hasBakong', 'bakongLimited', 'isParentCheckout', 'checkoutRoute', 'children'))
-            ->with('searchPrograms', $classes->pluck('program')->filter()->unique()->sort())
+            ->with('searchPrograms', collect(['Khmer', 'English', 'Chinese', 'Japan'])
+                ->merge($isParentCheckout ? [] : \App\Models\Program::names())
+                ->merge($classes->pluck('program'))->filter()->unique())
             ->with('searchGrades', $classes->map(fn ($class) => StudentTuitionPayment::level($class))->reject(fn ($grade) => $grade === null)->unique()->sort());
 
         $view->with('resumeAttempt', $hasBakong && ! $bakongLimited && $resume

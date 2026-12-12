@@ -100,6 +100,28 @@ class SchoolFinanceTest extends TestCase
             ->assertViewHas('fees', fn ($fees) => $fees->total() === 2);
     }
 
+    public function test_student_search_filters_by_combined_invoice_status(): void
+    {
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-01-12'));
+        $e = $this->setupEnrollment();
+        $this->actingAs($e['actor']);
+        $check = function (string $status, bool $matches = true) use ($e) {
+            $this->get(route('finance.student-payment', ['payment_status' => $status, 'program' => 'Khmer']), ['X-Requested-With' => 'XMLHttpRequest'])
+                ->assertOk()->assertViewHas('students', fn ($students) => $students->contains('id', $e['student']->id) === $matches);
+        };
+        $check('no_invoices');
+        $fee = Fee::create(['student_id' => $e['student']->id, 'description' => 'Tuition', 'amount' => '80.00', 'paid' => '0.00', 'due_date' => today()]);
+        $check('no_invoices', false);
+        $check('unpaid');
+        $fee->update(['paid' => '40.00']);
+        $check('partially_paid');
+        $check('paid', false);
+        $fee->update(['paid' => '80.00']);
+        $check('paid');
+        $fee->update(['amount' => '0.00', 'paid' => '0.00']);
+        $check('waived');
+    }
+
     public function test_fee_search_matches_program_grade_and_session_on_one_enrollment(): void
     {
         $this->travelTo(\Illuminate\Support\Carbon::parse('2026-01-12'));

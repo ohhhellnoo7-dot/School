@@ -61,6 +61,14 @@ class Fee extends Model
         return $this->invoice_number ?: 'LEGACY-'.$this->id;
     }
 
+    public static function aggregateStatus(\Illuminate\Support\Collection $fees): string
+    {
+        $hasDebt = $fees->contains(fn ($fee) => $fee->balanceCents() > 0);
+        $hasPayments = $fees->contains(fn ($fee) => Money::cents($fee->paid) > 0);
+
+        return $fees->isEmpty() ? 'no_invoices' : ($hasDebt ? ($hasPayments ? 'partially_paid' : 'unpaid') : ($hasPayments ? 'paid' : 'waived'));
+    }
+
     public function getPaymentStatusAttribute(): string
     {
         if ($this->netCents() === 0 && ($this->adjustments->contains('kind', 'waiver') || $this->items->contains(fn ($item) => Money::cents($item->amount) < 0))) {

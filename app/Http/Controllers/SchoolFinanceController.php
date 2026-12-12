@@ -111,13 +111,7 @@ class SchoolFinanceController extends Controller
         });
     }
 
-    private function familyStatus($fees): string
-    {
-        $hasDebt = $fees->contains(fn ($fee) => $fee->balanceCents() > 0);
-        $hasPayments = $fees->contains(fn ($fee) => Money::cents($fee->paid) > 0);
 
-        return $fees->isEmpty() ? 'no_invoices' : ($hasDebt ? ($hasPayments ? 'partially_paid' : 'unpaid') : ($hasPayments ? 'paid' : 'waived'));
-    }
 
     public function parentDetails(Request $request, User $parent, SchoolFinanceService $service)
     {
@@ -137,7 +131,7 @@ class SchoolFinanceController extends Controller
             abort_unless($parent->children->contains('id', $request->integer('child')), 404);
         }
         $fees = $parent->children->flatMap->fees->unique('id');
-        $status = $this->familyStatus($fees);
+        $status = Fee::aggregateStatus($fees);
         $summary = $service->summary($fees);
         $schedule = app(ParentPaymentSchedule::class)->forFamilies(new Collection([$parent]))[$parent->id];
         $allHistory = collect($schedule['history']);
@@ -233,7 +227,7 @@ class SchoolFinanceController extends Controller
             ->orderBy('name')->get()->map(function ($parent) use ($service, $paymentYear, $periods) {
                 $fees = $parent->children->flatMap->fees;
                 $currencies = $service->summary($fees);
-                $status = $this->familyStatus($fees);
+                $status = Fee::aggregateStatus($fees);
 
                 $yearPayments = $fees->flatMap->payments->filter(fn ($payment) => $payment->paid_on && $payment->paid_on->year === $paymentYear && \App\Support\Money::cents($payment->amount) > 0);
                 $paidDurations = $fees->filter(fn ($fee) => $fee->netCents() > 0 && $fee->balanceCents() <= 0 && $fee->payments->contains(fn ($payment) => $yearPayments->contains('id', $payment->id)))

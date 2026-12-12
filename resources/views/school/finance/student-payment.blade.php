@@ -24,66 +24,7 @@
 @else
 @include('school.finance._nav', ['compactStudentPayment' => true])
 
-<section id="fee-search" aria-labelledby="fee-search-title">
-
-    <h2 id="fee-search-title">
-        <i class="bi bi-mortarboard" aria-hidden="true"></i>
-        {{ __('Student Search') }}
-        <svg class="fee-campus" viewBox="0 0 320 72" fill="none" aria-hidden="true">
-            <circle cx="246" cy="36" r="27" fill="#f8d898"/>
-            <path d="M0 72Q60 26 138 57T320 36V72" fill="#cbe9e6"/>
-            <path d="M52 72Q95 41 165 64T320 45V72" fill="#a9d9d6"/>
-            <g stroke="#568895" stroke-width="1.5" stroke-linejoin="round">
-                <path fill="#edf8f9" d="M103 72V40H263V72"/>
-                <path fill="#81b8bf" d="M98 42L109 31H257L268 42Z"/>
-                <path fill="#fff" d="M148 72V35L183 14L218 35V72"/>
-                <path fill="#d3e8ed" d="M141 37L183 11L225 37H216L183 17L150 37Z"/>
-                <circle cx="183" cy="29" r="5"/>
-                <path d="M183 26V29L186 30M148 40H218M145 68H221M140 71H226"/>
-                <path stroke-width="4" d="M156 43V66M169 43V66M197 43V66M210 43V66"/>
-                <path fill="#568895" d="M177 68V54A6 6 0 0 1 189 54V68"/>
-                <path stroke-width="5" stroke-dasharray="5 7" d="M111 51H143M111 61H143M226 51H258M226 61H258"/>
-                <path d="M62 28q5 0 8 5q3-5 8-5M85 16q4 0 6 4q2-4 6-4"/>
-            </g>
-        </svg>
-    </h2>
-    <form action="{{ route('finance.student-payment') }}" method="get" class="student-payment-search-form" data-student-payment-search>
-        <label>
-            <span><i class="bi bi-person-badge" aria-hidden="true"></i>{{ __('Student name or ID') }}</span>
-            <input class="form-control" type="search" name="search" value="{{ $search }}" maxlength="100" placeholder="{{ __('Enter a name or student ID') }}" autocomplete="off">
-        </label>
-        <label>
-            <span><i class="bi bi-journal-bookmark" aria-hidden="true"></i>{{ __('Program') }}</span>
-            <select name="program" class="form-select">
-                <option value="">{{ __('All programs') }}</option>
-                @foreach($searchPrograms as $program)
-                    <option value="{{ $program }}" @selected(request('program') === $program)>{{ $program }}</option>
-                @endforeach
-            </select>
-        </label>
-        <label>
-            <span><i class="bi bi-layers" aria-hidden="true"></i>{{ __('Grade') }}</span>
-            <select name="grade" class="form-select">
-                <option value="">{{ __('All grades') }}</option>
-                @foreach($searchGrades as $grade)
-                    <option value="{{ $grade }}" @selected(request('grade') === (string) $grade)>{{ __('Grade') }} {{ $grade }}</option>
-                @endforeach
-            </select>
-        </label>
-        <label>
-            <span><i class="bi bi-clock" aria-hidden="true"></i>{{ __('Session') }}</span>
-            <select name="session" class="form-select">
-                <option value="">{{ __('All sessions') }}</option>
-                @foreach(['Morning', 'Afternoon', 'Evening'] as $session)
-                    <option value="{{ $session }}" @selected(request('session') === $session)>{{ __($session) }}</option>
-                @endforeach
-            </select>
-        </label>
-        <button class="btn btn-primary"><i class="bi bi-search me-1" aria-hidden="true"></i>{{ __('Search') }}</button>
-    </form>
-    <p class="small text-secondary mb-2" data-student-payment-status role="status"></p>
-    @include('school.finance._student-payment-results')
-</section>
+@include('school.finance._student-search')
 @endif
 
 @if($student || $isParentCheckout)

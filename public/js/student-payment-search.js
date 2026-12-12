@@ -5,7 +5,22 @@
     let timer;
     let pending;
 
-    form.addEventListener('input', () => {
+    form.querySelector('[data-clear-search]').addEventListener('click', () => {
+        form.elements.search.value = '';
+        form.elements.search.focus();
+        refresh();
+    });
+    form.addEventListener('reset', event => {
+        event.preventDefault();
+        form.elements.search.value = '';
+        form.elements.program.value = '';
+        form.elements.payment_status.value = '';
+        form.elements.grade.value = '';
+        form.elements.session.value = '';
+        refresh();
+    });
+    form.addEventListener('input', refresh);
+    function refresh() {
         clearTimeout(timer);
         pending?.abort();
         timer = setTimeout(async () => {
@@ -27,7 +42,7 @@
                 if (!request.signal.aborted) status.textContent = 'Search could not load. Press Search to try again.';
             }
         }, 250);
-    });
+    }
 })();
 
 (() => {
