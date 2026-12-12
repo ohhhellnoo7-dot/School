@@ -199,23 +199,20 @@
                     @foreach($dayRecords as $record)
                         @php($duration = \App\Services\TeacherManagementService::duration($record->starts_at, $record->ends_at))
                         @php($twoHour = ! $record->isRelaxation() && $duration === 120)
-                        @php($start = \App\Services\TeacherManagementService::minute($record->starts_at))
-                        @php($midpoint = $twoHour ? sprintf('%02d:%02d', intdiv($start + 60, 60), $start % 60) : null)
                         <article @class(['class-record-lesson', 'class-record-lesson-two-hour' => $twoHour]) style="grid-area: {{ $columns[substr($record->starts_at, 0, 5)] + 2 }} / {{ $dayColumn }} / {{ $columns[substr($record->ends_at, 0, 5)] + 2 }}"
                             data-record-lesson-id="{{ $record->id }}">
                             <div class="class-record-lesson-details">
                                 @php($subject = $record->isRelaxation() ? __('Relaxation Period') : ($record->subject?->name ?? __('Missing subject')))
                                 @php($unassigned = ! $record->isRelaxation() && $record->subject && ! $record->teacher)
-                                @if(! $record->isRelaxation() && $record->subject)
-                                    <button type="button" class="class-record-lesson-subject" data-record-lesson-subject="{{ $subject }}"
-                                        @if($unassigned) data-open-unassigned-subject="{{ $record->id }}" aria-controls="class-subject-teachers" @endif>{{ $subject }}</button>
-                                @else
-                                    <strong>{{ $subject }}</strong>
-                                @endif
-                                <div class="class-record-lesson-time">
-                                    <time>{{ substr($record->starts_at, 0, 5) }}–{{ $midpoint ?? substr($record->ends_at, 0, 5) }}</time>
+                                <div class="class-record-lesson-heading">
+                                    @if(! $record->isRelaxation() && $record->subject)
+                                        <button type="button" class="class-record-lesson-subject" data-record-lesson-subject="{{ $subject }}"
+                                            @if($unassigned) data-open-unassigned-subject="{{ $record->id }}" aria-controls="class-subject-teachers" @endif>{{ $subject }}</button>
+                                    @else
+                                        <strong>{{ $subject }}</strong>
+                                    @endif
                                     @if(! $record->isRelaxation() && ($hours = $weeklySubjects->get($record->subject_id)))
-                                        <span title="{{ __('Scheduled / target weekly hours') }}">{{ $formatProgress($hours['minutes'], $hours['target']) }}</span>
+                                        <span class="class-record-lesson-hours" title="{{ __('Scheduled / target weekly hours') }}">{{ $formatProgress($hours['minutes'], $hours['target']) }}</span>
                                     @endif
                                 </div>
                                 @php($lessonDetails = collect([
@@ -241,6 +238,7 @@
                                         <input type="hidden" name="group" value="{{ $replacementOptions['group'] }}">
                                         <input type="hidden" name="section" value="{{ $selectedClass->section ?: '*' }}">
                                         <input type="hidden" name="lesson" value="{{ $record->id }}">
+                                        @php($start = \App\Services\TeacherManagementService::minute($record->starts_at))
                                         @php($lastStart = \App\Services\TeacherManagementService::minute($record->ends_at) - 60)
                                         @if($lastStart > $start)
                                             <select name="starts_at" class="form-select form-select-sm w-auto" aria-label="{{ __('Hour to replace') }}" required>
@@ -276,9 +274,6 @@
                                     @else
                                         <strong>{{ $subject }}</strong>
                                     @endif
-                                    <div class="class-record-lesson-time">
-                                        <time>{{ $midpoint }}–{{ substr($record->ends_at, 0, 5) }}</time>
-                                    </div>
                                     <small class="text-secondary">{{ $lessonDetails }}</small>
                                 </div>
                             @endif

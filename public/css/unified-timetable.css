@@ -694,9 +694,8 @@
 .class-record-lesson-two-hour .class-record-lesson-continuation {
     border-block-start: 1px dashed var(--border-color);
 }
-.class-record-lesson-time { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; }
-.class-record-lesson-time span { padding-inline: 4px; border-radius: 4px; background: var(--surface-tint); font-size: 11px; }
-.class-record-lesson time { font-variant-numeric: tabular-nums; color: var(--text-secondary); }
+.class-record-lesson-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; }
+.class-record-lesson-hours { padding-inline: 4px; border-radius: 4px; background: var(--surface-tint); font-size: 11px; }
 @media (max-width: 820px) {
     .class-record-filters { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     .class-record-filters:not(.class-record-filters-with-stream) label:last-child { grid-column: span 2; }
