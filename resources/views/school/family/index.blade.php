@@ -9,7 +9,7 @@
             <h1>{{ __('My Children') }}</h1>
             <p>{{ __("Stay connected with your children's learning journey.") }}</p>
             <div class="family-hero-meta">
-                <span><i class="bi bi-person-heart" aria-hidden="true"></i> {{ __('Welcome back, :name', ['name' => $guardian->name]) }}</span>
+                <span><i class="bi bi-person-heart" aria-hidden="true"></i> @include('school.partials.greeting') {{ $guardian->name }}</span>
                 <span class="family-pill"><i class="bi bi-people" aria-hidden="true"></i> {{ trans_choice(':count linked child|:count linked children', $childCount) }}</span>
                 @if($guardian->role === 'teacher')
                     <a class="family-pill family-action-link" href="{{ route('teachers.schedule', $guardian) }}"><i class="bi bi-calendar-week" aria-hidden="true"></i> {{ __('My teaching schedule') }}</a>

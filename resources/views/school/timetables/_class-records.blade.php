@@ -124,6 +124,19 @@
         $boundaries = $boundaries->unique()->sort()->values();
         $columns = $boundaries->flip();
     @endphp
+    @php
+        $transferSlots = [];
+        if (!$classResetBatch && $weeklySubjects->sum('target') <= 1200 && $weeklySubjects->sum('minutes') <= 1200) {
+            foreach ($records->flatten(1) as $entry) {
+                $source = $weeklySubjects->get($entry->subject_id);
+                if (!$source || $entry->isRelaxation() || min($source['minutes'], $source['target']) < 120) continue;
+                for ($m = $minuteOf($entry->starts_at); $m + 60 <= $minuteOf($entry->ends_at); $m += 60) {
+                    $transferSlots[$entry->subject_id][$entry->id.'-'.$entry->subject_id.'-'.$clock($m)] =
+                        __($entry->day).' '.$clock($m).'–'.$clock($m + 60);
+                }
+            }
+        }
+    @endphp
     <section class="class-record-hours" aria-label="{{ __('Weekly hours by subject') }}">
         <strong>{{ $draftSlots->isEmpty() ? __('Weekly hours') : __('Draft weekly hours') }} <span>{{ $formatProgress($weeklySubjects->sum('minutes'), $weeklySubjects->sum('target')) }}</span></strong>
         @php($subjectCount = $weeklySubjects->pluck('name')->unique()->count())
@@ -135,7 +148,36 @@
                 @foreach($weeklySubjects->sortBy('target') as $subjectId => $subject)
                     <li>
                         @php($availableDonors = $donors->except($subjectId))
-                        @if($availableDonors->isNotEmpty())
+                        @if($subject['target'] && array_diff(array_keys($transferSlots), [$subjectId]))
+                            <details class="class-record-hour-transfer" name="class-hour-choice">
+                                <summary>{{ $subject['name'] }} <strong>{{ $formatProgress($subject['minutes'], $subject['target']) }}</strong>
+                                    <span class="class-record-hour-teacher">&middot; {{ $subject['teachers'] ? implode(', ', $subject['teachers']) : __('Unassigned') }}</span>
+                                </summary>
+                                <form method="post" action="{{ route('timetables.class-transfer', [], false) }}" data-class-transfer
+                                    data-error="{{ __('Could not transfer the hour. Reload and try again.') }}"
+                                    data-success="{{ __('Hour transferred. Check the new lesson for any unassigned teacher.') }}">
+                                    @csrf
+                                    <input type="hidden" name="academic_year" value="{{ $filters['academic_year'] }}">
+                                    <input type="hidden" name="class" value="{{ $selectedClass->id }}">
+                                    <input type="hidden" name="subject" value="{{ $subjectId }}">
+                                    <label>{{ __('Take 1 hour from') }}
+                                        <select class="form-select form-select-sm" name="slot" required>
+                                            <option value="">{{ __('Choose subject, day and time') }}</option>
+                                            @foreach($transferSlots as $id => $slots)
+                                                @continue($id == $subjectId)
+                                                @php($source = $weeklySubjects[$id])
+                                                <optgroup label="{{ $source['name'] }} · {{ $formatMinutes($source['target']) }} → {{ $formatMinutes($source['target'] - 60) }}">
+                                                    @foreach($slots as $value => $label)
+                                                        <option value="{{ $value }}">{{ $source['name'] }} · {{ $label }}</option>
+                                                    @endforeach
+                                                </optgroup>
+                                            @endforeach
+                                        </select>
+                                    </label>
+                                    <button type="submit" class="btn btn-sm btn-primary">{{ __('Add 1 hour') }} · {{ $subject['name'] }} → {{ $formatMinutes($subject['target'] + 60) }}</button>
+                                </form>
+                            </details>
+                        @elseif($availableDonors->isNotEmpty())
                             <details class="class-record-hour-transfer" data-transfer-subject="{{ $subjectId }}">
                                 <summary>{{ $subject['name'] }} <strong>{{ $formatProgress($subject['minutes'], $subject['target']) }}</strong>
                                     <span class="class-record-hour-teacher">&middot; {{ $subject['teachers'] ? implode(', ', $subject['teachers']) : __('Unassigned') }}</span>

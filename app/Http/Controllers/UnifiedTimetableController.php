@@ -150,6 +150,21 @@ class UnifiedTimetableController extends Controller
             || ClassroomBooking::where('teacher_id', $teacher->id)->whereHas('classGroup', $inPrograms)->exists();
     }
 
+    public function transferClassHour(Request $request, \App\Services\ScheduleSubjectHours $hours)
+    {
+        $data = $request->validate([
+            'academic_year' => 'required|regex:/^[0-9]{4}-[0-9]{4}$/',
+            'class' => 'required|integer',
+            'subject' => 'required|integer',
+            'slot' => ['required', 'string', 'regex:/^[0-9]+-[0-9]+-([01][0-9]|2[0-3]):[0-5][0-9]$/'],
+        ]);
+        [$lesson, $donor, $start] = explode('-', $data['slot']);
+        $hours->transferClassHour($data['academic_year'], SchoolClass::findOrFail($data['class'])->timetableOwner(),
+            $lesson, $donor, $data['subject'], $start);
+
+        return response()->noContent();
+    }
+
     public function classRecords(Request $request, ClassResetDraft $draft, \App\Services\ScheduleSubjectHours $hours)
     {
         $filters = $request->validate([

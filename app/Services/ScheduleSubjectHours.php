@@ -199,6 +199,54 @@ class ScheduleSubjectHours
         ];
     }
 
+    public function transferClassHour(string $year, SchoolClass $class, int $lessonId, int $from, int $to, string $start): void
+    {
+        app(TeacherManagementService::class)->locked(function () use ($year, $class, $lessonId, $from, $to, $start) {
+            $lessons = Schedule::forAcademicYear($year)->where('school_class_id', $class->id)
+                ->whereNotNull('subject_id')->lockForUpdate()->get()->reject->isRelaxation();
+            $lesson = $lessons->find($lessonId);
+            $subjects = $class->subjects()->lockForUpdate()->get()->keyBy('id');
+            $minutes = app(ClassResetDraft::class)->minutesBySubject($lessons);
+            $targets = $subjects->mapWithKeys(fn ($subject) => [$subject->id =>
+                $subject->required_weekly_minutes ?: $minutes->get($subject->id, 0)]);
+            if (!$lesson || (int) $lesson->subject_id !== $from || $from === $to
+                || !$subjects->has($from) || !$subjects->has($to)
+                || $minutes->get($from, 0) < 120 || $targets[$from] < 120 || !$targets[$to]
+                || $targets->sum() > 1200 || $minutes->sum() > 1200
+                || DB::table('timetable_class_resets')->where('timetable_owner_id', $class->id)->where('academic_year', $year)->exists()) {
+                throw ValidationException::withMessages(['slot' => __('Choose a different subject with at least two hours in this class. Reload the schedule if it changed.')]);
+            }
+
+            $before = $this->classAllocations($class);
+            $ids = $this->replaceLessonHour($lesson, $subjects[$to], $start);
+            foreach ([$from => -60, $to => 60] as $id => $delta) {
+                $total = $targets[$id] + $delta;
+                DB::table('subjects')->where('id', $id)->update([
+                    'required_weekly_minutes' => $total,
+                    'lesson_minutes' => KhmerLessonDuration::forAllocation($subjects[$id]->name, $total),
+                ]);
+            }
+
+            $teachers = $lessons->where('subject_id', $to)->pluck('teacher_id')->filter()->unique();
+            if ($teachers->count() === 1 && ($teacher = \App\Models\User::find($teachers->first()))) {
+                $new = Schedule::whereIn('id', $ids)->where('subject_id', $to)->firstOrFail();
+                $rules = app(LessonManagementService::class);
+                try {
+                    $rules->checkUnassignedTeacher($new, $teacher, $year);
+                } catch (ValidationException) {
+                    // Leave this hour open for a different qualified teacher.
+                    $teacher = null;
+                }
+                if ($teacher) {
+                    $new->teacher_id = $teacher->id;
+                    $new->saveQuietly();
+                    $rules->startAttendanceForAssignment($new, $teacher);
+                }
+            }
+            $this->saveReplacement($class, $year, $lesson, $ids, $before, $class->weekly_relaxation_minutes);
+        });
+    }
+
     private function followClass(string $year, SchoolClass $class, CurriculumProfile $profile, int $lessonId, string $recipient, string $startsAt): void
     {
         $lessons = Schedule::forAcademicYear($year)->where('school_class_id', $class->id)
@@ -245,6 +293,11 @@ class ScheduleSubjectHours
             DB::table('subjects')->where('id', $id)->update($old);
         }
         $class->update(['weekly_relaxation_minutes' => $relaxation]);
+        $this->saveReplacement($class, $year, $lesson, $replacements, $before, $relaxation);
+    }
+
+    private function saveReplacement(SchoolClass $class, string $year, Schedule $lesson, array $replacements, array $before, ?int $relaxation): void
+    {
         DB::table('schedule_follow_changes')->insert([
             'school_class_id' => $class->id, 'academic_year' => $year,
             'snapshot' => json_encode([

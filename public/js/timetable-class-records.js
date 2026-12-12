@@ -803,7 +803,7 @@
             });
             return;
         }
-        if (form.matches('[data-follow-form]')) {
+        if (form.matches('[data-follow-form], [data-class-transfer]')) {
             applyFollow(form);
             return;
         }

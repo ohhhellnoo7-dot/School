@@ -26,7 +26,7 @@
 @if($isTeacher)
 <x-scholar-hero tag="div" class="page-heading dashboard-heading school-hero windy-original">
     <div>
-        <h1>Good {{ now('Asia/Phnom_Penh')->hour < 12 ? 'morning' : (now('Asia/Phnom_Penh')->hour < 18 ? 'afternoon' : 'evening') }}, {{ auth()->user()->name }} <span aria-hidden="true">&#128075;</span></h1>
+        <h1>@include('school.partials.greeting') {{ auth()->user()->name }}</h1>
         <a class="btn btn-outline-secondary mt-2" href="{{ route('modules.index', 'assignments') }}">{{ __('View assignments') }}</a>
         @if($staffChildCount > 0)
             <a class="btn btn-outline-secondary mt-2" href="{{ route('students.index', ['my_children' => 1]) }}"><i class="bi bi-person-heart me-2" aria-hidden="true"></i>{{ __('My children') }}</a>
@@ -42,8 +42,7 @@
         <i class="bi bi-grid-1x2" aria-hidden="true"></i>
         <div>
             <h1 id="teacher-dashboard-heading">
-                Good {{ now('Asia/Phnom_Penh')->hour < 12 ? 'morning' : (now('Asia/Phnom_Penh')->hour < 18 ? 'afternoon' : 'evening') }}, {{ auth()->user()->name }}
-                <span class="teacher-greeting-emoji" aria-hidden="true">👋</span>
+                @include('school.partials.greeting') {{ auth()->user()->name }}
             </h1>
             <p>{{ __('Manage your teaching schedule and attendance.') }}</p>
         </div>
@@ -61,7 +60,7 @@
 </section>
 @else
 <x-scholar-hero tag="div" class="page-heading dashboard-heading school-hero">
-    <div class="dashboard-welcome"><h1><span class="windy-original">Good {{ now('Asia/Phnom_Penh')->hour < 12 ? 'morning' : (now('Asia/Phnom_Penh')->hour < 18 ? 'afternoon' : 'evening') }}, {{ auth()->user()->name }} <span aria-hidden="true">&#128075;</span></span><span class="windy-only">Welcome back, {{ auth()->user()->name }}</span></h1>
+    <div class="dashboard-welcome"><h1><span class="windy-original">@include('school.partials.greeting') {{ auth()->user()->name }}</span><span class="windy-only">@include('school.partials.greeting') {{ auth()->user()->name }}</span></h1>
             @if($isParent)
                 <p>{{ __('See attendance, classes, results, and fees for your linked children.') }}</p>
             @else

@@ -117,6 +117,36 @@ class ScheduleSettingsTest extends TestCase
         $this->assertSame(240, $classes['B']->subjects()->where('name', 'Mathematics')->value('required_weekly_minutes'));
     }
 
+    public function test_class_hour_transfer_splits_the_selected_block_and_preserves_twenty_hours(): void
+    {
+        $this->seed(\Database\Seeders\KhmerCurriculumSeeder::class);
+        $this->actingAs(User::factory()->create(['role' => 'administrator']));
+        $class = SchoolClass::create(['name' => 'Grade 10', 'section' => 'A', 'program' => 'Khmer', 'session' => 'Morning']);
+        app(\App\Services\KhmerCurriculumService::class)->configure($class);
+        $english = $class->subjects()->where('name', 'English')->firstOrFail();
+        $biology = $class->subjects()->where('name', 'Biology')->firstOrFail();
+        $params = ['academic_year' => '2026-2027', 'class' => $class->id];
+        $lesson = DB::table('schedules')->insertGetId([
+            'school_class_id' => $class->id, 'subject_id' => $english->id, 'academic_year' => $params['academic_year'],
+            'day' => 'Friday', 'starts_at' => '09:00', 'ends_at' => '11:00', 'room' => '10A',
+        ]);
+        $slot = "$lesson-$english->id-10:00";
+        $this->get(route('timetables.class-records', $params))->assertOk()->assertSee('data-class-transfer', false)->assertSee($slot);
+        $url = route('timetables.class-transfer');
+        $data = $params + ['slot' => $slot, 'subject' => $biology->id];
+        $this->postJson($url, ['subject' => $english->id] + $data)->assertUnprocessable();
+        $this->postJson($url, $data)->assertNoContent();
+        $this->postJson($url, $data)->assertUnprocessable();
+        $this->assertEquals(60, $english->refresh()->required_weekly_minutes);
+        $this->assertEquals(120, $biology->refresh()->required_weekly_minutes);
+        $this->assertEquals(1200, $class->subjects()->sum('required_weekly_minutes'));
+        $this->assertDatabaseHas('schedules', ['starts_at' => '10:00', 'subject_id' => $biology->id, 'cancelled_at' => null]);
+        $this->assertDatabaseHas('schedules', ['ends_at' => '10:00', 'subject_id' => $english->id, 'cancelled_at' => null]);
+        app(\App\Services\ScheduleSubjectHours::class)->restoreFollow($params['academic_year'], $class);
+        $this->assertEquals(120, $english->refresh()->required_weekly_minutes);
+        $this->assertDatabaseHas('schedules', ['id' => $lesson, 'cancelled_at' => null]);
+    }
+
     public function test_replace_uses_the_selected_english_period(): void
     {
         Storage::fake('local');

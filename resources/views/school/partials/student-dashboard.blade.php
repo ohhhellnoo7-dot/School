@@ -1,6 +1,6 @@
 <div class="student-dashboard">
     <header class="student-dashboard-hero">
-        <p class="sd-greeting">{{ __(match (true) { now()->hour < 12 => 'Good morning,', now()->hour < 18 => 'Good afternoon,', default => 'Good evening,' }) }}</p>
+        <p class="sd-greeting">@include('school.partials.greeting')</p>
         <h1>{{ $student?->name ?? auth()->user()->name }} <span aria-hidden="true">👋</span></h1>
         <p>{{ __('Continue your learning journey today!') }}</p>
     </header>
