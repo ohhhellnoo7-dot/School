@@ -61,12 +61,12 @@
                 Edit an attendance score to override it, or clear it and save to restore automatic scoring.
             @endif
         @endif
-        @if($columns->contains(fn($column) => isset($column['type']))) Dated exams stay visible across months. @endif
+        @if($columns->contains(fn($column) => isset($column['type']))) Only exams dated in the selected month appear here. @endif
     </div><button aria-label="Dismiss" id="sb-dismiss">×</button></div>
     <div id="sb-status" role="status"></div>
     <div id="sb-sync" role="status" class="small text-secondary"></div>
-    <details class="mb-3" id="sb-history">
-        <summary class="fw-semibold">Saved subject history · {{ $month }}</summary>
+    <details class="mb-3" id="sb-history" data-follow="{{ (int) ($month === $currentMonth) }}" @if(request()->boolean('archive')) open @endif>
+        <summary class="fw-semibold">Monthly score history</summary>
         @include('school.score-history')
     </details>
     <div id="sb-settings" hidden>
@@ -91,6 +91,7 @@
     <form id="sb-form" data-grades='@json(\App\Services\MonthlyStandings::MINIMUMS)' method="post" action="{{ route('teacher.scores.store',$room->id) }}">
         @csrf
         <input type="hidden" name="version" value="{{ $version }}">
+        <input type="hidden" name="follow_month" value="{{ (int) ($month === $currentMonth) }}">
         <input type="hidden" name="month" value="{{ $month }}">
         @foreach($attendance as $studentId=>$original)
             <input type="hidden" name="original_attendance[{{ $studentId }}]" value="{{ $original }}">
@@ -134,7 +135,7 @@
                             @if($col['editable'])
                                 <input type="number" min="0" max="{{ $col['max'] }}" step=".01" placeholder="–"
                                     aria-label="{{ $student->name }} · {{ $col['name'] }} · {{ $col['label'] }}"
-                                    name="scores[{{ $key }}][{{ $student->id }}]" value="{{ old('scores.'.$key.'.'.$student->id, $mark) }}">
+                                    name="scores[{{ $key }}][{{ $student->id }}]" value="{{ old('month') === $month ? old('scores.'.$key.'.'.$student->id, $mark) : $mark }}">
                                 @if($key === 'attendance')
                                     <small @if(!$overrides->has($student->id)) hidden @endif>Manual · Auto {{ $automatic[$student->id] }}</small>
                                 @endif

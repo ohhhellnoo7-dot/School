@@ -92,8 +92,8 @@ class TeacherScoresController extends Controller
         $records = Examination::where(fn ($q) => $q->whereIn('subject_id', $subjects->modelKeys())
                 ->orWhere(fn ($saved) => $saved->where('score_class_id', $room->id)->where('name', 'Monthly score')))
             ->where(fn ($q) => $q->whereNull('score_class_id')->orWhere('score_class_id', $room->id))
-            ->where(fn ($q) => $q->where('name', '!=', 'Monthly score')
-                ->orWhereBetween('date', [$month.'-01', \Carbon\Carbon::parse($month.'-01')->endOfMonth()->toDateString()]))
+            ->where('date', '>=', $month.'-01')
+            ->where('date', '<', \Carbon\CarbonImmutable::parse($month.'-01')->addMonth()->toDateString())
             ->orderByDesc('date')->orderByDesc('id')->get();
         $grades = Grade::whereIn('examination_id', $records->modelKeys())
             ->whereIn('student_id', $students->keys())->get()->keyBy(fn ($g) => $g->examination_id.'.'.$g->student_id);
@@ -189,14 +189,17 @@ class TeacherScoresController extends Controller
     public function index(Request $request)
     {
         $request->validate(['class' => 'sometimes|integer', 'month' => 'sometimes|date_format:Y-m']);
-        $month = $request->input('month', today()->format('Y-m'));
+        $currentMonth = today(config('classrooms.timezone'))->format('Y-m');
+        $month = $request->input('month', $currentMonth);
+        $rollover = $request->expectsJson() && $request->boolean('follow_month') && $month < $currentMonth;
+        if ($rollover) $month = $currentMonth;
         $classes = $this->classes($request->user(), $request->has('class') ? $request->integer('class') : null);
         $room = $classes->get($request->integer('class'));
         abort_if($request->has('class') && !$room, 403);
-        $data = compact('classes', 'room', 'month');
+        $data = compact('classes', 'room', 'month', 'currentMonth');
         if ($room) {
             $data += $this->sheet($room, $request->user(), $month);
-            if ($request->expectsJson() && $request->input('version', $data['version']) === $data['version']) {
+            if (!$rollover && $request->expectsJson() && $request->input('version', $data['version']) === $data['version']) {
                 $rows = [];
                 foreach ($data['students'] as $id => $student) {
                     $rows[$id] = $data['marks'][$id] ?? [];
@@ -212,10 +215,33 @@ class TeacherScoresController extends Controller
                 }
             }
             $data['students']->load('user');
-            $data['history'] = $data['grades']->filter(fn ($grade) =>
-                ($grade->academic_context['examination_type'] ?? null) === 'Monthly score'
-                && ($grade->academic_context['class_id'] ?? null) == $room->id
-            )->sortByDesc('updated_at');
+            // Saved marks become history at the school calendar boundary, independent of the viewed month.
+            $cutoff = $currentMonth.'-01';
+            $months = DB::table('examinations')->where('score_class_id', $room->id)
+                ->where('name', 'Monthly score')->where('date', '<', $cutoff)->select('date as month');
+            foreach (['english_activity_scores', 'attendance_scores'] as $table) {
+                $months->union(DB::table($table)->where('school_class_id', $room->id)
+                    ->where('month', '<', $cutoff)->select('month'));
+            }
+            $data['historyMonths'] = $months->pluck('month')->map(fn ($date) => substr($date, 0, 7))
+                ->unique()->sortDesc()->values();
+            $historyMonth = $data['historyMonths']->containsStrict($month) ? $month : $data['historyMonths']->first();
+            $data['historyMonth'] = $historyMonth;
+            $data['historyExtras'] = collect();
+            if ($historyMonth) {
+                foreach (['english_activity_scores', 'attendance_scores'] as $table) {
+                    $saved = DB::table($table)->where('school_class_id', $room->id)
+                        ->whereIn('student_id', $data['students']->keys())->where('month', $historyMonth.'-01')->get();
+                    foreach ($saved as $row) {
+                        $row->label = isset($row->activity) ? self::LANGUAGE_ACTIVITIES[$row->activity] : 'Attendance';
+                        $data['historyExtras']->push($row);
+                    }
+                }
+            }
+            $data['history'] = !$historyMonth ? collect() : Grade::whereIn('student_id', $data['students']->keys())
+                ->whereHas('examination', fn ($q) => $q->where('score_class_id', $room->id)
+                    ->where('name', 'Monthly score')->whereDate('date', $historyMonth.'-01'))
+                ->latest('updated_at')->orderByDesc('id')->get();
             $data['historyTeachers'] = User::whereIn('id', $data['history']
                 ->flatMap(fn ($grade) => $grade->academic_context['assigned_teacher_ids'] ?? [])->unique())
                 ->pluck('name', 'id');
@@ -227,7 +253,7 @@ class TeacherScoresController extends Controller
                 $student->id => KhmerScoreScale::result($data['limits'], $data['marks'][$student->id] ?? []),
             ]));
             if ($request->expectsJson()) {
-                return response()->json(['sheet'=>view('school.score-sheet', $data)->render()])
+                return response()->json(['sheet'=>view('school.score-sheet', $data)->render(), 'rollover'=>$rollover])
                     ->header('Cache-Control', 'private, no-store');
             }
         } elseif ($request->user()->role === 'administrator') {
@@ -377,7 +403,9 @@ class TeacherScoresController extends Controller
             return back()->withErrors(['scores'=>'The class assignments changed. Nothing was saved. Review the updated subjects before entering marks.']);
         }
         $pending = collect($results)->whereNull('average')->count();
-        return to_route('modules.index', ['examinations', 'class' => $class, 'month' => $input['month']])
+        $currentMonth = today(config('classrooms.timezone'))->format('Y-m');
+        $destination = $request->boolean('follow_month') && $input['month'] < $currentMonth ? $currentMonth : $input['month'];
+        return to_route('modules.index', ['examinations', 'class' => $class, 'month' => $destination])
             ->with('success', $pending ? "Scores saved. Pending monthly results among updated students: $pending." : 'Scores saved.');
     }
 }

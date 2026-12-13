@@ -209,6 +209,7 @@
     const endpoint = new URL(location.pathname, location.origin);
     endpoint.searchParams.set('class', book.dataset.room);
     endpoint.searchParams.set('month', book.dataset.month);
+    endpoint.searchParams.set('follow_month', historyPanel.dataset.follow);
     endpoint.searchParams.set('version', form.elements.namedItem('version').value);
     let syncing = false;
     const sameScore = (a,b) => a === b || (a !== '' && b !== '' && Number(a) === Number(b));
@@ -265,17 +266,21 @@
             if (!data.sheet) {
                 changedLayout = false;
                 if (data.history && historyPanel.open) {
-                    const panel = historyPanel.querySelector('.sb-scroll');
+                    const panel = historyPanel.querySelector('.sb-archive');
                     const template = document.createElement('template');
                     template.innerHTML = data.history;
-                    const table = template.content.querySelector('table');
-                    if (!panel.firstElementChild.isEqualNode(table)) panel.firstElementChild.replaceWith(table);
+                    const archive = template.content.querySelector('.sb-archive');
+                    if (!panel.isEqualNode(archive)) panel.replaceWith(archive);
                 }
                 return mergeScores(data);
             }
             const dirty = rows.some(({cells}) => cells.some(({td,input}) =>
                 input && (!input.validity.valid || !sameScore(input.value, td.dataset.mark))));
             if (dirty || dialog.open || file?.files.length) {
+                if (data.rollover) {
+                    syncStatus.textContent = 'A new month has started. Save or cancel your previous month’s edits first.';
+                    return;
+                }
                 changedLayout = true;
                 syncStatus.textContent = 'Subject assignments changed. Copy unsaved marks and click Cancel to load the new sheet.';
                 return;
@@ -285,6 +290,11 @@
             const next = template.content.querySelector('#scorebook');
             if (!next) throw new Error();
             next.querySelector('#sb-history').open = historyPanel.open;
+            if (data.rollover) {
+                const url = new URL(location.href);
+                url.searchParams.delete('month');
+                window.history.replaceState(window.history.state, '', url);
+            }
             const top = scroll.scrollTop;
             const left = scroll.scrollLeft;
             const tab = find('[data-view][aria-pressed="true"]')?.dataset.view;

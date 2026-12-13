@@ -313,8 +313,31 @@ class SchoolTest extends TestCase
         $this->assertSame(650, array_sum($grade->examination->score_scheme));
     }
 
+    public function test_history_includes_completed_activity_and_attendance_months_only(): void
+    {
+        $this->travelTo(\Carbon\Carbon::parse('2027-01-01 00:01:00', config('classrooms.timezone')));
+        $teacher = $this->account('teacher');
+        $room = SchoolClass::create(['name'=>'Grade 1', 'program'=>'English', 'section'=>'A',
+            'capacity'=>30, 'teacher_id'=>$teacher->id]);
+        $student = $this->student(['school_class_id'=>$room->id]);
+        $this->actingAs($teacher);
+        foreach (['2026-11'=>'attendance', '2026-12'=>'homework', '2027-01'=>'hygiene'] as $month=>$key) {
+            $response = $this->post("/school/examinations/classes/$room->id/scores", [
+                'month'=>$month, 'scores'=>[$key=>[$student->id=>8]], 'follow_month'=>$month === '2026-12',
+            ])->assertSessionHasNoErrors();
+            if ($month === '2026-12') {
+                $response->assertRedirect(route('modules.index', ['examinations','class'=>$room->id,'month'=>'2027-01']));
+            }
+        }
+        $url = "/school/examinations?class=$room->id";
+        $this->get($url)->assertOk()->assertViewHas('historyMonths', fn ($months) => $months->all() === ['2026-12','2026-11'])
+            ->assertSee('<td>Homework</td>', false);
+        $this->get($url.'&month=2026-11')->assertOk()->assertSee('<td>Attendance</td>', false);
+    }
+
     public function test_subject_rename_keeps_saved_english_separate_from_live_history_scores(): void
     {
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-31 23:59:59', config('classrooms.timezone')));
         $teacher = $this->account('teacher');
         $room = SchoolClass::create(['name'=>'Grade 7', 'program'=>'Khmer', 'section'=>'A', 'capacity'=>30]);
         $student = $this->student(['school_class_id'=>$room->id]);
@@ -330,16 +353,23 @@ class SchoolTest extends TestCase
         $subject->update(['name'=>'History']);
         $html = $this->getJson($url.'&version='.$version)->assertOk()->json('sheet');
         $this->assertStringContainsString('class="sb-subject">History</span>', $html);
-        $this->assertStringContainsString('<td>English</td>', $html);
+        $this->assertStringNotContainsString('<td>English</td>', $html);
         $this->get($url)->assertViewHas('marks', fn ($marks) => !isset($marks[$student->id][$key]));
         $this->from($url)->post($save, $payload)->assertSessionHasErrors('scores');
         $payload['version'] = $this->getJson($url)->json('version');
         $payload['scores'][$key][$student->id] = 41;
         $this->post($save, $payload)->assertSessionHasNoErrors();
         $this->get($url)->assertViewHas('marks', fn ($marks) => $marks[$student->id][$key] == 41)
-            ->assertViewHas('history', fn ($history) => $history->count() === 2);
+            ->assertViewHas('history', fn ($history) => $history->isEmpty());
         $this->assertEquals(38, Grade::oldest('id')->first()->marks);
         $this->assertSame('History', Grade::latest('id')->first()->academic_context['subject']);
+        $this->travel(1)->second();
+        $rollover = $this->getJson($url.'&follow_month=1')->assertOk()->assertJsonPath('rollover', true);
+        $this->assertStringContainsString('data-month="2027-01"', $rollover->json('sheet'));
+        $this->get("/school/examinations?class=$room->id")->assertOk()
+            ->assertViewHas('historyMonth', '2026-12')
+            ->assertViewHas('history', fn ($history) => $history->count() === 2)
+            ->assertViewHas('marks', fn ($marks) => !isset($marks[$student->id][$key]));
         $history = $this->getJson($url.'&history=1')->assertOk()->json('history');
         $this->assertStringContainsString('<td>English</td>', $history);
         $this->assertStringContainsString('<td>History</td>', $history);
@@ -523,6 +553,11 @@ class SchoolTest extends TestCase
             ->assertViewHas('results', fn ($results) => $results[$first->id]['average'] === '85.00')
             ->assertSee('data-caption="Attendance"', false)
             ->assertViewHas('attendance', fn ($marks) => $marks[$first->id] == 10 && $marks[$second->id] == 0);
+        $this->get("/school/examinations?class=$room->id&month=2027-01")->assertOk()
+            ->assertViewHas('marks', fn ($marks) => $marks === [])
+            ->assertViewHas('results', fn ($results) => $results->every(fn ($result) =>
+                $result['total'] === null && $result['average'] === null && $result['rank'] === null && $result['grade'] === null))
+            ->assertViewHas('attendance', fn ($marks) => $marks[$second->id] == 10);
         $this->actingAs($otherTeacher)->get("/school/examinations?class=$room->id")->assertForbidden();
         $this->post("/school/examinations/classes/$room->id/scores", ['month'=>'2026-12','scores'=>$scores])->assertForbidden();
     }
@@ -555,7 +590,7 @@ class SchoolTest extends TestCase
         $this->post($url, $bad)->assertForbidden();
         $this->post($url, $payload)->assertSessionHasNoErrors()->assertRedirect();
         $this->assertDatabaseHas('grades', ['student_id'=>$student->id, 'marks'=>82.5]);
-        $exam = Examination::create(['name'=>'Quiz', 'subject_id'=>$math->id, 'date'=>today(), 'total_marks'=>20]);
+        $exam = Examination::create(['name'=>'Quiz', 'subject_id'=>$math->id, 'date'=>'2026-12-31', 'total_marks'=>20]);
         $payload['scores']['exam'.$exam->id] = [$student->id=>21];
         $this->post($url, $payload)->assertSessionHasErrors('score');
         $payload['scores']['exam'.$exam->id] = [$student->id=>0];
@@ -568,6 +603,11 @@ class SchoolTest extends TestCase
         $this->post($url, $payload)->assertSessionHasNoErrors()->assertRedirect();
         $this->assertDatabaseHas('attendance_scores', ['student_id'=>$student->id, 'marks'=>9.5]);
         $this->assertDatabaseHas('grades', ['examination_id'=>$exam->id, 'marks'=>0]);
+        $this->get("/school/examinations?class=$class&month=2027-01")->assertOk()
+            ->assertDontSee('data-col="exam'.$exam->id.'"', false)
+            ->assertViewHas('marks', fn ($marks) => $marks === []);
+        $this->getJson("/school/examinations?class=$class&month=2027-01")
+            ->assertOk()->assertJsonPath("rows.$student->id.attendance", 10);
         $this->get("/school/examinations?class=$class&month=2026-12")->assertOk()->assertSee('Homeroom scores');
         $payload['scores']['subject'.$art->id] = [$student->id=>80];
         $this->post($url, $payload)->assertForbidden();
