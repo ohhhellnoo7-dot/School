@@ -150,13 +150,15 @@ class TeacherScoresController extends Controller
             }
         }
         $attendanceData = ['attendance'=>[]];
-        if ($room->isHome || $languageProgram || $teacher->role === 'administrator') {
+        $canEditAttendance = $room->isHome || $languageProgram || $teacher->role === 'administrator';
+        if ($canEditAttendance || $room->program === 'Khmer') {
             $calculator = app(MonthlyAttendanceScores::class);
             $rules = $calculator->rules($month);
             $attendanceData = $calculator->calculate($room, $students, $month, $rules);
             $columns['attendance'] = [
-                'teacher' => $room->singleTeacher ? ($room->scoreTeacher?->name ?? 'Unassigned') : $teacher->name,
-                'name' => 'Attendance', 'label' => 'Monthly score', 'editable' => true,
+                'teacher' => $room->singleTeacher ? ($room->scoreTeacher?->name ?? 'Unassigned')
+                    : ($room->classGroup?->homeroomTeachers()->pluck('name')->join(', ') ?: 'Automatic'),
+                'name' => 'Attendance', 'label' => 'Monthly score', 'editable' => $canEditAttendance,
                 'max' => $rules['start'], 'exam' => null,
             ];
         }

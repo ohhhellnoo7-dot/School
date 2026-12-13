@@ -313,6 +313,44 @@ class SchoolTest extends TestCase
         $this->assertSame(650, array_sum($grade->examination->score_scheme));
     }
 
+    public function test_live_score_sheet_shares_saved_marks_only_with_authorized_teachers(): void
+    {
+        $first = $this->account('teacher');
+        $second = $this->account('teacher');
+        $student = $this->student();
+        $id = $student->school_class_id;
+        Subject::create(['name'=>'Math', 'code'=>'MA', 'teacher_id'=>$first->id, 'school_class_id'=>$id]);
+        $subject = Subject::create(['name'=>'Art', 'code'=>'AR', 'teacher_id'=>$second->id, 'school_class_id'=>$id]);
+        $key = 'subject'.$subject->id;
+        $url = "/school/examinations?class=$id&month=";
+        $this->actingAs($first)->get($url.'2026-12')->assertOk()->assertSee('data-student="'.$student->id.'"', false);
+        $this->actingAs($second)->post("/school/examinations/classes/$id/scores", [
+            'month'=>'2026-12', 'scores'=>[$key=>[$student->id=>84.5]],
+        ])->assertSessionHasNoErrors()->assertRedirect();
+        $snapshot = $this->actingAs($first)->getJson($url.'2026-12')->assertOk();
+        $this->assertEquals(84.5, $snapshot->json("rows.$student->id.$key"));
+        $this->assertTrue($snapshot->headers->hasCacheControlDirective('no-store'));
+        $this->getJson($url.'2026-11')->assertOk()->assertJsonPath("rows.$student->id.$key", null);
+        $this->actingAs($this->account('teacher'))->getJson($url.'2026-12')->assertForbidden();
+    }
+
+    public function test_khmer_subject_teacher_sees_live_monthly_attendance(): void
+    {
+        $teacher = $this->account('teacher');
+        $room = SchoolClass::create(['name'=>'Grade 7', 'program'=>'Khmer', 'section'=>'A', 'capacity'=>30]);
+        $student = $this->student(['school_class_id'=>$room->id]);
+        Subject::create(['name'=>'Math', 'code'=>'KM', 'teacher_id'=>$teacher->id, 'school_class_id'=>$room->id]);
+        $url = "/school/examinations?class=$room->id&month=2026-12";
+        $this->actingAs($teacher)->get($url)->assertOk()->assertSee('data-caption="Attendance"', false)
+            ->assertViewHas('columns', fn ($cols) => $cols['attendance']['max'] == 10 && !$cols['attendance']['editable'])
+            ->assertViewHas('limits', fn ($limits) => !isset($limits['attendance']));
+        Attendance::create(['student_id'=>$student->id, 'date'=>'2026-12-01', 'status'=>'late']);
+        $this->getJson($url)->assertOk()->assertJsonPath("rows.$student->id.attendance", 9.25);
+        $this->post("/school/examinations/classes/$room->id/scores", [
+            'month'=>'2026-12', 'scores'=>['attendance'=>[$student->id=>8]],
+        ])->assertForbidden();
+    }
+
     public function test_monthly_attendance_rules_and_manual_overrides(): void
     {
         $admin = $this->account('administrator');

@@ -172,6 +172,69 @@
             } finally { file.value = ''; }
         };
     }
+    const syncStatus = find('#sb-sync');
+    const endpoint = new URL(location.pathname, location.origin);
+    endpoint.searchParams.set('class', book.dataset.room);
+    endpoint.searchParams.set('month', book.dataset.month);
+    let syncing = false;
+    const sameScore = (a,b) => a === b || (a !== '' && b !== '' && Number(a) === Number(b));
+
+    function mergeScores({rows: snapshot, columns}) {
+        if (Object.keys(snapshot).length !== rows.length || rows.some(({tr}) => !snapshot[tr.dataset.student])
+            || columns.length !== headers.length || headers.some(th => !columns.includes(th.dataset.col))) {
+            syncStatus.textContent = 'The roster or subjects changed. Save your edits and reopen this class.';
+            return;
+        }
+        let conflict = false;
+        for (const {tr,cells} of rows) {
+            const id = tr.dataset.student;
+            const scores = snapshot[id];
+            for (const {td,input} of cells) {
+                const key = td.dataset.col;
+                const value = String(scores[key] ?? '');
+                if (input && (input === document.activeElement || !input.validity.valid || !sameScore(input.value, td.dataset.mark))) {
+                    if (!sameScore(value, td.dataset.mark) && !sameScore(value, input.value)) conflict = true;
+                    continue;
+                }
+                if (key === 'attendance' && input) {
+                    form.elements.namedItem('original_attendance['+id+']').value = value;
+                    const note = td.querySelector('small');
+                    note.hidden = !scores.manual;
+                    note.textContent = 'Manual · Auto '+scores.automatic;
+                }
+                if (sameScore(value, td.dataset.mark)) continue;
+                td.dataset.mark = value;
+                if (input) input.value = input.defaultValue = value;
+                else td.querySelector('.sb-locked').textContent = value === '' ? '–' : value;
+            }
+        }
+        update();
+        syncStatus.textContent = conflict ? 'A score you are editing changed elsewhere. Review before saving.' : '';
+    }
+
+    async function syncScores() {
+        if (syncing || document.hidden || !navigator.onLine) return;
+        syncing = true;
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 12000);
+        try {
+            const response = await fetch(endpoint, {
+                headers: {Accept:'application/json'}, cache:'no-store', signal:controller.signal
+            });
+            if (!response.ok) throw new Error();
+            mergeScores(await response.json());
+        } catch {
+            syncStatus.textContent = 'Live scores unavailable. Retrying automatically.';
+        } finally {
+            clearTimeout(timeout);
+            syncing = false;
+        }
+    }
+    document.addEventListener('visibilitychange', syncScores);
+    window.addEventListener('online', syncScores);
+    window.addEventListener('focus', syncScores);
+    setInterval(syncScores, 4000);
+
     const initial = location.hash.slice(1);
     view(['settings','summary'].includes(initial) ? initial : 'scores');
     update();

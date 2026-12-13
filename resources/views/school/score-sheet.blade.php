@@ -56,7 +56,10 @@
         @endif
         Blank subject scores keep previous marks.
         @if(isset($columns['attendance']))
-            Attendance updates automatically. Edit a score to override it, or clear it and save to restore automatic scoring.
+            Attendance updates automatically.
+            @if($columns['attendance']['editable'])
+                Edit an attendance score to override it, or clear it and save to restore automatic scoring.
+            @endif
         @endif
         @if($columns->contains(fn($column) => isset($column['type']))) Dated exams stay visible across months. @endif
     </div><button aria-label="Dismiss" id="sb-dismiss">×</button></div>
