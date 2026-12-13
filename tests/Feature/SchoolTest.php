@@ -194,6 +194,125 @@ class SchoolTest extends TestCase
             ->assertSeeInOrder(['Grade 2', 'Grade 8', 'Grade 10', 'Grade 12']);
     }
 
+    public function test_grade_form_enforces_subject_access_and_cannot_bypass_monthly_scoring(): void
+    {
+        $teacher = $this->account('teacher');
+        $student = $this->student();
+        $subject = Subject::create(['name'=>'Math', 'code'=>'G1', 'teacher_id'=>$teacher->id, 'school_class_id'=>$student->school_class_id]);
+        $exam = Examination::create(['name'=>'Quiz', 'subject_id'=>$subject->id, 'date'=>today(), 'total_marks'=>20]);
+        $data = ['student_id'=>$student->id, 'examination_id'=>$exam->id, 'marks'=>'19.25'];
+        $this->actingAs($this->account('teacher'))->post('/school/grades', $data)->assertSessionHasErrors('examination_id');
+        $this->actingAs($teacher)->post('/school/grades', ['marks'=>21]+$data)->assertSessionHasErrors('marks');
+        $this->post('/school/grades', $data)->assertSessionHasNoErrors();
+        $grade = Grade::firstOrFail();
+        $this->assertSame('Quiz', $grade->academic_context['examination_type']);
+        $this->assertEquals(19.25, $grade->marks);
+        $this->post('/school/examinations/classes/'.$student->school_class_id.'/scores', [
+            'month'=>'2026-12', 'scores'=>['subject'.$subject->id=>[$student->id=>0]],
+        ])->assertSessionHasNoErrors();
+        $monthly = Grade::where('id', '!=', $grade->id)->firstOrFail();
+        $this->put('/school/grades/'.$monthly->id, ['marks'=>10]+$data)->assertSessionHasErrors('score');
+        $this->assertEquals(0, $monthly->fresh()->marks);
+    }
+
+    public function test_senior_score_limits_are_specific_to_grade_track_and_month(): void
+    {
+        $admin = $this->account('administrator');
+        $teacher = $this->account('teacher');
+        $this->actingAs($admin)->get('/school/examinations')->assertOk()->assertSee('Class Scores');
+        $this->put('/school/examinations/maximums', ['profile'=>'11-science', 'maximums'=>['Mathematics'=>0]])
+            ->assertSessionHasErrors('maximums');
+        foreach ([[11,'science','D',125,75], [12,'social_science','A',75,125]] as [$level,$stream,$section,$math,$khmer]) {
+            $group = \App\Models\ClassGroup::create([
+                'name'=>"Grade $level", 'program'=>'Khmer', 'grade'=>$level, 'section'=>$section,
+                'status'=>'active', 'stream'=>$stream,
+            ]);
+            $student = $this->student();
+            $room = SchoolClass::findOrFail($student->school_class_id);
+            $room->update(['program'=>'Khmer', 'name'=>"Grade $level", 'class_group_id'=>$group->id, 'section'=>$section]);
+            $profile = \App\Services\KhmerScoreScale::forRoom($room->fresh());
+            $this->assertSame($khmer, $profile['Khmer Literature']);
+            foreach (array_keys($profile) as $i=>$name) {
+                $subject = Subject::create(['name'=>$name, 'code'=>"S$level-$i", 'teacher_id'=>$teacher->id, 'school_class_id'=>$room->id]);
+                if ($name === 'Mathematics') $key = 'subject'.$subject->id;
+            }
+            Subject::create(['name'=>'Earth Science','code'=>"ES$level", 'school_class_id'=>$room->id]);
+            $this->actingAs($teacher)->get("/school/examinations?class=$room->id&month=2026-11")
+                ->assertOk()->assertSee('/ 725')->assertSee('data-col="'.$key.'" data-max="'.$math.'"', false);
+            $url = "/school/examinations/classes/$room->id/scores";
+            $this->post($url, ['month'=>'2026-11','scores'=>[$key=>[$student->id=>$math+1]]])->assertSessionHasErrors('score');
+            $this->post($url, ['month'=>'2026-11','scores'=>[$key=>[$student->id=>$math]]])->assertSessionHasNoErrors();
+            $grade = Grade::where('student_id',$student->id)->firstOrFail();
+            $this->assertSame($stream, $grade->academic_context['track']);
+            $this->assertEquals($math, $grade->examination->total_marks);
+            $this->actingAs($admin)->put('/school/examinations/'.$grade->examination_id, ['total_marks'=>1000])
+                ->assertSessionHasErrors('score');
+        }
+    }
+
+    public function test_khmer_score_profiles_and_monthly_history(): void
+    {
+        $admin = $this->account('administrator');
+        $teacher = $this->account('teacher');
+        $second = $this->account('teacher');
+        $profiles = \App\Services\KhmerScoreScale::profiles();
+        foreach ($profiles as $profile) {
+            $limits = \App\Services\KhmerScoreScale::maxima($profile);
+            $this->assertSame($profile['grade'] < 11 ? 650 : 725, array_sum($limits));
+            $this->assertSame(match ($profile['stream']) {
+                'science' => 125, 'social_science' => 75, default => 100,
+            }, $limits['Mathematics']);
+        }
+        $limits = \App\Services\KhmerScoreScale::maxima($profiles[7]);
+        $student = $this->student();
+        $room = SchoolClass::findOrFail($student->school_class_id);
+        $room->update(['program'=>'Khmer', 'name'=>'Grade 7', 'section'=>'B']);
+        $payload = ['month'=>'2026-12', 'scores'=>[]];
+        foreach ($limits as $name => $max) {
+            $subject = Subject::create([
+                'name'=>$name, 'code'=>'K'.count($payload['scores']), 'school_class_id'=>$room->id,
+                'teacher_id'=>$name === 'Mathematics' ? $teacher->id : $second->id,
+            ]);
+            $keys[$name] = 'subject'.$subject->id;
+            $payload['scores'][$keys[$name]] = [$student->id => $max * .8];
+        }
+        $url = "/school/examinations/classes/$room->id/scores";
+        $page = "/school/examinations?class=$room->id&month=2026-12";
+        $this->actingAs($teacher)->get($page)->assertOk()->assertSee('/ 650')->assertSee('Pending');
+        $this->post($url, $payload)->assertForbidden();
+        $settings = ['profile'=>7, 'maximums'=>array_replace($limits, ['Biology'=>75])];
+        $this->put('/school/examinations/maximums', $settings)->assertForbidden();
+        $this->actingAs($admin)->get('/school/examinations?scores=1')->assertOk()->assertSee('Save Grade 7');
+        foreach ([-1, 50.01, '2.555', 'bad'] as $bad) {
+            $invalid = $payload;
+            $invalid['scores'][$keys['Biology']][$student->id] = $bad;
+            $this->post($url, $invalid)->assertSessionHasErrors('score');
+        }
+        $this->assertDatabaseCount('grades', 0);
+        $partial = $payload;
+        $partial['scores'][$keys['Biology']][$student->id] = '';
+        $partial['scores'][$keys['Mathematics']][$student->id] = '80.25';
+        $this->post($url, $partial)->assertSessionHasNoErrors();
+        $this->get($page)->assertOk()->assertSee('480.25')->assertSee('Pending');
+        $this->post($url, $payload)->assertSessionHasNoErrors();
+        $this->assertDatabaseCount('grades', 11);
+        $this->get($page)->assertOk()->assertSee('class="sb-total">520<', false)->assertSee('class="sb-mean">80.00<', false);
+        $this->put('/school/examinations/maximums', $settings)->assertSessionHasNoErrors()->assertRedirect();
+        $this->get($page)->assertSee('/ 650')->assertSee('80.00');
+        $this->get("/school/examinations?class=$room->id&month=2027-01")->assertOk()->assertSee('/ 675')->assertSee('Pending');
+        $this->actingAs($teacher)->post($url, [
+            'month'=>'2026-12', 'scores'=>[$keys['Mathematics']=>[$student->id=>'']],
+        ])->assertSessionHasNoErrors();
+        $grade = Grade::whereHas('examination.subject', fn ($q) => $q->where('name','Mathematics'))->firstOrFail();
+        $this->assertEquals(80, $grade->marks);
+        $this->assertSame('2026-2027', $grade->academic_context['academic_year']);
+        $this->assertSame([$teacher->id], $grade->academic_context['assigned_teacher_ids']);
+        $student->studyClasses()->detach($room->id);
+        $room->update(['name'=>'Grade 8']);
+        $this->assertSame(7, $grade->fresh()->academic_context['grade']);
+        $this->assertSame(650, array_sum($grade->examination->score_scheme));
+    }
+
     public function test_teacher_score_sheet_limits_columns_and_roster(): void
     {
         $teacher = $this->account('teacher');

@@ -131,5 +131,8 @@ html[data-theme="light"] #scorebook{
 #scorebook .compact tr>:nth-child(2){grid-column:1/-1;width:auto;background:var(--sb-soft);padding:8px}
 #scorebook .compact td[data-caption]{display:flex;flex-direction:column;justify-content:space-between;gap:6px;padding:7px}
 #scorebook .compact td[data-caption]::before{content:attr(data-caption);font-size:12px}
-#scorebook .compact td[data-teacher]::before{content:attr(data-teacher) "\A" attr(data-caption);white-space:pre-line}
+#scorebook .compact td[data-teacher]::before{content:attr(data-teacher) "\A" attr(data-caption) attr(data-scale);white-space:pre-line}
+#scorebook td input:invalid{border-color:var(--danger);outline:2px solid var(--danger)}
+#scorebook .sb-mean[data-pending]{color:var(--text-secondary);font-size:.9em}
+#scorebook .sb-stats #sb-average{width:clamp(62px,5.6cqw,84px);font-size:clamp(10px,.9cqw,13px);font-variant-numeric:tabular-nums}
 #scorebook .compact .sb-locked{width:100%}

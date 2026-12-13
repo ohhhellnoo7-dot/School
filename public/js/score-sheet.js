@@ -10,35 +10,43 @@
         tr,
         cells: [...tr.querySelectorAll('td[data-col]')].map(td => ({td, input:td.querySelector('input')}))
     }));
-    const monthly = headers.flatMap((th,i) => th.dataset.col.startsWith('subject') ? [i] : []);
+    const monthly = headers.flatMap((th,i) => th.dataset.required === '1' ? [i] : []);
+    const required = Number(book.dataset.required);
+    const maximum = Number(book.dataset.maximum);
+    // Amounts are in hundredths of a mark, so dividing by the maximum gives percent.
+    const percentage = (points, max) => (Math.round(points * 100 / max) / 100).toFixed(2);
     const mark = ({td,input}) => input && input.value !== '' && input.validity.valid ? input.value : td.dataset.mark;
-    const fmt = n => +n.toFixed(2);
     function update() {
-        let done = 0, points = 0, maximum = 0;
+        let done = 0, points = 0;
         const totals = headers.map(() => ({sum:0,count:0}));
         for (const {tr,cells} of rows) {
-            let sum = 0, max = 0, count = 0;
+            let sum = 0, count = 0;
             for (const i of monthly) {
+                if (cells[i].input && !cells[i].input.validity.valid) continue;
                 const value = mark(cells[i]);
                 if (value === '') continue;
-                sum += Number(value);
-                max += Number(headers[i].dataset.max);
+                const hundredths = Math.round(Number(value) * 100);
+                sum += hundredths;
                 count++;
-                totals[i].sum += Number(value);
+                totals[i].sum += hundredths;
                 totals[i].count++;
             }
-            if (count && count === monthly.length) done++;
-            points += sum;
-            maximum += max;
-            tr.querySelector('.sb-total').textContent = count ? fmt(sum) : '–';
-            tr.querySelector('.sb-mean').textContent = max ? fmt(100*sum/max) : '–';
+            const complete = maximum > 0 && count === required;
+            if (complete) {
+                done++;
+                points += sum;
+            }
+            tr.querySelector('.sb-total').textContent = count ? sum / 100 : '–';
+            const mean = tr.querySelector('.sb-mean');
+            mean.textContent = complete ? percentage(sum, maximum) : 'Pending';
+            mean.toggleAttribute('data-pending', !complete);
         }
         for (const i of monthly) {
             const {sum,count} = totals[i];
-            find('[data-average="'+headers[i].dataset.col+'"]').textContent = count ? fmt(sum/count)+' / '+headers[i].dataset.max : '–';
+            find('[data-average="'+headers[i].dataset.col+'"]').textContent = count ? (sum/100/count).toFixed(2)+' / '+headers[i].dataset.max : '–';
         }
-        const average = (maximum ? Math.round(100*points/maximum) : 0)+'%';
-        find('#sb-average').textContent = average;
+        const average = done ? percentage(points, maximum * done)+'%' : '0%';
+        find('#sb-average').textContent = done ? average : '–';
         find('#sb-average').style.setProperty('--progress',average);
         find('#sb-done').textContent = done;
     }
@@ -74,7 +82,11 @@
         update();
     }
     find('#sb-dismiss').onclick = e => e.currentTarget.parentElement.hidden = true;
-    form.oninput = update;
+    form.oninput = () => {
+        const invalid = form.querySelector('td input:invalid');
+        message(invalid ? invalid.getAttribute('aria-label')+' — enter 0 to '+invalid.max+' with up to two decimal places.' : '');
+        update();
+    };
     form.onreset = () => setTimeout(() => {
         all('td input').forEach(input => input.value = input.closest('td').dataset.mark);
         message('');

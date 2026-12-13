@@ -77,8 +77,11 @@ class KhmerScoreScale
     {
         $name = trim($name);
         $aliases = KhmerCurriculumService::ALIASES + ['Math' => 'Mathematics'];
-        foreach ($aliases + array_combine(array_keys(self::DEFAULTS), array_keys(self::DEFAULTS)) as $alias => $canonical) {
+        foreach ($aliases as $alias => $canonical) {
             if (strcasecmp($name, $alias) === 0) return $canonical;
+        }
+        foreach (array_keys(self::DEFAULTS) as $canonical) {
+            if (strcasecmp($name, $canonical) === 0) return $canonical;
         }
         return $name;
     }

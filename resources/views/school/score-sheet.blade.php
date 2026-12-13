@@ -6,16 +6,16 @@
 @endpush
 @php
     $columns = collect($columns)->sortByDesc('editable');
-    $monthly = $columns->filter(fn($column) => isset($column['subject']));
+    $monthly = $columns->only(array_keys($limits));
     $editable = $columns->where('editable',true);
     $canSave = $students->isNotEmpty() && $editable->isNotEmpty();
 @endphp
-<section id="scorebook" data-month="{{ $month }}" data-room="{{ $room->id }}">
+<section id="scorebook" data-month="{{ $month }}" data-room="{{ $room->id }}" data-maximum="{{ array_sum($limits) }}" data-required="{{ count($limits) }}">
 <header class="sb-hero">
     @include('school.score-campus')
     <i class="bi bi-clipboard2-check-fill"></i>
     <div><h1>{{ $room->label }}</h1>
-        <a href="{{ route('modules.index','examinations') }}"><i class="bi bi-house-door"></i> Examinations</a>
+        <a href="{{ route('modules.index',['examinations','scores'=>1]) }}"><i class="bi bi-house-door"></i> Examinations</a>
         <i class="bi bi-chevron-right mx-2"></i>{{ $room->label }}
     </div>
 </header>
@@ -52,19 +52,19 @@
     <div class="sb-notice"><i class="bi bi-info-circle"></i><div>
         <strong>{{ $room->isHome ? 'Homeroom scores' : 'Class scores' }} · {{ $students->count() }} students</strong>
         Enter monthly scores for the selected month. Blank fields will keep previous marks.
-        @if($columns->count() > $monthly->count() + (int)$room->isHome) Dated exams stay visible across months. @endif
+        @if($columns->contains(fn($column) => isset($column['type']))) Dated exams stay visible across months. @endif
     </div><button aria-label="Dismiss" id="sb-dismiss">×</button></div>
     <div id="sb-status" role="status"></div>
     <div id="sb-settings" hidden>
         <strong>Choose columns to display</strong>
-        <p>Hidden subjects still count toward monthly totals. Only your assigned scores can be edited.</p>
+        <p>Hiding a column does not change the total. @if(auth()->user()->role === 'teacher')Only your assigned scores can be edited.@endif</p>
         @foreach($columns as $key=>$col)
             <label><input type="checkbox" checked data-column="{{ $key }}"> {{ $col['name'] }} · {{ $col['teacher'] }} · {{ $col['label'] }} / {{ $col['max'] }}</label>
         @endforeach
     </div>
     <div id="sb-summary" hidden>
         <strong>Monthly subject averages</strong>
-        <p>Averages use entered monthly marks. Completion requires every monthly subject. Attendance and dated exams are excluded.</p>
+        <p>Final averages require all listed monthly scores. Attendance, additional subjects and dated exams are excluded.</p>
         @foreach($monthly as $key=>$col)
             <div>{{ $col['name'] }} <b data-average="{{ $key }}"></b></div>
         @endforeach
@@ -84,11 +84,14 @@
             </tr>
             <tr><th>#</th><th>Student</th>
             @foreach($columns as $key=>$col)
-                <th scope="col" data-col="{{ $key }}" data-max="{{ $col['max'] }}" data-label="{{ $col['name'] }} · {{ $col['label'] }}" title="{{ $col['label'] }} / {{ $col['max'] }}">
+                <th scope="col" data-col="{{ $key }}" data-max="{{ $col['max'] }}" data-required="{{ isset($limits[$key]) ? 1 : 0 }}" data-label="{{ $col['name'] }} · {{ $col['label'] }}" title="{{ $col['label'] }} / {{ $col['max'] }}">
                     <span class="sb-subject">{{ $col['name'] }}</span>
+                    <small>/ {{ $col['max'] }}</small>
+                    @if(isset($col['type']))<small>{{ $col['label'] }}</small>
+                    @elseif(isset($col['subject']) && !isset($limits[$key]))<small>Additional</small>@endif
                 </th>
             @endforeach
-            <th>Total<small>/ {{ $monthly->sum('max') }}</small></th><th>Average<small>/ 100</small></th>
+            <th>Total<small>/ {{ array_sum($limits) }}</small></th><th>Average<small>/ 100</small></th>
             </tr></thead>
             <tbody>
             @forelse($students as $student)
@@ -99,7 +102,7 @@
                     </div></th>
                     @foreach($columns as $key=>$col)
                         @php($mark = $key === 'attendance' ? ($attendance[$student->id] ?? null) : ($grades[$col['exam'].'.'.$student->id]->marks ?? null))
-                        <td data-col="{{ $key }}" data-mark="{{ $mark }}" data-caption="{{ $col['name'] }}" data-teacher="{{ $col['teacher'] }}" title="{{ $col['label'] }} / {{ $col['max'] }}">
+                        <td data-col="{{ $key }}" data-mark="{{ $mark }}" data-caption="{{ $col['name'] }}" data-teacher="{{ $col['teacher'] }}" data-scale=" / {{ $col['max'] }}{{ isset($col['type']) ? ' · '.$col['label'] : '' }}" title="{{ $col['label'] }} / {{ $col['max'] }}">
                             @if($col['editable'])
                                 <input type="number" min="0" max="{{ $col['max'] }}" step=".01" placeholder="–"
                                     aria-label="{{ $student->name }} · {{ $col['name'] }} · {{ $col['label'] }}"
@@ -109,7 +112,8 @@
                             @endif
                         </td>
                     @endforeach
-                    <td data-caption="Total" class="sb-total">–</td><td data-caption="Average" class="sb-mean">–</td>
+                    <td data-caption="Total / {{ array_sum($limits) }}" class="sb-total">{{ $results[$student->id]['total'] ?? '–' }}</td>
+                    <td data-caption="Average / 100" class="sb-mean">{{ $results[$student->id]['average'] ?? 'Pending' }}</td>
                 </tr>
             @empty
                 <tr><td colspan="{{ $columns->count()+4 }}">No students enrolled.</td></tr>

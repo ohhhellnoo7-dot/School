@@ -728,8 +728,8 @@ class SchoolModuleController extends Controller
             }
         }
         if ($record->exists && $module === 'examinations' && Grade::where('examination_id', $record->id)->exists()) {
-            if ($data['total_marks'] < Grade::where('examination_id', $record->id)->max('marks')) {
-                throw ValidationException::withMessages(['total_marks' => 'The examination total cannot be lower than marks already awarded.']);
+            if ((int) $data['total_marks'] !== (int) $record->total_marks) {
+                throw ValidationException::withMessages(['total_marks' => 'The examination maximum is locked after scores are recorded.']);
             }
             if ((int) $data['subject_id'] !== $record->subject_id) {
                 throw ValidationException::withMessages(['subject_id' => 'An examination with published results cannot be moved to another subject.']);
