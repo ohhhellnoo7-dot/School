@@ -300,6 +300,8 @@ Route::middleware(['auth', 'role:administrator,teacher,student,parent', \App\Htt
     });
     Route::post('/school/examinations/classes/{class}/scores', [\App\Http\Controllers\TeacherScoresController::class, 'store'])
         ->middleware('role:teacher,administrator')->whereNumber('class')->name('teacher.scores.store');
+    Route::put('/school/examinations/attendance-rules', [\App\Http\Controllers\TeacherScoresController::class, 'attendanceRules'])
+        ->middleware('role:administrator')->name('scores.attendance-rules');
     Route::put('/school/examinations/maximums', [\App\Http\Controllers\TeacherScoresController::class, 'settings'])
         ->middleware('role:administrator')->name('scores.settings');
     Route::get('/school/{module}', [SchoolModuleController::class, 'index'])->name('modules.index');

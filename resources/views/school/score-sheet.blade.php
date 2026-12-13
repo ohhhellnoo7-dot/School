@@ -54,10 +54,14 @@
         @if($room->singleTeacher)
             <span>Class teacher · {{ $room->scoreTeacher?->name ?? 'Unassigned' }}</span>
         @endif
-        Enter monthly scores for the selected month. Blank fields will keep previous marks.
+        Blank subject scores keep previous marks.
+        @if(isset($columns['attendance']))
+            Attendance updates automatically. Edit a score to override it, or clear it and save to restore automatic scoring.
+        @endif
         @if($columns->contains(fn($column) => isset($column['type']))) Dated exams stay visible across months. @endif
     </div><button aria-label="Dismiss" id="sb-dismiss">×</button></div>
     <div id="sb-status" role="status"></div>
+    <div id="sb-sync" role="status" class="small text-secondary"></div>
     <div id="sb-settings" hidden>
         <strong>Choose columns to display</strong>
         <p>Hiding a column does not change the total. @if(auth()->user()->role === 'teacher')Only your assigned scores can be edited.@endif</p>
@@ -75,6 +79,9 @@
     <form id="sb-form" method="post" action="{{ route('teacher.scores.store',$room->id) }}">
         @csrf
         <input type="hidden" name="month" value="{{ $month }}">
+        @foreach($attendance as $studentId=>$original)
+            <input type="hidden" name="original_attendance[{{ $studentId }}]" value="{{ $original }}">
+        @endforeach
         <div class="sb-scroll">
         <table>
             <thead>
@@ -100,7 +107,7 @@
             </tr></thead>
             <tbody>
             @forelse($students as $student)
-                <tr data-number="{{ $student->student_number }}" data-name="{{ $student->name }}">
+                <tr data-student="{{ $student->id }}" data-number="{{ $student->student_number }}" data-name="{{ $student->name }}">
                     <td>{{ $loop->iteration }}</td>
                     <th scope="row"><div><img src="{{ $student->profile_photo_url }}" alt="" loading="lazy">
                         <span>{{ $student->name }}<small>{{ $student->student_number }}</small></span>
@@ -112,6 +119,9 @@
                                 <input type="number" min="0" max="{{ $col['max'] }}" step=".01" placeholder="–"
                                     aria-label="{{ $student->name }} · {{ $col['name'] }} · {{ $col['label'] }}"
                                     name="scores[{{ $key }}][{{ $student->id }}]" value="{{ old('scores.'.$key.'.'.$student->id, $mark) }}">
+                                @if($key === 'attendance')
+                                    <small @if(!$overrides->has($student->id)) hidden @endif>Manual · Auto {{ $automatic[$student->id] }}</small>
+                                @endif
                             @else
                                 <span class="sb-locked" title="Read only · {{ $col['teacher'] }}">{{ $mark ?? '–' }}</span>
                             @endif

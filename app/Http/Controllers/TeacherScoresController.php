@@ -11,6 +11,7 @@ use App\Models\SchoolClass;
 use App\Models\User;
 use App\Services\KhmerHomerooms;
 use App\Services\KhmerScoreScale;
+use App\Services\MonthlyAttendanceScores;
 use App\Support\AcademicYear;
 use App\Support\SchoolModules;
 use Illuminate\Http\Request;
@@ -27,10 +28,10 @@ class TeacherScoresController extends Controller
         'hygiene' => 'Hygiene',
     ];
 
-    private function classes(User $teacher)
+    private function classes(User $teacher, ?int $classId = null)
     {
         $homes = collect();
-        $query = SchoolClass::query();
+        $query = SchoolClass::query()->when($classId !== null, fn ($q) => $q->whereKey($classId));
         if ($teacher->role !== 'administrator') {
             abort_unless($teacher->role === 'teacher', 403);
             $homes = ClassGroup::currentHomeroomsFor($teacher)->pluck('id');
@@ -148,11 +149,15 @@ class TeacherScoresController extends Controller
                 $marks[$activity->student_id][$activity->activity] = $activity->marks;
             }
         }
-        if ($room->isHome || $languageProgram) {
+        $attendanceData = ['attendance'=>[]];
+        if ($room->isHome || $languageProgram || $teacher->role === 'administrator') {
+            $calculator = app(MonthlyAttendanceScores::class);
+            $rules = $calculator->rules($month);
+            $attendanceData = $calculator->calculate($room, $students, $month, $rules);
             $columns['attendance'] = [
                 'teacher' => $room->singleTeacher ? ($room->scoreTeacher?->name ?? 'Unassigned') : $teacher->name,
                 'name' => 'Attendance', 'label' => 'Monthly score', 'editable' => true,
-                'max' => $languageProgram ? 10 : 100, 'exam' => null,
+                'max' => $rules['start'], 'exam' => null,
             ];
         }
 
@@ -164,26 +169,38 @@ class TeacherScoresController extends Controller
                 $marks[$id][$key] = $grades->get($column['exam'].'.'.$id)?->marks;
             }
         }
-        return compact('students', 'columns', 'limits', 'grades', 'marks');
+        return compact('students', 'columns', 'limits', 'grades', 'marks') + $attendanceData;
     }
 
     public function index(Request $request)
     {
         $request->validate(['class' => 'sometimes|integer', 'month' => 'sometimes|date_format:Y-m']);
         $month = $request->input('month', today()->format('Y-m'));
-        $classes = $this->classes($request->user());
+        $classes = $this->classes($request->user(), $request->has('class') ? $request->integer('class') : null);
         $room = $classes->get($request->integer('class'));
         abort_if($request->has('class') && !$room, 403);
         $data = compact('classes', 'room', 'month');
         if ($room) {
             $data += $this->sheet($room, $request->user(), $month);
+            if ($request->expectsJson()) {
+                $rows = [];
+                foreach ($data['students'] as $id => $student) {
+                    $rows[$id] = $data['marks'][$id] ?? [];
+                    if (isset($data['columns']['attendance'])) {
+                        $rows[$id]['attendance'] = $data['attendance'][$id];
+                        $rows[$id]['manual'] = $data['overrides']->has($id);
+                        $rows[$id]['automatic'] = $data['automatic'][$id];
+                    }
+                }
+                return response()->json(['rows'=>$rows, 'columns'=>array_keys($data['columns'])])
+                    ->header('Cache-Control', 'private, no-store');
+            }
             $data['students']->load('user');
             $data['results'] = $data['students']->mapWithKeys(fn ($student) => [
                 $student->id => KhmerScoreScale::result($data['limits'], $data['marks'][$student->id] ?? []),
             ]);
-            $data['attendance'] = isset($data['columns']['attendance']) ? DB::table('attendance_scores')
-                ->where('school_class_id', $room->id)->where('month', $month.'-01')->pluck('marks', 'student_id') : [];
         } elseif ($request->user()->role === 'administrator') {
+            $data['attendanceRules'] = app(MonthlyAttendanceScores::class)->rules($month);
             $data['profiles'] = KhmerScoreScale::profiles();
             $data['profile'] = $request->validate(['profile' => ['sometimes', Rule::in(array_keys($data['profiles']))]])['profile'] ?? 7;
             $data['maxima'] = KhmerScoreScale::maxima($data['profiles'][$data['profile']]);
@@ -209,6 +226,22 @@ class TeacherScoresController extends Controller
         return view('school.teacher-scores', $data);
     }
 
+    public function attendanceRules(Request $request)
+    {
+        $rules = $request->validate([
+            'month'=>'required|date_format:Y-m',
+            'start'=>'required|numeric|decimal:0,2|between:0.01,100',
+            'absent'=>'required|numeric|decimal:0,2|between:0,100',
+            'excused'=>'required|numeric|decimal:0,2|between:0,100',
+            'late'=>'required|numeric|decimal:0,2|between:0,100',
+        ]);
+        $month = $rules['month'];
+        unset($rules['month']);
+        DB::table('attendance_score_rules')->upsert([['effective_month'=>$month.'-01'] + $rules], ['effective_month']);
+        return to_route('modules.index', ['examinations', 'month'=>$month, 'setup'=>1])
+            ->with('success', 'Attendance rules saved from '.$month.'.');
+    }
+
     public function settings(Request $request)
     {
         $profiles = KhmerScoreScale::profiles();
@@ -227,6 +260,7 @@ class TeacherScoresController extends Controller
     {
         $input = $request->validate([
             'month' => 'required|date_format:Y-m', 'scores' => 'required|array', 'scores.*' => 'array',
+            'original_attendance' => 'sometimes|array', 'original_attendance.*' => 'numeric',
         ]);
         $date = $input['month'].'-01';
         $results = DB::transaction(function () use ($request, $class, $input, $date) {
@@ -236,7 +270,7 @@ class TeacherScoresController extends Controller
             if ($locked->shared_timetable_class_id) {
                 SchoolClass::whereKey($locked->timetableOwnerId())->lockForUpdate()->firstOrFail();
             }
-            $room = $this->classes($request->user())->get($class);
+            $room = $this->classes($request->user(), $class)->get($class);
             abort_unless($room, 403);
             $sheet = $this->sheet($room, $request->user(), $input['month']);
             $changes = [];
@@ -246,10 +280,18 @@ class TeacherScoresController extends Controller
                 abort_unless($column && $column['editable'], 403);
                 foreach ($rows as $id => $value) {
                     abort_unless($sheet['students']->has($id), 403);
+                    if ($key === 'attendance' && $value === null) {
+                        DB::table('attendance_scores')->where('school_class_id', $class)
+                            ->where('month', $date)->where('student_id', $id)->delete();
+                        continue;
+                    }
+                    if ($key === 'attendance' && isset($input['original_attendance'][$id])
+                        && is_numeric($value) && (float) $input['original_attendance'][$id] === (float) $value) continue;
                     if ($value === null) continue;
                     Validator::make(['score' => $value], [
                         'score' => ['bail', 'numeric', 'decimal:0,2', 'min:0', 'max:'.$column['max']],
                     ], [], ['score' => $column['name'].' score for '.$sheet['students'][$id]->name])->validate();
+                    if ($key === 'attendance' && (float) $sheet['attendance'][$id] === (float) $value) continue;
                     if (isset($marks[$id][$key]) && (float) $marks[$id][$key] === (float) $value) continue;
                     $changes[$key][$id] = $marks[$id][$key] = $value;
                 }

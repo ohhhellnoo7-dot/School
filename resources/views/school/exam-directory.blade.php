@@ -39,7 +39,7 @@
     $sessions = $classes->pluck('session')->filter()->unique();
     $modes = $admin ? [] : ['cards'=>['mortarboard','My Classes']];
     $modes += ['list'=>['grid','All Classes'], 'settings'=>['gear','Exam Setup'], 'summary'=>['bar-chart-line','Score Summary']];
-    $initial = $admin ? (request()->has('profile') || $errors->any() ? 'settings' : 'list') : 'cards';
+    $initial = $admin ? (request()->has('profile') || request()->boolean('setup') || $errors->any() ? 'settings' : 'list') : 'cards';
 @endphp
 <section id="exam-directory" data-mode="{{ $initial }}" data-admin="{{ (int)$admin }}">
     @include('school.exam-illustrations')

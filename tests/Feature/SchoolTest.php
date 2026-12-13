@@ -313,6 +313,40 @@ class SchoolTest extends TestCase
         $this->assertSame(650, array_sum($grade->examination->score_scheme));
     }
 
+    public function test_monthly_attendance_rules_and_manual_overrides(): void
+    {
+        $admin = $this->account('administrator');
+        $teacher = $this->account('teacher');
+        $room = SchoolClass::create(['name'=>'Grade 1', 'section'=>'A', 'capacity'=>30,
+            'program'=>'English', 'session'=>'Morning', 'teacher_id'=>$teacher->id]);
+        $student = $this->student(['school_class_id'=>$room->id]);
+        $id = $student->id;
+        foreach (['01'=>'absent','02'=>'excused','03'=>'absent','04'=>'present'] as $day=>$status) {
+            \App\Models\Attendance::create(['student_id'=>$id, 'date'=>"2026-12-$day", 'status'=>$status]);
+        }
+        \App\Models\ClassAttendance::create(['school_class_id'=>$room->id, 'student_id'=>$id,
+            'date'=>'2026-12-03', 'status'=>'late']);
+        $page = "/school/examinations?class=$room->id&month=";
+        $save = "/school/examinations/classes/$room->id/scores";
+        $settings = route('scores.attendance-rules');
+        $rules = ['month'=>'2026-12', 'start'=>10, 'absent'=>2, 'excused'=>1, 'late'=>0.5];
+        $this->actingAs($teacher)->put($settings, $rules)->assertForbidden();
+        $this->get($page.'2026-12')->assertOk()->assertViewHas('attendance', fn ($a) => $a[$id] == 7.75);
+        $this->get($page.'2027-01')->assertViewHas('attendance', fn ($a) => $a[$id] == 10);
+        $this->actingAs($admin)->get('/school/examinations?setup=1')->assertSee('Save attendance rules');
+        $this->putJson($settings, ['late'=>-1] + $rules)->assertUnprocessable();
+        $this->put($settings, $rules)->assertRedirect()->assertSessionHasNoErrors();
+        $this->actingAs($teacher)->get($page.'2026-12')->assertViewHas('attendance', fn ($a) => $a[$id] == 6.5);
+        $this->post($save, ['month'=>'2026-12', 'original_attendance'=>[$id=>7.75],
+            'scores'=>['attendance'=>[$id=>7.75], 'homework'=>[$id=>9]]])->assertSessionHasNoErrors();
+        $this->assertDatabaseCount('attendance_scores', 0);
+        $this->post($save, ['month'=>'2026-12', 'scores'=>['attendance'=>[$id=>8]]])->assertSessionHasNoErrors();
+        $this->actingAs($admin)->put($settings, ['absent'=>10] + $rules)->assertSessionHasNoErrors();
+        $this->get($page.'2026-12')->assertViewHas('attendance', fn ($a) => $a[$id] == 8);
+        $this->post($save, ['month'=>'2026-12', 'scores'=>['attendance'=>[$id=>null]]])->assertSessionHasNoErrors();
+        $this->get($page.'2026-12')->assertViewHas('attendance', fn ($a) => $a[$id] == 0);
+    }
+
     public function test_admin_examinations_opens_all_classes_with_filters_and_records_link(): void
     {
         $admin = $this->account('administrator');
@@ -454,9 +488,9 @@ class SchoolTest extends TestCase
             'status'=>'active', 'homeroom_teacher_id'=>$teacher->id,
         ]);
         SchoolClass::findOrFail($class)->update(['class_group_id'=>$group->id]);
-        $payload['scores']['attendance'] = [$student->id=>95];
+        $payload['scores']['attendance'] = [$student->id=>9.5];
         $this->post($url, $payload)->assertSessionHasNoErrors()->assertRedirect();
-        $this->assertDatabaseHas('attendance_scores', ['student_id'=>$student->id, 'marks'=>95]);
+        $this->assertDatabaseHas('attendance_scores', ['student_id'=>$student->id, 'marks'=>9.5]);
         $this->assertDatabaseHas('grades', ['examination_id'=>$exam->id, 'marks'=>0]);
         $this->get("/school/examinations?class=$class&month=2026-12")->assertOk()->assertSee('Homeroom scores');
         $payload['scores']['subject'.$art->id] = [$student->id=>80];
