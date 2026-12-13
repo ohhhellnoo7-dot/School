@@ -134,6 +134,9 @@
 <div class="panel-header"><h2>@if($module === 'parents')<i class="bi bi-people-fill" aria-hidden="true"></i> {{ __('Parents & guardians') }}@else{{ $meta['title'] }}@endif <span class="badge text-bg-light">{{ $module === 'classes' ? $uniqueClassCount : number_format($records->total()) }}</span></h2>@if($module === 'classes')<span class="small text-secondary">{{ $records->total() }} program / session entries · Classes counted by grade and section</span>@endif</div>
 @endif
 <form class="{{ match ($module) { 'parents' => 'parent-filter-toolbar', 'announcements' => 'announcement-filters', default => 'filter-grid d-flex flex-wrap gap-2 px-4 pb-3' } }}" method="get" @if($module === 'parents') id="parent-filters" aria-label="{{ __('Filter parents and guardians') }}" @elseif($module === 'announcements') aria-label="{{ __('Filter announcements') }}" @elseif(isset($attendanceClasses)) id="attendance-filters" @endif>
+    @if($module === 'examinations' && auth()->user()->role === 'administrator')
+        <input type="hidden" name="records" value="1">
+    @endif
     @if($module === 'parents')
         <div class="parent-filter-search">
             <label for="search" class="form-label"><i class="bi bi-people" aria-hidden="true"></i>{{ __('Search') }}</label>
@@ -183,7 +186,7 @@
     </details>
     @endif
     @unless($module === 'parents')
-        <div class="d-flex align-items-end gap-2">@unless($teacherAttendance)<button class="btn btn-outline-secondary {{ isset($attendanceClasses) ? 'windy-original' : '' }}">{{ $module === 'teachers' ? 'Filter' : 'Apply' }}</button>@endunless<a class="btn btn-light" href="{{ route('modules.index', $module) }}">@if(isset($attendanceClasses))<i class="bi bi-arrow-clockwise me-1 {{ $attendanceThemeClass }}" aria-hidden="true"></i>@endif{{ __('Reset') }}</a></div>
+        <div class="d-flex align-items-end gap-2">@unless($teacherAttendance)<button class="btn btn-outline-secondary {{ isset($attendanceClasses) ? 'windy-original' : '' }}">{{ $module === 'teachers' ? 'Filter' : 'Apply' }}</button>@endunless<a class="btn btn-light" href="{{ route('modules.index', $module === 'examinations' && auth()->user()->role === 'administrator' ? [$module,'records'=>1] : $module) }}">@if(isset($attendanceClasses))<i class="bi bi-arrow-clockwise me-1 {{ $attendanceThemeClass }}" aria-hidden="true"></i>@endif{{ __('Reset') }}</a></div>
     @endunless
 </form>
 @if($module === 'parents')

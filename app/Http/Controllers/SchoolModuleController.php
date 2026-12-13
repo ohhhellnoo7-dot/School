@@ -30,7 +30,7 @@ class SchoolModuleController extends Controller
     public function index(Request $request, string $module)
     {
         if ($module === 'examinations' && ($request->user()->role === 'teacher'
-            || ($request->user()->role === 'administrator' && ($request->has('class') || $request->boolean('scores'))))) {
+            || ($request->user()->role === 'administrator' && !$request->boolean('records')))) {
             return app(TeacherScoresController::class)->index($request);
         }
         if ($module === 'announcements' && $request->user()->role === 'parent') {

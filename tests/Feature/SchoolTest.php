@@ -313,6 +313,23 @@ class SchoolTest extends TestCase
         $this->assertSame(650, array_sum($grade->examination->score_scheme));
     }
 
+    public function test_admin_examinations_opens_all_classes_with_filters_and_records_link(): void
+    {
+        $admin = $this->account('administrator');
+        foreach (['Khmer', 'English', 'Chinese', 'Japan'] as $i => $program) {
+            SchoolClass::create(['name'=>'Grade '.($i+1), 'section'=>'A', 'capacity'=>30,
+                'program'=>$program, 'session'=>$i ? 'Evening' : 'Morning']);
+        }
+        $page = $this->actingAs($admin)->get('/school/examinations')->assertOk()
+            ->assertSee('All Classes')->assertSee('Exam Records')->assertSee('records=1')
+            ->assertSee('data-filter="program"', false)->assertSee('data-filter="grade"', false)
+            ->assertSee('data-filter="session"', false)->assertSee('Search classes');
+        foreach (SchoolClass::all() as $room) {
+            $page->assertSee('class='.$room->id.'"', false)->assertSee('data-program="'.$room->program.'"', false);
+        }
+        $this->get('/school/examinations?records=1')->assertOk()->assertSee('name="records"', false)->assertSee('Add record');
+    }
+
     public function test_exam_directory_year_only_lists_permitted_classes_with_scores(): void
     {
         $teacher = $this->account('teacher');

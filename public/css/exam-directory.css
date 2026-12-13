@@ -55,7 +55,7 @@ html[data-theme=light] #exam-directory{
 #exam-directory :is(.ex-toolbar,.ex-filters,.ex-grid,#ex-setup,#ex-empty,#ex-browse>p){margin-inline:1.75cqw}
 #exam-directory .ex-toolbar{justify-content:space-between;flex-wrap:wrap;padding-block:1.5cqw 1.85cqw;gap:1cqw}
 #exam-directory .ex-modes{gap:1cqw;flex-wrap:wrap}
-#exam-directory :is(.ex-modes button,.ex-year,:where(#ex-empty) button){
+#exam-directory :is(.ex-modes button,.ex-modes a,.ex-year,:where(#ex-empty) button){
     display:inline-flex;align-items:center;gap:.85cqw;justify-content:center;min-height:clamp(42px,3.5cqw,58px);
     padding:0 1.7cqw;border-radius:clamp(12px,1.2cqw,20px);border:1px solid var(--edge);
     background:linear-gradient(var(--surface),var(--mist));color:inherit;box-shadow:0 3px 8px var(--glow);
@@ -142,7 +142,7 @@ html[data-theme=light] #exam-directory{
     #exam-directory .ex-grid,#exam-directory .ex-filters{grid-template-columns:1fr}
     #exam-directory .ex-hero svg{display:none}
     #exam-directory .ex-toolbar .ex-modes{width:100%;display:grid;grid-template-columns:1fr 1fr;gap:8px}
-    #exam-directory .ex-modes button{gap:6px;padding-inline:3px;font-size:12px}
+    #exam-directory .ex-modes :is(button,a){gap:6px;padding-inline:3px;font-size:12px}
     #exam-directory .ex-open{min-height:38px}
     #exam-directory .ex-filters{margin-block:8px 16px;border-radius:16px}
     #exam-directory[data-mode=list][data-admin="0"] .ex-class{grid-template-columns:1fr 1fr;padding:14px}

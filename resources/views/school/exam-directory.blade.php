@@ -46,7 +46,7 @@
     <header class="ex-hero">
         @include('school.score-campus')
         <span><i class="bi bi-clipboard2-check"></i></span>
-        <div><h1>Examinations</h1><p>Choose a class to review results and enter scores.</p></div>
+        <div><h1>Examinations</h1><p>{{ $admin ? 'Class Scores · Choose a class to review results and enter scores.' : 'Choose a class to review results and enter scores.' }}</p></div>
     </header>
     <div class="ex-toolbar">
         <div class="ex-modes" role="group" aria-label="Examination views">
@@ -56,6 +56,11 @@
                     @if($loop->first)<span id="ex-count">{{ $classes->count() }}</span>@endif
                 </button>
             @endforeach
+            @if($admin)
+                <a href="{{ route('modules.index', ['examinations', 'records'=>1]) }}" class="text-decoration-none">
+                    <i class="bi bi-journal-text"></i>Exam Records
+                </a>
+            @endif
         </div>
         <form class="ex-year">
             <input type="hidden" name="scores" value="1">
@@ -109,7 +114,7 @@
             @endphp
             <a href="{{ route('modules.index',$params) }}" @class(['ex-class', 'ex-home'=>$item->isHome])
                data-grade="{{ $level }}" data-session="{{ $item->session }}" data-program="{{ $item->program }}"
-               data-name="{{ $item->label }} {{ $item->grade_section }} {{ $item->isHome ? 'Homeroom' : '' }}">
+               data-name="{{ $item->label }} {{ $item->grade_section }} {{ $level ? 'Grade '.$level : '' }} {{ $item->program === 'Japan' ? 'Japanese' : '' }} {{ $item->isHome ? 'Homeroom' : '' }}">
                 <div class="ex-title">
                     <i class="bi {{ $item->isHome ? 'bi-house-door-fill' : 'bi-mortarboard-fill' }}"></i>
                     <div>
