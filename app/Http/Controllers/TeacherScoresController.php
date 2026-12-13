@@ -20,6 +20,13 @@ use Illuminate\Validation\Rule;
 
 class TeacherScoresController extends Controller
 {
+    private const LANGUAGE_ACTIVITIES = [
+        'homework' => 'Homework',
+        'spelling_class' => 'Spelling Bee (In Class)',
+        'spelling_home' => 'Spelling Bee (At Home)',
+        'hygiene' => 'Hygiene',
+    ];
+
     private function classes(User $teacher)
     {
         $homes = collect();
@@ -28,11 +35,38 @@ class TeacherScoresController extends Controller
             abort_unless($teacher->role === 'teacher', 403);
             $homes = ClassGroup::currentHomeroomsFor($teacher)->pluck('id');
             $taught = app(KhmerHomerooms::class)->taughtClasses($teacher)->select('school_classes.id');
-            $query->where(fn ($q) => $q->whereIn('id', $taught)->orWhereIn('class_group_id', $homes));
+            $query->where(fn ($q) => $q->whereIn('id', $taught)->orWhereIn('class_group_id', $homes)
+                ->orWhere(fn ($rooms) => $rooms->where('program', '!=', 'Khmer')
+                    ->where(fn ($assigned) => $assigned->where('teacher_id', $teacher->id)
+                        ->orWhereHas('classGroup', fn ($groups) => $groups->active()->where('teacher_id', $teacher->id)))));
         }
         return $query
-            ->with('classGroup')->withCount('students')->get()
-            ->each(fn ($room) => $room->isHome = $homes->contains($room->class_group_id))
+            ->with(['classGroup.teacher', 'teacher'])->withCount('students')->get()
+            ->filter(function ($room) use ($homes, $teacher) {
+                $room->isHome = $homes->contains($room->class_group_id);
+                $room->singleTeacher = $room->program && $room->program !== 'Khmer';
+                if (!$room->singleTeacher) return true;
+
+                $group = $room->classGroup;
+                $lead = $group?->status === 'active' && $group->program === $room->program ? $group->teacher : null;
+                // A group assignment with a specific session overrides the room default only in that session.
+                if ($lead?->teacher_session_programs) {
+                    $matches = collect($lead->teacher_session_programs)->contains(function ($slot, $key) use ($room) {
+                        $session = str_starts_with($key, 'evening_') ? 'Evening' : $key;
+                        return $session === $room->session && ($slot['program'] ?? null) === $room->program;
+                    });
+                    $owner = $matches ? $lead : $room->teacher;
+                } else {
+                    $owner = $room->teacher ?? $lead;
+                }
+                if (!$owner && !$room->teacher_id && !$group?->teacher_id) {
+                    $ids = $room->timetableOwner()->subjects()->forTeaching()->whereNotNull('teacher_id')
+                        ->distinct()->pluck('teacher_id');
+                    if ($ids->count() === 1) $owner = User::find($ids->first());
+                }
+                $room->setRelation('scoreTeacher', $owner);
+                return $teacher->role === 'administrator' || $owner?->id === $teacher->id;
+            })
             ->sortBy(function (SchoolClass $room) {
                 $grade = KhmerScoreScale::grade($room);
                 return [$grade ?? PHP_INT_MAX, $room->section, $room->name, $room->session, $room->id];
@@ -62,19 +96,24 @@ class TeacherScoresController extends Controller
         $frozen = $records->first(fn ($exam) => $exam->score_scheme !== null)?->score_scheme;
         $scale = $frozen === null ? KhmerScoreScale::forRoom($room) : null;
         $limits = $frozen ?? [];
+        $languageProgram = in_array($room->program, ['English', 'Chinese', 'Japan'], true);
         $columns = [];
         foreach ($subjects as $subject) {
             $teacherName = $subject->teacher?->name ?? $timetableTeachers->get($subject->id, collect())
                 ->pluck('teacher.name')->filter()->unique()->sort()->implode(', ');
             $teachers = $subject->teacher_id ? [$subject->teacher_id] : $timetableTeachers->get($subject->id, collect())
                 ->pluck('teacher_id')->filter()->unique()->values()->all();
-            $editable = $teacher->role === 'administrator' || (int) $subject->teacher_id === $teacher->id
+            $editable = $room->singleTeacher || $teacher->role === 'administrator' || (int) $subject->teacher_id === $teacher->id
                 || (!$subject->teacher_id && $scheduled->contains($subject->id));
+            if ($room->singleTeacher) {
+                $teacherName = $room->scoreTeacher?->name;
+                $teachers = $room->scoreTeacher ? [$room->scoreTeacher->id] : [];
+            }
             $items = $exams->get($subject->id, collect());
             $monthly = $items->first(fn ($exam) => $exam->name === 'Monthly score' && $exam->date->format('Y-m') === $month);
             $key = 'subject'.$subject->id;
             $name = KhmerScoreScale::subjectName($subject->name);
-            $max = (int) ($monthly?->total_marks ?? $frozen[$key] ?? $scale[$name] ?? 100);
+            $max = (int) ($monthly?->total_marks ?? $frozen[$key] ?? $scale[$name] ?? ($languageProgram ? 10 : 100));
             if ($frozen === null && ($scale === null || isset($scale[$name]))) {
                 $limits[$key] = $max;
             }
@@ -94,16 +133,31 @@ class TeacherScoresController extends Controller
                 ];
             }
         }
-        if ($room->isHome) {
+        $marks = [];
+        if ($languageProgram) {
+            foreach (self::LANGUAGE_ACTIVITIES as $key => $name) {
+                $columns[$key] = [
+                    'teacher' => $room->scoreTeacher?->name ?? 'Unassigned', 'name' => $name, 'label' => 'Monthly score',
+                    'editable' => true, 'max' => 10, 'exam' => null,
+                ];
+                $limits[$key] ??= 10;
+            }
+            $activities = DB::table('english_activity_scores')->where('school_class_id', $room->id)
+                ->where('month', $month.'-01')->whereIn('student_id', $students->keys())->get();
+            foreach ($activities as $activity) {
+                $marks[$activity->student_id][$activity->activity] = $activity->marks;
+            }
+        }
+        if ($room->isHome || $languageProgram) {
             $columns['attendance'] = [
-                'teacher' => $teacher->name,
-                'name' => 'Attendance', 'label' => 'Monthly score', 'editable' => true, 'max' => 100, 'exam' => null,
+                'teacher' => $room->singleTeacher ? ($room->scoreTeacher?->name ?? 'Unassigned') : $teacher->name,
+                'name' => 'Attendance', 'label' => 'Monthly score', 'editable' => true,
+                'max' => $languageProgram ? 10 : 100, 'exam' => null,
             ];
         }
 
         $grades = Grade::whereIn('examination_id', $records->modelKeys())
             ->whereIn('student_id', $students->keys())->get()->keyBy(fn ($g) => $g->examination_id.'.'.$g->student_id);
-        $marks = [];
         foreach ($columns as $key => $column) {
             if (!$column['exam']) continue;
             foreach ($students as $id => $student) {
@@ -127,7 +181,7 @@ class TeacherScoresController extends Controller
             $data['results'] = $data['students']->mapWithKeys(fn ($student) => [
                 $student->id => KhmerScoreScale::result($data['limits'], $data['marks'][$student->id] ?? []),
             ]);
-            $data['attendance'] = $room->isHome ? DB::table('attendance_scores')
+            $data['attendance'] = isset($data['columns']['attendance']) ? DB::table('attendance_scores')
                 ->where('school_class_id', $room->id)->where('month', $month.'-01')->pluck('marks', 'student_id') : [];
         } elseif ($request->user()->role === 'administrator') {
             $data['profiles'] = KhmerScoreScale::profiles();
@@ -210,6 +264,13 @@ class TeacherScoresController extends Controller
                 $column = $sheet['columns'][$key];
                 $exam = $column['exam'];
                 foreach ($rows as $id => $value) {
+                    if (isset(self::LANGUAGE_ACTIVITIES[$key])) {
+                        DB::table('english_activity_scores')->upsert([[
+                            'school_class_id' => $class, 'student_id' => $id, 'month' => $date,
+                            'activity' => $key, 'marks' => $value, 'created_at' => now(), 'updated_at' => now(),
+                        ]], ['school_class_id', 'month', 'student_id', 'activity'], ['marks', 'updated_at']);
+                        continue;
+                    }
                     if ($key === 'attendance') {
                         DB::table('attendance_scores')->upsert([[
                             'school_class_id' => $class, 'student_id' => $id, 'month' => $date,

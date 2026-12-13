@@ -327,6 +327,79 @@ class SchoolTest extends TestCase
         $this->actingAs($this->account('teacher'))->get('/school/examinations?year=2021')->assertNotFound();
     }
 
+    public function test_chinese_and_japanese_monthly_activity_columns(): void
+    {
+        foreach (['Chinese', 'Japan'] as $program) {
+            $teacher = $this->account('teacher');
+            $room = SchoolClass::create([
+                'name'=>$program, 'section'=>'A', 'capacity'=>30, 'program'=>$program, 'teacher_id'=>$teacher->id,
+            ]);
+            $student = $this->student(['school_class_id'=>$room->id]);
+            $subject = Subject::create(['name'=>'Writing', 'code'=>$program, 'school_class_id'=>$room->id]);
+            $values = ['subject'.$subject->id=>10, 'homework'=>8, 'spelling_class'=>7,
+                'spelling_home'=>6, 'hygiene'=>9, 'attendance'=>0];
+            $url = "/school/examinations/classes/$room->id/scores";
+            $this->actingAs($teacher)->postJson($url, [
+                'month'=>'2026-12', 'scores'=>['attendance'=>[$student->id=>11]],
+            ])->assertUnprocessable();
+            $this->post($url, ['month'=>'2026-12', 'scores'=>array_map(fn ($v) => [$student->id=>$v], $values)])
+                ->assertRedirect()->assertSessionHasNoErrors();
+            $this->get("/school/examinations?class=$room->id&month=2026-12")->assertOk()
+                ->assertSeeInOrder(['Homework', 'Spelling Bee (In Class)', 'Spelling Bee (At Home)', 'Hygiene', 'Attendance'])
+                ->assertViewHas('columns', fn ($cols) => array_column($cols, 'max') === array_fill(0, 6, 10))
+                ->assertViewHas('results', fn ($results) => $results[$student->id]['average'] === '80.00')
+                ->assertViewHas('attendance', fn ($marks) => $marks[$student->id] == 0);
+        }
+    }
+
+    public function test_dual_program_teacher_scores_english_group_session_and_attendance(): void
+    {
+        $teacher = $this->account('teacher');
+        $teacher->update(['program'=>'Khmer', 'teacher_session_programs'=>['evening_1'=>['program'=>'English']]]);
+        $khmer = SchoolClass::create(['name'=>'Grade 7', 'section'=>'A', 'program'=>'Khmer', 'capacity'=>30]);
+        Subject::create(['name'=>'Math', 'code'=>'KM1', 'teacher_id'=>$teacher->id, 'school_class_id'=>$khmer->id]);
+        $group = \App\Models\ClassGroup::create([
+            'name'=>'Grade 1', 'grade'=>1, 'program'=>'English', 'teacher_id'=>$teacher->id, 'status'=>'active',
+        ]);
+        $attributes = ['name'=>'Grade 1', 'section'=>'A', 'program'=>'English', 'class_group_id'=>$group->id, 'capacity'=>30];
+        $otherTeacher = $this->account('teacher');
+        $room = SchoolClass::create($attributes + ['session'=>'Evening', 'teacher_id'=>$otherTeacher->id]);
+        $morning = SchoolClass::create($attributes + ['session'=>'Morning']);
+        $first = $this->student(['school_class_id'=>$room->id]);
+        $second = $this->student(['school_class_id'=>$room->id]);
+        $scores = [
+            'attendance'=>[$first->id=>10, $second->id=>0],
+            'homework'=>[$first->id=>10, $second->id=>0],
+            'spelling_class'=>[$first->id=>9, $second->id=>7],
+            'spelling_home'=>[$first->id=>7, $second->id=>8],
+            'hygiene'=>[$first->id=>9, $second->id=>0],
+        ];
+        foreach (['Reading', 'Writing'] as $name) {
+            $subject = Subject::create(['name'=>$name, 'code'=>$name, 'school_class_id'=>$room->id]);
+            $scores['subject'.$subject->id] = [$first->id=>8, $second->id=>9];
+        }
+        $this->actingAs($teacher)->get('/school/examinations')->assertOk()
+            ->assertSee('data-program="English"', false)->assertSee('data-program="Khmer"', false);
+        $this->get("/school/examinations?class=$morning->id")->assertForbidden();
+        foreach (['subject'.$subject->id, 'homework', 'spelling_class', 'spelling_home', 'hygiene', 'attendance'] as $key) {
+            $this->postJson("/school/examinations/classes/$room->id/scores", [
+                'month'=>'2026-12', 'scores'=>[$key=>[$first->id=>10.01]],
+            ])->assertUnprocessable();
+        }
+        $this->post("/school/examinations/classes/$room->id/scores", ['month'=>'2026-12','scores'=>$scores])
+            ->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertDatabaseCount('grades', 4);
+        $this->assertDatabaseCount('english_activity_scores', 8);
+        $this->get("/school/examinations?class=$room->id&month=2026-12")->assertOk()
+            ->assertSee('Homework')->assertSee('Spelling Bee (In Class)')->assertSee('Spelling Bee (At Home)')
+            ->assertSee('Hygiene')->assertSee('Class teacher · '.$teacher->name)->assertDontSee('class="sb-teachers"', false)
+            ->assertViewHas('results', fn ($results) => $results[$first->id]['average'] === '85.00')
+            ->assertSee('data-caption="Attendance"', false)
+            ->assertViewHas('attendance', fn ($marks) => $marks[$first->id] == 10 && $marks[$second->id] == 0);
+        $this->actingAs($otherTeacher)->get("/school/examinations?class=$room->id")->assertForbidden();
+        $this->post("/school/examinations/classes/$room->id/scores", ['month'=>'2026-12','scores'=>$scores])->assertForbidden();
+    }
+
     public function test_teacher_score_sheet_limits_columns_and_roster(): void
     {
         $teacher = $this->account('teacher');

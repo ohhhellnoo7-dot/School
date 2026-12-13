@@ -51,6 +51,9 @@
     </div>
     <div class="sb-notice"><i class="bi bi-info-circle"></i><div>
         <strong>{{ $room->isHome ? 'Homeroom scores' : 'Class scores' }} · {{ $students->count() }} students</strong>
+        @if($room->singleTeacher)
+            <span>Class teacher · {{ $room->scoreTeacher?->name ?? 'Unassigned' }}</span>
+        @endif
         Enter monthly scores for the selected month. Blank fields will keep previous marks.
         @if($columns->contains(fn($column) => isset($column['type']))) Dated exams stay visible across months. @endif
     </div><button aria-label="Dismiss" id="sb-dismiss">×</button></div>
@@ -75,6 +78,7 @@
         <div class="sb-scroll">
         <table>
             <thead>
+            @unless($room->singleTeacher)
             <tr class="sb-teachers">
                 <th aria-hidden="true"></th><th scope="row">Teacher</th>
                 @foreach($columns as $key=>$col)
@@ -82,6 +86,7 @@
                 @endforeach
                 <th aria-hidden="true"></th><th aria-hidden="true"></th>
             </tr>
+            @endunless
             <tr><th>#</th><th>Student</th>
             @foreach($columns as $key=>$col)
                 <th scope="col" data-col="{{ $key }}" data-max="{{ $col['max'] }}" data-required="{{ isset($limits[$key]) ? 1 : 0 }}" data-label="{{ $col['name'] }} · {{ $col['label'] }}" title="{{ $col['label'] }} / {{ $col['max'] }}">
@@ -101,7 +106,7 @@
                         <span>{{ $student->name }}<small>{{ $student->student_number }}</small></span>
                     </div></th>
                     @foreach($columns as $key=>$col)
-                        @php($mark = $key === 'attendance' ? ($attendance[$student->id] ?? null) : ($grades[$col['exam'].'.'.$student->id]->marks ?? null))
+                        @php($mark = $key === 'attendance' ? ($attendance[$student->id] ?? null) : ($marks[$student->id][$key] ?? null))
                         <td data-col="{{ $key }}" data-mark="{{ $mark }}" data-caption="{{ $col['name'] }}" data-teacher="{{ $col['teacher'] }}" data-scale=" / {{ $col['max'] }}{{ isset($col['type']) ? ' · '.$col['label'] : '' }}" title="{{ $col['label'] }} / {{ $col['max'] }}">
                             @if($col['editable'])
                                 <input type="number" min="0" max="{{ $col['max'] }}" step=".01" placeholder="–"
