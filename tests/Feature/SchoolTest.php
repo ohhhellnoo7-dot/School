@@ -177,6 +177,23 @@ class SchoolTest extends TestCase
         $this->put('/school/fees/'.$fee->id, [])->assertNotFound();
     }
 
+    public function test_teacher_examinations_sort_teaching_and_homeroom_classes_by_grade(): void
+    {
+        $teacher = $this->account('teacher');
+        $home = \App\Models\ClassGroup::create([
+            'name' => 'Grade 10', 'grade' => 10, 'program' => 'Khmer', 'section' => 'A',
+            'status' => 'active', 'homeroom_teacher_id' => $teacher->id,
+        ]);
+        SchoolClass::create(['name' => 'Grade 10', 'section' => 'A', 'capacity' => 30, 'class_group_id' => $home->id]);
+        foreach ([12, 2, 8] as $grade) {
+            $room = SchoolClass::create(['name' => "Grade $grade", 'section' => 'A', 'capacity' => 30]);
+            Subject::create(['name' => 'Math', 'code' => "M$grade", 'school_class_id' => $room->id, 'teacher_id' => $teacher->id]);
+        }
+
+        $this->actingAs($teacher)->get('/school/examinations')->assertOk()
+            ->assertSeeInOrder(['Grade 2', 'Grade 8', 'Grade 10', 'Grade 12']);
+    }
+
     public function test_teacher_score_sheet_limits_columns_and_roster(): void
     {
         $teacher = $this->account('teacher');

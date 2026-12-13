@@ -22,9 +22,16 @@ class TeacherScoresController extends Controller
         $taught = app(KhmerHomerooms::class)->taughtClasses($teacher)->select('school_classes.id');
 
         return SchoolClass::where(fn ($q) => $q->whereIn('id', $taught)->orWhereIn('class_group_id', $homes))
-            ->with('classGroup')->withCount('students')->orderBy('name')->orderBy('section')->get()
+            ->with('classGroup')->withCount('students')->get()
             ->each(fn ($room) => $room->isHome = $homes->contains($room->class_group_id))
-            ->sortByDesc('isHome')->keyBy('id');
+            ->sortBy(function (SchoolClass $room) {
+                $grade = $room->classGroup?->grade;
+                if ($grade === null && preg_match('/\d+/', $room->name, $matches)) {
+                    $grade = (int) $matches[0];
+                }
+
+                return [$grade ?? PHP_INT_MAX, $room->section, $room->name, $room->session, $room->id];
+            })->keyBy('id');
     }
 
     private function sheet(SchoolClass $room, User $teacher, string $month)
