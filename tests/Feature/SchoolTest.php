@@ -206,7 +206,8 @@ class SchoolTest extends TestCase
         $this->actingAs($teacher)->get('/school/examinations')->assertOk()->assertSee('My classes');
         $this->get("/school/examinations?class=$class")->assertOk()
             ->assertSeeInOrder(['<span class="sb-subject">Math</span>', '<span class="sb-subject">Art</span>'], false)
-            ->assertDontSee('class="score-teacher"', false)->assertSee('data-caption="Math"', false);
+            ->assertSeeInOrder(['class="sb-teachers"', 'data-col="subject'.$math->id.'">'.e($teacher->name).'</th>', 'data-col="subject'.$art->id.'">Unassigned</th>', 'class="sb-subject">Math'], false)
+            ->assertSee('data-caption="Math" data-teacher="'.e($teacher->name).'"', false);
         $payload = ['month'=>'2026-12', 'scores'=>['subject'.$math->id=>[$student->id=>82.5]]];
         foreach (['attendance', 'subject'.$art->id] as $key) {
             $bad = $payload;

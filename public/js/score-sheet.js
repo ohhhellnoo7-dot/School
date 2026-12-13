@@ -5,7 +5,7 @@
     const all = selector => [...book.querySelectorAll(selector)];
     const form = find('#sb-form');
     const message = text => find('#sb-status').textContent = text;
-    const headers = all('th[data-col]');
+    const headers = all('th[data-col][data-max]');
     const rows = all('tr[data-number]').map(tr => ({
         tr,
         cells: [...tr.querySelectorAll('td[data-col]')].map(td => ({td, input:td.querySelector('input')}))

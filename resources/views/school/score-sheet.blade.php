@@ -74,7 +74,15 @@
         <input type="hidden" name="month" value="{{ $month }}">
         <div class="sb-scroll">
         <table>
-            <thead><tr><th>#</th><th>Student</th>
+            <thead>
+            <tr class="sb-teachers">
+                <th aria-hidden="true"></th><th scope="row">Teacher</th>
+                @foreach($columns as $key=>$col)
+                    <th scope="col" data-col="{{ $key }}">{{ $col['teacher'] }}</th>
+                @endforeach
+                <th aria-hidden="true"></th><th aria-hidden="true"></th>
+            </tr>
+            <tr><th>#</th><th>Student</th>
             @foreach($columns as $key=>$col)
                 <th scope="col" data-col="{{ $key }}" data-max="{{ $col['max'] }}" data-label="{{ $col['name'] }} · {{ $col['label'] }}" title="{{ $col['label'] }} / {{ $col['max'] }}">
                     <span class="sb-subject">{{ $col['name'] }}</span>
@@ -91,7 +99,7 @@
                     </div></th>
                     @foreach($columns as $key=>$col)
                         @php($mark = $key === 'attendance' ? ($attendance[$student->id] ?? null) : ($grades[$col['exam'].'.'.$student->id]->marks ?? null))
-                        <td data-col="{{ $key }}" data-mark="{{ $mark }}" data-caption="{{ $col['name'] }}" title="{{ $col['label'] }} / {{ $col['max'] }}">
+                        <td data-col="{{ $key }}" data-mark="{{ $mark }}" data-caption="{{ $col['name'] }}" data-teacher="{{ $col['teacher'] }}" title="{{ $col['label'] }} / {{ $col['max'] }}">
                             @if($col['editable'])
                                 <input type="number" min="0" max="{{ $col['max'] }}" step=".01" placeholder="–"
                                     aria-label="{{ $student->name }} · {{ $col['name'] }} · {{ $col['label'] }}"

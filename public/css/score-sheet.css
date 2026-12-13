@@ -73,7 +73,10 @@ html[data-theme="light"] #scorebook{
 #scorebook .sb-scroll{max-height:62vh;overflow:auto;border-radius:1.25cqw}
 #scorebook table{width:100%;min-width:0;table-layout:fixed;border-spacing:0;border-collapse:separate;color:inherit}
 #scorebook table :is(td,th){text-align:center;vertical-align:middle;padding:.4cqw .38cqw;border:solid var(--sb-soft);border-width:0 1px 1px 0;overflow-wrap:anywhere;white-space:normal;text-transform:none;letter-spacing:normal;line-height:1.3;font-size:inherit}
-#scorebook thead th{background:var(--sb-soft);position:sticky;top:0;z-index:1;border-radius:1.2cqw;border-color:var(--surface);font-size:.98em;vertical-align:bottom}
+#scorebook thead{position:sticky;top:0;z-index:1;background:var(--surface)}
+#scorebook thead th{background:var(--sb-soft);border-radius:0 0 1.2cqw 1.2cqw;border-color:var(--surface);font-size:.98em}
+#scorebook thead .sb-teachers th{background:var(--sb-stripe);border-radius:1.2cqw 1.2cqw 0 0;color:var(--text-secondary);padding:.65em 3px;text-wrap:balance}
+#scorebook thead .sb-teachers th[data-col]{font-weight:500;white-space:normal;overflow-wrap:anywhere}
 #scorebook table thead th{vertical-align:middle}
 #scorebook small{display:block;font-size:.88em;font-weight:500;color:var(--text-secondary);margin:1px 0}
 #scorebook thead th[data-col]{padding:.85em 2px;font-size:clamp(10px,var(--sb-heading,13px),14px)}
@@ -128,4 +131,5 @@ html[data-theme="light"] #scorebook{
 #scorebook .compact tr>:nth-child(2){grid-column:1/-1;width:auto;background:var(--sb-soft);padding:8px}
 #scorebook .compact td[data-caption]{display:flex;flex-direction:column;justify-content:space-between;gap:6px;padding:7px}
 #scorebook .compact td[data-caption]::before{content:attr(data-caption);font-size:12px}
+#scorebook .compact td[data-teacher]::before{content:attr(data-teacher) "\A" attr(data-caption);white-space:pre-line}
 #scorebook .compact .sb-locked{width:100%}
