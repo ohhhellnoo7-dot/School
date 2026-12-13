@@ -313,6 +313,43 @@ class SchoolTest extends TestCase
         $this->assertSame(650, array_sum($grade->examination->score_scheme));
     }
 
+    public function test_subject_rename_keeps_saved_english_separate_from_live_history_scores(): void
+    {
+        $teacher = $this->account('teacher');
+        $room = SchoolClass::create(['name'=>'Grade 7', 'program'=>'Khmer', 'section'=>'A', 'capacity'=>30]);
+        $student = $this->student(['school_class_id'=>$room->id]);
+        $subject = Subject::create(['name'=>'English', 'code'=>'ENG', 'teacher_id'=>$teacher->id, 'school_class_id'=>$room->id]);
+        $key = 'subject'.$subject->id;
+        $url = "/school/examinations?class=$room->id&month=2026-12";
+        $save = "/school/examinations/classes/$room->id/scores";
+        $this->actingAs($teacher);
+        $version = $this->getJson($url)->assertOk()->json('version');
+        $payload = ['month'=>'2026-12', 'version'=>$version, 'scores'=>[$key=>[$student->id=>38]]];
+        $this->post($save, $payload)->assertSessionHasNoErrors();
+        $this->getJson($url.'&version='.$version)->assertJsonStructure(['rows']);
+        $subject->update(['name'=>'History']);
+        $html = $this->getJson($url.'&version='.$version)->assertOk()->json('sheet');
+        $this->assertStringContainsString('class="sb-subject">History</span>', $html);
+        $this->assertStringContainsString('<td>English</td>', $html);
+        $this->get($url)->assertViewHas('marks', fn ($marks) => !isset($marks[$student->id][$key]));
+        $this->from($url)->post($save, $payload)->assertSessionHasErrors('scores');
+        $payload['version'] = $this->getJson($url)->json('version');
+        $payload['scores'][$key][$student->id] = 41;
+        $this->post($save, $payload)->assertSessionHasNoErrors();
+        $this->get($url)->assertViewHas('marks', fn ($marks) => $marks[$student->id][$key] == 41)
+            ->assertViewHas('history', fn ($history) => $history->count() === 2);
+        $this->assertEquals(38, Grade::oldest('id')->first()->marks);
+        $this->assertSame('History', Grade::latest('id')->first()->academic_context['subject']);
+        $history = $this->getJson($url.'&history=1')->assertOk()->json('history');
+        $this->assertStringContainsString('<td>English</td>', $history);
+        $this->assertStringContainsString('<td>History</td>', $history);
+        $other = $this->account('teacher');
+        $subject->update(['teacher_id'=>$other->id]);
+        $this->getJson($url)->assertForbidden();
+        $this->actingAs($other)->get($url)->assertOk()->assertViewHas('columns',
+            fn ($cols) => $cols[$key]['teacher'] === $other->name && $cols[$key]['editable']);
+    }
+
     public function test_live_score_sheet_shares_saved_marks_only_with_authorized_teachers(): void
     {
         $first = $this->account('teacher');

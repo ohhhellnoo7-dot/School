@@ -174,6 +174,7 @@ class TeacherScoresController extends Controller
         $layout = collect($columns)->map(fn ($col) => [
             $col['name'], $col['teacher'], $col['teachers'] ?? [], $col['editable'], $col['max'],
         ]);
+        ksort($limits);
         $version = hash('sha256', json_encode([$layout, $limits, $students->modelKeys()], JSON_THROW_ON_ERROR));
         foreach ($columns as $key => $column) {
             if (!$column['exam']) continue;
@@ -204,8 +205,10 @@ class TeacherScoresController extends Controller
                         $rows[$id]['automatic'] = $data['automatic'][$id];
                     }
                 }
-                return response()->json(['rows'=>$rows, 'columns'=>array_keys($data['columns']), 'version'=>$data['version']])
-                    ->header('Cache-Control', 'private, no-store');
+                $snapshot = ['rows'=>$rows, 'columns'=>array_keys($data['columns']), 'version'=>$data['version']];
+                if (!$request->boolean('history')) {
+                    return response()->json($snapshot)->header('Cache-Control', 'private, no-store');
+                }
             }
             $data['students']->load('user');
             $data['history'] = $data['grades']->filter(fn ($grade) =>
@@ -215,6 +218,10 @@ class TeacherScoresController extends Controller
             $data['historyTeachers'] = User::whereIn('id', $data['history']
                 ->flatMap(fn ($grade) => $grade->academic_context['assigned_teacher_ids'] ?? [])->unique())
                 ->pluck('name', 'id');
+            if (isset($snapshot)) {
+                $snapshot['history'] = view('school.score-history', $data)->render();
+                return response()->json($snapshot)->header('Cache-Control', 'private, no-store');
+            }
             $data['results'] = $data['students']->mapWithKeys(fn ($student) => [
                 $student->id => KhmerScoreScale::result($data['limits'], $data['marks'][$student->id] ?? []),
             ]);

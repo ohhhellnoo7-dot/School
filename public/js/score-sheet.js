@@ -1,4 +1,4 @@
-(function startScoreSheet() {
+(function startScoreSheet(activeTab) {
     const book = document.querySelector('#scorebook');
     if (!book) return;
     const find = selector => book.querySelector(selector);
@@ -178,6 +178,11 @@
         };
     }
     const syncStatus = find('#sb-sync');
+    const historyPanel = find('#sb-history');
+    let changedLayout = false;
+    form.addEventListener('submit', event => {
+        if (changedLayout) event.preventDefault();
+    });
     const endpoint = new URL(location.pathname, location.origin);
     endpoint.searchParams.set('class', book.dataset.room);
     endpoint.searchParams.set('month', book.dataset.month);
@@ -224,6 +229,7 @@
         const controller = new AbortController();
         const timeout = setTimeout(() => controller.abort(), 12000);
         try {
+            endpoint.searchParams.set('history', historyPanel.open ? '1' : '0');
             const response = await fetch(endpoint, {
                 headers: {Accept:'application/json'}, cache:'no-store', signal:controller.signal
             });
@@ -233,10 +239,21 @@
             }
             if (!response.ok) throw new Error();
             const data = await response.json();
-            if (!data.sheet) return mergeScores(data);
+            if (!data.sheet) {
+                changedLayout = false;
+                if (data.history && historyPanel.open) {
+                    const panel = historyPanel.querySelector('.sb-scroll');
+                    const template = document.createElement('template');
+                    template.innerHTML = data.history;
+                    const table = template.content.querySelector('table');
+                    if (!panel.firstElementChild.isEqualNode(table)) panel.firstElementChild.replaceWith(table);
+                }
+                return mergeScores(data);
+            }
             const dirty = rows.some(({cells}) => cells.some(({td,input}) =>
                 input && (!input.validity.valid || !sameScore(input.value, td.dataset.mark))));
             if (dirty || dialog.open || file?.files.length) {
+                changedLayout = true;
                 syncStatus.textContent = 'Subject assignments changed. Copy unsaved marks and click Cancel to load the new sheet.';
                 return;
             }
@@ -244,7 +261,7 @@
             template.innerHTML = data.sheet;
             const next = template.content.querySelector('#scorebook');
             if (!next) throw new Error();
-            next.querySelector('#sb-history').open = find('#sb-history').open;
+            next.querySelector('#sb-history').open = historyPanel.open;
             const top = scroll.scrollTop;
             const left = scroll.scrollLeft;
             const tab = find('[data-view][aria-pressed="true"]')?.dataset.view;
@@ -263,12 +280,13 @@
     }
     const listeners = new AbortController();
     const options = {signal:listeners.signal};
+    historyPanel.addEventListener('toggle', () => { if (historyPanel.open) syncScores(); }, options);
     document.addEventListener('visibilitychange', syncScores, options);
     window.addEventListener('online', syncScores, options);
     window.addEventListener('focus', syncScores, options);
     const timer = setInterval(syncScores, 4000);
 
-    const initial = location.hash.slice(1);
+    const initial = activeTab || location.hash.slice(1);
     view(['settings','summary'].includes(initial) ? initial : 'scores');
     update();
 })();
