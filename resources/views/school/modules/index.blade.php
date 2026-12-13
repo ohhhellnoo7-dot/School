@@ -6,6 +6,9 @@
     @endpush
 @endif
 @section('content')
+@if($module === 'examinations' && auth()->user()->role === 'administrator')
+    <a class="btn btn-primary mb-3" href="{{ route('modules.index', ['examinations','scores'=>1]) }}">Class Scores &amp; subject maximums</a>
+@endif
 @php
     $canWrite = \App\Support\SchoolModules::canWrite(auth()->user(), $module);
     $columns = array_filter($meta['fields'], fn ($type) => $type !== 'password');

@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 class Grade extends Model
 {
     protected $guarded = [];
+    protected $casts = ['academic_context' => 'array'];
 
     public function getPercentageAttribute(): float
     {

@@ -10,7 +10,7 @@ class Examination extends Model
 
     protected function casts(): array
     {
-        return ['date' => 'date'];
+        return ['date' => 'date', 'score_scheme' => 'array'];
     }
 
     public function subject()

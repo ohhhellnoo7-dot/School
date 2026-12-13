@@ -29,7 +29,8 @@ class SchoolModuleController extends Controller
 {
     public function index(Request $request, string $module)
     {
-        if ($module === 'examinations' && $request->user()->role === 'teacher') {
+        if ($module === 'examinations' && ($request->user()->role === 'teacher'
+            || ($request->user()->role === 'administrator' && ($request->has('class') || $request->boolean('scores'))))) {
             return app(TeacherScoresController::class)->index($request);
         }
         if ($module === 'announcements' && $request->user()->role === 'parent') {
@@ -595,6 +596,10 @@ class SchoolModuleController extends Controller
 
     private function authorizeTeacherGrade(Request $request, $record): void
     {
+        if (($record instanceof Grade && $record->examination->name === 'Monthly score')
+            || ($record instanceof Examination && $record->name === 'Monthly score')) {
+            throw ValidationException::withMessages(['score' => 'Manage monthly scores through Class Scores.']);
+        }
         if ($request->user()->role === 'teacher' && $record instanceof Grade) {
             abort_unless(SchoolModules::subjects($request->user())->whereKey($record->examination->subject_id)->exists(), 403);
         }
@@ -651,6 +656,7 @@ class SchoolModuleController extends Controller
                 ->ignore($record->id);
         }
         if ($module === 'examinations') {
+            $rules['name'][] = 'not_in:Monthly score';
             $rules['total_marks'] = ['required', 'integer', 'min:1', 'max:10000'];
         }
         if ($module === 'attendance') {
@@ -662,6 +668,7 @@ class SchoolModuleController extends Controller
             };
         }
         if ($module === 'grades') {
+            $rules['marks'][] = 'decimal:0,2';
             $rules['examination_id'][] = Rule::unique('grades')->where('student_id', $request->input('student_id'))->ignore($record->id);
         }
         if ($module === 'fees') {
@@ -733,6 +740,16 @@ class SchoolModuleController extends Controller
         }
         if ($module === 'grades') {
             $exam = Examination::with('subject')->findOrFail($data['examination_id']);
+            if ($exam->name === 'Monthly score') {
+                throw ValidationException::withMessages(['examination_id' => 'Manage monthly scores through Class Scores.']);
+            }
+            if ($record->exists && ((int) $data['student_id'] !== (int) $record->student_id || (int) $data['examination_id'] !== (int) $record->examination_id)) {
+                throw ValidationException::withMessages(['examination_id' => 'A saved grade cannot be moved to another student or examination.']);
+            }
+            $data['academic_context'] = $record->academic_context ?? \App\Services\KhmerScoreScale::context(
+                $exam->subject->schoolClass, $exam->date->toDateString(), $exam->name,
+                $exam->subject->name, array_filter([$exam->subject->teacher_id])
+            );
             $student = Student::findOrFail($data['student_id']);
             if (!$student->studyClasses()->where('school_classes.id', $exam->subject->school_class_id)->exists() || $data['marks'] > $exam->total_marks) {
                 throw ValidationException::withMessages(['marks' => 'Choose an exam for this student’s class and marks within the examination total.']);
