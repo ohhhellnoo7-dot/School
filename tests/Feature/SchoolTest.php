@@ -177,6 +177,47 @@ class SchoolTest extends TestCase
         $this->put('/school/fees/'.$fee->id, [])->assertNotFound();
     }
 
+    public function test_teacher_score_sheet_limits_columns_and_roster(): void
+    {
+        $teacher = $this->account('teacher');
+        $student = $this->student();
+        $other = $this->student();
+        $class = $student->school_class_id;
+        $math = Subject::create(['name'=>'Math', 'code'=>'M1', 'teacher_id'=>$teacher->id, 'school_class_id'=>$class]);
+        $art = Subject::create(['name'=>'Art', 'code'=>'A1', 'school_class_id'=>$class]);
+        $url = "/school/examinations/classes/$class/scores";
+        $this->actingAs($teacher)->get('/school/examinations')->assertOk()->assertSee('My classes');
+        $this->get("/school/examinations?class=$class")->assertOk()->assertSee('Art')->assertSee('Math');
+        $payload = ['month'=>'2026-12', 'scores'=>['subject'.$math->id=>[$student->id=>82.5]]];
+        foreach (['attendance', 'subject'.$art->id] as $key) {
+            $bad = $payload;
+            $bad['scores'][$key] = [$student->id=>80];
+            $this->post($url, $bad)->assertForbidden();
+            $this->assertDatabaseCount('grades', 0);
+        }
+        $bad = $payload;
+        $bad['scores']['subject'.$math->id][$other->id] = 90;
+        $this->post($url, $bad)->assertForbidden();
+        $this->post($url, $payload)->assertSessionHasNoErrors()->assertRedirect();
+        $this->assertDatabaseHas('grades', ['student_id'=>$student->id, 'marks'=>82.5]);
+        $exam = Examination::create(['name'=>'Quiz', 'subject_id'=>$math->id, 'date'=>today(), 'total_marks'=>20]);
+        $payload['scores']['exam'.$exam->id] = [$student->id=>21];
+        $this->post($url, $payload)->assertSessionHasErrors('score');
+        $payload['scores']['exam'.$exam->id] = [$student->id=>0];
+        $group = \App\Models\ClassGroup::create([
+            'name'=>'Grade 8', 'program'=>'Khmer', 'grade'=>8, 'section'=>'A',
+            'status'=>'active', 'homeroom_teacher_id'=>$teacher->id,
+        ]);
+        SchoolClass::findOrFail($class)->update(['class_group_id'=>$group->id]);
+        $payload['scores']['attendance'] = [$student->id=>95];
+        $this->post($url, $payload)->assertSessionHasNoErrors()->assertRedirect();
+        $this->assertDatabaseHas('attendance_scores', ['student_id'=>$student->id, 'marks'=>95]);
+        $this->assertDatabaseHas('grades', ['examination_id'=>$exam->id, 'marks'=>0]);
+        $this->get("/school/examinations?class=$class&month=2026-12")->assertOk()->assertSee('Homeroom scores');
+        $payload['scores']['subject'.$art->id] = [$student->id=>80];
+        $this->post($url, $payload)->assertForbidden();
+    }
+
     public function test_teacher_can_manage_only_assigned_attendance_and_subject_grades(): void
     {
         $teacher = $this->account('teacher');
