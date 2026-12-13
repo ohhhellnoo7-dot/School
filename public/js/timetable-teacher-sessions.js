@@ -10,6 +10,8 @@ function setupTimetableTeacherSessions(modal) {
     let lesson;
     let chooseLesson;
     let classSession;
+    let classId;
+    let swapTarget;
     let pendingLoad;
     let saving = false;
 
@@ -38,12 +40,17 @@ function setupTimetableTeacherSessions(modal) {
             status.textContent = '';
             return;
         }
-        const values = filters.map(selector => content.querySelector(selector)?.value ?? '');
+        const values = swapTarget ? ['', '', classSession] : filters.map(selector => content.querySelector(selector)?.value ?? '');
         const url = new URL(modal.dataset.url, window.location.href);
         url.searchParams.set('academic_year', academicYear);
         if (subjectChoice) url.searchParams.set('subject', subjectChoice.value);
         if (lesson) url.searchParams.set('lesson', lesson);
         if (classSession) url.searchParams.set('class_session', classSession);
+        if (classId) url.searchParams.set('class_id', classId);
+        if (swapTarget) {
+            url.searchParams.set('swap_teacher', swapTarget.teacher);
+            url.searchParams.set('swap_subject', swapTarget.subject);
+        }
         if (!saved && !assignmentSaved) content.replaceChildren();
         status.textContent = modal.dataset.loading;
 
@@ -112,6 +119,8 @@ function setupTimetableTeacherSessions(modal) {
             lesson = event.detail.lesson;
             chooseLesson = event.detail.chooseLesson;
             classSession = event.detail.classSession;
+            classId = event.detail.classId;
+            swapTarget = event.detail.swapTarget;
             loadTeachers();
         });
         modal.addEventListener('close', () => {
@@ -154,10 +163,12 @@ function setupTimetableTeacherSessions(modal) {
 
     content.addEventListener('submit', async event => {
         const form = event.target;
-        const assigning = form.matches('[data-assign-lesson-teacher]');
+        const classChange = form.matches('[data-change-class-teacher]');
+        const assigning = classChange || form.matches('[data-assign-lesson-teacher]');
         if (!assigning && !form.matches('[data-add-teacher-session], [data-save-teacher-program]')) return;
         event.preventDefault();
         if (saving) return;
+        if (classChange && !window.confirm(form.dataset.confirm)) return;
 
         const error = form.querySelector('[data-session-error]');
         const save = event.submitter ?? form.querySelector('[type="submit"]');
@@ -177,6 +188,11 @@ function setupTimetableTeacherSessions(modal) {
                 const result = await response.json();
                 error.textContent = Object.values(result.errors ?? {}).flat()[0] ?? modal.dataset.saveError;
             } else if (response.status === 204) {
+                if (classChange) {
+                    content.replaceChildren();
+                    modal.dispatchEvent(new CustomEvent('lesson-teacher-assigned', { detail: { classChange: true } }));
+                    return;
+                }
                 if (assigning) {
                     form.remove();
                     const sameLesson = modal.open && lesson === requestedLesson;

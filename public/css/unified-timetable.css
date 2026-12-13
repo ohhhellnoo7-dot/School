@@ -612,6 +612,15 @@
     --bs-btn-disabled-border-color: var(--bs-blue);
 }
 .class-record-hour-teacher { color: var(--text-secondary); }
+.class-record-hour-teacher .weekly-teacher {
+    border: 0; padding: 0; background: transparent; color: var(--action); font: inherit;
+    text-decoration: underline dotted; text-underline-offset: 3px;
+}
+.class-teacher-actions {
+    width: min(360px, 94vw); margin: auto; padding: 20px; border: 1px solid var(--border-color);
+    border-radius: 16px; background: var(--surface); color: var(--text-primary);
+}
+.class-teacher-actions::backdrop { background: #10223455; }
 .class-record-hour-transfer summary { cursor: pointer; }
 .class-record-hour-transfer form { display: flex; flex-wrap: wrap; align-items: end; gap: 5px; margin-block: 4px; }
 .class-record-hour-transfer label { min-width: 0; }

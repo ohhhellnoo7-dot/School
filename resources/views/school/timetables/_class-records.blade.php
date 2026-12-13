@@ -1,6 +1,6 @@
 <form @class(['class-record-filters', 'class-record-filters-with-stream' => $showStream]) @if($classResetBatch) data-restore-batch="{{ $classResetBatch }}" @endif
     data-class-session="{{ $selectedClass?->session }}"
-    @if($undoStep !== null) data-can-restore-follow="{{ $undoStep }}" @endif>
+    @if($undoStep !== null) data-can-restore-follow="{{ $undoStep }}" data-undo-remaining="{{ $undoRemainingMs }}" data-undo-deadline="{{ $undoDeadline }}" @endif>
     <input type="hidden" name="academic_year" value="{{ $filters['academic_year'] }}">
     @foreach([
         'program' => [__('Program'), __('All programs'), $classes->pluck('program')->filter()->unique()->sort()],
@@ -45,6 +45,30 @@
     </label>
 </form>
 @if($selectedClass)
+    <dialog class="class-teacher-actions" aria-labelledby="teacher-actions-title" data-teacher-actions>
+        <div class="d-flex justify-content-between align-items-center gap-3">
+            <h3 class="h5 mb-0" id="teacher-actions-title"></h3>
+            <button type="button" class="btn-close" data-close-actions aria-label="{{ __('Close') }}"></button>
+        </div>
+        <p class="small mb-2">{{ $selectedClass->label }}</p>
+        <button type="button" class="btn btn-primary w-100" data-swap-current>
+            <i class="bi bi-arrow-left-right me-2" aria-hidden="true"></i>{{ __('Swap teacher') }} · {{ __($selectedClass->session) }}
+        </button>
+        <hr>
+        <form method="post" data-stop-sessions data-confirm="{{ __('Stop teaching these lessons? The time slots will stay open.') }}">
+            @csrf
+            <input type="hidden" name="academic_year" value="{{ $filters['academic_year'] }}">
+            <input type="hidden" name="current_teacher">
+            <input type="hidden" name="operation" value="stop_sessions">
+            <fieldset hidden>
+                <legend class="fs-6">{{ __('Sessions to stop') }}</legend>
+                <div class="d-flex gap-3 mb-2" data-stop-options></div>
+            </fieldset>
+            <button type="submit" class="btn btn-outline-danger w-100" data-single="{{ __('Stop teaching this subject') }}"
+                data-one="{{ __('Stop one session') }}" data-both="{{ __('Stop both sessions') }}">{{ __('Stop teaching this subject') }}</button>
+            <p class="small text-danger mb-0" role="alert"></p>
+        </form>
+    </dialog>
     <div hidden data-record-teacher-subjects="{{ $weeklySubjects->pluck('name')->concat($replacementOptions['recipients'] ?? [])->unique()->values()->toJson() }}"></div>
     <div class="class-record-cohort">
         <h3>{{ $selectedClass->label }}</h3>
@@ -151,7 +175,7 @@
                         @if($subject['target'] && array_diff(array_keys($transferSlots), [$subjectId]))
                             <details class="class-record-hour-transfer" name="class-hour-choice">
                                 <summary>{{ $subject['name'] }} <strong>{{ $formatProgress($subject['minutes'], $subject['target']) }}</strong>
-                                    <span class="class-record-hour-teacher">&middot; {{ $subject['teachers'] ? implode(', ', $subject['teachers']) : __('Unassigned') }}</span>
+                                    @include('school.timetables._weekly-teachers')
                                 </summary>
                                 <form method="post" action="{{ route('timetables.class-transfer', [], false) }}" data-class-transfer
                                     data-error="{{ __('Could not transfer the hour. Reload and try again.') }}"
@@ -180,7 +204,7 @@
                         @elseif($availableDonors->isNotEmpty())
                             <details class="class-record-hour-transfer" data-transfer-subject="{{ $subjectId }}">
                                 <summary>{{ $subject['name'] }} <strong>{{ $formatProgress($subject['minutes'], $subject['target']) }}</strong>
-                                    <span class="class-record-hour-teacher">&middot; {{ $subject['teachers'] ? implode(', ', $subject['teachers']) : __('Unassigned') }}</span>
+                                    @include('school.timetables._weekly-teachers')
                                 </summary>
                                 <form data-draft-transfer action="{{ route('timetables.reset-class.transfer', $classResetBatch, false) }}">
                                     <label>{{ __('Take 1 hour from') }}
@@ -196,7 +220,7 @@
                             </details>
                         @else
                             {{ $subject['name'] }} <strong>{{ $formatProgress($subject['minutes'], $subject['target']) }}</strong>
-                            <span class="class-record-hour-teacher">&middot; {{ $subject['teachers'] ? implode(', ', $subject['teachers']) : __('Unassigned') }}</span>
+                            @include('school.timetables._weekly-teachers')
                         @endif
                     </li>
                 @endforeach
@@ -242,7 +266,7 @@
                         @php($duration = \App\Services\TeacherManagementService::duration($record->starts_at, $record->ends_at))
                         @php($twoHour = ! $record->isRelaxation() && $duration === 120)
                         <article @class(['class-record-lesson', 'class-record-lesson-two-hour' => $twoHour]) style="grid-area: {{ $columns[substr($record->starts_at, 0, 5)] + 2 }} / {{ $dayColumn }} / {{ $columns[substr($record->ends_at, 0, 5)] + 2 }}"
-                            data-record-lesson-id="{{ $record->id }}">
+                            data-record-lesson-id="{{ $record->id }}" data-assignment-teacher="{{ $record->teacher_id }}" data-assignment-subject="{{ $record->subject_id }}">
                             <div class="class-record-lesson-details">
                                 @php($subject = $record->isRelaxation() ? __('Relaxation Period') : ($record->subject?->name ?? __('Missing subject')))
                                 @php($unassigned = ! $record->isRelaxation() && $record->subject && ! $record->teacher)

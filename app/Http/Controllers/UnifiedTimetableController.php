@@ -19,6 +19,9 @@ class UnifiedTimetableController extends Controller
             'subject' => 'nullable|string|max:255',
             'lesson' => 'nullable|integer',
             'class_session' => 'nullable|in:Morning,Afternoon,Evening',
+            'class_id' => 'nullable|integer',
+            'swap_teacher' => 'nullable|integer',
+            'swap_subject' => 'required_with:swap_teacher|integer',
         ]);
         $teachers = User::where('role', 'teacher')->where('status', 'active')->orderBy('name')->get();
         if (filled($data['subject'] ?? null)) {
@@ -29,6 +32,36 @@ class UnifiedTimetableController extends Controller
         if ($assignmentLesson && ($assignmentLesson->isRelaxation() || ! $assignmentLesson->schoolClass
             || $assignmentLesson->subject?->name !== ($data['subject'] ?? null))) {
             $assignmentLesson = null;
+        }
+        $classAssignments = collect();
+        if (isset($data['class_id'], $data['subject'])) {
+            $owner = SchoolClass::findOrFail($data['class_id'])->timetableOwner();
+            $classAssignments = Schedule::forAcademicYear($data['academic_year'])
+                ->where('school_class_id', $owner->id)->where('entry_type', Schedule::TYPE_ACADEMIC)
+                ->whereHas('subject', fn ($q) => $q->where('name', $data['subject'])->where('school_class_id', $owner->id))
+                ->with(['teacher', 'subject', 'schoolClass'])->get()
+                ->groupBy(fn ($slot) => $slot->subject_id.'-'.($slot->teacher_id ?? 0))
+                ->map(fn ($slots) => ['slots' => $slots, 'version' => $lessons->assignmentVersion($slots)]);
+        }
+        $swapSlots = collect();
+        $swapErrors = [];
+        if (isset($data['swap_teacher'])) {
+            $key = $data['swap_subject'].'-'.$data['swap_teacher'];
+            abort_unless($classAssignments->has($key), 409);
+            $classAssignments = $classAssignments->only([$key]);
+            $swapSlots = $classAssignments->first()['slots'];
+            $assignmentLesson = null;
+            $teachers = $teachers->reject(fn ($teacher) => $teacher->id === (int) $data['swap_teacher']);
+            foreach ($teachers as $teacher) {
+                foreach ($swapSlots as $slot) {
+                    try {
+                        $lessons->checkUnassignedTeacher($slot, $teacher, $data['academic_year'], $swapSlots->modelKeys());
+                    } catch (ValidationException $exception) {
+                        $swapErrors[$teacher->id][$slot->id] = $exception->validator->errors()->first();
+                    }
+                }
+            }
+            $teachers = $teachers->sortBy(fn ($teacher) => count($swapErrors[$teacher->id] ?? []));
         }
         $assignmentErrors = [];
         $assignmentVersion = null;
@@ -60,12 +93,38 @@ class UnifiedTimetableController extends Controller
             ->merge($teachers->flatMap(fn (User $teacher) => $teacher->teachingPrograms()))
             ->merge($scheduledSessions->flatten(1)->pluck('program'))->unique()->sort();
 
-        $classSession = $assignmentLesson?->schoolClass->session ?? $data['class_session'] ?? null;
+        $classSession = $swapSlots->first()?->schoolClass->session ?? $assignmentLesson?->schoolClass->session ?? $data['class_session'] ?? null;
         return response()->view('school.timetables._edit-teacher-sessions', compact(
             'teachers', 'scheduledSessions', 'slots', 'programs', 'schoolPrograms', 'khmerSubjects', 'primaryQualifications',
-            'assignmentLesson', 'assignmentErrors', 'assignmentVersion', 'classSession',
+            'assignmentLesson', 'assignmentErrors', 'assignmentVersion', 'classSession', 'classAssignments', 'swapSlots', 'swapErrors',
         ))
             ->header('Cache-Control', 'private, no-store');
+    }
+
+    public function changeClassTeacher(Request $request, Subject $subject, LessonManagementService $lessons)
+    {
+        if ($request->input('operation') === 'stop_sessions') {
+            $data = $request->validate([
+                'academic_year' => 'required|regex:/^\d{4}-\d{4}$/',
+                'current_teacher' => 'required|integer|min:1',
+                'versions' => 'required|array|min:1|max:2',
+                'versions.*' => 'required|string|size:64',
+            ]);
+            $lessons->stopClassSessions($subject, $data['academic_year'], (int) $data['current_teacher'], $data['versions']);
+
+            return response()->noContent();
+        }
+        $data = $request->validate([
+            'academic_year' => 'required|regex:/^\d{4}-\d{4}$/',
+            'version' => 'required|string|size:64',
+            'current_teacher' => 'required|integer|min:0',
+            'operation' => 'required|in:unassign,replace',
+            'teacher_id' => 'required_if:operation,replace|nullable|integer|exists:users,id',
+        ]);
+        $lessons->changeClassTeacher($subject, $data['academic_year'], (int) $data['current_teacher'] ?: null,
+            $data['operation'] === 'replace' ? User::findOrFail($data['teacher_id']) : null, $data['version']);
+
+        return response()->noContent();
     }
 
     public function assignLessonTeacher(Request $request, int $lesson, LessonManagementService $lessons)
@@ -244,6 +303,9 @@ class UnifiedTimetableController extends Controller
             })->filter(fn ($subject, $id) => $subject['minutes'] || $subject['target']
                 || ($draftSlots->isNotEmpty() && isset($snapshot['draft_targets'][$id]))) : collect();
         $weeklyTeacherCount = $weeklySubjects->flatMap(fn ($subject) => array_keys($subject['teachers']))->unique()->count();
+        $teacherSessions = $selectedClass && !$classResetBatch && $weeklyTeacherCount
+            ? app(LessonManagementService::class)->classTeacherSessions($selectedClass->timetableOwner(), $filters['academic_year'])
+            : collect();
         $weeklySubjects = $weeklySubjects->map(fn ($subject) => array_replace($subject, [
             'teachers' => array_values(array_unique($subject['teachers'])),
         ]));
@@ -275,11 +337,14 @@ class UnifiedTimetableController extends Controller
         }
 
         $followOptions = $hours->followOptions();
-        $undoStep = $selectedClass && ! $classResetBatch ? $hours->latestUndoStep($filters['academic_year'], $selectedClass) : null;
+        $undo = $selectedClass && ! $classResetBatch ? $hours->availableUndo($filters['academic_year'], $selectedClass) : null;
+        $undoStep = $undo['step'] ?? null;
+        $undoRemainingMs = $undo ? max(0, $undo['expiresAt'] * 1000 - now()->getTimestampMs()) : 0;
+        $undoDeadline = $undo ? __('Until :time', ['time' => now()->setTimestamp($undo['expiresAt'])->format('d M, g:i:s A')]) : null;
         $replacementOptions = $selectedClass && $draftSlots->isEmpty()
             ? $hours->replacementOptions($selectedClass, $weeklySubjects) : [];
         return response()->view('school.timetables._class-records', compact(
-            'followOptions', 'undoStep', 'replacementOptions', 'weeklyTeacherCount',
+            'followOptions', 'undoStep', 'undoRemainingMs', 'undoDeadline', 'replacementOptions', 'weeklyTeacherCount', 'scheduledTeachers', 'teacherSessions',
             'filters', 'classes', 'rooms', 'matching', 'selectedClass', 'records', 'days', 'homeroomTeachers', 'homeroomSubjects', 'classResetBatch', 'weeklySubjects', 'showStream', 'draftSlots', 'draftTeacherNames'
         ))->header('Cache-Control', 'private, no-store');
     }

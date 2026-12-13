@@ -142,6 +142,25 @@ class ScheduleSettingsTest extends TestCase
         $this->assertEquals(1200, $class->subjects()->sum('required_weekly_minutes'));
         $this->assertDatabaseHas('schedules', ['starts_at' => '10:00', 'subject_id' => $biology->id, 'cancelled_at' => null]);
         $this->assertDatabaseHas('schedules', ['ends_at' => '10:00', 'subject_id' => $english->id, 'cancelled_at' => null]);
+        $change = DB::table('schedule_follow_changes')->where('school_class_id', $class->id)->sole();
+        $snapshot = json_decode($change->snapshot, true);
+        $deadline = now()->setTimestamp($snapshot['changed_at'] + 86400);
+        $this->travelTo($deadline->copy()->subSecond(), function () use ($params, $change, $deadline) {
+            $this->get(route('timetables.class-records', $params))->assertOk()
+                ->assertSee('data-can-restore-follow="'.$change->id.'"', false)
+                ->assertSee('Until '.$deadline->format('d M, g:i:s A'))
+                ->assertSee('data-undo-remaining="1000"', false);
+        });
+        $this->travelTo($deadline, function () use ($params, $change, $biology, $snapshot) {
+            $this->get(route('timetables.class-records', $params))->assertOk()->assertDontSee('data-can-restore-follow', false);
+            $this->postJson(route('timetables.schedule-settings.restore-follow'), $params + ['step' => (string) $change->id])
+                ->assertUnprocessable()->assertJsonValidationErrors('class');
+            $this->assertEquals(120, $biology->refresh()->required_weekly_minutes);
+            $this->assertDatabaseHas('schedules', ['starts_at' => '10:00', 'subject_id' => $biology->id, 'cancelled_at' => null]);
+            unset($snapshot['changed_at']);
+            DB::table('schedule_follow_changes')->where('id', $change->id)->update(['snapshot' => json_encode($snapshot)]);
+            $this->get(route('timetables.class-records', $params))->assertOk()->assertDontSee('data-can-restore-follow', false);
+        });
         app(\App\Services\ScheduleSubjectHours::class)->restoreFollow($params['academic_year'], $class);
         $this->assertEquals(120, $english->refresh()->required_weekly_minutes);
         $this->assertDatabaseHas('schedules', ['id' => $lesson, 'cancelled_at' => null]);

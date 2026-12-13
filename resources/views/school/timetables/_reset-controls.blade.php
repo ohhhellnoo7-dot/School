@@ -18,6 +18,7 @@
             <input type="hidden" name="academic_year">
             <input type="hidden" name="step">
             <button type="submit" class="btn btn-outline-primary btn-sm">{{ __('Undo last lesson change') }}</button>
+            <small class="d-block text-center text-secondary mt-1" data-undo-deadline-label></small>
         </form>
     @endif
     <button type="button" class="btn btn-outline-danger btn-sm" data-open-timetable-reset>{{ __('Reset Khmer schedules') }}</button>

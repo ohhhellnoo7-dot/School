@@ -301,6 +301,7 @@ class ScheduleSubjectHours
         DB::table('schedule_follow_changes')->insert([
             'school_class_id' => $class->id, 'academic_year' => $year,
             'snapshot' => json_encode([
+                'changed_at' => now()->timestamp,
                 'originals' => [$lesson->id], 'replacements' => $replacements,
                 'before' => $before, 'after' => $this->classAllocations($class), 'relaxation' => $relaxation,
             ], JSON_THROW_ON_ERROR),
@@ -315,22 +316,55 @@ class ScheduleSubjectHours
 
     public function latestUndoStep(string $year, SchoolClass $class): ?string
     {
-        $change = $this->followChange($year, $class->timetableOwnerId());
-        if ($change) return (string) $change->id;
+        return $this->availableUndo($year, $class)['step'] ?? null;
+    }
 
-        return $class->program === 'Khmer' && $this->legacyFollowSnapshot($year, $class->timetableOwner()) ? 'legacy' : null;
+    public function availableUndo(string $year, SchoolClass $class): ?array
+    {
+        $owner = $class->timetableOwner();
+        $change = $this->followChange($year, $owner->id);
+        $snapshot = $change ? json_decode($change->snapshot, true, flags: JSON_THROW_ON_ERROR)
+            : ($owner->program === 'Khmer' ? $this->legacyFollowSnapshot($year, $owner) : null);
+        if (!$snapshot) return null;
+
+        // Older snapshots have no timestamp. Only trust the matching lesson's own edit time.
+        $changedAt = $snapshot['changed_at'] ?? null;
+        if ($changedAt === null) {
+            $lessons = Schedule::withoutGlobalScope('active')->where('school_class_id', $owner->id);
+            if (isset($snapshot['assignment'])) {
+                $lesson = $lessons->find($snapshot['assignment']);
+                if (!$lesson || !hash_equals($snapshot['version'], app(LessonManagementService::class)->version($lesson))) {
+                    return null;
+                }
+                $changedAt = $lesson->updated_at?->timestamp;
+            } elseif (isset($snapshot['originals'][0])) {
+                $changedAt = $lessons->find($snapshot['originals'][0])?->cancelled_at?->timestamp;
+            }
+        }
+        if (!$changedAt) return null;
+        $expiresAt = $changedAt + 24 * 60 * 60;
+        if ($expiresAt <= now()->timestamp) return null;
+
+        return ['step' => (string) ($change->id ?? 'legacy'), 'expiresAt' => $expiresAt, 'snapshot' => $snapshot];
     }
 
     public function restoreFollow(string $year, SchoolClass $class, ?string $expectedStep = null): void
     {
         app(TeacherManagementService::class)->locked(function () use ($year, $class, $expectedStep) {
             $owner = $class->timetableOwner();
-            $change = $this->followChange($year, $owner->id);
-            $snapshot = $change ? json_decode($change->snapshot, true, flags: JSON_THROW_ON_ERROR)
-                : ($owner->program === 'Khmer' ? $this->legacyFollowSnapshot($year, $owner) : null);
+            $undo = $this->availableUndo($year, $owner);
+            if (!$undo) {
+                throw ValidationException::withMessages(['class' => __('Undo is only available for 24 hours after a lesson change.')]);
+            }
+            $snapshot = $undo['snapshot'];
             $error = fn () => ValidationException::withMessages(['class' => __('The change could not be undone because the class schedule has changed.')]);
-            if (!$snapshot || ($expectedStep !== null && $expectedStep !== ($change ? (string) $change->id : 'legacy'))) {
+            if ($expectedStep !== null && $expectedStep !== $undo['step']) {
                 throw $error();
+            }
+            if (isset($snapshot['class_assignment'])) {
+                app(LessonManagementService::class)->undoClassTeacher($owner->id, $year, $snapshot);
+                DB::table('schedule_follow_changes')->where('id', $undo['step'])->delete();
+                return;
             }
             if (isset($snapshot['assignment'])) {
                 $lesson = Schedule::forAcademicYear($year)->where('school_class_id', $owner->id)->find($snapshot['assignment']);
@@ -341,7 +375,7 @@ class ScheduleSubjectHours
                     'teacher_id' => null,
                     'teacher_attendance_starts_on' => $snapshot['previous_attendance'],
                 ])->saveQuietly();
-                DB::table('schedule_follow_changes')->where('id', $change->id)->delete();
+                DB::table('schedule_follow_changes')->where('id', $undo['step'])->delete();
                 return;
             }
             $current = $this->classAllocations($owner);
@@ -377,8 +411,8 @@ class ScheduleSubjectHours
             if ((int) $owner->weekly_relaxation_minutes === 0) {
                 $owner->update(['weekly_relaxation_minutes' => $snapshot['relaxation']]);
             }
-            if ($change) {
-                DB::table('schedule_follow_changes')->where('id', $change->id)->delete();
+            if ($undo['step'] !== 'legacy') {
+                DB::table('schedule_follow_changes')->where('id', $undo['step'])->delete();
             }
         });
     }

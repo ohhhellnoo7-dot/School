@@ -20,7 +20,7 @@
     $lessonsByDay = $teacherLessons->groupBy('day');
     $days = $service::DAYS;
     foreach ($service::WEEKEND_DAYS as $day) {
-        if ($sessionLessons->where('day', $day)->isNotEmpty()) $days[] = $day;
+        if ($sessionLessons->where('day', $day)->isNotEmpty() || $swapSlots->contains('day', $day)) $days[] = $day;
     }
 @endphp
 <div class="mt-2">
@@ -47,11 +47,14 @@
                     <th scope="row">{{ $from }}–{{ $to }}</th>
                     @foreach($days as $day)
                         @php($busy = $lessonsByDay->get($day, collect())->contains(fn ($lesson) => $service::overlaps($from, $to, $lesson->starts_at, $lesson->ends_at)))
-                        @php($matchesLesson = $assignmentLesson && $assignment['session'] === $classSession && $assignmentLesson->day === $day
-                            && $service::overlaps($from, $to, $assignmentLesson->starts_at, $assignmentLesson->ends_at))
+                        @php($target = $swapSlots->first(fn ($slot) => $slot->day === $day && $service::overlaps($from, $to, $slot->starts_at, $slot->ends_at)))
+                        @php($matchesLesson = $target || ($assignmentLesson && $assignment['session'] === $classSession && $assignmentLesson->day === $day
+                            && $service::overlaps($from, $to, $assignmentLesson->starts_at, $assignmentLesson->ends_at)))
+                        @php($availableMatch = $target && !$busy && !isset($swapErrors[$teacher->id][$target->id]))
                         <td><span @class([
                             'teacher-session-slot', 'teacher-session-slot-busy' => $busy, 'teacher-session-slot-open' => ! $busy,
-                            'timetable-slot-match' => $matchesLesson, 'timetable-slot-pending' => $matchesLesson && ! $assignmentLesson->teacher_id,
+                            'timetable-slot-match' => $matchesLesson,
+                            'timetable-slot-pending' => $target ? $availableMatch : ($matchesLesson && !$assignmentLesson->teacher_id),
                         ])
                             title="{{ $busy ? __('Scheduled') : __('Open') }}">
                             <span aria-hidden="true">{{ $busy ? '●' : '✓' }}</span>

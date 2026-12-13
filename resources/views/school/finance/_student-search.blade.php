@@ -61,8 +61,8 @@
                     </label>
                 @endforeach
             </div>
+            <p class="small text-secondary mb-0" data-student-payment-status role="status"></p>
+            @include('school.finance._student-payment-results')
         </form>
     </div>
-    <p class="small text-secondary" data-student-payment-status role="status"></p>
-    @include('school.finance._student-payment-results')
 </section>

@@ -1558,7 +1558,7 @@ html.pd-drawer-open {
     #fee-search .fs-art :is(.fs-slides,b) { animation: none; }
     #fee-search .fs-art :is(.fs-motion,span) { display: none; }
 }
-#fee-search form { padding: 1.9cqw 1.9cqw 2.1cqw 2.2cqw; margin: 0; font-size: clamp(14px, 1.06cqw, 18px); }
+#fee-search form { padding: 14px 1.45cqw; margin: 0; font-size: clamp(14px, 1cqw, 16px); }
 #fee-search :is(button, label, input, select) { color: inherit; margin: 0; font: inherit; }
 #fee-search button { display: inline-flex; align-items: center; justify-content: center; gap: .45em; border: 0; background: transparent; cursor: pointer; }
 #fee-search .fs-bar, #fee-search .fs-bar > div, #fee-search .fs-pickers select {
@@ -1574,19 +1574,19 @@ html.pd-drawer-open {
 #fee-search .fs-bar > div { flex: 1; padding-inline: 1em .55em; }
 #fee-search .fs-bar i { font-size: 1.22em; }
 #fee-search .fs-bar > div > i { color: var(--tone); }
-#fee-search input[type=search] { width: 100%; min-width: 0; height: max(44px, 3.5cqw); border: 0; background: transparent; padding: 0 1em; outline: 0; }
+#fee-search input[type=search] { width: 100%; min-width: 0; height: 40px; border: 0; background: transparent; padding: 0 1em; outline: 0; }
 #fee-search input::-webkit-search-cancel-button { display: none; }
 #fee-search input::placeholder { color: var(--text-secondary, #556585); }
 #fee-search button[type=submit] {
     border-radius: 2em;
-    height: max(44px, 3.5cqw);
+    height: 40px;
     padding-inline: 2.6cqw;
     gap: .8em;
     background: linear-gradient(160deg, color-mix(in srgb, var(--tone), white 28%), var(--tone) 55%);
     color: var(--on-action, white);
     font-weight: 700;
 }
-#fee-search .fs-heading { display: flex; justify-content: space-between; align-items: center; margin: 1.4cqw 0 .75cqw; }
+#fee-search .fs-heading { display: flex; justify-content: space-between; align-items: center; margin: 8px 0 6px; }
 #fee-search strong { display: flex; align-items: center; gap: .55em; }
 #fee-search strong i, #fee-search button[type=reset] i { font-size: 1.23em; }
 #fee-search button[type=reset] { font-size: .9em; font-weight: 600; }
@@ -1605,19 +1605,19 @@ html.pd-drawer-open {
     padding: .45em;
     text-align: center;
 }
-#fee-search .fs-programs label { flex-direction: column; min-height: max(82px, 6.1cqw); overflow-wrap: anywhere; }
-#fee-search .fs-programs svg { width: 3.7em; height: 2.75em; color: var(--tone); filter: drop-shadow(0 2px 2px #22448814); }
+#fee-search .fs-programs label { min-height: 46px; font-size: .92em; overflow-wrap: anywhere; }
+#fee-search .fs-programs svg { width: 2.4em; height: 2em; flex-shrink: 0; color: var(--tone); filter: drop-shadow(0 2px 2px #22448814); }
 #fee-search input[type=radio] { position: absolute; width: 1px; height: 1px; opacity: 0; }
-#fee-search .fs-programs i { display: none; position: absolute; right: .55em; top: .25em; font-size: 1.4em; color: var(--tone); }
+#fee-search .fs-programs i { display: none; position: absolute; right: -.2em; top: -.35em; font-size: 1.1em; line-height: 1; background: var(--paper); border-radius: 50%; color: var(--tone); }
 #fee-search .fs-programs label:has(:checked) i { display: block; }
-#fee-search .fs-pickers { display: grid; grid-template-columns: 1fr 1fr; gap: 2.6cqw; margin: 1.1cqw .5cqw 1.45cqw; }
+#fee-search .fs-pickers { display: grid; grid-template-columns: 1fr 1fr; gap: 1.2cqw; margin: 10px 0; }
 #fee-search .fs-pickers span { position: relative; display: block; margin-top: .35em; }
 #fee-search .fs-pickers span i { position: absolute; top: 50%; transform: translateY(-50%); left: 1em; pointer-events: none; font-size: 1.18em; }
 #fee-search .fs-pickers span i:last-child { right: 1em; left: auto; font-size: .95em; }
-#fee-search .fs-pickers select { width: 100%; appearance: none; height: max(42px, 3cqw); padding: 0 3em 0 3.7em; border-radius: 1.1em; cursor: pointer; }
+#fee-search .fs-pickers select { width: 100%; appearance: none; height: 38px; padding: 0 3em 0 3.7em; border-radius: 1.1em; cursor: pointer; }
 #fee-search option { background: var(--paper); color: var(--ink); }
-#fee-search .fs-statuses { display: flex; gap: 1cqw; padding: 1.35cqw .7cqw 0; border-top: 1px dashed var(--edge); }
-#fee-search .fs-statuses label { flex: 1 0 auto; font-size: .91em; font-weight: 600; gap: .7em; border-radius: 1.45em; box-shadow: var(--shadow); min-height: 3.3cqw; }
+#fee-search .fs-statuses { display: flex; gap: 1cqw; padding: 9px 0 0; border-top: 1px dashed var(--edge); }
+#fee-search .fs-statuses label { flex: 1 0 auto; font-size: .91em; font-weight: 600; gap: .7em; border-radius: 1.45em; box-shadow: var(--shadow); min-height: 38px; }
 #fee-search .fs-statuses i { color: var(--status-color); font-size: 1.6em; line-height: 1; }
 #fee-search :is(.fs-statuses,.fs-programs) label:has(:checked) {
     background: linear-gradient(155deg, var(--wash), color-mix(in srgb, var(--tone) 16%, var(--paper)));
@@ -1627,7 +1627,38 @@ html.pd-drawer-open {
 #fee-search :is(.fs-statuses,.fs-programs) label:hover { border-color: var(--tone); }
 #fee-search :is(button, select):focus-visible, #fee-search label:has(input:focus-visible), #fee-search .fs-bar > div:focus-within { outline: 2px solid var(--tone); outline-offset: 2px; }
 #fee-search [data-student-payment-status]:empty { display: none; }
-#fee-search [data-student-payment-results]:has(> *) { background: var(--paper); padding: 1rem; margin-top: 1rem; border-radius: 1.4rem; }
+#fee-search [data-student-payment-results]:has(> *) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    margin-top: 10px;
+    max-height: 11rem;
+    overflow-y: auto;
+    padding: 3px;
+    scrollbar-color: var(--tone) transparent;
+}
+#fee-search [data-student-payment-results] > p { grid-column: 1 / -1; }
+#fee-search .student-payment-result {
+    padding: 8px 10px;
+    background: var(--paper);
+    border: 1px solid var(--edge);
+    font-size: .94em;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+}
+#fee-search .student-payment-result strong { display: inline; margin-right: .5em; }
+#fee-search .student-payment-result:hover { background: var(--wash); border-color: var(--tone); }
+@container (min-width: 951px) {
+    #fee-search .fs-art { min-height: clamp(320px, 24cqw, 410px); padding-bottom: 1.6cqw; }
+    #fee-search .fs-art span { margin-top: 1cqw; }
+}
+@container (min-width: 741px) {
+    #fee-search .fs-pickers label { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: .75em; }
+    #fee-search .fs-pickers span { margin: 0; }
+}
+@container (max-width: 740px) {
+    #fee-search [data-student-payment-results]:has(> *) { grid-template-columns: minmax(0, 1fr); }
+}
 @container (max-width: 1180px) {
     #fee-search .fs-statuses { display: grid; grid-template-columns: repeat(3, 1fr); }
     #fee-search .fs-art p { font-size: 14px; }
@@ -1643,8 +1674,8 @@ html.pd-drawer-open {
     #fee-search-title { font-size: 22px; }
     #fee-search form { padding: 16px 10px; }
     #fee-search .fs-programs, #fee-search .fs-statuses { gap: 7px; }
-    #fee-search .fs-heading, #fee-search .fs-pickers { margin: 14px 0; }
-    #fee-search .fs-statuses { padding-top: 14px; }
+    #fee-search .fs-heading, #fee-search .fs-pickers { margin: 9px 0; }
+    #fee-search .fs-statuses { padding-top: 9px; }
 }
 @container (max-width: 640px) {
     #fee-search .fs-programs { grid-template-columns: repeat(2, 1fr); }

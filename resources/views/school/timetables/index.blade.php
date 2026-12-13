@@ -103,7 +103,7 @@
                 </button>
             </div>
             <div class="d-flex align-items-center gap-2">
-                <button type="button" class="btn btn-sm btn-outline-secondary" data-undo-class-step disabled
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-undo-class-step disabled hidden
                     aria-label="{{ __('Undo last lesson change') }}" title="{{ __('Undo last lesson change') }}">
                     <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>
                 </button>

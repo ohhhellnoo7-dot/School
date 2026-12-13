@@ -1,6 +1,19 @@
 @php
     $sessionLabel = fn ($slot) => __(str_starts_with($slot, 'evening_') ? 'Evening '.substr($slot, 8) : $slot);
 @endphp
+@foreach($classAssignments as $group)
+    @php $first = $group['slots']->first(); @endphp
+    <div class="border rounded-3 p-2 mb-2">
+        <div class="small text-secondary">{{ $first->schoolClass->label }} · {{ $first->subject->name }}</div>
+        <div class="d-flex align-items-center justify-content-between gap-2 flex-wrap">
+            <strong>{{ $first->teacher?->name ?? __('Unassigned') }}</strong>
+            @if($first->teacher_id && $swapSlots->isEmpty())
+                @include('school.timetables._change-class-teacher', ['replacement' => null])
+            @endif
+        </div>
+        <div class="small">{{ $group['slots']->map(fn ($slot) => __($slot->day).' '.substr($slot->starts_at, 0, 5).'–'.substr($slot->ends_at, 0, 5))->join(' · ') }}</div>
+    </div>
+@endforeach
 @if($assignmentLesson)
     <p class="small mb-2">
         <strong>{{ $assignmentLesson->subject->name }}</strong>
@@ -12,15 +25,15 @@
 <div class="row g-2 mb-3">
     <label class="col-md">{{ __('Search teacher') }}<input type="search" class="form-control" data-edit-teacher-search></label>
     <label class="col-md">{{ __('Program') }}
-        <select class="form-select" data-edit-teacher-program>
-            <option value="">{{ __('All programs') }}</option>
+        <select class="form-select" data-edit-teacher-program @disabled($swapSlots->isNotEmpty())>
+            <option value="">{{ $swapSlots->isNotEmpty() ? __($swapSlots->first()->schoolClass->program) : __('All programs') }}</option>
             @foreach($programs as $program)<option value="{{ $program }}">{{ __($program) }}</option>@endforeach
         </select>
     </label>
     <label class="col-md">{{ __('Session') }}
-        <select class="form-select" data-edit-teacher-session>
+        <select class="form-select" data-edit-teacher-session @disabled($swapSlots->isNotEmpty())>
             <option value="">{{ __('All sessions') }}</option>
-            @foreach(['Morning', 'Afternoon', 'Evening'] as $session)<option value="{{ $session }}">{{ __($session) }}</option>@endforeach
+            @foreach(['Morning', 'Afternoon', 'Evening'] as $session)<option value="{{ $session }}" @selected($swapSlots->isNotEmpty() && $session === $classSession)>{{ __($session) }}</option>@endforeach
         </select>
     </label>
 </div>
@@ -39,9 +52,17 @@
                 ->unique(fn ($entry) => [$entry->session, $entry->program])
                 ->map(fn ($entry) => ['session' => $entry->session, 'label' => __($entry->session), 'program' => $entry->program, 'hours' => null]);
             $assignments = $configured->concat($scheduled)->values();
+            if ($swapSlots->isNotEmpty()) {
+                $swapClass = $swapSlots->first()->schoolClass;
+                $assignments = $assignments->where('session', $classSession)->where('program', $swapClass->program)->values();
+                if ($assignments->isEmpty() && !isset($swapErrors[$teacher->id])) {
+                    $assignments->push(['session' => $classSession, 'label' => __($classSession), 'program' => $swapClass->program, 'hours' => null]);
+                }
+            }
             $availableSlots = array_diff_key($slots, $teacher->teacher_session_programs ?? []);
             $teacherSubjects = $primaryQualifications->get($teacher->id, collect())->pluck('subject_name');
         @endphp
+        @continue($swapSlots->isNotEmpty() && $assignments->isEmpty())
         <li class="list-group-item py-3" data-edit-teacher="{{ $teacher->id }}" data-name="{{ $teacher->name }}"
             data-programs="{{ json_encode($teacher->teachingPrograms()) }}" data-assignments="{{ $assignments->toJson() }}">
             <div class="d-flex align-items-center gap-2">
@@ -54,6 +75,23 @@
                     @endif
                 </div>
             </div>
+            @if($swapSlots->isNotEmpty())
+                @php $group = $classAssignments->first(); $first = $swapSlots->first(); @endphp
+                @foreach($assignments as $assignment)
+                    @include('school.timetables._teacher-session-hours')
+                @endforeach
+                @if(isset($swapErrors[$teacher->id]))
+                    <p class="small text-danger mb-0">{{ __(reset($swapErrors[$teacher->id])) }}</p>
+                @else
+                    @include('school.timetables._change-class-teacher', ['replacement' => $teacher])
+                @endif
+            @else
+            @foreach($classAssignments as $group)
+                @php $first = $group['slots']->first(); @endphp
+                @if($first->teacher_id != $teacher->id && ($first->teacher_id || $group['slots']->count() > 1))
+                    @include('school.timetables._change-class-teacher', ['replacement' => $teacher])
+                @endif
+            @endforeach
             @if($assignmentVersion)
                 @if(isset($assignmentErrors[$teacher->id]))
                     <p class="small text-secondary mt-2 mb-0">{{ __($assignmentErrors[$teacher->id]) }}</p>
@@ -108,6 +146,7 @@
                         <p class="w-100 mb-0 small text-danger" data-session-error role="alert"></p>
                     </form>
                 </details>
+            @endif
             @endif
         </li>
     @endforeach

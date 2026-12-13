@@ -18,8 +18,38 @@
     const subjectChoice = subjectTeachers.querySelector('[data-subject-teacher-choice]');
     const subjectTeachersButton = header.querySelector('[data-open-subject-teachers]');
     const undoButton = header.querySelector('[data-undo-class-step]');
+    let undoTimer;
+    let undoDeadline = 0;
+    function hideUndo() {
+        clearTimeout(undoTimer);
+        undoDeadline = 0;
+        const restore = actions.querySelector('[data-restore-follow]');
+        restore.hidden = true;
+        restore.elements.step.value = '';
+        undoButton.hidden = undoButton.disabled = true;
+    }
+    function checkUndoDeadline() {
+        if (undoDeadline && Date.now() >= undoDeadline) hideUndo();
+    }
+    function showUndo(filters, receivedAt) {
+        const restore = actions.querySelector('[data-restore-follow]');
+        const step = filters.dataset.canRestoreFollow;
+        const remaining = Number(filters.dataset.undoRemaining) - (Date.now() - receivedAt);
+        if (!step || !(remaining > 0)) return;
+        undoDeadline = Date.now() + remaining;
+        restore.elements.step.value = step;
+        restore.elements.namedItem('class').value = filters.elements.namedItem('class').value;
+        restore.elements.academic_year.value = filters.elements.academic_year.value;
+        restore.querySelector('[data-undo-deadline-label]').textContent = filters.dataset.undoDeadline;
+        restore.hidden = undoButton.hidden = undoButton.disabled = false;
+        undoTimer = setTimeout(hideUndo, remaining);
+    }
+    actions.addEventListener('toggle', checkUndoDeadline);
+    document.addEventListener('visibilitychange', checkUndoDeadline);
+    window.addEventListener('pageshow', checkUndoDeadline);
     let selectedSubject = '';
     let selectedLesson = '';
+    let swapTarget = null;
     let subjectClass;
     let followClassChosen;
     const settings = workspace.querySelector('#schedule-settings-dialog');
@@ -39,11 +69,13 @@
         const matchingLessons = new Set([...content.querySelectorAll('[data-open-unassigned-subject]')]
             .filter(button => button.dataset.recordLessonSubject === selectedSubject)
             .map(button => button.dataset.openUnassignedSubject));
-        const lesson = subjectTeachers.open
+        const lesson = subjectTeachers.open && !swapTarget
             ? selectedLesson || (matchingLessons.size === 1 ? matchingLessons.values().next().value : '')
             : '';
         for (const card of content.querySelectorAll('[data-record-lesson-id]')) {
-            const matchesLesson = card.dataset.recordLessonId === lesson;
+            const matchesLesson = swapTarget
+                ? card.dataset.assignmentTeacher === swapTarget.teacher && card.dataset.assignmentSubject === swapTarget.subject
+                : card.dataset.recordLessonId === lesson;
             card.classList.toggle('timetable-slot-match', matchesLesson);
             card.classList.toggle('timetable-slot-pending', matchesLesson && Boolean(card.querySelector('[data-open-unassigned-subject]')));
         }
@@ -51,8 +83,10 @@
             subjectTeachers.dispatchEvent(new CustomEvent('subject-teachers-refresh', {
                 detail: {
                     year: academicYear,
+                    classId: content.querySelector('.class-record-filters')?.elements.namedItem('class')?.value,
                     lesson,
-                    chooseLesson: !lesson && matchingLessons.size > 1,
+                    swapTarget,
+                    chooseLesson: !swapTarget && !lesson && matchingLessons.size > 1,
                     classSession: content.querySelector('.class-record-filters')?.dataset.classSession,
                 },
             }));
@@ -69,6 +103,10 @@
     }
 
     function selectTeacherSubject(subject, lesson = '') {
+        if (swapTarget) {
+            swapTarget = null;
+            selectedSubject = '';
+        }
         if (selectedSubject === subject && selectedLesson === lesson) return;
         selectedSubject = subject;
         selectedLesson = lesson;
@@ -95,6 +133,7 @@
         subjectTeachers.close();
     });
     subjectTeachers.addEventListener('close', () => {
+        swapTarget = null;
         selectedLesson = '';
         refreshSubjectTeachers(false);
         subjectTeachersButton.setAttribute('aria-expanded', 'false');
@@ -103,12 +142,16 @@
         }
     });
     subjectTeachers.addEventListener('lesson-teacher-assigned', event => {
+        if (event.detail.classChange) {
+            selectedLesson = '';
+            swapTarget = null;
+        }
         if (event.detail.lesson) selectedLesson = event.detail.lesson;
         const filters = content.querySelector('.class-record-filters');
         if (!filters || !dialog.open) return;
         const params = new URLSearchParams(new FormData(filters));
         refreshTimetable(params);
-        load(params, null, { assignmentSaved: true });
+        load(params, null, { assignmentSaved: !event.detail.classChange });
     });
 
     header.querySelector('[data-open-schedule-settings]').addEventListener('click', async () => {
@@ -336,8 +379,7 @@
         pending?.abort();
         resetButton().disabled = true;
         actions.querySelector('[data-restore-selected-class]').hidden = true;
-        actions.querySelector('[data-restore-follow]').hidden = true;
-        undoButton.disabled = true;
+        hideUndo();
         const request = new AbortController();
         pending = request;
         const url = new URL(dialog.dataset.url);
@@ -347,6 +389,7 @@
         try {
             const response = await fetch(url, { signal: request.signal });
             if (!response.ok || response.redirected) throw new Error('Schedule records unavailable');
+            const receivedAt = Date.now();
             const html = await response.text();
             if (request.signal.aborted) return;
             const restoreFocus = document.activeElement === changedField;
@@ -367,6 +410,7 @@
                 slot.dataset.teachersUrl === teacherSlot.url && slot.dataset.draftSubjectId === String(teacherSlot.subject))) teacherPicker.close();
             const classChanged = subjectClass !== classId;
             if (classChanged) {
+                swapTarget = null;
                 if (!subjectTeachers.open) selectedSubject = '';
                 selectedLesson = '';
             }
@@ -376,13 +420,7 @@
             const restore = actions.querySelector('[data-restore-selected-class]');
             restore.elements.batch.value = batch ?? '';
             restore.hidden = !batch;
-            const restoreFollow = actions.querySelector('[data-restore-follow]');
-            const undoStep = filters.dataset.canRestoreFollow ?? '';
-            restoreFollow.hidden = !undoStep;
-            undoButton.disabled = !undoStep;
-            restoreFollow.elements.step.value = undoStep;
-            restoreFollow.elements.namedItem('class').value = filters.elements.namedItem('class').value;
-            restoreFollow.elements.academic_year.value = filters.elements.academic_year.value;
+            showUndo(filters, receivedAt);
             resetButton().disabled = Boolean(batch) || !content.querySelector('select[name="class"]')?.value;
             moveDialog();
             if (restoreFocus) content.querySelector('form').elements.namedItem(changedField.name)?.focus();
@@ -751,7 +789,80 @@
         }
     }
 
+    function showTeacherActions(button) {
+        const panel = content.querySelector('[data-teacher-actions]');
+        const form = panel.querySelector('[data-stop-sessions]');
+        const choices = form.querySelector('[data-stop-options]');
+        const {teacher, subject, subjectName, sessions, stopUrl} = button.dataset;
+        panel.querySelector('h3').textContent = button.textContent.trim() + ' · ' + subjectName;
+        form.action = stopUrl;
+        form.elements.current_teacher.value = teacher;
+        form.querySelector('[role=alert]').textContent = '';
+        const entries = Object.entries(JSON.parse(sessions));
+        form.querySelector('fieldset').hidden = entries.length === 1;
+        choices.replaceChildren();
+        for (const [id, entry] of entries) {
+            const label = document.createElement('label');
+            const input = document.createElement('input');
+            input.type = 'checkbox';
+            input.name = 'versions[' + id + ']';
+            input.value = entry.version;
+            input.checked = id === subject;
+            label.append(input, ' ' + entry.label);
+            choices.append(label);
+        }
+        const stop = form.querySelector('[type=submit]');
+        function updateStopLabel() {
+            const count = choices.querySelectorAll(':checked').length;
+            stop.disabled = count === 0;
+            stop.textContent = entries.length === 1 ? stop.dataset.single : count === 2 ? stop.dataset.both : stop.dataset.one;
+        }
+        choices.onchange = updateStopLabel;
+        updateStopLabel();
+        panel.querySelector('[data-close-actions]').onclick = () => panel.close();
+        panel.querySelector('[data-swap-current]').onclick = () => {
+            panel.close();
+            swapTarget = {teacher, subject};
+            selectedSubject = subjectName;
+            selectedLesson = '';
+            if (subjectTeachers.open) syncSubjectChoice();
+            else openSubjectTeachers();
+        };
+        panel.showModal();
+    }
+
+    async function stopSessions(form) {
+        const panel = form.closest('dialog');
+        const labels = [...form.querySelectorAll(':checked')].map(input => input.parentElement.textContent.trim());
+        if (saving || !labels.length || !window.confirm([form.dataset.confirm, panel.querySelector('h3').textContent, labels.join(', ')].join('\n'))) return;
+        saving = true;
+        const button = form.querySelector('[type=submit]');
+        button.disabled = true;
+        const error = form.querySelector('[role=alert]');
+        try {
+            const response = await fetch(form.action, {method: 'POST', body: new FormData(form), headers: {Accept: 'application/json'}});
+            if (response.status === 422) {
+                error.textContent = Object.values((await response.json()).errors).flat()[0];
+                return;
+            }
+            if (response.status !== 204) throw new Error();
+            panel.close();
+            subjectTeachers.dispatchEvent(new CustomEvent('lesson-teacher-assigned', {detail: {classChange: true}}));
+        } catch {
+            error.textContent = status.dataset.actionError;
+        } finally {
+            saving = false;
+            button.disabled = false;
+        }
+    }
+
     content.addEventListener('click', event => {
+        const teacher = event.target.closest('.weekly-teacher');
+        if (teacher) {
+            event.preventDefault();
+            showTeacherActions(teacher);
+            return;
+        }
         const homeroomSwap = event.target.closest('[data-homeroom-swap-options]');
         if (homeroomSwap) {
             showHomeroomCandidates(homeroomSwap);
@@ -767,7 +878,7 @@
         if (subject) {
             const lesson = subject.dataset.openUnassignedSubject;
             selectTeacherSubject(subject.dataset.recordLessonSubject, lesson);
-            if (lesson && !subjectTeachers.open) {
+            if (!subjectTeachers.open) {
                 openSubjectTeachers();
             }
         }
@@ -777,6 +888,7 @@
     content.addEventListener('submit', event => {
         event.preventDefault();
         const form = event.target;
+        if (form.matches('[data-stop-sessions]')) return stopSessions(form);
         if (form.matches('[data-homeroom-swap]')) {
             swapHomeroom(form);
             return;
