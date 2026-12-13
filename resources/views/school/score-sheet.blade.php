@@ -65,6 +65,27 @@
     </div><button aria-label="Dismiss" id="sb-dismiss">×</button></div>
     <div id="sb-status" role="status"></div>
     <div id="sb-sync" role="status" class="small text-secondary"></div>
+    <details class="mb-3" id="sb-history">
+        <summary class="fw-semibold">Saved subject history · {{ $month }}</summary>
+        <div class="sb-scroll mt-2">
+            <table>
+                <thead><tr><th>#</th><th>Student</th><th>Subject at save</th><th>Assigned teacher at save</th><th>Score</th></tr></thead>
+                <tbody>
+                @forelse($history as $entry)
+                    <tr>
+                        <td>{{ $loop->iteration }}</td>
+                        <th scope="row">{{ $students[$entry->student_id]->name }}</th>
+                        <td>{{ $entry->academic_context['subject'] }}</td>
+                        <td>{{ $historyTeachers->only($entry->academic_context['assigned_teacher_ids'] ?? [])->join(', ') ?: 'Unassigned' }}</td>
+                        <td>{{ $entry->marks }}</td>
+                    </tr>
+                @empty
+                    <tr><td colspan="5">No monthly subject scores saved yet.</td></tr>
+                @endforelse
+                </tbody>
+            </table>
+        </div>
+    </details>
     <div id="sb-settings" hidden>
         <strong>Choose columns to display</strong>
         <p>Hiding a column does not change the total. @if(auth()->user()->role === 'teacher')Only your assigned scores can be edited.@endif</p>
@@ -81,6 +102,7 @@
     </div>
     <form id="sb-form" method="post" action="{{ route('teacher.scores.store',$room->id) }}">
         @csrf
+        <input type="hidden" name="version" value="{{ $version }}">
         <input type="hidden" name="month" value="{{ $month }}">
         @foreach($attendance as $studentId=>$original)
             <input type="hidden" name="original_attendance[{{ $studentId }}]" value="{{ $original }}">

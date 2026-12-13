@@ -88,11 +88,17 @@ class TeacherScoresController extends Controller
             ->with('teacher:id,name')->get(['subject_id', 'teacher_id'])->groupBy('subject_id');
         $scheduled = Schedule::forTeachingTimetable($teacher)->forAcademicYear(AcademicYear::current())
             ->where('school_class_id', $room->timetableOwnerId())->pluck('subject_id');
-        $records = Examination::whereIn('subject_id', $subjects->modelKeys())
+        $records = Examination::where(fn ($q) => $q->whereIn('subject_id', $subjects->modelKeys())
+                ->orWhere(fn ($saved) => $saved->where('score_class_id', $room->id)->where('name', 'Monthly score')))
             ->where(fn ($q) => $q->whereNull('score_class_id')->orWhere('score_class_id', $room->id))
             ->where(fn ($q) => $q->where('name', '!=', 'Monthly score')
                 ->orWhereBetween('date', [$month.'-01', \Carbon\Carbon::parse($month.'-01')->endOfMonth()->toDateString()]))
-            ->orderByDesc('date')->get();
+            ->orderByDesc('date')->orderByDesc('id')->get();
+        $grades = Grade::whereIn('examination_id', $records->modelKeys())
+            ->whereIn('student_id', $students->keys())->get()->keyBy(fn ($g) => $g->examination_id.'.'.$g->student_id);
+        // The same subject ID may have been renamed after marks were saved.
+        $savedNames = $grades->filter(fn ($g) => isset($g->academic_context['subject']))
+            ->mapWithKeys(fn ($g) => [$g->examination_id => $g->academic_context['subject']]);
         $exams = $records->groupBy('subject_id');
         $frozen = $records->first(fn ($exam) => $exam->score_scheme !== null)?->score_scheme;
         $scale = $frozen === null ? KhmerScoreScale::forRoom($room) : null;
@@ -111,7 +117,9 @@ class TeacherScoresController extends Controller
                 $teachers = $room->scoreTeacher ? [$room->scoreTeacher->id] : [];
             }
             $items = $exams->get($subject->id, collect());
-            $monthly = $items->first(fn ($exam) => $exam->name === 'Monthly score' && $exam->date->format('Y-m') === $month);
+            $monthly = $items->first(fn ($exam) => $exam->name === 'Monthly score'
+                && $exam->date->format('Y-m') === $month
+                && $savedNames->get($exam->id, $subject->name) === $subject->name);
             $key = 'subject'.$subject->id;
             $name = KhmerScoreScale::subjectName($subject->name);
             $max = (int) ($monthly?->total_marks ?? $frozen[$key] ?? $scale[$name] ?? ($languageProgram ? 10 : 100));
@@ -163,15 +171,17 @@ class TeacherScoresController extends Controller
             ];
         }
 
-        $grades = Grade::whereIn('examination_id', $records->modelKeys())
-            ->whereIn('student_id', $students->keys())->get()->keyBy(fn ($g) => $g->examination_id.'.'.$g->student_id);
+        $layout = collect($columns)->map(fn ($col) => [
+            $col['name'], $col['teacher'], $col['teachers'] ?? [], $col['editable'], $col['max'],
+        ]);
+        $version = hash('sha256', json_encode([$layout, $limits, $students->modelKeys()], JSON_THROW_ON_ERROR));
         foreach ($columns as $key => $column) {
             if (!$column['exam']) continue;
             foreach ($students as $id => $student) {
                 $marks[$id][$key] = $grades->get($column['exam'].'.'.$id)?->marks;
             }
         }
-        return compact('students', 'columns', 'limits', 'grades', 'marks') + $attendanceData;
+        return compact('students', 'columns', 'limits', 'grades', 'marks', 'version') + $attendanceData;
     }
 
     public function index(Request $request)
@@ -184,7 +194,7 @@ class TeacherScoresController extends Controller
         $data = compact('classes', 'room', 'month');
         if ($room) {
             $data += $this->sheet($room, $request->user(), $month);
-            if ($request->expectsJson()) {
+            if ($request->expectsJson() && $request->input('version', $data['version']) === $data['version']) {
                 $rows = [];
                 foreach ($data['students'] as $id => $student) {
                     $rows[$id] = $data['marks'][$id] ?? [];
@@ -194,13 +204,24 @@ class TeacherScoresController extends Controller
                         $rows[$id]['automatic'] = $data['automatic'][$id];
                     }
                 }
-                return response()->json(['rows'=>$rows, 'columns'=>array_keys($data['columns'])])
+                return response()->json(['rows'=>$rows, 'columns'=>array_keys($data['columns']), 'version'=>$data['version']])
                     ->header('Cache-Control', 'private, no-store');
             }
             $data['students']->load('user');
+            $data['history'] = $data['grades']->filter(fn ($grade) =>
+                ($grade->academic_context['examination_type'] ?? null) === 'Monthly score'
+                && ($grade->academic_context['class_id'] ?? null) == $room->id
+            )->sortByDesc('updated_at');
+            $data['historyTeachers'] = User::whereIn('id', $data['history']
+                ->flatMap(fn ($grade) => $grade->academic_context['assigned_teacher_ids'] ?? [])->unique())
+                ->pluck('name', 'id');
             $data['results'] = $data['students']->mapWithKeys(fn ($student) => [
                 $student->id => KhmerScoreScale::result($data['limits'], $data['marks'][$student->id] ?? []),
             ]);
+            if ($request->expectsJson()) {
+                return response()->json(['sheet'=>view('school.score-sheet', $data)->render()])
+                    ->header('Cache-Control', 'private, no-store');
+            }
         } elseif ($request->user()->role === 'administrator') {
             $data['attendanceRules'] = app(MonthlyAttendanceScores::class)->rules($month);
             $data['profiles'] = KhmerScoreScale::profiles();
@@ -275,6 +296,9 @@ class TeacherScoresController extends Controller
             $room = $this->classes($request->user(), $class)->get($class);
             abort_unless($room, 403);
             $sheet = $this->sheet($room, $request->user(), $input['month']);
+            if ($request->has('version') && $request->input('version') !== $sheet['version']) {
+                return null;
+            }
             $changes = [];
             $marks = $sheet['marks'];
             foreach ($input['scores'] as $key => $rows) {
@@ -341,6 +365,9 @@ class TeacherScoresController extends Controller
             return $results;
         });
 
+        if ($results === null) {
+            return back()->withErrors(['scores'=>'The class assignments changed. Nothing was saved. Review the updated subjects before entering marks.']);
+        }
         $pending = collect($results)->whereNull('average')->count();
         return to_route('modules.index', ['examinations', 'class' => $class, 'month' => $input['month']])
             ->with('success', $pending ? "Scores saved. Pending monthly results among updated students: $pending." : 'Scores saved.');

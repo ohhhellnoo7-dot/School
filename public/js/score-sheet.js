@@ -1,4 +1,4 @@
-(() => {
+(function startScoreSheet() {
     const book = document.querySelector('#scorebook');
     if (!book) return;
     const find = selector => book.querySelector(selector);
@@ -50,7 +50,7 @@
         find('#sb-average').style.setProperty('--progress',average);
         find('#sb-done').textContent = done;
     }
-    const scroll = find('.sb-scroll');
+    const scroll = form.querySelector('.sb-scroll');
     function fit() {
         if (!scroll.clientWidth) return;
         const visible = headers.filter(th => !th.hidden);
@@ -63,7 +63,8 @@
         scroll.classList.toggle('dense', !compact && width < 90);
         scroll.style.setProperty('--sb-heading', (width - 7) / 7.1 + 'px');
     }
-    new ResizeObserver(fit).observe(scroll);
+    const observer = new ResizeObserver(fit);
+    observer.observe(scroll);
     document.fonts.ready.then(fit);
     function view(name) {
         form.hidden = name !== 'scores';
@@ -180,6 +181,7 @@
     const endpoint = new URL(location.pathname, location.origin);
     endpoint.searchParams.set('class', book.dataset.room);
     endpoint.searchParams.set('month', book.dataset.month);
+    endpoint.searchParams.set('version', form.elements.namedItem('version').value);
     let syncing = false;
     const sameScore = (a,b) => a === b || (a !== '' && b !== '' && Number(a) === Number(b));
 
@@ -225,8 +227,33 @@
             const response = await fetch(endpoint, {
                 headers: {Accept:'application/json'}, cache:'no-store', signal:controller.signal
             });
+            if (response.status === 403) {
+                syncStatus.textContent = 'You no longer have access to this class. Return to Examinations.';
+                return;
+            }
             if (!response.ok) throw new Error();
-            mergeScores(await response.json());
+            const data = await response.json();
+            if (!data.sheet) return mergeScores(data);
+            const dirty = rows.some(({cells}) => cells.some(({td,input}) =>
+                input && (!input.validity.valid || !sameScore(input.value, td.dataset.mark))));
+            if (dirty || dialog.open || file?.files.length) {
+                syncStatus.textContent = 'Subject assignments changed. Copy unsaved marks and click Cancel to load the new sheet.';
+                return;
+            }
+            const template = document.createElement('template');
+            template.innerHTML = data.sheet;
+            const next = template.content.querySelector('#scorebook');
+            if (!next) throw new Error();
+            next.querySelector('#sb-history').open = find('#sb-history').open;
+            const top = scroll.scrollTop;
+            const left = scroll.scrollLeft;
+            const tab = find('[data-view][aria-pressed="true"]')?.dataset.view;
+            clearInterval(timer);
+            listeners.abort();
+            observer.disconnect();
+            book.replaceWith(next);
+            startScoreSheet(tab);
+            next.querySelector('#sb-form .sb-scroll').scrollTo(left, top);
         } catch {
             syncStatus.textContent = 'Live scores unavailable. Retrying automatically.';
         } finally {
@@ -234,10 +261,12 @@
             syncing = false;
         }
     }
-    document.addEventListener('visibilitychange', syncScores);
-    window.addEventListener('online', syncScores);
-    window.addEventListener('focus', syncScores);
-    setInterval(syncScores, 4000);
+    const listeners = new AbortController();
+    const options = {signal:listeners.signal};
+    document.addEventListener('visibilitychange', syncScores, options);
+    window.addEventListener('online', syncScores, options);
+    window.addEventListener('focus', syncScores, options);
+    const timer = setInterval(syncScores, 4000);
 
     const initial = location.hash.slice(1);
     view(['settings','summary'].includes(initial) ? initial : 'scores');
