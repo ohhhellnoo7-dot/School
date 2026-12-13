@@ -1,0 +1,165 @@
+(() => {
+    const book = document.querySelector('#scorebook');
+    if (!book) return;
+    const find = selector => book.querySelector(selector);
+    const all = selector => [...book.querySelectorAll(selector)];
+    const form = find('#sb-form');
+    const message = text => find('#sb-status').textContent = text;
+    const headers = all('th[data-col]');
+    const rows = all('tr[data-number]').map(tr => ({
+        tr,
+        cells: [...tr.querySelectorAll('td[data-col]')].map(td => ({td, input:td.querySelector('input')}))
+    }));
+    const monthly = headers.flatMap((th,i) => th.dataset.col.startsWith('subject') ? [i] : []);
+    const mark = ({td,input}) => input && input.value !== '' && input.validity.valid ? input.value : td.dataset.mark;
+    const fmt = n => +n.toFixed(2);
+    function update() {
+        let done = 0, points = 0, maximum = 0;
+        const totals = headers.map(() => ({sum:0,count:0}));
+        for (const {tr,cells} of rows) {
+            let sum = 0, max = 0, count = 0;
+            for (const i of monthly) {
+                const value = mark(cells[i]);
+                if (value === '') continue;
+                sum += Number(value);
+                max += Number(headers[i].dataset.max);
+                count++;
+                totals[i].sum += Number(value);
+                totals[i].count++;
+            }
+            if (count && count === monthly.length) done++;
+            points += sum;
+            maximum += max;
+            tr.querySelector('.sb-total').textContent = count ? fmt(sum) : '–';
+            tr.querySelector('.sb-mean').textContent = max ? fmt(100*sum/max) : '–';
+        }
+        for (const i of monthly) {
+            const {sum,count} = totals[i];
+            find('[data-average="'+headers[i].dataset.col+'"]').textContent = count ? fmt(sum/count)+' / '+headers[i].dataset.max : '–';
+        }
+        const average = (maximum ? Math.round(100*points/maximum) : 0)+'%';
+        find('#sb-average').textContent = average;
+        find('#sb-average').style.setProperty('--progress',average);
+        find('#sb-done').textContent = done;
+    }
+    const scroll = find('.sb-scroll');
+    function fit() {
+        if (!scroll.clientWidth) return;
+        const visible = headers.filter(th => !th.hidden);
+        const width = scroll.clientWidth * .665 / Math.max(1, visible.length);
+        scroll.classList.toggle('compact', scroll.clientWidth < 730 || width < 71);
+        if (!visible.length || scroll.classList.contains('compact')) return;
+
+        scroll.style.setProperty('--sb-heading', (width - 7) / 7.1 + 'px');
+    }
+    new ResizeObserver(fit).observe(scroll);
+    document.fonts.ready.then(fit);
+    function view(name) {
+        form.hidden = name !== 'scores';
+        find('#sb-summary').hidden = name !== 'summary';
+        find('#sb-settings').hidden = name !== 'settings';
+        all('[data-view]').forEach(button => {
+            button.classList.toggle('sb-primary',button.dataset.view === name);
+            button.setAttribute('aria-pressed',button.dataset.view === name);
+        });
+        fit();
+    }
+    all('[data-view]').forEach(button => button.onclick = () => view(button.dataset.view));
+    all('[data-column]').forEach(box => box.onchange = () => {
+        all('[data-col="'+box.dataset.column+'"]').forEach(cell => cell.hidden = !box.checked);
+    });
+    function reveal() {
+        all('[data-column]').forEach(box => { box.checked = true; box.onchange(); });
+        view('scores');
+        update();
+    }
+    find('#sb-dismiss').onclick = e => e.currentTarget.parentElement.hidden = true;
+    form.oninput = update;
+    form.onreset = () => setTimeout(() => {
+        all('td input').forEach(input => input.value = input.closest('td').dataset.mark);
+        message('');
+        update();
+    });
+    form.addEventListener('invalid',reveal,true);
+
+    const dialog = find('dialog');
+    const select = dialog.querySelector('select');
+    const score = dialog.querySelector('input');
+    select.onchange = () => score.max = headers.find(th => th.dataset.col === select.value).dataset.max;
+    if (find('#sb-bulk')) find('#sb-bulk').onclick = () => {
+        select.onchange();
+        score.value = '';
+        dialog.returnValue = '';
+        dialog.showModal();
+    };
+    dialog.onclose = () => {
+        if (dialog.returnValue !== 'fill') return;
+        let count = 0;
+        const index = headers.findIndex(th => th.dataset.col === select.value);
+        for (const {cells} of rows) {
+            if (cells[index].input && mark(cells[index]) === '') {
+                cells[index].input.value = score.value;
+                count++;
+            }
+        }
+        reveal();
+        message(count+' blank scores filled. Review before saving.');
+    };
+
+    // Use the exported roster as a template. Only editable cells are accepted on import.
+    const safe = value => /^\s*[=+\-@]/.test(value) ? "'"+value : value;
+    const labels = ['Student number','Student',...headers.map(th => safe(th.dataset.label+' ['+th.dataset.col+']'))];
+    const quote = value => '"'+value.replaceAll('"','""')+'"';
+    find('#sb-export').onclick = () => {
+        const records = rows.map(({tr,cells}) => [safe(tr.dataset.number),safe(tr.dataset.name),...cells.map(mark)]);
+        const csv = [labels,...records].map(record => record.map(quote).join(',')).join('\r\n');
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob(['\ufeff',csv],{type:'text/csv;charset=utf-8'}));
+        a.download = 'scores-'+book.dataset.room+'-'+book.dataset.month+'.csv';
+        a.click();
+        setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+    };
+    function parse(line) {
+        const fields = [], field = /(?:"((?:[^"]|"")*)"|([^,"]*))(,|$)/y;
+        while (true) {
+            const match = field.exec(line);
+            if (!match) throw Error('Invalid CSV format.');
+            fields.push((match[1] ?? match[2]).replaceAll('""','"'));
+            if (!match[3]) return fields;
+        }
+    }
+    const file = find('#sb-file');
+    if (file) {
+        find('#sb-import').onclick = () => file.click();
+        file.onchange = async () => {
+            if (!file.files.length) return;
+            try {
+                const lines = (await file.files[0].text()).split(/\r?\n/).filter(Boolean);
+                if (!lines.length || JSON.stringify(parse(lines.shift())) !== JSON.stringify(labels))
+                    throw Error('Use the CSV exported from this class with its original headers.');
+                const roster = new Map(rows.map(row => [safe(row.tr.dataset.number),row.cells]));
+                const changes = [];
+                for (const line of lines) {
+                    const fields = parse(line);
+                    const cells = roster.get(fields[0]);
+                    if (!cells || fields.length !== labels.length) throw Error('Check student numbers, duplicate rows and column count.');
+                    roster.delete(fields[0]);
+                    cells.forEach(({input},i) => {
+                        const value = fields[i+2].trim();
+                        if (!input || !value) return;
+                        if (!/^\d+(?:\.\d{1,2})?$/.test(value) || Number(value)>Number(input.max))
+                            throw Error('Invalid score for '+fields[0]+' in '+labels[i+2]);
+                        changes.push([input,value]);
+                    });
+                }
+                changes.forEach(([input,value])=>input.value=value);
+                reveal();
+                message(changes.length+' editable scores imported for '+book.dataset.month+'. Review before saving.');
+            } catch (error) {
+                message(error.message);
+            } finally { file.value = ''; }
+        };
+    }
+    view('scores');
+    update();
+})();

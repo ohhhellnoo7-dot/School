@@ -1,0 +1,127 @@
+@push('styles')
+<link rel="stylesheet" href="{{ asset('css/score-sheet.css') }}?v={{ filemtime(public_path('css/score-sheet.css')) }}">
+@endpush
+@push('scripts')
+<script src="{{ asset('js/score-sheet.js') }}?v={{ filemtime(public_path('js/score-sheet.js')) }}"></script>
+@endpush
+@php
+    $columns = collect($columns)->sortByDesc('editable');
+    $monthly = $columns->filter(fn($column) => isset($column['subject']));
+    $editable = $columns->where('editable',true);
+    $canSave = $students->isNotEmpty() && $editable->isNotEmpty();
+@endphp
+<section id="scorebook" data-month="{{ $month }}" data-room="{{ $room->id }}">
+<header class="sb-hero">
+    @include('school.score-campus')
+    <i class="bi bi-clipboard2-check-fill"></i>
+    <div><h1>{{ $room->label }}</h1>
+        <a href="{{ route('modules.index','examinations') }}"><i class="bi bi-house-door"></i> Examinations</a>
+        <i class="bi bi-chevron-right mx-2"></i>{{ $room->label }}
+    </div>
+</header>
+<div class="sb-stats">
+    <div><i class="bi bi-people-fill"></i><span><b>{{ $students->count() }}</b>Students</span></div>
+    <div><i class="bi bi-file-earmark-text"></i><span><b>{{ $monthly->count() }}</b>Subjects</span></div>
+    <div title="Students with marks in every monthly subject"><i class="bi bi-award-fill"></i><span><b id="sb-done">–</b>Completed</span></div>
+    <aside><b id="sb-average">–</b>Class Average</aside>
+    <form>
+        <input type="hidden" name="class" value="{{ $room->id }}">
+        <i class="bi bi-calendar-event"></i>
+        <label>Score Month<input type="month" name="month" value="{{ $month }}" required></label>
+        <button class="sb-primary">Show</button>
+    </form>
+</div>
+<div class="sb-panel">
+    <div class="sb-bar">
+        <div class="sb-tabs">
+            <button class="sb-primary" data-view="scores"><i class="bi bi-journal-text"></i>Class Scores</button>
+            <button data-view="settings"><i class="bi bi-gear"></i>Subject Settings</button>
+            <button data-view="summary"><i class="bi bi-bar-chart-line"></i>Score Summary</button>
+        </div>
+        <div>
+            @if($canSave)
+            <input type="file" accept=".csv" id="sb-file" hidden>
+            <button id="sb-import" title="Import edited scores from an exported CSV"><i class="bi bi-upload"></i>Import</button>
+            @endif
+            <button id="sb-export"><i class="bi bi-download"></i>Export</button>
+            @if($canSave)
+            <button id="sb-bulk"><i class="bi bi-stack"></i>Bulk Actions <i class="bi bi-chevron-down"></i></button>
+            @endif
+        </div>
+    </div>
+    <div class="sb-notice"><i class="bi bi-info-circle"></i><div>
+        <strong>{{ $room->isHome ? 'Homeroom scores' : 'Class scores' }} · {{ $students->count() }} students</strong>
+        Enter monthly scores for the selected month. Blank fields will keep previous marks.
+        @if($columns->count() > $monthly->count() + (int)$room->isHome) Dated exams stay visible across months. @endif
+    </div><button aria-label="Dismiss" id="sb-dismiss">×</button></div>
+    <div id="sb-status" role="status"></div>
+    <div id="sb-settings" hidden>
+        <strong>Choose columns to display</strong>
+        <p>Hidden subjects still count toward monthly totals. Only your assigned scores can be edited.</p>
+        @foreach($columns as $key=>$col)
+            <label><input type="checkbox" checked data-column="{{ $key }}"> {{ $col['name'] }} · {{ $col['teacher'] }} · {{ $col['label'] }} / {{ $col['max'] }}</label>
+        @endforeach
+    </div>
+    <div id="sb-summary" hidden>
+        <strong>Monthly subject averages</strong>
+        <p>Averages use entered monthly marks. Completion requires every monthly subject. Attendance and dated exams are excluded.</p>
+        @foreach($monthly as $key=>$col)
+            <div>{{ $col['name'] }} <b data-average="{{ $key }}"></b></div>
+        @endforeach
+    </div>
+    <form id="sb-form" method="post" action="{{ route('teacher.scores.store',$room->id) }}">
+        @csrf
+        <input type="hidden" name="month" value="{{ $month }}">
+        <div class="sb-scroll">
+        <table>
+            <thead><tr><th>#</th><th>Student</th>
+            @foreach($columns as $key=>$col)
+                <th scope="col" data-col="{{ $key }}" data-max="{{ $col['max'] }}" data-label="{{ $col['name'] }} · {{ $col['label'] }}" title="{{ $col['label'] }} / {{ $col['max'] }}">
+                    <span class="sb-subject">{{ $col['name'] }}</span>
+                </th>
+            @endforeach
+            <th>Total<small>/ {{ $monthly->sum('max') }}</small></th><th>Average<small>/ 100</small></th>
+            </tr></thead>
+            <tbody>
+            @forelse($students as $student)
+                <tr data-number="{{ $student->student_number }}" data-name="{{ $student->name }}">
+                    <td>{{ $loop->iteration }}</td>
+                    <th scope="row"><div><img src="{{ $student->profile_photo_url }}" alt="" loading="lazy">
+                        <span>{{ $student->name }}<small>{{ $student->student_number }}</small></span>
+                    </div></th>
+                    @foreach($columns as $key=>$col)
+                        @php($mark = $key === 'attendance' ? ($attendance[$student->id] ?? null) : ($grades[$col['exam'].'.'.$student->id]->marks ?? null))
+                        <td data-col="{{ $key }}" data-mark="{{ $mark }}" data-caption="{{ $col['name'] }}" title="{{ $col['label'] }} / {{ $col['max'] }}">
+                            @if($col['editable'])
+                                <input type="number" min="0" max="{{ $col['max'] }}" step=".01" placeholder="–"
+                                    aria-label="{{ $student->name }} · {{ $col['name'] }} · {{ $col['label'] }}"
+                                    name="scores[{{ $key }}][{{ $student->id }}]" value="{{ old('scores.'.$key.'.'.$student->id, $mark) }}">
+                            @else
+                                <span class="sb-locked" title="Read only · {{ $col['teacher'] }}">{{ $mark ?? '–' }}</span>
+                            @endif
+                        </td>
+                    @endforeach
+                    <td data-caption="Total" class="sb-total">–</td><td data-caption="Average" class="sb-mean">–</td>
+                </tr>
+            @empty
+                <tr><td colspan="{{ $columns->count()+4 }}">No students enrolled.</td></tr>
+            @endforelse
+            </tbody>
+        </table>
+        </div>
+        <footer><span>Showing {{ $students->count() ? '1 – '.$students->count().' of ' : '' }}{{ $students->count() }} students</span>
+            @if($canSave)
+            <button type="reset">Cancel</button><button class="sb-primary"><i class="bi bi-check-lg"></i>Save Scores</button>
+            @endif
+        </footer>
+    </form>
+</div>
+<dialog id="sb-dialog">
+    <form method="dialog">
+        <h3>Fill blank scores</h3>
+        <label>Subject<select>@foreach($editable as $key=>$col)<option value="{{ $key }}">{{ $col['name'] }} · {{ $col['label'] }} / {{ $col['max'] }}</option>@endforeach</select></label>
+        <label>Score<input required type="number" min="0" step=".01"></label>
+        <button formnovalidate value="cancel">Cancel</button> <button value="fill" class="sb-primary">Apply</button>
+    </form>
+</dialog>
+</section>

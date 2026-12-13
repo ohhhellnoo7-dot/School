@@ -41,24 +41,33 @@ class TeacherScoresController extends Controller
         if ($subjects->isEmpty() && $room->shared_timetable_class_id) {
             $subjects = $room->timetableOwner()->subjects()->forTeaching()->orderBy('name')->get();
         }
+        $subjects->load('teacher:id,name');
+        $timetableTeachers = Schedule::forAcademicYear(AcademicYear::current())
+            ->where('school_class_id', $room->timetableOwnerId())
+            ->whereIn('subject_id', $subjects->whereNull('teacher_id')->modelKeys())
+            ->with('teacher:id,name')->get(['subject_id', 'teacher_id'])->groupBy('subject_id');
         $scheduled = Schedule::forTeachingTimetable($teacher)->forAcademicYear(AcademicYear::current())
             ->where('school_class_id', $room->timetableOwnerId())->pluck('subject_id');
         $exams = Examination::whereIn('subject_id', $subjects->modelKeys())
             ->orderByDesc('date')->get()->groupBy('subject_id');
         $columns = [];
         foreach ($subjects as $subject) {
+            $teacherName = $subject->teacher?->name ?? $timetableTeachers->get($subject->id, collect())
+                ->pluck('teacher.name')->filter()->unique()->sort()->implode(', ');
             $editable = (int) $subject->teacher_id === $teacher->id
                 || (!$subject->teacher_id && $scheduled->contains($subject->id));
             $items = $exams->get($subject->id, collect());
             $monthly = $items->first(fn ($exam) => $exam->name === 'Monthly score' && $exam->date->format('Y-m') === $month);
             $key = 'subject'.$subject->id;
             $columns[$key] = [
+                'teacher' => $teacherName ?: 'Unassigned',
                 'name' => $subject->name, 'label' => 'Monthly score', 'editable' => $editable,
                 'subject' => $subject->id, 'exam' => $monthly?->id, 'max' => $monthly?->total_marks ?? 100,
             ];
             foreach ($items as $exam) {
                 if ($exam->name === 'Monthly score') continue;
                 $columns['exam'.$exam->id] = [
+                    'teacher' => $columns[$key]['teacher'],
                     'name' => $subject->name, 'label' => $exam->name.' · '.$exam->date->format('M j, Y'),
                     'editable' => $editable, 'exam' => $exam->id, 'max' => $exam->total_marks,
                 ];
@@ -66,6 +75,7 @@ class TeacherScoresController extends Controller
         }
         if ($room->isHome) {
             $columns['attendance'] = [
+                'teacher' => $teacher->name,
                 'name' => 'Attendance', 'label' => 'Monthly score', 'editable' => true, 'max' => 100, 'exam' => null,
             ];
         }
@@ -83,6 +93,7 @@ class TeacherScoresController extends Controller
         $data = compact('classes', 'room', 'month');
         if ($room) {
             $data += $this->sheet($room, $request->user(), $month);
+            $data['students']->load('user');
             $data['grades'] = Grade::whereIn('examination_id', array_filter(array_column($data['columns'], 'exam')))
                 ->whereIn('student_id', $data['students']->keys())->get()->keyBy(fn ($g) => $g->examination_id.'.'.$g->student_id);
             $data['attendance'] = $room->isHome ? DB::table('attendance_scores')

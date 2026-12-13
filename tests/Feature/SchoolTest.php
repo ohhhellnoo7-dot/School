@@ -204,7 +204,9 @@ class SchoolTest extends TestCase
         $art = Subject::create(['name'=>'Art', 'code'=>'A1', 'school_class_id'=>$class]);
         $url = "/school/examinations/classes/$class/scores";
         $this->actingAs($teacher)->get('/school/examinations')->assertOk()->assertSee('My classes');
-        $this->get("/school/examinations?class=$class")->assertOk()->assertSee('Art')->assertSee('Math');
+        $this->get("/school/examinations?class=$class")->assertOk()
+            ->assertSeeInOrder(['<span class="sb-subject">Math</span>', '<span class="sb-subject">Art</span>'], false)
+            ->assertDontSee('class="score-teacher"', false)->assertSee('data-caption="Math"', false);
         $payload = ['month'=>'2026-12', 'scores'=>['subject'.$math->id=>[$student->id=>82.5]]];
         foreach (['attendance', 'subject'.$art->id] as $key) {
             $bad = $payload;
