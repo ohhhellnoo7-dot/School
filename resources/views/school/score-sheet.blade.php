@@ -79,11 +79,16 @@
     <div id="sb-summary" hidden>
         <strong>Monthly subject averages</strong>
         <p>Final averages require all listed monthly scores. Attendance, additional subjects and dated exams are excluded.</p>
+        <strong>Minimum average for each grade</strong>
+        <p>@foreach(\App\Services\MonthlyStandings::MINIMUMS as $letter=>$minimum)
+            {{ $letter }} ≥ {{ $minimum }}% @unless($loop->last) · @endunless
+        @endforeach</p>
+        <p>Equal totals share a rank. Ranks are provisional until every student has a complete average.</p>
         @foreach($monthly as $key=>$col)
             <div>{{ $col['name'] }} <b data-average="{{ $key }}"></b></div>
         @endforeach
     </div>
-    <form id="sb-form" method="post" action="{{ route('teacher.scores.store',$room->id) }}">
+    <form id="sb-form" data-grades='@json(\App\Services\MonthlyStandings::MINIMUMS)' method="post" action="{{ route('teacher.scores.store',$room->id) }}">
         @csrf
         <input type="hidden" name="version" value="{{ $version }}">
         <input type="hidden" name="month" value="{{ $month }}">
@@ -100,6 +105,7 @@
                     <th scope="col" data-col="{{ $key }}">{{ $col['teacher'] }}</th>
                 @endforeach
                 <th aria-hidden="true"></th><th aria-hidden="true"></th>
+                <th aria-hidden="true"></th><th aria-hidden="true"></th>
             </tr>
             @endunless
             <tr><th>#</th><th>Student</th>
@@ -112,6 +118,8 @@
                 </th>
             @endforeach
             <th>Total<small>/ {{ array_sum($limits) }}</small></th><th>Average<small>/ 100</small></th>
+            <th>Rank<small id="sb-provisional" @if(!$results->contains('average',null)) hidden @endif>Live</small></th>
+            <th>Grade</th>
             </tr></thead>
             <tbody>
             @forelse($students as $student)
@@ -137,9 +145,11 @@
                     @endforeach
                     <td data-caption="Total / {{ array_sum($limits) }}" class="sb-total">{{ $results[$student->id]['total'] ?? '–' }}</td>
                     <td data-caption="Average / 100" class="sb-mean">{{ $results[$student->id]['average'] ?? 'Pending' }}</td>
+                    <td data-caption="Rank" class="sb-rank">{{ $results[$student->id]['rank'] ?? '–' }}</td>
+                    <td data-caption="Grade" class="sb-grade">{{ $results[$student->id]['grade'] ?? '–' }}</td>
                 </tr>
             @empty
-                <tr><td colspan="{{ $columns->count()+4 }}">No students enrolled.</td></tr>
+                <tr><td colspan="{{ $columns->count()+6 }}">No students enrolled.</td></tr>
             @endforelse
             </tbody>
         </table>

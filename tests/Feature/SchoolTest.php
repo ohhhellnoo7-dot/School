@@ -473,6 +473,7 @@ class SchoolTest extends TestCase
             $this->get("/school/examinations?class=$room->id&month=2026-12")->assertOk()
                 ->assertSeeInOrder(['Homework', 'Spelling Bee (In Class)', 'Spelling Bee (At Home)', 'Hygiene', 'Attendance'])
                 ->assertViewHas('columns', fn ($cols) => array_column($cols, 'max') === array_fill(0, 6, 10))
+                ->assertSee('class="sb-rank">1</td>', false)->assertSee('class="sb-grade">B</td>', false)
                 ->assertViewHas('results', fn ($results) => $results[$student->id]['average'] === '80.00')
                 ->assertViewHas('attendance', fn ($marks) => $marks[$student->id] == 0);
         }
@@ -724,5 +725,19 @@ class SchoolTest extends TestCase
         $exam = Examination::create(['name' => 'Assessment', 'subject_id' => $subject->id, 'date' => today(), 'total_marks' => 100]);
         Grade::create(['student_id' => $student->id, 'examination_id' => $exam->id, 'marks' => 95]);
         $this->put('/school/examinations/'.$exam->id, ['name' => 'Assessment', 'subject_id' => $subject->id, 'date' => today()->toDateString(), 'total_marks' => 90])->assertSessionHasErrors('total_marks');
+    }
+
+    public function test_monthly_standings_use_percentage_cutoffs_and_share_tied_ranks(): void
+    {
+        $percentages = [95, 100, 95, 94.99, 90, 85, 80, 75, 70, 60, 50, 49.99, 0];
+        $results = collect($percentages)->map(fn ($p) => ['total'=>$p * 6.5, 'average'=>$p]);
+        $results->push(['total'=>null, 'average'=>null]);
+        $standings = \App\Services\MonthlyStandings::calculate($results);
+        $this->assertSame(['A+', 'A+', 'A+', 'A', 'A', 'B+', 'B', 'C+', 'C', 'D', 'E', 'F', 'F', null],
+            $standings->pluck('grade')->all());
+        $this->assertSame([2, 1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, null], $standings->pluck('rank')->all());
+        $partial = \App\Services\MonthlyStandings::calculate(collect([['total'=>120, 'average'=>null]]));
+        $this->assertSame(1, $partial[0]['rank']);
+        $this->assertNull($partial[0]['grade']);
     }
 }

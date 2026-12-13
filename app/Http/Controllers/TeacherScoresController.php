@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Services\KhmerHomerooms;
 use App\Services\KhmerScoreScale;
 use App\Services\MonthlyAttendanceScores;
+use App\Services\MonthlyStandings;
 use App\Support\AcademicYear;
 use App\Support\SchoolModules;
 use Illuminate\Http\Request;
@@ -222,9 +223,9 @@ class TeacherScoresController extends Controller
                 $snapshot['history'] = view('school.score-history', $data)->render();
                 return response()->json($snapshot)->header('Cache-Control', 'private, no-store');
             }
-            $data['results'] = $data['students']->mapWithKeys(fn ($student) => [
+            $data['results'] = MonthlyStandings::calculate($data['students']->mapWithKeys(fn ($student) => [
                 $student->id => KhmerScoreScale::result($data['limits'], $data['marks'][$student->id] ?? []),
-            ]);
+            ]));
             if ($request->expectsJson()) {
                 return response()->json(['sheet'=>view('school.score-sheet', $data)->render()])
                     ->header('Cache-Control', 'private, no-store');

@@ -83,14 +83,25 @@ html[data-theme="light"] #scorebook{
 #scorebook .sb-subject{display:block;white-space:normal;word-break:normal;overflow-wrap:break-word;text-wrap:balance}
 #scorebook tr>:first-child{width:3.5%}
 #scorebook tr>:nth-child(2){width:17%;text-align:left;padding-left:.85cqw}
-#scorebook thead th:nth-last-child(-n+2){width:6.5%;font-size:clamp(11px,1cqw,14px)}
+#scorebook #sb-form thead th:first-child{width:3%}
+#scorebook #sb-form thead th:nth-child(2){width:15%}
+#scorebook #sb-form thead th:nth-last-child(-n+4){font-size:clamp(10px,.83cqw,13px);padding-inline:1px}
+#scorebook #sb-form thead th:nth-last-child(4){width:4.5%}
+#scorebook #sb-form thead th:nth-last-child(3){width:5.5%}
+#scorebook #sb-form thead th:nth-last-child(2){width:4%}
+#scorebook #sb-form thead th:last-child{width:4%}
+#scorebook :is(.sb-grade,.sb-rank){font-weight:700;color:var(--sb-brand)}
 #scorebook tbody tr:nth-child(odd){background:var(--sb-stripe)}
 #scorebook tbody th div{display:flex;align-items:center;gap:1cqw}
 #scorebook tbody img{width:3.05cqw;height:3.05cqw;border-radius:50%;object-fit:cover}
 #scorebook td :is(input,.sb-locked){display:block;width:86%;max-width:102px;margin:auto;padding:.38cqw 1px;text-align:center;border-radius:.85cqw;appearance:textfield}
-#scorebook .dense td[data-col]{padding-inline:3px}
-#scorebook .dense td :is(input,.sb-locked){width:100%;min-width:0;font-size:clamp(12px,.95cqw,15px);font-variant-numeric:tabular-nums}
-#scorebook .dense thead th[data-col]{font-size:clamp(11px,var(--sb-heading),13px)}
+#scorebook .dense table{font-size:clamp(11px,.9cqw,14px)}
+#scorebook .dense tbody th div{gap:.55cqw}
+#scorebook .dense tbody img{width:2.4cqw;height:2.4cqw}
+#scorebook .dense tbody th small{font-size:clamp(10px,.75cqw,12px)}
+#scorebook .dense td{padding-inline:2px}
+#scorebook .dense td :is(input,.sb-locked){width:100%;min-width:0;font-size:clamp(11px,.85cqw,13px);font-variant-numeric:tabular-nums}
+#scorebook .dense thead th[data-col]{font-size:clamp(10px,var(--sb-heading),12px);padding:.6em 1px;letter-spacing:-.02em}
 #scorebook input::-webkit-inner-spin-button{appearance:none}
 #scorebook input:focus{outline:2px solid var(--sb-brand);outline-offset:1px}
 #scorebook .sb-locked{opacity:.82;cursor:default}

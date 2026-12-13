@@ -13,11 +13,13 @@
     const monthly = headers.flatMap((th,i) => th.dataset.required === '1' ? [i] : []);
     const required = Number(book.dataset.required);
     const maximum = Number(book.dataset.maximum);
+    const grades = Object.entries(JSON.parse(form.dataset.grades));
     // Amounts are in hundredths of a mark, so dividing by the maximum gives percent.
     const percentage = (points, max) => (Math.round(points * 100 / max) / 100).toFixed(2);
     const mark = ({td,input}) => input && input.value !== '' && input.validity.valid ? input.value : td.dataset.mark;
     function update() {
         let done = 0, points = 0;
+        const standings = [];
         const totals = headers.map(() => ({sum:0,count:0}));
         for (const {tr,cells} of rows) {
             let sum = 0, count = 0;
@@ -40,7 +42,18 @@
             const mean = tr.querySelector('.sb-mean');
             mean.textContent = complete ? percentage(sum, maximum) : 'Pending';
             mean.toggleAttribute('data-pending', !complete);
+            tr.querySelector('.sb-grade').textContent = complete
+                ? grades.find(([,minimum]) => Number(mean.textContent) >= minimum)[0] : '–';
+            const rankCell = tr.querySelector('.sb-rank');
+            if (count) standings.push({sum, rankCell});
+            else rankCell.textContent = '–';
         }
+        let rank = 0;
+        standings.sort((a,b) => b.sum - a.sum).forEach(({sum,rankCell}, i) => {
+            if (!i || sum !== standings[i-1].sum) rank = i + 1;
+            rankCell.textContent = rank;
+        });
+        find('#sb-provisional').hidden = done === rows.length;
         for (const i of monthly) {
             const {sum,count} = totals[i];
             find('[data-average="'+headers[i].dataset.col+'"]').textContent = count ? (sum/100/count).toFixed(2)+' / '+headers[i].dataset.max : '–';
@@ -57,11 +70,21 @@
         const compact = scroll.clientWidth < 730;
         scroll.classList.toggle('compact', compact);
         // Keep desktop rows intact. Only the table scrolls when extra exams need more space.
-        const minimum = compact ? 0 : Math.ceil(visible.length * 68 / .665);
+        const minimum = compact ? 0 : Math.max(900, Math.ceil(visible.length * 55 / .64));
         scroll.style.setProperty('--sb-min-width', minimum + 'px');
-        const width = Math.max(scroll.clientWidth, minimum) * .665 / Math.max(1, visible.length);
-        scroll.classList.toggle('dense', !compact && width < 90);
-        scroll.style.setProperty('--sb-heading', (width - 7) / 7.1 + 'px');
+        const width = Math.max(scroll.clientWidth, minimum) * .64 / Math.max(1, visible.length);
+        scroll.classList.toggle('dense', !compact && width < 100);
+        scroll.style.setProperty('--sb-heading', (width - 4) / 6.6 + 'px');
+        // Give long single words more space without shrinking every heading.
+        const weights = visible.map(th => {
+            const words = th.querySelector('.sb-subject').textContent.trim().split(/\s+/);
+            return Math.min(1.35, Math.max(1, ...words.map(word => word.length / 9)));
+        });
+        const totalWeight = weights.reduce((sum, weight) => sum + weight, 0);
+        visible.forEach((th, i) => {
+            const first = form.querySelector('thead th[data-col="'+th.dataset.col+'"]');
+            first.style.width = (64 * weights[i] / totalWeight) + '%';
+        });
     }
     const observer = new ResizeObserver(fit);
     observer.observe(scroll);
