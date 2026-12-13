@@ -54,10 +54,13 @@
     function fit() {
         if (!scroll.clientWidth) return;
         const visible = headers.filter(th => !th.hidden);
-        const width = scroll.clientWidth * .665 / Math.max(1, visible.length);
-        scroll.classList.toggle('compact', scroll.clientWidth < 730 || width < 71);
-        if (!visible.length || scroll.classList.contains('compact')) return;
-
+        const compact = scroll.clientWidth < 730;
+        scroll.classList.toggle('compact', compact);
+        // Keep desktop rows intact. Only the table scrolls when extra exams need more space.
+        const minimum = compact ? 0 : Math.ceil(visible.length * 68 / .665);
+        scroll.style.setProperty('--sb-min-width', minimum + 'px');
+        const width = Math.max(scroll.clientWidth, minimum) * .665 / Math.max(1, visible.length);
+        scroll.classList.toggle('dense', !compact && width < 90);
         scroll.style.setProperty('--sb-heading', (width - 7) / 7.1 + 'px');
     }
     new ResizeObserver(fit).observe(scroll);
@@ -75,6 +78,7 @@
     all('[data-view]').forEach(button => button.onclick = () => view(button.dataset.view));
     all('[data-column]').forEach(box => box.onchange = () => {
         all('[data-col="'+box.dataset.column+'"]').forEach(cell => cell.hidden = !box.checked);
+        fit();
     });
     function reveal() {
         all('[data-column]').forEach(box => { box.checked = true; box.onchange(); });
