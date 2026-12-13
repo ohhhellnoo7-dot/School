@@ -148,6 +148,7 @@ a.attendance-status-tile:hover, a.attendance-status-tile:focus-visible { outline
         @endif
     </nav>
     @include('school.partials.windy-landscape', ['placement' => 'sidebar'])
+    @yield('exam-sidebar-art')
     <div class="school-switch windy-original"><span class="school-icon"><i class="bi bi-buildings"></i></span><div><strong>Greenfield Academy</strong><small>{{ __('School management portal') }}</small></div></div>
     <div class="sidebar-footer"><span class="live-dot"></span> {{ __('Academic year') }} {{ now()->year }}–{{ now()->addYear()->format('y') }}<small>{{ __('Building brighter futures, together.') }}</small></div>
 </aside>
@@ -193,6 +194,7 @@ a.attendance-status-tile:hover, a.attendance-status-tile:focus-visible { outline
 @php($scanState = auth()->user()->role === 'teacher' ? app(\App\Services\TeacherScanAttendance::class)->scanState(auth()->user()) : ['action' => 'check_in', 'label' => __('Start scan location')])
 <a class="btn btn-primary teacher-scan-shortcut" href="{{ route('school.map', ['scan' => 1]) }}#attendance-check-in" data-scan-action="{{ $scanState['action'] }}" @if(auth()->user()->role === 'teacher') data-scan-state-url="{{ route('school.map.scan-state') }}" @endif aria-label="{{ $scanState['label'] }}" title="{{ $scanState['label'] }}"><i class="{{ ($scanState['finished'] ?? false) ? 'bi bi-check-circle' : ($scanState['action'] === 'check_out' ? 'bi bi-box-arrow-right' : 'bi bi-crosshair') }}" aria-hidden="true"></i><span class="d-none d-xl-inline">{{ $scanState['label'] }}</span></a>
 @endif
+@yield('exam-notifications')
 @php($accountPhotoUrl = auth()->user()->account_photo_url)
 <span class="term-badge d-none d-md-inline"><span class="live-dot"></span> {{ __('School portal') }}</span><a href="{{ route('profile.edit') }}" class="profile-link d-flex align-items-center gap-3" aria-label="{{ __('Edit your profile') }}" title="{{ __('Edit profile') }}">@if($accountPhotoUrl)<img class="user-avatar" src="{{ $accountPhotoUrl }}" alt="{{ __('Your profile photo') }}">@else<span class="user-avatar">{{ mb_substr(auth()->user()->name, 0, 1) }}</span>@endif<div class="user-info d-none d-sm-block"><strong>{{ auth()->user()->name }}</strong><small>{{ auth()->user()->role === 'teacher' && filled(auth()->user()->program) ? __('Teacher · :program', ['program' => __(auth()->user()->program)]) : __(ucfirst(auth()->user()->role)) }}</small></div></a><form action="{{ route('logout') }}" method="post">@csrf<button class="btn icon-button" aria-label="{{ __('Sign out') }}" title="{{ __('Sign out') }}"><i class="bi bi-box-arrow-right"></i></button></form></div>
     </header>

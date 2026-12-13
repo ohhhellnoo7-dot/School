@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Services\KhmerHomerooms;
 use App\Services\KhmerScoreScale;
 use App\Support\AcademicYear;
+use App\Support\SchoolModules;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
@@ -132,6 +133,24 @@ class TeacherScoresController extends Controller
             $data['profiles'] = KhmerScoreScale::profiles();
             $data['profile'] = $request->validate(['profile' => ['sometimes', Rule::in(array_keys($data['profiles']))]])['profile'] ?? 7;
             $data['maxima'] = KhmerScoreScale::maxima($data['profiles'][$data['profile']]);
+        }
+        if (!$room) {
+            $data['recentNotices'] = SchoolModules::query('announcements', $request->user())
+                ->whereBetween('published_at', [today()->startOfWeek(), today()->endOfDay()])->count();
+            $current = (int) substr(AcademicYear::current(), 0, 4);
+            $years = [$current => []];
+            $dates = Examination::whereIn('score_class_id', $classes->keys())
+                ->where('name', 'Monthly score')->orderBy('date')->get(['score_class_id', 'date']);
+            foreach ($dates as $exam) {
+                $years[$exam->date->year][$exam->score_class_id] = $exam->date->format('Y-m');
+            }
+            krsort($years);
+            $year = $request->integer('year', $current);
+            abort_unless(isset($years[$year]), 404);
+            if ($year !== $current) {
+                $data['classes'] = $classes->only(array_keys($years[$year]));
+            }
+            $data += compact('years', 'year', 'current');
         }
         return view('school.teacher-scores', $data);
     }

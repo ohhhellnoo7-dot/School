@@ -172,6 +172,7 @@
             } finally { file.value = ''; }
         };
     }
-    view('scores');
+    const initial = location.hash.slice(1);
+    view(['settings','summary'].includes(initial) ? initial : 'scores');
     update();
 })();

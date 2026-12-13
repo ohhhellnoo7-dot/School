@@ -313,6 +313,20 @@ class SchoolTest extends TestCase
         $this->assertSame(650, array_sum($grade->examination->score_scheme));
     }
 
+    public function test_exam_directory_year_only_lists_permitted_classes_with_scores(): void
+    {
+        $teacher = $this->account('teacher');
+        $student = $this->student();
+        $room = $student->school_class_id;
+        $subject = Subject::create(['name'=>'Math','code'=>'EX-DIR','teacher_id'=>$teacher->id,'school_class_id'=>$room]);
+        $this->actingAs($teacher)->post("/school/examinations/classes/$room/scores", [
+            'month'=>'2021-09', 'scores'=>['subject'.$subject->id=>[$student->id=>90]],
+        ])->assertSessionHasNoErrors();
+        $this->get('/school/examinations?year=2021')->assertOk()
+            ->assertSee('class='.$room.'&amp;month=2021-09',false)->assertSee('2021 – 2022');
+        $this->actingAs($this->account('teacher'))->get('/school/examinations?year=2021')->assertNotFound();
+    }
+
     public function test_teacher_score_sheet_limits_columns_and_roster(): void
     {
         $teacher = $this->account('teacher');
@@ -322,7 +336,9 @@ class SchoolTest extends TestCase
         $math = Subject::create(['name'=>'Math', 'code'=>'M1', 'teacher_id'=>$teacher->id, 'school_class_id'=>$class]);
         $art = Subject::create(['name'=>'Art', 'code'=>'A1', 'school_class_id'=>$class]);
         $url = "/school/examinations/classes/$class/scores";
-        $this->actingAs($teacher)->get('/school/examinations')->assertOk()->assertSee('My classes');
+        $this->actingAs($teacher)->get('/school/examinations')->assertOk()->assertSee('My Classes')
+            ->assertSee('Exam Setup')->assertSee('Score Summary')
+            ->assertDontSee('class='.$other->school_class_id.'"', false);
         $this->get("/school/examinations?class=$class")->assertOk()
             ->assertSeeInOrder(['<span class="sb-subject">Math</span>', '<span class="sb-subject">Art</span>'], false)
             ->assertSeeInOrder(['class="sb-teachers"', 'data-col="subject'.$math->id.'">'.e($teacher->name).'</th>', 'data-col="subject'.$art->id.'">Unassigned</th>', 'class="sb-subject">Math'], false)
