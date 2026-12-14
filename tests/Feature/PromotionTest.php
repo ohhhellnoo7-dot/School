@@ -109,12 +109,24 @@ class PromotionTest extends TestCase
         $this->assertEquals($classes[8]->id, $moving->fresh()->school_class_id);
         $this->assertEqualsCanonicalizing([$classes[8]->id, $other->id], $moving->studyClasses()->get()->modelKeys());
         $this->assertSame('graduated', $graduate->fresh()->status);
+        $year = now(config('classrooms.timezone'))->year;
+        $history = route('promotions.graduates');
+        $this->get($history)->assertOk()->assertSee("Class of $year")
+            ->assertSee($graduate->student_number)->assertSee('Grade 12Z')
+            ->assertDontSee($held->student_number)->assertDontSee($moving->student_number);
+        $this->travel(1)->years();
+        $this->get($history.'?year='.$year.'&program=Khmer')->assertOk()->assertSee($graduate->student_number);
+        $this->get($history.'?year='.($year + 1))->assertOk()->assertDontSee($graduate->student_number);
+        $this->travelBack();
+        $this->actingAs($teacher)->get($history)->assertForbidden();
+        $this->actingAs($admin);
         $step = $this->getJson(route('undo.latest'))->assertOk()->json('step.id');
         $this->actingAs($teacher)->postJson(route('undo.restore'), compact('step'))->assertUnprocessable();
         $this->actingAs($admin)->postJson(route('undo.restore'), compact('step'))->assertOk();
         $this->assertEquals($classes[7]->id, $moving->fresh()->school_class_id);
         $this->assertEqualsCanonicalizing([$classes[7]->id, $other->id], $moving->studyClasses()->get()->modelKeys());
         $this->assertSame('active', $graduate->fresh()->status);
+        $this->get($history)->assertOk()->assertDontSee($graduate->student_number);
         $this->assertDatabaseHas('student_promotions', ['student_id' => $held->id, 'decision' => 'hold']);
         $this->getJson(route('undo.latest'))->assertJsonPath('step', null);
         $this->actingAs($teacher);

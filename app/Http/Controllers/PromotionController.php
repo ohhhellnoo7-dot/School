@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\ClassGroup;
 use App\Models\Student;
 use App\Support\AcademicYear;
+use Illuminate\Support\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -17,6 +18,34 @@ class PromotionController extends Controller
         $data['profiles'] = $data['students']->loadMissing('user')->keyBy('id');
 
         return view('school.promotions', $data);
+    }
+
+    public function graduates(Request $request)
+    {
+        $request->validate(['year' => 'sometimes|digits:4', 'program' => 'sometimes|string|max:255']);
+        $zone = config('classrooms.timezone');
+        $history = DB::table('student_promotions')->where('decision', 'graduated');
+        $programs = (clone $history)->distinct()->orderBy('program')->pluck('program');
+        $program = $request->input('program');
+        if ($program !== null) {
+            $history->where('program', $program);
+        }
+        $years = (clone $history)->pluck('decided_at')
+            ->countBy(fn ($date) => Carbon::parse($date)->timezone($zone)->year)->sortKeysDesc();
+        $year = $request->integer('year', $years->keys()->first() ?? now($zone)->year);
+        $start = Carbon::create($year, 1, 1, 0, 0, 0, $zone);
+        $graduates = $history->join('students', 'students.id', '=', 'student_promotions.student_id')
+            ->where('decided_at', '>=', $start->copy()->timezone(config('app.timezone')))
+            ->where('decided_at', '<', $start->copy()->addYear()->timezone(config('app.timezone')))
+            ->select('student_promotions.*', 'students.name', 'students.student_number')
+            ->orderBy('program')->orderBy('students.name')->orderBy('student_promotions.id')
+            ->paginate(50)->withQueryString();
+        foreach ($graduates as $graduate) {
+            $graduate->snapshot = json_decode($graduate->graduation_details ?? '{}', true);
+            $graduate->date = Carbon::parse($graduate->decided_at)->timezone($zone)->format('d M Y');
+        }
+
+        return view('school.graduates', compact('years', 'year', 'programs', 'program', 'graduates'));
     }
 
     private function preview(Request $request, bool $writing = false): array
@@ -175,6 +204,9 @@ class PromotionController extends Controller
         DB::table('student_promotions')->insert([
             'student_id' => $id, 'program' => $plan['program'], 'academic_year' => $plan['year'],
             'decision' => $decision, 'source_classes' => json_encode($row['source']),
+            'graduation_details' => $decision === 'graduated'
+                ? json_encode(collect($row)->only(['name', 'number', 'class', 'sessions']), JSON_THROW_ON_ERROR)
+                : null,
             'destination_classes' => json_encode($decision === 'promoted' ? array_values($row['targets']) : []),
             'decided_by' => $actor, 'decided_at' => now(),
         ]);

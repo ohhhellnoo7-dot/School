@@ -5,7 +5,14 @@ body:has(#promotion) #main-content {
 }
 #main-content:has(#promotion)::before {
     content:"";position:absolute;inset:0 0 auto;z-index:-1;height:190px;pointer-events:none;
-    background:radial-gradient(ellipse at 80% 0%,color-mix(in srgb,var(--accent) 32%,transparent),transparent 63%),linear-gradient(110deg,transparent,var(--surface-tint));
+    --banner-base:var(--surface-raised,var(--surface));
+    --banner-tint:color-mix(in srgb,var(--primary) 12%,var(--banner-base));
+    --banner-veil:35%;
+    background: url(../images/promotion-leaves.svg) right 22% top / min(52%,800px) 170px no-repeat,
+        linear-gradient(90deg,var(--banner-base),var(--banner-tint) 33%,transparent 78%),
+        linear-gradient(0deg,var(--banner-base),color-mix(in srgb,var(--banner-base) var(--banner-veil),transparent) 32%,color-mix(in srgb,var(--banner-tint) var(--banner-veil),transparent)),
+        url(../images/teacher-dashboard-wind-hills.webp) right 49% / max(68%,560px) auto no-repeat,
+        var(--banner-tint);
     mask-image:linear-gradient(#000 72%,transparent)
 }
 #promotion{
@@ -115,12 +122,8 @@ body:has(#promotion) #main-content {
     body:has(#promotion) #main-content{padding-inline:12px!important}
 }
 
-:root[data-theme="windy-breeze"] #main-content:has(#promotion)::before{
-    background: url(../images/promotion-leaves.svg) right 22% top / min(52%,800px) 170px no-repeat,
-        linear-gradient(90deg,#f6fbff 0%,#e7f5ff 33%,#e5f6ff66 72%,#d2f2ff44),
-        linear-gradient(0deg,#f6fbff 0%,#f6fbff88 32%,#aee4ff66),
-        url(../images/teacher-dashboard-wind-hills.webp) right 49% / 68% auto no-repeat,
-        linear-gradient(#b1e3ff,#fff)
+:root:is([data-bs-theme="dark"],[data-theme="ocean"]) #main-content:has(#promotion)::before{
+    --banner-veil:62%;
 }
 
 #promotion tbody input[type=checkbox],#promotion thead input[type=checkbox]{
@@ -137,3 +140,8 @@ body:has(#promotion) #main-content {
     body:has(#promotion) .school-nav a.active{padding-inline:10px!important;gap:9px!important}
     body:has(#promotion) .school-nav a.active .nav-label{font-size:13px;letter-spacing:-.2px}
 }
+
+#promotion.pr-history table{table-layout:auto}
+#promotion.pr-history :is(th,td):nth-child(n){width:auto;padding-inline:12px;text-align:center}
+#promotion.pr-history :is(th,td):nth-child(2){text-align:left}
+#promotion.pr-history .pr-panel h2{color:var(--text-primary)}

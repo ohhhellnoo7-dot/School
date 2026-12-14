@@ -172,6 +172,7 @@ Route::middleware(['auth', 'role:administrator,teacher,student,parent', \App\Htt
     Route::get('/undo/last', [\App\Http\Controllers\UndoController::class, 'latest'])->name('undo.latest');
     Route::post('/undo/last', [\App\Http\Controllers\UndoController::class, 'restore'])->name('undo.restore');
     Route::get('/promotions', [\App\Http\Controllers\PromotionController::class, 'index'])->middleware('role:administrator,teacher')->name('promotions.index');
+    Route::get('/promotions/graduates', [\App\Http\Controllers\PromotionController::class, 'graduates'])->middleware('role:administrator')->name('promotions.graduates');
     Route::post('/promotions/holds', [\App\Http\Controllers\PromotionController::class, 'holds'])->middleware('role:teacher')->name('promotions.holds');
     Route::post('/promotions/pass', [\App\Http\Controllers\PromotionController::class, 'pass'])->middleware('role:administrator')->name('promotions.pass');
     Route::resource('/students', StudentController::class);

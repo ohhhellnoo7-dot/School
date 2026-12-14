@@ -68,7 +68,12 @@
         @endforeach
     </div>
     @if($admin)
-        <div class="pr-processed"><i class="bi bi-layers"></i><span>{{ __('Already processed this year') }}: <strong>{{ $completed }}</strong></span></div>
+        <div class="pr-processed flex-wrap">
+            <i class="bi bi-layers"></i><span>{{ __('Already processed this year') }}: <strong>{{ $completed }}</strong></span>
+            <a class="ms-auto btn btn-outline-primary rounded-pill" href="{{ route('promotions.graduates') }}">
+                <i class="bi bi-mortarboard me-2"></i>{{ __('Grade 12 graduation history') }}
+            </a>
+        </div>
     @endif
     <form method="post" action="{{ route($admin ? 'promotions.pass' : 'promotions.holds') }}">
         @csrf
