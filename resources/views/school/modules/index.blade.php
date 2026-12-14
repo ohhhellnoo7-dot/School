@@ -1,5 +1,10 @@
 @extends('school.layout')
 @section('title', $meta['title'])
+@if($module === 'grades')
+    @push('styles')
+        <link rel="stylesheet" href="{{ asset('css/grades.css') }}?v={{ filemtime(public_path('css/grades.css')) }}">
+    @endpush
+@endif
 @if($module === 'announcements')
     @push('styles')
         <link rel="stylesheet" href="{{ asset('css/announcement-directory.css') }}?v={{ filemtime(public_path('css/announcement-directory.css')) }}">
@@ -98,7 +103,7 @@
     @endif
 </div>
 @else
-<div class="page-heading"><div><div class="eyebrow">SCHOOL WORKSPACE</div><h1>{{ $meta['title'] }}</h1><p>{{ match ($module) {
+<div @class(["page-heading", "grades-heading" => $module === "grades"])><div><div class="eyebrow">SCHOOL WORKSPACE</div><h1>{{ $meta['title'] }}</h1><p>{{ match ($module) {
  'teachers' => 'Meet the educators shaping tomorrow.',
  'classes' => 'Organize classrooms and learning communities.',
  'subjects' => 'Explore and manage academic subjects.',
@@ -209,7 +214,9 @@
 @if($module === 'grades')<th>Class / Session</th><th>Exam rank</th><th>Percentage</th><th>{{ __('Grade') }}</th>@endif
 <th>{{ __('Actions') }}</th></tr></thead><tbody>
 @forelse($records as $record)<tr>@if($recordIsPerson)<td>@include('school.partials.avatar', ['person' => $record])</td>@endif<td>{{ $record->id }}</td>
-@foreach($columns as $field => $type)<td class="field-{{ $field }}" style="min-width:100px;max-width:350px">@if($module === 'classes' && $field === 'name')<a href="{{ route('classes.timetable', $record->id) }}">{{ $record->name }}</a>@elseif($module === 'teachers' && $field === 'name')<a href="{{ route('teachers.schedule', $record) }}">{{ $record->name }}</a>@else @include('school.modules.value') @endif</td>
+@foreach($columns as $field => $type)<td class="field-{{ $field }}" style="min-width:100px;max-width:350px">@if($module === 'grades')
+    @include('school.modules._grade-value')
+@elseif($module === 'classes' && $field === 'name')<a href="{{ route('classes.timetable', $record->id) }}">{{ $record->name }}</a>@elseif($module === 'teachers' && $field === 'name')<a href="{{ route('teachers.schedule', $record) }}">{{ $record->name }}</a>@else @include('school.modules.value') @endif</td>
 @if($module === 'attendance' && $field === 'student_id')
 <td class="text-nowrap">
     @php
@@ -240,11 +247,17 @@
 @if($module === 'grades')
     @php($resultRoom = $gradeFilters['rooms']->get($record->result_room))
     <td>
-        {{ $resultRoom?->grade_section ?? '–' }}
-        <small class="d-block text-secondary">{{ collect([$resultRoom?->program, $resultRoom?->session])->filter()->join(' · ') }}</small>
+        <div class="grade-detail">
+            <i class="bi bi-mortarboard" aria-hidden="true"></i>
+            <div><strong>{{ $resultRoom?->grade_section ?? '–' }}</strong>
+                <small>{{ collect([$resultRoom?->program, $resultRoom?->session])->filter()->join(' · ') }}</small>
+            </div>
+        </div>
     </td>
-    <td @class(['text-nowrap fw-semibold', 'text-danger' => in_array($record->exam_rank, [1, 2, 3])])>No. {{ $record->exam_rank }}</td>
-    <td>{{ round($record->percentage, 1) }}%</td>
+    <td><span @class(['grade-pill', 'top-rank' => in_array($record->exam_rank, [1, 2, 3])])>No. {{ $record->exam_rank }}</span></td>
+    <td><strong>{{ round($record->percentage, 1) }}%</strong>
+        <progress aria-hidden="true" max="100" value="{{ max(0, min(100, $record->percentage)) }}"></progress>
+    </td>
     <td>@include('school.partials.status', ['status' => $record->letter_grade, 'prefix' => 'grade-'])</td>
 @endif
 <td>@include('school.modules._record-actions')</td></tr>
