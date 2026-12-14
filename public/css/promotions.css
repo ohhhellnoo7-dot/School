@@ -41,7 +41,12 @@ body:has(#promotion) #main-content {
 #promotion :is(.pr-stat,.pr-pill){
     --accent:color-mix(in srgb,var(--tone) 87%,var(--primary));
     --tint:color-mix(in srgb,var(--accent) 13%,var(--surface));
-    --ink:color-mix(in srgb,var(--accent) 57%,var(--text-primary));
+    --ink:color-mix(in srgb,var(--accent) 44%,var(--text-primary));
+}
+/* Keep the ocean backdrop visible around the roster, with opaque rows under the sticky headings. */
+:root[data-theme="ocean"] #promotion{
+    --surface:var(--surface-raised);
+    --surface-tint:color-mix(in srgb,var(--primary) 10%,var(--surface-raised));
 }
 :root[data-theme="windy-breeze"] #promotion{
     --button:linear-gradient(#00aeae,#006883);
