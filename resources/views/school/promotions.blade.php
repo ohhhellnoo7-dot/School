@@ -19,7 +19,7 @@
     @if(!$admin)
         <form method="get" class="d-flex gap-2 mb-3 align-items-center">
             <input type="hidden" name="program" value="{{ $program }}">
-            <label for="group">{{ __('Homeroom') }}</label>
+            <label for="group">{{ $byClass ? __('Class') : __('Homeroom') }}</label>
             <select name="group" id="group" class="form-select w-auto">
                 @foreach($groups as $item)
                     <option value="{{ $item->id }}" @selected($item->is($group))>{{ $item->display_name }}</option>
@@ -27,7 +27,9 @@
             </select>
             <button class="btn btn-outline-primary">{{ __('Show') }}</button>
         </form>
-    @elseif(!$groups->contains('homeroom_teacher_id', '!=', null) && !$groups->contains('second_homeroom_teacher_id', '!=', null))
+    @elseif($byClass && $classes->whereNull('teacher_id')->isNotEmpty())
+        <div class="alert alert-warning">{{ __('Some classes have no assigned teacher. Check the roster before passing students.') }}</div>
+    @elseif(!$byClass && !$groups->contains('homeroom_teacher_id', '!=', null) && !$groups->contains('second_homeroom_teacher_id', '!=', null))
         <div class="alert alert-warning">{{ __('No homeroom teachers are assigned to this program. Check the roster before passing students.') }}</div>
     @endif
     <div class="row g-2 mb-3">
@@ -78,7 +80,7 @@
                 <label><input type="checkbox" class="form-check-input me-2" name="confirm" value="1" required>{{ __('I reviewed the :program list for :year.', compact('program','year')) }}</label>
                 <button class="btn btn-primary rounded-pill px-4">{{ __('Auto pass :program', compact('program')) }} ({{ $eligible }})</button>
             @elseif(!$admin && $rows->isNotEmpty())
-                <button class="btn btn-primary rounded-pill px-4">{{ __('Save homeroom decisions') }}</button>
+                <button class="btn btn-primary rounded-pill px-4">{{ __('Save promotion decisions') }}</button>
             @endif
         </div>
     </form>

@@ -144,3 +144,9 @@ html[data-theme="light"] #scorebook{
 #scorebook .sb-mean[data-pending]{color:var(--text-secondary);font-size:.9em}
 #scorebook .sb-stats #sb-average{width:clamp(62px,5.6cqw,84px);font-size:clamp(10px,.9cqw,13px);font-variant-numeric:tabular-nums}
 #scorebook .compact .sb-locked{width:100%}
+
+#scorebook #sb-form:has(#sb-hold-status) thead th:first-child{width:5%}
+#scorebook #sb-form td.sb-hold input[type=checkbox]{width:19px;height:19px;min-height:0;padding:0;cursor:pointer;accent-color:#bd3a2d}
+#scorebook td.sb-hold:has(:checked){background:color-mix(in srgb,#ef634d 14%,transparent)}
+#scorebook .compact tr>td.sb-hold:first-child{display:flex;width:auto;grid-column:1/-1;flex-direction:row;align-items:center;justify-content:start}
+#scorebook .compact td.sb-hold input[type=checkbox]{margin:0}

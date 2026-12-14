@@ -4,6 +4,32 @@
     const find = selector => book.querySelector(selector);
     const all = selector => [...book.querySelectorAll(selector)];
     const form = find('#sb-form');
+    const holdStatus = find('#sb-hold-status');
+    let holdRevision = 0;
+    for (const box of all('[data-hold]')) {
+        box.onchange = async () => {
+            const hold = box.checked;
+            box.disabled = true;
+            holdRevision++;
+            holdStatus.textContent = 'Saving promotion decision…';
+            try {
+                const response = await fetch(holdStatus.dataset.url, {
+                    method: 'POST',
+                    headers: {'Content-Type':'application/json', Accept:'application/json', 'X-CSRF-TOKEN':form.elements._token.value},
+                    body: JSON.stringify({student:box.dataset.hold, year:holdStatus.dataset.year, hold})
+                });
+                if (!response.ok || (await response.json()).held !== hold) throw new Error();
+                box.defaultChecked = box.checked = hold;
+                holdStatus.textContent = box.closest('tr').dataset.name + (hold ? ' will stay in this grade.' : ' is no longer on hold.');
+            } catch {
+                box.checked = box.defaultChecked;
+                holdStatus.textContent = 'Could not confirm this decision. Refresh the page to check before auto pass.';
+            } finally {
+                holdRevision++;
+                box.disabled = false;
+            }
+        };
+    }
     const message = text => find('#sb-status').textContent = text;
     const headers = all('th[data-col][data-max]');
     const rows = all('tr[data-number]').map(tr => ({
@@ -151,6 +177,7 @@
     });
     form.oninput = event => {
         const input = event.target;
+        if (input.hasAttribute('data-hold')) return;
         if (quickEntry && input.matches('td[data-col] input') && !event.isComposing &&
             event.inputType === 'insertText' && input.validity.valid && input.value === input.max) {
             advance(input);
@@ -161,7 +188,7 @@
         message(invalid ? invalid.getAttribute('aria-label')+' — enter 0 to '+invalid.max+' with up to two decimal places.' : '');
     };
     form.onreset = () => setTimeout(() => {
-        all('td input').forEach(input => input.value = input.closest('td').dataset.mark);
+        all('td[data-col] input').forEach(input => input.value = input.closest('td').dataset.mark);
         message('');
         update();
     });
@@ -287,6 +314,7 @@
     }
 
     async function syncScores() {
+        const revision = holdRevision;
         if (syncing || document.hidden || !navigator.onLine) return;
         syncing = true;
         const controller = new AbortController();
@@ -302,7 +330,14 @@
             }
             if (!response.ok) throw new Error();
             const data = await response.json();
+            if (revision !== holdRevision || find('[data-hold]:disabled:not([data-processed])')) return;
             if (!data.sheet) {
+                for (const box of all('[data-hold]')) {
+                    const value = data.holds?.[box.dataset.hold];
+                    box.disabled = typeof value !== 'boolean';
+                    box.toggleAttribute('data-processed', box.disabled);
+                    box.defaultChecked = box.checked = value === true;
+                }
                 changedLayout = false;
                 if (data.history && historyPanel.open) {
                     const panel = historyPanel.querySelector('.sb-archive');

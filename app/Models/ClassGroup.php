@@ -12,6 +12,19 @@ class ClassGroup extends Model
 {
     public const PROGRAMS = ['Khmer', 'English', 'Chinese'];
 
+    public const CLASS_TEACHER_PROMOTIONS = ['Japan', 'Chinese', 'English'];
+
+    public function scopePromotionGroupsFor(Builder $query, User $teacher): Builder
+    {
+        return $query->active()->where(fn ($groups) => $groups
+            ->where(fn ($q) => $q->whereNotIn('program', self::CLASS_TEACHER_PROMOTIONS)
+                ->currentHomeroomsFor($teacher))
+            ->orWhere(fn ($q) => $q->whereIn('program', self::CLASS_TEACHER_PROMOTIONS)
+                ->whereHas('schoolClasses', fn ($classes) => $classes
+                    ->whereColumn('school_classes.program', 'class_groups.program')
+                    ->where('school_classes.teacher_id', $teacher->id))));
+    }
+
     public const STREAMS = ['science' => 'Science Stream', 'social_science' => 'Social Science Stream'];
 
     public const STATUSES = ['active', 'inactive'];

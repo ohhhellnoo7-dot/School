@@ -303,6 +303,8 @@ Route::middleware(['auth', 'role:administrator,teacher,student,parent', \App\Htt
     });
     Route::post('/school/examinations/classes/{class}/sample-scores', [\App\Http\Controllers\TeacherScoresController::class, 'fillSamples'])
         ->middleware('role:administrator')->whereNumber('class')->name('scores.samples');
+    Route::post('/school/examinations/classes/{class}/hold', [\App\Http\Controllers\TeacherScoresController::class, 'hold'])
+        ->middleware('role:teacher')->whereNumber('class')->name('teacher.scores.hold');
     Route::post('/school/examinations/classes/{class}/scores', [\App\Http\Controllers\TeacherScoresController::class, 'store'])
         ->middleware('role:teacher,administrator')->whereNumber('class')->name('teacher.scores.store');
     Route::put('/school/examinations/attendance-rules', [\App\Http\Controllers\TeacherScoresController::class, 'attendanceRules'])

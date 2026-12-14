@@ -21,7 +21,7 @@ class PromotionController extends Controller
         $request->validate(['program' => 'sometimes|required|string', 'group' => 'sometimes|integer']);
         $admin = $request->user()->role === 'administrator';
         $year = AcademicYear::current();
-        $available = ClassGroup::active()->when(!$admin, fn ($q) => $q->currentHomeroomsFor($request->user()))
+        $available = ClassGroup::active()->when(! $admin, fn ($q) => $q->promotionGroupsFor($request->user()))
             ->orderBy('grade')->orderBy('section')->get();
         $programs = $available->pluck('program')->unique()->sort()->values();
         $program = $request->input('program', $programs->contains('Khmer') ? 'Khmer' : $programs->first());
@@ -34,8 +34,17 @@ class PromotionController extends Controller
             ->when($writing, fn ($q) => $q->lockForUpdate())
             ->with(['schoolClasses' => fn ($q) => $q->where('program', $program)])->get()
             ->flatMap(fn ($g) => $g->schoolClasses->each(fn ($c) => $c->setRelation('classGroup', $g)))->keyBy('id');
-        $students = Student::where('status', 'active')->enrolledIn($group
-            ? $classes->where('class_group_id', $group->id)->keys() : $classes->keys())
+        $byClass = in_array($program, ClassGroup::CLASS_TEACHER_PROMOTIONS, true);
+        $roster = $classes;
+        if ($group) {
+            $roster = $classes->where('class_group_id', $group->id);
+            if ($byClass) {
+                // A group can contain multiple sections or sessions with different teachers.
+                $roster = $roster->where('teacher_id', $request->user()->id);
+                abort_if($roster->isEmpty(), 403);
+            }
+        }
+        $students = Student::where('status', 'active')->enrolledIn($roster->keys())
             ->orderBy('id')->when($writing, fn ($q) => $q->lockForUpdate())
             ->with(['studyClasses.classGroup'])->get();
         $decisions = DB::table('student_promotions')->where('academic_year', $year)
@@ -44,17 +53,21 @@ class PromotionController extends Controller
         $rows = collect();
         foreach ($students as $student) {
             $decision = $decisions->get($student->id)?->decision;
-            if ($decision && $decision !== 'hold') continue;
+            if ($decision && $decision !== 'hold') {
+                continue;
+            }
             $sources = $student->studyClasses->where('program', $program)->sortBy('id');
             $grade = $sources->first()->classGroup?->grade;
             $targets = [];
             $action = $grade === 12 ? 'Graduate' : 'Promote';
             foreach ($sources as $source) {
-                if (!$classes->has($source->id) || !$grade || $grade > 12 || $sources->pluck('class_group_id')->unique()->count() !== 1) {
+                if (! $classes->has($source->id) || ! $grade || $grade > 12 || $sources->pluck('class_group_id')->unique()->count() !== 1) {
                     $action = 'Review enrollment';
                     break;
                 }
-                if ($grade === 12) continue;
+                if ($grade === 12) {
+                    continue;
+                }
                 $matches = $classes->filter(fn ($c) => $c->classGroup?->grade === $grade + 1
                     && $c->session === $source->session && trim((string) $c->section) === trim((string) $source->section));
                 if ($matches->count() !== 1) {
@@ -75,7 +88,7 @@ class PromotionController extends Controller
             throw ValidationException::withMessages(['snapshot' => 'The roster or decisions changed. Review the updated list and try again.']);
         }
 
-        return compact('admin', 'year', 'programs', 'program', 'groups', 'group', 'rows', 'completed', 'token', 'students', 'classes');
+        return compact('admin', 'byClass', 'year', 'programs', 'program', 'groups', 'group', 'rows', 'completed', 'token', 'students', 'classes');
     }
 
     public function holds(Request $request)
@@ -88,14 +101,14 @@ class PromotionController extends Controller
             foreach ($plan['rows'] as $id => $row) {
                 if ($ids->contains($id) && $row['action'] !== 'Hold') {
                     $this->record($plan, $id, 'hold', $request->user()->id);
-                } elseif (!$ids->contains($id) && $row['action'] === 'Hold') {
+                } elseif (! $ids->contains($id) && $row['action'] === 'Hold') {
                     DB::table('student_promotions')->where('academic_year', $plan['year'])
                         ->where('program', $plan['program'])->where('student_id', $id)->where('decision', 'hold')->delete();
                 }
             }
         });
 
-        return back()->with('success', 'Homeroom decisions saved.');
+        return back()->with('success', 'Promotion decisions saved.');
     }
 
     public function pass(Request $request)
@@ -106,16 +119,20 @@ class PromotionController extends Controller
             $count = 0;
             foreach ($plan['students'] as $student) {
                 $row = $plan['rows']->get($student->id);
-                if (!$row || !in_array($row['action'], ['Promote', 'Graduate'], true)) continue;
+                if (! $row || ! in_array($row['action'], ['Promote', 'Graduate'], true)) {
+                    continue;
+                }
                 $primary = $student->school_class_id;
                 if ($row['action'] === 'Graduate') {
                     $other = $student->studyClasses->whereNotIn('id', $row['source'])->first();
-                    if (!$other) {
+                    if (! $other) {
                         // The last class is required on the student record.
                         $student->update(['status' => 'graduated']);
                     } else {
                         $student->studyClasses()->detach($row['source']);
-                        if (in_array($primary, $row['source'])) $student->update(['school_class_id' => $other->id]);
+                        if (in_array($primary, $row['source'])) {
+                            $student->update(['school_class_id' => $other->id]);
+                        }
                     }
                     $decision = 'graduated';
                 } else {
@@ -123,7 +140,9 @@ class PromotionController extends Controller
                     foreach ($row['targets'] as $target) {
                         $student->studyClasses()->attach($target, ['class_group_id' => $plan['classes'][$target]->class_group_id]);
                     }
-                    if (isset($row['targets'][$primary])) $student->update(['school_class_id' => $row['targets'][$primary]]);
+                    if (isset($row['targets'][$primary])) {
+                        $student->update(['school_class_id' => $row['targets'][$primary]]);
+                    }
                     $decision = 'promoted';
                 }
                 $this->record($plan, $student->id, $decision, $request->user()->id);
@@ -147,4 +166,3 @@ class PromotionController extends Controller
         ]);
     }
 }
-

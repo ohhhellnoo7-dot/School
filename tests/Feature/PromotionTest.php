@@ -1,0 +1,93 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\ClassGroup;
+use App\Models\SchoolClass;
+use App\Models\Student;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class PromotionTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_class_teachers_can_only_hold_students_in_their_assigned_classes(): void
+    {
+        $teacher = User::factory()->create(['role' => 'teacher']);
+        $other = User::factory()->create(['role' => 'teacher']);
+        foreach (['Japan', 'Chinese', 'English', 'Khmer'] as $program) {
+            $data = ['name' => 'Grade 7', 'program' => $program, 'section' => 'Z'];
+            $group = ClassGroup::create($data + ['grade' => 7, 'status' => 'active']);
+            foreach (['Morning' => $teacher, 'Evening' => $other] as $session => $owner) {
+                $class = SchoolClass::create($data + [
+                    'class_group_id' => $group->id, 'session' => $session, 'teacher_id' => $owner->id,
+                ]);
+                $students[$session] = Student::factory()->create(['school_class_id' => $class->id]);
+            }
+            $params = ['program' => $program, 'group' => $group->id];
+            $response = $this->actingAs($teacher)->get(route('promotions.index', $params));
+            if ($program === 'Khmer') {
+                $response->assertForbidden();
+                continue;
+            }
+            $response->assertOk()->assertSee($students['Morning']->student_number)
+                ->assertDontSee($students['Evening']->student_number);
+            $params['snapshot'] = $response->viewData('token');
+            $this->post(route('promotions.holds'), $params + ['hold' => [$students['Evening']->id]])->assertForbidden();
+            $this->post(route('promotions.holds'), $params + ['hold' => [$students['Morning']->id]])->assertRedirect();
+            $this->assertDatabaseHas('student_promotions', [
+                'student_id' => $students['Morning']->id, 'program' => $program, 'decision' => 'hold',
+            ]);
+        }
+    }
+
+    public function test_program_promotion_respects_holds_and_runs_once_per_student(): void
+    {
+        $teacher = User::factory()->create(['role' => 'teacher']);
+        $admin = User::factory()->create(['role' => 'administrator']);
+        foreach ([7, 8, 9, 12] as $grade) {
+            $data = ['name' => "Grade $grade", 'program' => 'Khmer', 'section' => 'Z'];
+            $group = ClassGroup::create($data + ['grade' => $grade, 'status' => 'active', 'homeroom_teacher_id' => $grade === 7 ? $teacher->id : null]);
+            $classes[$grade] = SchoolClass::create($data + ['class_group_id' => $group->id, 'session' => 'Morning']);
+        }
+        $held = Student::factory()->create(['school_class_id' => $classes[7]->id]);
+        $moving = Student::factory()->create(['school_class_id' => $classes[7]->id]);
+        $graduate = Student::factory()->create(['school_class_id' => $classes[12]->id]);
+        $other = SchoolClass::create(['name' => 'Other', 'section' => 'A', 'program' => 'English', 'session' => 'Evening']);
+        $moving->studyClasses()->attach($other);
+        $url = route('promotions.index', ['program' => 'Khmer']);
+        $scores = '/school/examinations?class='.$classes[7]->id;
+        $toggle = route('teacher.scores.hold', $classes[7]->id);
+        $payload = ['student' => $held->id, 'year' => \App\Support\AcademicYear::current(), 'hold' => true];
+        $this->actingAs($admin)->get($scores)->assertOk()->assertDontSee('data-hold=', false);
+        $this->postJson($toggle, $payload)->assertForbidden();
+        $subjectTeacher = User::factory()->create(['role' => 'teacher']);
+        $classes[7]->subjects()->create(['name' => 'Biology', 'code' => 'BIO7Z', 'teacher_id' => $subjectTeacher->id]);
+        $this->actingAs($subjectTeacher)->get($scores)->assertOk()->assertDontSee('data-hold=', false);
+        $this->postJson($toggle, $payload)->assertForbidden();
+        $this->actingAs($teacher)->get($scores)->assertOk()->assertSee('data-hold="'.$held->id.'"', false);
+        $this->postJson($toggle, ['student' => $graduate->id] + $payload)->assertForbidden();
+        $this->postJson($toggle, $payload)->assertOk();
+        $this->get($url)->assertViewHas('rows', fn ($rows) => $rows[$held->id]['action'] === 'Hold');
+        $this->postJson($toggle, ['hold' => false] + $payload)->assertOk();
+        $this->assertDatabaseMissing('student_promotions', ['student_id' => $held->id]);
+        $stale = $this->actingAs($admin)->get($url)->assertOk()->viewData('token');
+        $token = $this->actingAs($teacher)->get($url)->assertOk()->assertSee($held->student_number)->assertDontSee($graduate->student_number)->viewData('token');
+        $this->post(route('promotions.pass'))->assertForbidden();
+        $form = ['group' => $classes[7]->class_group_id, 'program' => 'Khmer', 'snapshot' => $token];
+        $this->post(route('promotions.holds'), $form + ['hold' => [$graduate->id]])->assertForbidden();
+        $this->post(route('promotions.holds'), $form + ['hold' => [$held->id]])->assertSessionHasNoErrors();
+        $pass = ['program' => 'Khmer', 'confirm' => 1];
+        $this->actingAs($admin)->post(route('promotions.pass'), $pass + ['snapshot' => $stale])->assertSessionHasErrors('snapshot');
+        for ($i = 0; $i < 2; $i++) {
+            $token = $this->get($url)->assertOk()->viewData('token');
+            $this->post(route('promotions.pass'), $pass + ['snapshot' => $token])->assertRedirect()->assertSessionHasNoErrors();
+        }
+        $this->assertEquals($classes[7]->id, $held->fresh()->school_class_id);
+        $this->assertEquals($classes[8]->id, $moving->fresh()->school_class_id);
+        $this->assertEqualsCanonicalizing([$classes[8]->id, $other->id], $moving->studyClasses()->get()->modelKeys());
+        $this->assertSame('graduated', $graduate->fresh()->status);
+    }
+}

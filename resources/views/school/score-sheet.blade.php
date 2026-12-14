@@ -83,6 +83,11 @@
         <input type="hidden" name="version" value="{{ $version }}">
         <input type="hidden" name="follow_month" value="{{ (int) ($month === $currentMonth) }}">
         <input type="hidden" name="month" value="{{ $month }}">
+        @if($holds !== null)
+            <div class="small mb-2" role="status" id="sb-hold-status" data-url="{{ route('teacher.scores.hold', $room->id) }}" data-year="{{ $promotionYear }}">
+                {{ $promotionYear }} · Tick “Do not pass” to keep a student in this grade during auto pass. Changes save immediately.
+            </div>
+        @endif
         <div class="sb-scroll">
         <table>
             <thead>
@@ -96,7 +101,7 @@
                 <th aria-hidden="true"></th><th aria-hidden="true"></th>
             </tr>
             @endunless
-            <tr><th>#</th><th>Student</th>
+            <tr><th>{{ $holds !== null ? 'Do not pass' : '#' }}</th><th>Student</th>
             @foreach($columns as $key=>$col)
                 <th scope="col" data-col="{{ $key }}" data-max="{{ $col['max'] }}" data-required="{{ isset($limits[$key]) ? 1 : 0 }}" data-label="{{ $col['name'] }} · {{ $col['label'] }}" title="{{ $col['label'] }} / {{ $col['max'] }}">
                     <span class="sb-subject">{{ $col['name'] }}</span>
@@ -112,7 +117,18 @@
             <tbody>
             @forelse($students as $student)
                 <tr data-student="{{ $student->id }}" data-number="{{ $student->student_number }}" data-name="{{ $student->name }}">
-                    <td>{{ $loop->iteration }}</td>
+                    @if($holds !== null)
+                        <td class="sb-hold" data-caption="Do not pass">
+                            @if($holds->has($student->id))
+                                <input type="checkbox" data-hold="{{ $student->id }}" @checked($holds[$student->id])
+                                    aria-label="Do not pass {{ $student->name }}" autocomplete="off">
+                            @else
+                                <span aria-label="Unavailable">—</span>
+                            @endif
+                        </td>
+                    @else
+                        <td>{{ $loop->iteration }}</td>
+                    @endif
                     <th scope="row"><div><img src="{{ $student->profile_photo_url }}" alt="" loading="lazy">
                         <span>{{ $student->name }}<small>{{ $student->student_number }}</small></span>
                     </div></th>

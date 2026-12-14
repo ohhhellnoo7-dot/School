@@ -184,6 +184,45 @@ class TeacherScoresController extends Controller
         return compact('students', 'columns', 'limits', 'grades', 'marks', 'version') + $attendanceData;
     }
 
+    private function canHold(SchoolClass $room, User $teacher): bool
+    {
+        return $teacher->role === 'teacher' && $room->classGroup?->status === 'active'
+            && $room->classGroup->program === $room->program
+            && ($room->singleTeacher
+                ? in_array($room->program, ClassGroup::CLASS_TEACHER_PROMOTIONS, true) && $room->teacher_id == $teacher->id
+                : $room->isHome);
+    }
+
+    public function hold(Request $request, int $class)
+    {
+        $input = $request->validate(['student' => 'required|integer', 'hold' => 'required|boolean', 'year' => 'required|string']);
+        abort_unless($input['year'] === AcademicYear::current(), 409);
+        DB::transaction(function () use ($request, $class, $input) {
+            $group = SchoolClass::findOrFail($class)->class_group_id;
+            ClassGroup::whereKey($group)->lockForUpdate()->firstOrFail();
+            $room = $this->classes($request->user(), $class)->get($class);
+            abort_unless($room && $this->canHold($room, $request->user()), 403);
+            $student = $room->students()->whereKey($input['student'])->where('students.status', 'active')
+                ->lockForUpdate()->first();
+            abort_unless($student, 403);
+            $key = ['student_id' => $student->id, 'academic_year' => $input['year'], 'program' => $room->program];
+            $query = DB::table('student_promotions')->where($key);
+            $decision = $query->value('decision');
+            abort_if($decision && $decision !== 'hold', 409);
+            if ($input['hold'] && !$decision) {
+                $sources = $student->studyClasses()->where('program', $room->program)->pluck('school_classes.id');
+                DB::table('student_promotions')->insert($key + [
+                    'decision' => 'hold', 'source_classes' => $sources->toJson(), 'destination_classes' => '[]',
+                    'decided_by' => $request->user()->id, 'decided_at' => now(),
+                ]);
+            } elseif (!$input['hold'] && $decision) {
+                $query->where('decision', 'hold')->delete();
+            }
+        });
+
+        return response()->json(['held' => (bool) $input['hold']]);
+    }
+
     public function index(Request $request)
     {
         $request->validate(['class' => 'sometimes|integer', 'month' => 'sometimes|date_format:Y-m']);
@@ -197,6 +236,16 @@ class TeacherScoresController extends Controller
         $data = compact('classes', 'room', 'month', 'currentMonth');
         if ($room) {
             $data += $this->sheet($room, $request->user(), $month);
+            $data['promotionYear'] = AcademicYear::current();
+            $data['holds'] = null;
+            if ($this->canHold($room, $request->user())) {
+                $active = $data['students']->where('status', 'active')->modelKeys();
+                $decisions = DB::table('student_promotions')->where('program', $room->program)
+                    ->where('academic_year', $data['promotionYear'])->whereIn('student_id', $active)
+                    ->pluck('decision', 'student_id');
+                $data['holds'] = collect($active)->reject(fn ($id) => in_array($decisions->get($id), ['promoted', 'graduated'], true))
+                    ->mapWithKeys(fn ($id) => [$id => $decisions->get($id) === 'hold']);
+            }
             if (!$rollover && $request->expectsJson() && $request->input('version', $data['version']) === $data['version']) {
                 $rows = [];
                 foreach ($data['students'] as $id => $student) {
@@ -205,7 +254,7 @@ class TeacherScoresController extends Controller
                         $rows[$id]['attendance'] = $data['attendance'][$id];
                     }
                 }
-                $snapshot = ['rows'=>$rows, 'columns'=>array_keys($data['columns']), 'version'=>$data['version']];
+                $snapshot = ['rows'=>$rows, 'columns'=>array_keys($data['columns']), 'version'=>$data['version'], 'holds'=>$data['holds']];
                 if (!$request->boolean('history')) {
                     return response()->json($snapshot)->header('Cache-Control', 'private, no-store');
                 }

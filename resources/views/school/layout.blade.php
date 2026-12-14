@@ -113,7 +113,7 @@ a.attendance-status-tile:hover, a.attendance-status-tile:focus-visible { outline
         @if(in_array(auth()->user()->role, \App\Models\User::STAFF_ROLES, true) && auth()->user()->children()->exists())
             <a class="{{ ($myChildren ?? false) ? 'active' : '' }}" href="{{ route('students.index', ['my_children' => 1]) }}"><i class="bi bi-person-heart" aria-hidden="true"></i><span class="nav-label">{{ __('My children') }}</span></a>
         @endif
-        @if(auth()->user()->role === 'administrator' || (auth()->user()->role === 'teacher' && \App\Models\ClassGroup::currentHomeroomsFor(auth()->user())->exists()))
+        @if(auth()->user()->role === 'administrator' || (auth()->user()->role === 'teacher' && \App\Models\ClassGroup::promotionGroupsFor(auth()->user())->exists()))
             <a class="{{ request()->routeIs('promotions.*') ? 'active' : '' }}" href="{{ route('promotions.index') }}"><i class="bi bi-mortarboard"></i><span class="nav-label">{{ __('Student promotion') }}</span></a>
         @endif
         <div class="nav-group-caption">{{ __('Academics') }}</div>
