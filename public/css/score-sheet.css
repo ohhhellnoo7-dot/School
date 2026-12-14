@@ -61,15 +61,11 @@ html[data-theme="light"] #scorebook{
 #scorebook .sb-primary i{color:inherit}
 #scorebook .sb-stats button{align-self:end;min-width:7.5cqw}
 #scorebook .sb-panel{padding:1.35cqw 1.15cqw}
-#scorebook :is(.sb-bar,.sb-bar>div,footer,.sb-notice){display:flex;align-items:center;gap:1cqw;flex-wrap:wrap}
+#scorebook :is(.sb-bar,.sb-bar>div,footer){display:flex;align-items:center;gap:1cqw;flex-wrap:wrap}
 #scorebook .sb-bar{justify-content:space-between}
 #scorebook .sb-tabs{gap:0;background:var(--sb-stripe);border-radius:1.2cqw;box-shadow:inset 0 0 0 1px var(--sb-line)}
 #scorebook .sb-tabs button{padding-inline:1.9cqw}
 #scorebook .sb-tabs button:not(.sb-primary){background:transparent;border-color:transparent}
-#scorebook .sb-notice{background:linear-gradient(110deg,var(--sb-soft),color-mix(in srgb,var(--sb-line) 68%,var(--surface)));border-radius:1.2cqw;margin:1.35cqw 0;padding:.55cqw 1.6cqw;line-height:1.32;flex-wrap:nowrap}
-#scorebook .sb-notice strong{display:block;font-size:1.1em}
-#scorebook .sb-notice>i{color:var(--sb-brand);font-size:1.8em}
-#scorebook #sb-dismiss{margin-left:auto;border:none;background:none;font-size:1.6em;padding:0 5px;min-height:0}
 #scorebook .sb-scroll{max-height:62vh;overflow:auto;border-radius:1.25cqw}
 #scorebook table{width:100%;min-width:var(--sb-min-width,0px);table-layout:fixed;border-spacing:0;border-collapse:separate;color:inherit}
 #scorebook table :is(td,th){text-align:center;vertical-align:middle;padding:.4cqw .38cqw;border:solid var(--sb-soft);border-width:0 1px 1px 0;overflow-wrap:anywhere;white-space:normal;text-transform:none;letter-spacing:normal;line-height:1.3;font-size:inherit}
@@ -127,7 +123,6 @@ html[data-theme="light"] #scorebook{
     #scorebook tbody img{width:32px;height:32px}
     #scorebook .compact td :is(input,.sb-locked),#scorebook .sb-stats input[type=month]{padding:8px;min-height:38px;border-radius:9px}
     #scorebook .sb-stats button{min-width:58px;min-height:38px}
-    #scorebook .sb-notice{flex-wrap:nowrap}
 }
 @container (max-width:640px){
     #scorebook .sb-stats{grid-template-columns:repeat(2,1fr)}
@@ -135,7 +130,6 @@ html[data-theme="light"] #scorebook{
     #scorebook .sb-hero>div{max-width:100%}
     #scorebook .sb-hero svg,#scorebook .sb-hero>i,#scorebook .sb-bar button i{display:none}
     #scorebook button{font-size:12px;padding-inline:9px}
-    #scorebook .sb-notice{padding:9px}
 }
 #scorebook .compact table,#scorebook .compact tbody{display:block}
 #scorebook .compact thead{display:none}

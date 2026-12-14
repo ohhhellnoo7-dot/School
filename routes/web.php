@@ -298,6 +298,8 @@ Route::middleware(['auth', 'role:administrator,teacher,student,parent', \App\Htt
             Route::post('/invoices/{fee}/adjustments', [\App\Http\Controllers\SchoolFinanceController::class, 'adjust'])->name('adjust');
         });
     });
+    Route::post('/school/examinations/classes/{class}/sample-scores', [\App\Http\Controllers\TeacherScoresController::class, 'fillSamples'])
+        ->middleware('role:administrator')->whereNumber('class')->name('scores.samples');
     Route::post('/school/examinations/classes/{class}/scores', [\App\Http\Controllers\TeacherScoresController::class, 'store'])
         ->middleware('role:teacher,administrator')->whereNumber('class')->name('teacher.scores.store');
     Route::put('/school/examinations/attendance-rules', [\App\Http\Controllers\TeacherScoresController::class, 'attendanceRules'])

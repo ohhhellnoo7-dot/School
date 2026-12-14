@@ -17,17 +17,34 @@
     // Amounts are in hundredths of a mark, so dividing by the maximum gives percent.
     const percentage = (points, max) => (Math.round(points * 100 / max) / 100).toFixed(2);
     const mark = ({td,input}) => input && input.value !== '' && input.validity.valid ? input.value : td.dataset.mark;
-    function update() {
+    const edited = new Set();
+    let frame = 0;
+    function update(partial = false) {
+        if (frame) cancelAnimationFrame(frame);
+        frame = 0;
         let done = 0, points = 0;
         const standings = [];
         const totals = headers.map(() => ({sum:0,count:0}));
-        for (const {tr,cells} of rows) {
+        for (const row of rows) {
+            const {tr,cells} = row;
+            if (partial && !edited.has(tr) && row.summary) {
+                const {sum, count, complete, rankCell, scores} = row.summary;
+                if (complete) { done++; points += sum; }
+                if (count) standings.push({sum, rankCell});
+                for (const [i, value] of scores) {
+                    totals[i].sum += value;
+                    totals[i].count++;
+                }
+                continue;
+            }
+            const scores = [];
             let sum = 0, count = 0;
             for (const i of monthly) {
                 if (cells[i].input && !cells[i].input.validity.valid) continue;
                 const value = mark(cells[i]);
                 if (value === '') continue;
                 const hundredths = Math.round(Number(value) * 100);
+                scores.push([i, hundredths]);
                 sum += hundredths;
                 count++;
                 totals[i].sum += hundredths;
@@ -38,20 +55,23 @@
                 done++;
                 points += sum;
             }
-            tr.querySelector('.sb-total').textContent = count ? sum / 100 : '–';
+            const total = maximum && Number(book.dataset.totalMaximum) === 100 ? Number(percentage(sum, maximum)) : sum / 100;
+            tr.querySelector('.sb-total').textContent = count ? total : '–';
             const mean = tr.querySelector('.sb-mean');
             mean.textContent = complete ? percentage(sum, maximum) : 'Pending';
             mean.toggleAttribute('data-pending', !complete);
             tr.querySelector('.sb-grade').textContent = complete
                 ? grades.find(([,minimum]) => Number(mean.textContent) >= minimum)[0] : '–';
             const rankCell = tr.querySelector('.sb-rank');
+            row.summary = {sum, count, complete, rankCell, scores};
             if (count) standings.push({sum, rankCell});
             else rankCell.textContent = '–';
         }
+        edited.clear();
         let rank = 0;
         standings.sort((a,b) => b.sum - a.sum).forEach(({sum,rankCell}, i) => {
             if (!i || sum !== standings[i-1].sum) rank = i + 1;
-            rankCell.textContent = rank;
+            if (rankCell.textContent !== String(rank)) rankCell.textContent = rank;
         });
         find('#sb-provisional').hidden = done === rows.length;
         for (const i of monthly) {
@@ -109,11 +129,32 @@
         view('scores');
         update();
     }
-    find('#sb-dismiss').onclick = e => e.currentTarget.parentElement.hidden = true;
-    form.oninput = () => {
+    const quickEntry = book.hasAttribute('data-quick-entry');
+    const inputs = all('td[data-col] input');
+    function advance(input) {
+        for (let i = inputs.indexOf(input) + 1; i < inputs.length; i++) {
+            const next = inputs[i];
+            if (next.disabled || next.readOnly || next.closest('[hidden]')) continue;
+            next.focus();
+            next.select();
+            break;
+        }
+    }
+    form.addEventListener('keydown', event => {
+        if (!quickEntry || event.key !== 'Enter' || event.isComposing || !inputs.includes(event.target)) return;
+        event.preventDefault();
+        if (!event.repeat && event.target.validity.valid) advance(event.target);
+    });
+    form.oninput = event => {
+        const input = event.target;
+        if (quickEntry && input.matches('td[data-col] input') && !event.isComposing &&
+            event.inputType === 'insertText' && input.validity.valid && input.value === input.max) {
+            advance(input);
+        }
+        edited.add(input.closest('tr'));
+        if (!frame) frame = requestAnimationFrame(() => update(true));
         const invalid = form.querySelector('td input:invalid');
         message(invalid ? invalid.getAttribute('aria-label')+' — enter 0 to '+invalid.max+' with up to two decimal places.' : '');
-        update();
     };
     form.onreset = () => setTimeout(() => {
         all('td input').forEach(input => input.value = input.closest('td').dataset.mark);
@@ -230,12 +271,6 @@
                 if (input && (input === document.activeElement || !input.validity.valid || !sameScore(input.value, td.dataset.mark))) {
                     if (!sameScore(value, td.dataset.mark) && !sameScore(value, input.value)) conflict = true;
                     continue;
-                }
-                if (key === 'attendance' && input) {
-                    form.elements.namedItem('original_attendance['+id+']').value = value;
-                    const note = td.querySelector('small');
-                    note.hidden = !scores.manual;
-                    note.textContent = 'Manual · Auto '+scores.automatic;
                 }
                 if (sameScore(value, td.dataset.mark)) continue;
                 td.dataset.mark = value;

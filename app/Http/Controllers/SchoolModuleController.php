@@ -27,6 +27,74 @@ use Illuminate\Validation\ValidationException;
 
 class SchoolModuleController extends Controller
 {
+    private function filterGradeResults(Request $request, \Illuminate\Database\Eloquent\Builder $query): array
+    {
+        if ($request->input('program') === 'Khmer' && $request->input('session') === 'Evening') {
+            $request->merge(['session' => null]);
+        }
+        // Keep previously bookmarked combined grade and section filters working.
+        if (is_string($request->input('grade')) && str_contains($request->input('grade'), ':')) {
+            [$grade, $section] = explode(':', $request->input('grade'), 2);
+            $request->merge(['grade'=>$grade, 'section'=>$request->input('section', $section)]);
+        }
+        $request->validate([
+            'program' => 'nullable|string|max:100',
+            'grade' => 'nullable|integer|min:0',
+            'section' => 'nullable|string|max:120',
+            'session' => 'nullable|string|max:100',
+            'rank' => ['nullable', 'string', 'max:120', 'regex:/^[1-9]\d{0,7}(?:\s*,\s*[1-9]\d{0,7})*$/'],
+        ]);
+        $examClasses = DB::table('examinations as e')
+            ->leftJoin('subjects as s', 's.id', '=', 'e.subject_id')
+            ->whereIn('e.id', (clone $query)->select('examination_id'))
+            ->selectRaw('COALESCE(e.score_class_id, s.school_class_id)');
+        $rooms = SchoolClass::with('classGroup')->whereIn('id', $examClasses)->get();
+        $levels = $rooms->mapWithKeys(fn ($room) => [$room->id => \App\Services\KhmerScoreScale::grade($room)]);
+        $gradeOptions = [];
+        $sectionOptions = [];
+        foreach ($rooms as $room) {
+            $level = $levels[$room->id];
+            $section = trim((string) $room->section);
+            if ($level !== null) $gradeOptions[$level][] = [$room->program, $room->session];
+            if ($section !== '') $sectionOptions[$section][] = [$room->program, $room->session, (string) $level];
+        }
+        ksort($gradeOptions, SORT_NUMERIC);
+        ksort($sectionOptions, SORT_NATURAL | SORT_FLAG_CASE);
+
+        // Rank the whole exam before filtering students or paginating the visible records.
+        $ranked = DB::table('grades as g')
+            ->join('examinations as e', 'e.id', '=', 'g.examination_id')
+            ->leftJoin('subjects as s', 's.id', '=', 'e.subject_id')
+            ->selectRaw('g.id as result_id, COALESCE(e.score_class_id, s.school_class_id) as result_room,
+                RANK() OVER (PARTITION BY g.examination_id ORDER BY g.marks DESC) as exam_rank,
+                100.0 * g.marks / CASE WHEN e.total_marks > 0 THEN e.total_marks ELSE 1 END as score_percent');
+        $query->joinSub($ranked, 'standings', 'standings.result_id', '=', 'grades.id')
+            ->select('grades.*', 'standings.exam_rank', 'standings.score_percent', 'standings.result_room');
+        if ($request->anyFilled(['program', 'grade', 'section', 'session'])) {
+            $matching = $rooms->filter(fn ($room) =>
+                (!$request->filled('program') || $room->program === $request->input('program')) &&
+                (!$request->filled('session') || $room->session === $request->input('session')) &&
+                (!$request->filled('grade') || $levels[$room->id] === $request->integer('grade')) &&
+                (!$request->filled('section') || trim((string) $room->section) === $request->input('section')));
+            $query->whereIn('standings.result_room', $matching->modelKeys());
+        }
+        if ($request->filled('rank')) {
+            $query->whereIn('standings.exam_rank', array_map('intval', explode(',', $request->input('rank'))));
+        }
+        if ($request->filled('search')) {
+            $term = '%'.trim($request->input('search')).'%';
+            $query->whereHas('student', fn ($student) => $student->where('name', 'like', $term)
+                ->orWhere('student_number', 'like', $term));
+        }
+        return [
+            'program' => $rooms->pluck('program')->filter()->unique()->sort(),
+            'grade' => $gradeOptions,
+            'section' => $sectionOptions,
+            'session' => $rooms->pluck('session')->filter()->unique()->sort(),
+            'rooms' => $rooms->keyBy('id'),
+        ];
+    }
+
     public function index(Request $request, string $module)
     {
         if ($module === 'examinations' && ($request->user()->role === 'teacher'
@@ -180,7 +248,11 @@ class SchoolModuleController extends Controller
                     ->orWhereHas('subjects.schoolClass', $matchingClass));
             }
         }
-        if ($request->filled('search')) {
+        $gradeFilters = null;
+        if ($module === 'grades') {
+            $gradeFilters = $this->filterGradeResults($request, $query);
+        }
+        if ($module !== 'grades' && $request->filled('search')) {
             $query->where(function ($q) use ($fields, $request, $module) {
                 $search = trim($request->search);
                 // Names must start with the typed letters, never match email/address contents.
@@ -201,7 +273,7 @@ class SchoolModuleController extends Controller
                 if ($module === 'classes') {
                     $q->orWhereRaw('LOWER(program) LIKE ?', ['%'.strtolower($request->search).'%']);
                 }
-                if (in_array($module, ['fees', 'attendance', 'grades'])) {
+                if (in_array($module, ['fees', 'attendance'])) {
                     $q->orWhereHas('student', fn ($s) => $s->where('name', 'like', '%'.$request->search.'%')->orWhere('student_number', 'like', '%'.$request->search.'%'));
                 }
             });
@@ -324,7 +396,8 @@ class SchoolModuleController extends Controller
             $query->with('examination');
         }
         $sortable = array_merge(['id'], array_keys(array_filter($meta['fields'], fn ($type) => $type !== 'password')));
-        $sort = in_array($request->input('sort'), $sortable, true) ? $request->input('sort') : 'id';
+        if ($module === 'grades') $sortable[] = 'score_percent';
+        $sort = in_array($request->input('sort'), $sortable, true) ? $request->input('sort') : ($module === 'grades' ? 'score_percent' : 'id');
         $direction = $request->input('direction', 'desc') ?: 'desc';
 
         $uniqueClassCount = $module === 'classes' ? (clone $query)->select('name', 'section')->distinct()->get()->count() : null;
@@ -373,6 +446,7 @@ class SchoolModuleController extends Controller
             'classSummary' => $classSummary,
             'teacherSummary' => $teacherSummary,
             'teacherFilterClasses' => $teacherFilterClasses,
+            'gradeFilters' => $gradeFilters,
             'records' => $query->orderBy($sort, $request->input('direction', 'desc'))->orderBy('id')->paginate(15)->withQueryString(),
             'options' => SchoolModules::options($request->user(), $module)]);
     }

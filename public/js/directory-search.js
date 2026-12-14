@@ -5,6 +5,7 @@ const initializeDirectorySearch = () => {
     if (!panel || form.hasAttribute('data-directory-search-ready')) return;
     form.setAttribute('data-directory-search-ready', '');
     const liveFilters = form.hasAttribute('data-live-filters');
+    const gradeFilters = form.id === 'grade-filters';
     let timer;
     let controller;
     let version = 0;
@@ -12,12 +13,14 @@ const initializeDirectorySearch = () => {
     status.className = 'small text-secondary px-4 pb-2';
     status.setAttribute('role', 'status');
     form.after(status);
-    const refresh = (delay = 0) => {
+    const refresh = (delay = 0, page = null) => {
         clearTimeout(timer);
         controller?.abort();
         const current = ++version;
         if (liveFilters && !form.checkValidity()) {
-            status.textContent = 'Select a valid attendance date to update the results.';
+            status.textContent = gradeFilters
+                ? 'Enter a rank or a list such as 1, 2, 3.'
+                : 'Select a valid attendance date to update the results.';
             return;
         }
         timer = setTimeout(async () => {
@@ -25,7 +28,8 @@ const initializeDirectorySearch = () => {
             controller = new AbortController();
             const url = new URL(form.action || location.href);
             url.search = new URLSearchParams(new FormData(form)).toString();
-            url.searchParams.delete('page');
+            if (page) url.searchParams.set('page', page);
+            else url.searchParams.delete('page');
             status.textContent = liveFilters ? 'Updating results...' : 'Searching...';
             try {
                 const response = await fetch(url, { signal: controller.signal, headers: { 'X-Requested-With': 'XMLHttpRequest' } });
@@ -73,6 +77,55 @@ const initializeDirectorySearch = () => {
         }, delay);
     };
     search.addEventListener('input', () => refresh(300));
+    if (gradeFilters) {
+        const rank = form.elements.namedItem('rank');
+        const {program, grade, section, session} = form.elements;
+        const evening = session.querySelector('option[value="Evening"]');
+        const choices = [grade, section].map(select => ({
+            select, options: [...select.querySelectorAll('[data-scopes]')].map(option => [option, JSON.parse(option.dataset.scopes)])
+        }));
+        function syncSections() {
+            if (evening) {
+                const excluded = program.value === 'Khmer';
+                if (excluded && evening.selected) session.value = '';
+                evening.hidden = evening.disabled = excluded;
+            }
+            for (const {select, options} of choices) {
+                for (const [option, scopes] of options) {
+                    option.hidden = !scopes.some(([p, s, level]) =>
+                        (!program.value || p === program.value) && (!session.value || s === session.value)
+                        && (select === grade || !grade.value || grade.value === level));
+                }
+                if (select.selectedOptions[0]?.hidden) select.value = '';
+            }
+        }
+        program.addEventListener('change', syncSections);
+        grade.addEventListener('change', syncSections);
+        session.addEventListener('change', syncSections);
+        syncSections();
+        rank.addEventListener('input', () => refresh(250));
+        form.addEventListener('submit', event => {
+            event.preventDefault();
+            refresh();
+        });
+        panel.addEventListener('click', event => {
+            if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+            const link = event.target.closest('a[href]');
+            if (!link) return;
+            if (form.contains(link)) {
+                event.preventDefault();
+                search.value = rank.value = '';
+                form.querySelectorAll('select').forEach(select => select.selectedIndex = 0);
+                syncSections();
+                refresh();
+            } else if (panel.querySelector(':scope > .p-3')?.contains(link)) {
+                const page = new URL(link.href).searchParams.get('page');
+                if (!page) return;
+                event.preventDefault();
+                refresh(0, page);
+            }
+        });
+    }
     const pageSize = form.querySelector('[data-account-page-size]');
     if (pageSize) {
         panel.addEventListener('change', event => {
@@ -126,7 +179,7 @@ const initializeDirectorySearch = () => {
             }
         });
     }
-    form.addEventListener('submit', () => { clearTimeout(timer); controller?.abort(); ++version; });
+    if (!gradeFilters) form.addEventListener('submit', () => { clearTimeout(timer); controller?.abort(); ++version; });
 };
 
 initializeDirectorySearch();

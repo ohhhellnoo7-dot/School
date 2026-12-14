@@ -6,11 +6,15 @@
 @endpush
 @php
     $columns = collect($columns)->sortByDesc('editable');
+    $rawMaximum = array_sum($limits);
+    $scaleTotal = $room->program === 'Chinese' && $rawMaximum > 0;
+    $totalMaximum = $scaleTotal ? 100 : $rawMaximum;
     $monthly = $columns->only(array_keys($limits));
     $editable = $columns->where('editable',true);
     $canSave = $students->isNotEmpty() && $editable->isNotEmpty();
 @endphp
-<section id="scorebook" data-month="{{ $month }}" data-room="{{ $room->id }}" data-maximum="{{ array_sum($limits) }}" data-required="{{ count($limits) }}">
+<section id="scorebook" data-month="{{ $month }}" data-room="{{ $room->id }}" data-maximum="{{ $rawMaximum }}" data-total-maximum="{{ $totalMaximum }}" data-required="{{ count($limits) }}"
+    @if(in_array($room->program, ['English', 'Chinese', 'Japan'], true)) data-quick-entry @endif>
 <header class="sb-hero">
     @include('school.score-campus')
     <i class="bi bi-clipboard2-check-fill"></i>
@@ -49,20 +53,6 @@
             @endif
         </div>
     </div>
-    <div class="sb-notice"><i class="bi bi-info-circle"></i><div>
-        <strong>{{ $room->isHome ? 'Homeroom scores' : 'Class scores' }} · {{ $students->count() }} students</strong>
-        @if($room->singleTeacher)
-            <span>Class teacher · {{ $room->scoreTeacher?->name ?? 'Unassigned' }}</span>
-        @endif
-        Blank subject scores keep previous marks.
-        @if(isset($columns['attendance']))
-            Attendance updates automatically.
-            @if($columns['attendance']['editable'])
-                Edit an attendance score to override it, or clear it and save to restore automatic scoring.
-            @endif
-        @endif
-        @if($columns->contains(fn($column) => isset($column['type']))) Only exams dated in the selected month appear here. @endif
-    </div><button aria-label="Dismiss" id="sb-dismiss">×</button></div>
     <div id="sb-status" role="status"></div>
     <div id="sb-sync" role="status" class="small text-secondary"></div>
     <details class="mb-3" id="sb-history" data-follow="{{ (int) ($month === $currentMonth) }}" @if(request()->boolean('archive')) open @endif>
@@ -93,9 +83,6 @@
         <input type="hidden" name="version" value="{{ $version }}">
         <input type="hidden" name="follow_month" value="{{ (int) ($month === $currentMonth) }}">
         <input type="hidden" name="month" value="{{ $month }}">
-        @foreach($attendance as $studentId=>$original)
-            <input type="hidden" name="original_attendance[{{ $studentId }}]" value="{{ $original }}">
-        @endforeach
         <div class="sb-scroll">
         <table>
             <thead>
@@ -118,7 +105,7 @@
                     @elseif(isset($col['subject']) && !isset($limits[$key]))<small>Additional</small>@endif
                 </th>
             @endforeach
-            <th>Total<small>/ {{ array_sum($limits) }}</small></th><th>Average<small>/ 100</small></th>
+            <th>Total<small>/ {{ $totalMaximum }}</small></th><th>Average<small>/ 100</small></th>
             <th>Rank<small id="sb-provisional" @if(!$results->contains('average',null)) hidden @endif>Live</small></th>
             <th>Grade</th>
             </tr></thead>
@@ -136,15 +123,13 @@
                                 <input type="number" min="0" max="{{ $col['max'] }}" step=".01" placeholder="–"
                                     aria-label="{{ $student->name }} · {{ $col['name'] }} · {{ $col['label'] }}"
                                     name="scores[{{ $key }}][{{ $student->id }}]" value="{{ old('month') === $month ? old('scores.'.$key.'.'.$student->id, $mark) : $mark }}">
-                                @if($key === 'attendance')
-                                    <small @if(!$overrides->has($student->id)) hidden @endif>Manual · Auto {{ $automatic[$student->id] }}</small>
-                                @endif
                             @else
                                 <span class="sb-locked" title="Read only · {{ $col['teacher'] }}">{{ $mark ?? '–' }}</span>
                             @endif
                         </td>
                     @endforeach
-                    <td data-caption="Total / {{ array_sum($limits) }}" class="sb-total">{{ $results[$student->id]['total'] ?? '–' }}</td>
+                @php($total = $results[$student->id]['total'] ?? null)
+                <td data-caption="Total / {{ $totalMaximum }}" class="sb-total">{{ ($scaleTotal && $total !== null ? round($total * 100 / $rawMaximum, 2) : $total) ?? '–' }}</td>
                     <td data-caption="Average / 100" class="sb-mean">{{ $results[$student->id]['average'] ?? 'Pending' }}</td>
                     <td data-caption="Rank" class="sb-rank">{{ $results[$student->id]['rank'] ?? '–' }}</td>
                     <td data-caption="Grade" class="sb-grade">{{ $results[$student->id]['grade'] ?? '–' }}</td>

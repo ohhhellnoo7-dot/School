@@ -159,15 +159,13 @@ class TeacherScoresController extends Controller
             }
         }
         $attendanceData = ['attendance'=>[]];
-        $canEditAttendance = $room->isHome || $languageProgram || $teacher->role === 'administrator';
-        if ($canEditAttendance || $room->program === 'Khmer') {
+        if ($room->isHome || $languageProgram || $teacher->role === 'administrator' || $room->program === 'Khmer') {
             $calculator = app(MonthlyAttendanceScores::class);
             $rules = $calculator->rules($month);
             $attendanceData = $calculator->calculate($room, $students, $month, $rules);
             $columns['attendance'] = [
-                'teacher' => $room->singleTeacher ? ($room->scoreTeacher?->name ?? 'Unassigned')
-                    : ($room->classGroup?->homeroomTeachers()->pluck('name')->join(', ') ?: 'Automatic'),
-                'name' => 'Attendance', 'label' => 'Monthly score', 'editable' => $canEditAttendance,
+                'teacher' => 'Automatic',
+                'name' => 'Attendance', 'label' => 'Automatic attendance score', 'editable' => false,
                 'max' => $rules['start'], 'exam' => null,
             ];
         }
@@ -205,8 +203,6 @@ class TeacherScoresController extends Controller
                     $rows[$id] = $data['marks'][$id] ?? [];
                     if (isset($data['columns']['attendance'])) {
                         $rows[$id]['attendance'] = $data['attendance'][$id];
-                        $rows[$id]['manual'] = $data['overrides']->has($id);
-                        $rows[$id]['automatic'] = $data['automatic'][$id];
                     }
                 }
                 $snapshot = ['rows'=>$rows, 'columns'=>array_keys($data['columns']), 'version'=>$data['version']];
@@ -232,7 +228,15 @@ class TeacherScoresController extends Controller
                 foreach (['english_activity_scores', 'attendance_scores'] as $table) {
                     $saved = DB::table($table)->where('school_class_id', $room->id)
                         ->whereIn('student_id', $data['students']->keys())->where('month', $historyMonth.'-01')->get();
+                    if ($table === 'attendance_scores' && $saved->isNotEmpty()) {
+                        $calculator = app(MonthlyAttendanceScores::class);
+                        $historical = $historyMonth === $month ? $data['attendance']
+                            : $calculator->calculate($room, $data['students'], $historyMonth, $calculator->rules($historyMonth))['attendance'];
+                    }
                     foreach ($saved as $row) {
+                        if ($table === 'attendance_scores') {
+                            $row->marks = $historical[$row->student_id];
+                        }
                         $row->label = isset($row->activity) ? self::LANGUAGE_ACTIVITIES[$row->activity] : 'Attendance';
                         $data['historyExtras']->push($row);
                     }
@@ -313,14 +317,70 @@ class TeacherScoresController extends Controller
             ->with('success', 'Maximums saved for new scoring months.');
     }
 
+    public function fillSamples(Request $request, int $class)
+    {
+        abort_unless($request->user()->role === 'administrator', 403);
+        $input = $request->validate([
+            'month' => 'required|date_format:Y-m',
+            'program' => 'required|string',
+            'sample' => 'accepted',
+        ]);
+        $results = $this->saveScores($request, $class, $input, true);
+        return response()->json(['filled' => $results['filled']]);
+    }
+
+    private function sampleScores(array $sheet): array
+    {
+        $scores = [];
+        foreach ($sheet['columns'] as $key => $column) {
+            if (!$column['editable'] || isset($column['type']) || $key === 'attendance') continue;
+            $max = (int) $column['max'];
+            if ($max < 1) continue;
+            $missing = [];
+            $used = [];
+            foreach ($sheet['students'] as $id => $student) {
+                $mark = $sheet['marks'][$id][$key] ?? null;
+                if ($mark === null) $missing[] = $id;
+                else $used[(int) round($mark * 100)] = true;
+            }
+            if (!$missing) continue;
+            // Prefer whole marks, then tenths or hundredths for larger classes.
+            foreach ([100, 10, 1] as $step) {
+                $pool = [];
+                for ($n = $max * 100; $n >= $max * 50; $n -= $step) {
+                    if (!isset($used[$n])) $pool[] = $n;
+                }
+                if (count($pool) >= count($missing)) break;
+            }
+            if (!$pool) $pool = range($max * 50, $max * 100);
+            shuffle($pool);
+            foreach ($missing as $index => $id) {
+                $scores[$key][$id] = $pool[$index % count($pool)] / 100;
+            }
+        }
+        return $scores;
+    }
+
     public function store(Request $request, int $class)
     {
         $input = $request->validate([
             'month' => 'required|date_format:Y-m', 'scores' => 'required|array', 'scores.*' => 'array',
-            'original_attendance' => 'sometimes|array', 'original_attendance.*' => 'numeric',
         ]);
+        $results = $this->saveScores($request, $class, $input);
+        if ($results === null) {
+            return back()->withErrors(['scores'=>'The class assignments changed. Nothing was saved. Review the updated subjects before entering marks.']);
+        }
+        $pending = collect($results)->whereNull('average')->count();
+        $currentMonth = today(config('classrooms.timezone'))->format('Y-m');
+        $destination = $request->boolean('follow_month') && $input['month'] < $currentMonth ? $currentMonth : $input['month'];
+        return to_route('modules.index', ['examinations', 'class' => $class, 'month' => $destination])
+            ->with('success', $pending ? "Scores saved. Pending monthly results among updated students: $pending." : 'Scores saved.');
+    }
+
+    private function saveScores(Request $request, int $class, array $input, bool $sample = false): ?array
+    {
         $date = $input['month'].'-01';
-        $results = DB::transaction(function () use ($request, $class, $input, $date) {
+        return DB::transaction(function () use ($request, $class, $input, $date, $sample) {
             // Serialize monthly scale selection before reading any scores or assignments.
             $locked = SchoolClass::whereKey($class)->lockForUpdate()->first();
             abort_unless($locked, 403);
@@ -330,7 +390,10 @@ class TeacherScoresController extends Controller
             $room = $this->classes($request->user(), $class)->get($class);
             abort_unless($room, 403);
             $sheet = $this->sheet($room, $request->user(), $input['month']);
-            if ($request->has('version') && $request->input('version') !== $sheet['version']) {
+            if ($sample) {
+                abort_unless($input['program'] === '*' || $input['program'] === $room->program, 422);
+                $input['scores'] = $this->sampleScores($sheet);
+            } elseif ($request->has('version') && $request->input('version') !== $sheet['version']) {
                 return null;
             }
             $changes = [];
@@ -340,18 +403,10 @@ class TeacherScoresController extends Controller
                 abort_unless($column && $column['editable'], 403);
                 foreach ($rows as $id => $value) {
                     abort_unless($sheet['students']->has($id), 403);
-                    if ($key === 'attendance' && $value === null) {
-                        DB::table('attendance_scores')->where('school_class_id', $class)
-                            ->where('month', $date)->where('student_id', $id)->delete();
-                        continue;
-                    }
-                    if ($key === 'attendance' && isset($input['original_attendance'][$id])
-                        && is_numeric($value) && (float) $input['original_attendance'][$id] === (float) $value) continue;
                     if ($value === null) continue;
                     Validator::make(['score' => $value], [
                         'score' => ['bail', 'numeric', 'decimal:0,2', 'min:0', 'max:'.$column['max']],
                     ], [], ['score' => $column['name'].' score for '.$sheet['students'][$id]->name])->validate();
-                    if ($key === 'attendance' && (float) $sheet['attendance'][$id] === (float) $value) continue;
                     if (isset($marks[$id][$key]) && (float) $marks[$id][$key] === (float) $value) continue;
                     $changes[$key][$id] = $marks[$id][$key] = $value;
                 }
@@ -373,13 +428,6 @@ class TeacherScoresController extends Controller
                         ]], ['school_class_id', 'month', 'student_id', 'activity'], ['marks', 'updated_at']);
                         continue;
                     }
-                    if ($key === 'attendance') {
-                        DB::table('attendance_scores')->upsert([[
-                            'school_class_id' => $class, 'student_id' => $id, 'month' => $date,
-                            'marks' => $value, 'created_at' => now(), 'updated_at' => now(),
-                        ]], ['school_class_id', 'student_id', 'month'], ['marks', 'updated_at']);
-                        continue;
-                    }
                     $exam ??= Examination::create([
                         'subject_id' => $column['subject'], 'date' => $date,
                         'name' => 'Monthly score', 'total_marks' => $column['max'],
@@ -396,16 +444,7 @@ class TeacherScoresController extends Controller
                     $grade->save();
                 }
             }
-            return $results;
+            return $sample ? ['filled' => array_sum(array_map('count', $changes))] : $results;
         });
-
-        if ($results === null) {
-            return back()->withErrors(['scores'=>'The class assignments changed. Nothing was saved. Review the updated subjects before entering marks.']);
-        }
-        $pending = collect($results)->whereNull('average')->count();
-        $currentMonth = today(config('classrooms.timezone'))->format('Y-m');
-        $destination = $request->boolean('follow_month') && $input['month'] < $currentMonth ? $currentMonth : $input['month'];
-        return to_route('modules.index', ['examinations', 'class' => $class, 'month' => $destination])
-            ->with('success', $pending ? "Scores saved. Pending monthly results among updated students: $pending." : 'Scores saved.');
     }
 }

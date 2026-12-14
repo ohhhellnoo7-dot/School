@@ -24,17 +24,13 @@ class MonthlyAttendanceScores
         $records = app(ClassAttendanceReportService::class)->forMonth(
             new Collection([$room]), $students, CarbonImmutable::parse($month.'-01')
         )->groupBy('student_id');
-        $automatic = $students->mapWithKeys(function ($student) use ($records, $rules) {
+        $attendance = $students->mapWithKeys(function ($student) use ($records, $rules) {
             $points = (int) round($rules['start'] * 100);
             foreach ($records->get($student->id, []) as $record) {
                 $points -= (int) round(($rules[$record->status] ?? 0) * 100);
             }
             return [$student->id => max(0, $points) / 100];
         });
-        $overrides = DB::table('attendance_scores')->where('school_class_id', $room->id)
-            ->where('month', $month.'-01')->whereIn('student_id', $students->modelKeys())->pluck('marks', 'student_id');
-
-        $attendance = $overrides->map(fn ($value) => min($rules['start'], (float) $value))->union($automatic);
-        return compact('automatic', 'attendance', 'overrides');
+        return compact('attendance');
     }
 }

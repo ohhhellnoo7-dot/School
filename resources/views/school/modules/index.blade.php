@@ -133,7 +133,10 @@
 @elseif($module !== 'announcements')
 <div class="panel-header"><h2>@if($module === 'parents')<i class="bi bi-people-fill" aria-hidden="true"></i> {{ __('Parents & guardians') }}@else{{ $meta['title'] }}@endif <span class="badge text-bg-light">{{ $module === 'classes' ? $uniqueClassCount : number_format($records->total()) }}</span></h2>@if($module === 'classes')<span class="small text-secondary">{{ $records->total() }} program / session entries · Classes counted by grade and section</span>@endif</div>
 @endif
-<form class="{{ match ($module) { 'parents' => 'parent-filter-toolbar', 'announcements' => 'announcement-filters', default => 'filter-grid d-flex flex-wrap gap-2 px-4 pb-3' } }}" method="get" @if($module === 'parents') id="parent-filters" aria-label="{{ __('Filter parents and guardians') }}" @elseif($module === 'announcements') aria-label="{{ __('Filter announcements') }}" @elseif(isset($attendanceClasses)) id="attendance-filters" @endif>
+<form class="{{ match ($module) { 'parents' => 'parent-filter-toolbar', 'announcements' => 'announcement-filters', default => 'filter-grid d-flex flex-wrap gap-2 px-4 pb-3' } }}" method="get" @if($module === 'grades') id="grade-filters" data-live-filters aria-label="Filter results and grades" @elseif($module === 'parents') id="parent-filters" aria-label="{{ __('Filter parents and guardians') }}" @elseif($module === 'announcements') aria-label="{{ __('Filter announcements') }}" @elseif(isset($attendanceClasses)) id="attendance-filters" @endif>
+    @if($module === 'grades')
+        @include('school.modules._grade-filters')
+    @else
     @if($module === 'examinations' && auth()->user()->role === 'administrator')
         <input type="hidden" name="records" value="1">
     @endif
@@ -188,6 +191,7 @@
     @unless($module === 'parents')
         <div class="d-flex align-items-end gap-2">@unless($teacherAttendance)<button class="btn btn-outline-secondary {{ isset($attendanceClasses) ? 'windy-original' : '' }}">{{ $module === 'teachers' ? 'Filter' : 'Apply' }}</button>@endunless<a class="btn btn-light" href="{{ route('modules.index', $module === 'examinations' && auth()->user()->role === 'administrator' ? [$module,'records'=>1] : $module) }}">@if(isset($attendanceClasses))<i class="bi bi-arrow-clockwise me-1 {{ $attendanceThemeClass }}" aria-hidden="true"></i>@endif{{ __('Reset') }}</a></div>
     @endunless
+    @endif
 </form>
 @if($module === 'parents')
     @include('school.modules._parent-cards')
@@ -202,7 +206,7 @@
 @if($module === 'classes')<th>{{ __('Students') }}</th>@endif
 @if($module === 'teachers')<th>{{ __('Subjects') }}</th>@endif
 @if($module === 'fees')<th>Balance &middot; USD</th><th>Payment status</th>@endif
-@if($module === 'grades')<th>Percentage</th><th>{{ __('Grade') }}</th>@endif
+@if($module === 'grades')<th>Class / Session</th><th>Exam rank</th><th>Percentage</th><th>{{ __('Grade') }}</th>@endif
 <th>{{ __('Actions') }}</th></tr></thead><tbody>
 @forelse($records as $record)<tr>@if($recordIsPerson)<td>@include('school.partials.avatar', ['person' => $record])</td>@endif<td>{{ $record->id }}</td>
 @foreach($columns as $field => $type)<td class="field-{{ $field }}" style="min-width:100px;max-width:350px">@if($module === 'classes' && $field === 'name')<a href="{{ route('classes.timetable', $record->id) }}">{{ $record->name }}</a>@elseif($module === 'teachers' && $field === 'name')<a href="{{ route('teachers.schedule', $record) }}">{{ $record->name }}</a>@else @include('school.modules.value') @endif</td>
@@ -233,7 +237,16 @@
     @endforeach
 </td>
 @endif
-@if($module === 'grades')<td>{{ round($record->percentage, 1) }}%</td><td>@include('school.partials.status', ['status' => $record->letter_grade, 'prefix' => 'grade-'])</td>@endif
+@if($module === 'grades')
+    @php($resultRoom = $gradeFilters['rooms']->get($record->result_room))
+    <td>
+        {{ $resultRoom?->grade_section ?? '–' }}
+        <small class="d-block text-secondary">{{ collect([$resultRoom?->program, $resultRoom?->session])->filter()->join(' · ') }}</small>
+    </td>
+    <td class="text-nowrap fw-semibold">No. {{ $record->exam_rank }}</td>
+    <td>{{ round($record->percentage, 1) }}%</td>
+    <td>@include('school.partials.status', ['status' => $record->letter_grade, 'prefix' => 'grade-'])</td>
+@endif
 <td>@include('school.modules._record-actions')</td></tr>
 @empty<tr><td colspan="{{ ($recordIsPerson ? 1 : 0) + count($columns) + 5 }}"><div class="empty-state">No records found. Try another filter.</div></td></tr>@endforelse
 </tbody></table></div>

@@ -8,6 +8,145 @@
     const tabs = [...page.querySelectorAll('[data-mode-button]')];
     const empty = page.querySelector('#ex-empty');
     const year = page.querySelector('#ex-year');
+    const dialog = page.querySelector('#ex-samples');
+    if (dialog) {
+        const form = dialog.querySelector('form');
+        const {program, month, sample} = form.elements;
+        const status = form.querySelector('[role=status]');
+        const close = form.querySelector('[type=button]');
+        const submit = form.querySelector('[type=submit]');
+        const progress = dialog.querySelector('.sf-progress');
+        const result = dialog.querySelector('.sf-result');
+        const stopButton = progress.querySelector('button');
+        const doneButton = result.querySelector('button');
+        let timer, countFrame;
+        function countTotals(classes, marks, done, filled) {
+            if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+            const start = performance.now() + 400;
+            function paint(now) {
+                const t = Math.max(0, Math.min(1, (now - start) / 650));
+                const fraction = 1 - (1 - t) ** 3;
+                classes.textContent = Math.round(done * fraction);
+                marks.textContent = Math.round(filled * fraction).toLocaleString();
+                if (t < 1) countFrame = requestAnimationFrame(paint);
+            }
+            paint(start);
+        }
+        function stage(name) {
+            clearTimeout(timer);
+            cancelAnimationFrame(countFrame);
+            dialog.dataset.stage = name;
+            form.hidden = name !== 'setup';
+            progress.hidden = name !== 'progress';
+            result.hidden = name !== 'result';
+            const heading = dialog.querySelector(':is(form,section):not([hidden]) h2');
+            dialog.setAttribute('aria-labelledby', heading.id);
+            if (dialog.open) heading.focus();
+        }
+        function drawPercent(percent) {
+            progress.style.setProperty('--percent', percent + '%');
+            progress.querySelector('progress').value = percent;
+            progress.querySelector('b').textContent = percent + '%';
+        }
+        function report(done, total, filled) {
+            progress.querySelector('p').textContent = done === total ? 'Saved all ' + total + ' classes'
+                : stop ? 'Stopping after this class…' : 'Saving class ' + (done + 1) + ' of ' + total;
+            progress.querySelector('span').textContent = filled.toLocaleString() + ' marks added (50% – 100%)';
+        }
+        const targets = () => cards.filter(card => program.value === '*' || card.dataset.program === program.value);
+        let running = false;
+        let stop = false;
+        function preview() {
+            sample.checked = false;
+            const count = targets().length;
+            status.textContent = count + ' classes · All grades and sessions, including hidden classes';
+            submit.disabled = !count;
+        }
+        page.querySelector('#ex-fill').onclick = () => {
+            stage('setup');
+            program.value = page.querySelector('[data-filter="program"]')?.value || '*';
+            preview();
+            dialog.showModal();
+        };
+        program.onchange = month.onchange = preview;
+        close.onclick = doneButton.onclick = () => dialog.close();
+        dialog.onclose = () => {
+            clearTimeout(timer);
+            cancelAnimationFrame(countFrame);
+        };
+        stopButton.onclick = () => {
+            stop = true;
+            stopButton.disabled = true;
+            progress.querySelector('p').textContent = 'Stopping after this class…';
+        };
+        dialog.oncancel = event => {
+            if (running) { event.preventDefault(); stopButton.click(); }
+        };
+        form.onsubmit = async event => {
+            event.preventDefault();
+            if (running) return;
+            const body = new FormData(form);
+            const queue = targets();
+            if (!queue.length) return;
+            running = true;
+            stop = false;
+            stopButton.disabled = false;
+            stage('progress');
+            program.disabled = month.disabled = sample.disabled = submit.disabled = true;
+            let filled = 0, done = 0;
+            let percent = 0, frame = 0, lastStep = 0;
+            let finish;
+            const animationDone = new Promise(resolve => { finish = resolve; });
+            drawPercent(0);
+            // Keep requests independent of painting. Never advance beyond confirmed saves.
+            function tick(now) {
+                frame = 0;
+                const target = Math.floor(done * 100 / queue.length);
+                if (percent < target && now - lastStep >= 16) {
+                    drawPercent(++percent);
+                    lastStep = now;
+                }
+                if (percent < target) frame = requestAnimationFrame(tick);
+                else if (percent === 100) setTimeout(finish, 200);
+            }
+            try {
+                report(done, queue.length, filled);
+                for (const card of queue) {
+                    if (stop) break;
+                    const response = await fetch(card.dataset.fillUrl, {method:'POST', body, headers:{Accept:'application/json'}});
+                    if (!response.ok) throw new Error();
+                    filled += (await response.json()).filled;
+                    done++;
+                    report(done, queue.length, filled);
+                    if (!frame) frame = requestAnimationFrame(tick);
+                }
+                if (done === queue.length) {
+                    stopButton.disabled = true;
+                    await animationDone;
+                    const [classes, marks, period] = result.querySelectorAll('b');
+                    classes.textContent = done;
+                    marks.textContent = filled.toLocaleString();
+                    period.textContent = month.selectedOptions[0].text;
+                    result.querySelector('span').textContent = program.selectedOptions[0].text;
+                    result.querySelector('p').textContent = filled ? 'Sample marks have been added successfully.' : 'All scores were already filled. No marks changed.';
+                    stage('result');
+                    countTotals(classes, marks, done, filled);
+                    timer = setTimeout(() => dialog.close(), 2400);
+                } else {
+                    stage('setup');
+                    status.textContent = 'Stopped. ' + filled + ' marks added across ' + done + ' classes.';
+                }
+            } catch {
+                stage('setup');
+                status.textContent = 'Stopped after ' + done + ' confirmed classes. Retry to fill remaining blanks. Saved marks will be kept.';
+            } finally {
+                cancelAnimationFrame(frame);
+                running = false;
+                sample.checked = false;
+                program.disabled = month.disabled = sample.disabled = submit.disabled = false;
+            }
+        };
+    }
 
     function filter() {
         const words = search.value.toLowerCase().trim().split(/\s+/);

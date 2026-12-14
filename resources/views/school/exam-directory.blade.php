@@ -1,5 +1,8 @@
 @push('styles')
 <link rel="stylesheet" href="{{ asset('css/exam-directory.css') }}?v={{ filemtime(public_path('css/exam-directory.css')) }}">
+@if(isset($profiles))
+<link rel="stylesheet" href="{{ asset('css/sample-scores.css') }}?v={{ filemtime(public_path('css/sample-scores.css')) }}">
+@endif
 @endpush
 @push('scripts')
 <script src="{{ asset('js/exam-directory.js') }}?v={{ filemtime(public_path('js/exam-directory.js')) }}"></script>
@@ -60,6 +63,7 @@
                 <a href="{{ route('modules.index', ['examinations', 'records'=>1]) }}" class="text-decoration-none">
                     <i class="bi bi-journal-text"></i>Exam Records
                 </a>
+                <button type="button" id="ex-fill" aria-haspopup="dialog"><i class="bi bi-magic"></i>Auto Fill</button>
             @endif
         </div>
         <form class="ex-year">
@@ -74,6 +78,7 @@
         </form>
     </div>
     @if($admin)
+        @include('school.sample-scores')
         <div id="ex-setup" @if($initial !== 'settings') hidden @endif>
             @include('school.score-maximums')
         </div>
@@ -113,6 +118,7 @@
                 if ($year !== $current) $params['month'] = $years[$year][$item->id];
             @endphp
             <a href="{{ route('modules.index',$params) }}" @class(['ex-class', 'ex-home'=>$item->isHome])
+               @if($admin) data-fill-url="{{ route('scores.samples', $item->id) }}" @endif
                data-grade="{{ $level }}" data-session="{{ $item->session }}" data-program="{{ $item->program }}"
                data-name="{{ $item->label }} {{ $item->grade_section }} {{ $level ? 'Grade '.$level : '' }} {{ $item->program === 'Japan' ? 'Japanese' : '' }} {{ $item->isHome ? 'Homeroom' : '' }}">
                 <div class="ex-title">
