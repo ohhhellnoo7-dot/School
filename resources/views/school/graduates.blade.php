@@ -19,7 +19,9 @@
         <nav class="pr-programs" aria-label="{{ __('Program') }}">
             <a href="{{ route('promotions.graduates', ['year' => $year]) }}" @if(!$program) aria-current="page" @endif>{{ __('All programs') }}</a>
             @foreach($programs as $option)
-                <a href="{{ route('promotions.graduates', ['program' => $option, 'year' => $year]) }}" @if($program === $option) aria-current="page" @endif>{{ $option }}</a>
+                <a href="{{ route('promotions.graduates', ['program' => $option, 'year' => $year]) }}" @if($program === $option) aria-current="page" @endif>
+                    @include('school.partials.program-landmark')
+                </a>
             @endforeach
         </nav>
     @endif

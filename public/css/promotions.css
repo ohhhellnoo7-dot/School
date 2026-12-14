@@ -39,7 +39,7 @@ body:has(#promotion) #main-content {
 #promotion .pr-programs a:hover{border-color:var(--primary)}
 #promotion .pr-programs a[aria-current]{background:var(--button);color:var(--on-action);border-color:transparent}
 #promotion .pr-programs i{font-size:20px}
-#promotion .pr-letter{border:2px solid;border-radius:5px;line-height:16px;width:20px;text-align:center}
+#promotion .pr-landmark{flex:none;width:1.6em;height:1.6em}
 #promotion .pr-stats{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:12px}
 #promotion .advance{--tone:var(--success)}
 #promotion .finish,#promotion .current{--tone:var(--primary)}

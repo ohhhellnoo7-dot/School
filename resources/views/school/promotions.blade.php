@@ -10,7 +10,6 @@
 @php
     $counts = $rows->countBy('action');
     $eligible = ($counts['Promote'] ?? 0) + ($counts['Graduate'] ?? 0);
-    $icons = ['Chinese'=>'translate','English'=>'badge-ad','Japan'=>'translate','Khmer'=>'globe-asia-australia'];
     $states = [
         'Promote'=>['advance','people','flower2','check-lg'],
         'Graduate'=>['finish','mortarboard','award','mortarboard'],
@@ -36,8 +35,7 @@
         <strong>{{ __('Program') }}:</strong>
         @foreach($programs as $option)
             <a href="{{ route('promotions.index', ['program' => $option]) }}" @if($program === $option) aria-current="page" @endif>
-                @if($option === 'English')<span class="pr-letter">A</span>@else<i class="bi bi-{{ $icons[$option] ?? 'book' }}"></i>@endif
-                {{ $option }}
+                @include('school.partials.program-landmark')
             </a>
         @endforeach
     </nav>
