@@ -426,6 +426,19 @@ class TeacherScoresController extends Controller
             ->with('success', $pending ? "Scores saved. Pending monthly results among updated students: $pending." : 'Scores saved.');
     }
 
+    public function canRestoreScores(User $actor, array $context): bool
+    {
+        $room = $this->classes($actor, $context['class'])->get($context['class']);
+        if (!$room) return false;
+        $sheet = $this->sheet($room, $actor, $context['month']);
+        foreach ($context['cells'] as $key => $ids) {
+            if (empty($sheet['columns'][$key]['editable']) || array_diff($ids, $sheet['students']->modelKeys())) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     private function saveScores(Request $request, int $class, array $input, bool $sample = false): ?array
     {
         $date = $input['month'].'-01';
@@ -493,6 +506,9 @@ class TeacherScoresController extends Controller
                     $grade->save();
                 }
             }
+            $request->attributes->set('undo_scores', [
+                'class' => $class, 'month' => $input['month'], 'cells' => array_map('array_keys', $changes),
+            ]);
             return $sample ? ['filled' => array_sum(array_map('count', $changes))] : $results;
         });
     }

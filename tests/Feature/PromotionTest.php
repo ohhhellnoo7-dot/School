@@ -6,12 +6,31 @@ use App\Models\ClassGroup;
 use App\Models\SchoolClass;
 use App\Models\Student;
 use App\Models\User;
+use App\Support\AcademicYear;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 class PromotionTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_selected_pass_only_advances_checked_eligible_students(): void
+    {
+        $admin = User::factory()->create(['role' => 'administrator']);
+        foreach ([7, 8] as $grade) {
+            $data = ['name' => "Grade $grade", 'program' => 'English', 'section' => 'Z'];
+            $group = ClassGroup::create($data + ['grade' => $grade, 'status' => 'active']);
+            $classes[$grade] = SchoolClass::create($data + ['class_group_id' => $group->id, 'session' => 'Morning', 'teacher_id' => $admin->id]);
+        }
+        [$one, $two] = Student::factory()->count(2)->create(['school_class_id' => $classes[7]->id]);
+        $page = $this->actingAs($admin)->get(route('promotions.index', ['program' => 'English']))
+            ->assertOk()->assertSee('Destination Class')->assertSee('Grade 8Z');
+        $input = ['scope' => 'selected', 'program' => 'English', 'confirm' => 1, 'snapshot' => $page->viewData('token')];
+        $this->post(route('promotions.pass'), $input)->assertSessionHasErrors('selection');
+        $this->post(route('promotions.pass'), $input + ['selection' => [$one->id]])->assertSessionHasNoErrors();
+        $this->assertEquals($classes[8]->id, $one->fresh()->school_class_id);
+        $this->assertEquals($classes[7]->id, $two->fresh()->school_class_id);
+    }
 
     public function test_class_teachers_can_only_hold_students_in_their_assigned_classes(): void
     {
@@ -30,6 +49,7 @@ class PromotionTest extends TestCase
             $response = $this->actingAs($teacher)->get(route('promotions.index', $params));
             if ($program === 'Khmer') {
                 $response->assertForbidden();
+
                 continue;
             }
             $response->assertOk()->assertSee($students['Morning']->student_number)
@@ -60,7 +80,7 @@ class PromotionTest extends TestCase
         $url = route('promotions.index', ['program' => 'Khmer']);
         $scores = '/school/examinations?class='.$classes[7]->id;
         $toggle = route('teacher.scores.hold', $classes[7]->id);
-        $payload = ['student' => $held->id, 'year' => \App\Support\AcademicYear::current(), 'hold' => true];
+        $payload = ['student' => $held->id, 'year' => AcademicYear::current(), 'hold' => true];
         $this->actingAs($admin)->get($scores)->assertOk()->assertDontSee('data-hold=', false);
         $this->postJson($toggle, $payload)->assertForbidden();
         $subjectTeacher = User::factory()->create(['role' => 'teacher']);
@@ -89,5 +109,19 @@ class PromotionTest extends TestCase
         $this->assertEquals($classes[8]->id, $moving->fresh()->school_class_id);
         $this->assertEqualsCanonicalizing([$classes[8]->id, $other->id], $moving->studyClasses()->get()->modelKeys());
         $this->assertSame('graduated', $graduate->fresh()->status);
+        $step = $this->getJson(route('undo.latest'))->assertOk()->json('step.id');
+        $this->actingAs($teacher)->postJson(route('undo.restore'), compact('step'))->assertUnprocessable();
+        $this->actingAs($admin)->postJson(route('undo.restore'), compact('step'))->assertOk();
+        $this->assertEquals($classes[7]->id, $moving->fresh()->school_class_id);
+        $this->assertEqualsCanonicalizing([$classes[7]->id, $other->id], $moving->studyClasses()->get()->modelKeys());
+        $this->assertSame('active', $graduate->fresh()->status);
+        $this->assertDatabaseHas('student_promotions', ['student_id' => $held->id, 'decision' => 'hold']);
+        $this->getJson(route('undo.latest'))->assertJsonPath('step', null);
+        $this->actingAs($teacher);
+        foreach ([false, true, false] as $expected) {
+            $step = $this->getJson(route('undo.latest'))->json('step.id');
+            $this->postJson(route('undo.restore'), compact('step'))->assertOk();
+            $this->assertSame($expected, \DB::table('student_promotions')->where('student_id', $held->id)->exists());
+        }
     }
 }

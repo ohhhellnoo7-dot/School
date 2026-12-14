@@ -144,6 +144,25 @@ body.scholar-workspace {
     min-width:0;
     max-width:100%;
 }
+/* Give search the remaining space before moving the account controls to a new row. */
+@media (min-width: 1200px) {
+    .scholar-workspace .topbar:has(#school-undo) {
+        gap: 10px;
+        padding-inline: 16px;
+    }
+    .scholar-workspace .topbar:has(#school-undo) > div:first-child {
+        flex: 1 1 176px;
+        min-width: 0;
+        gap: 8px !important;
+    }
+    .scholar-workspace .topbar:has(#school-undo) .portal-search {
+        flex: 1 1 auto;
+        min-width: 0;
+    }
+    .scholar-workspace .topbar:has(#school-undo) > div:last-child {
+        gap: clamp(6px, .5vw, 10px) !important;
+    }
+}
 @media (max-width:767px) {
     :root:root:root:root:root .scholar-workspace .topbar > div:first-child {
         flex-basis:100%;

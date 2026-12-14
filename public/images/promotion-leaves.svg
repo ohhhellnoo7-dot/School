@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 650 170" fill="none">
+  <defs>
+    <linearGradient id="shade" x2="1" y2="1">
+      <stop stop-color="#478f37"/><stop offset=".65" stop-color="#91d542"/><stop offset="1" stop-color="#e5ef6c"/>
+    </linearGradient>
+    <g id="leaf">
+      <path d="M0 0Q12-18 38-5Q19 14 0 0" fill="url(#shade)"/>
+      <path d="M0 0Q15 5 38-5Q12-5 0 0" fill="#ddef76" opacity=".52"/>
+      <path d="M0 0Q16-4 33-4" stroke="#def38e" stroke-width="1"/>
+    </g>
+  </defs>
+  <g opacity=".9">
+    <path d="M272-10Q206 7 152 31L111 48M207 14L186 44M182 24L149 15M224 9L222 33M249 1L260 22" stroke="#61843c" stroke-width="2"/>
+    <use href="#leaf" transform="translate(116 46) rotate(180)"/>
+    <use href="#leaf" transform="translate(131 39) rotate(127) scale(.9)"/>
+    <use href="#leaf" transform="translate(153 31) rotate(222) scale(.8)"/>
+    <use href="#leaf" transform="translate(164 26) rotate(81)"/>
+    <use href="#leaf" transform="translate(185 43) rotate(129) scale(.8)"/>
+    <use href="#leaf" transform="translate(186 42) rotate(54) scale(.7)"/>
+    <use href="#leaf" transform="translate(189 22) rotate(213)"/>
+    <use href="#leaf" transform="translate(204 15) rotate(67)"/>
+    <use href="#leaf" transform="translate(222 29) rotate(63) scale(.84)"/>
+    <use href="#leaf" transform="translate(227 10) rotate(33) scale(.85)"/>
+    <use href="#leaf" transform="translate(254 4) rotate(50)"/>
+    <use href="#leaf" transform="translate(39 78) rotate(227) scale(.72)"/>
+    <use href="#leaf" transform="translate(325 145) rotate(-17) scale(.86)"/>
+    <use href="#leaf" transform="translate(615 111) rotate(-36) scale(.78)"/>
+  </g>
+</svg>

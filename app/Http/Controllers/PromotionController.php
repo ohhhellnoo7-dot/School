@@ -13,7 +13,10 @@ class PromotionController extends Controller
 {
     public function index(Request $request)
     {
-        return view('school.promotions', $this->preview($request));
+        $data = $this->preview($request);
+        $data['profiles'] = $data['students']->loadMissing('user')->keyBy('id');
+
+        return view('school.promotions', $data);
     }
 
     private function preview(Request $request, bool $writing = false): array
@@ -113,11 +116,22 @@ class PromotionController extends Controller
 
     public function pass(Request $request)
     {
-        $request->validate(['program' => 'required|string', 'confirm' => 'accepted']);
+        $request->validate([
+            'program' => 'required|string', 'confirm' => 'accepted',
+            'selection' => 'required_if:scope,selected|array|min:1',
+            'selection.*' => 'integer|distinct',
+        ]);
         $count = DB::transaction(function () use ($request) {
             $plan = $this->preview($request, true);
             $count = 0;
+            $selected = collect($request->input('selection', []));
+            if ($selected->diff($plan['rows']->whereIn('action', ['Promote', 'Graduate'])->keys())->isNotEmpty()) {
+                throw ValidationException::withMessages(['selection' => 'Review the selected students and try again.']);
+            }
             foreach ($plan['students'] as $student) {
+                if ($selected->isNotEmpty() && !$selected->contains($student->id)) {
+                    continue;
+                }
                 $row = $plan['rows']->get($student->id);
                 if (! $row || ! in_array($row['action'], ['Promote', 'Graduate'], true)) {
                     continue;
