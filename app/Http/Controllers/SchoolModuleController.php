@@ -44,6 +44,7 @@ class SchoolModuleController extends Controller
             'session' => 'nullable|string|max:100',
             'rank' => ['nullable', 'string', 'max:120', 'regex:/^[1-9]\d{0,7}(?:\s*,\s*[1-9]\d{0,7})*$/'],
         ]);
+        $studentCount = (clone $query)->distinct()->count('grades.student_id');
         $examClasses = DB::table('examinations as e')
             ->leftJoin('subjects as s', 's.id', '=', 'e.subject_id')
             ->whereIn('e.id', (clone $query)->select('examination_id'))
@@ -87,6 +88,7 @@ class SchoolModuleController extends Controller
                 ->orWhere('student_number', 'like', $term));
         }
         return [
+            'students' => $studentCount,
             'program' => $rooms->pluck('program')->filter()->unique()->sort(),
             'grade' => $gradeOptions,
             'section' => $sectionOptions,

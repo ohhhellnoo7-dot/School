@@ -102,14 +102,15 @@
         <a href="{{ route('modules.create', $module) }}" class="btn btn-primary"><i class="bi bi-plus-lg me-2" aria-hidden="true"></i>{{ __('Add announcement') }}</a>
     @endif
 </div>
+@elseif($module === 'grades')
+    @include('school.modules._grade-overview')
 @else
-<div @class(["page-heading", "grades-heading" => $module === "grades"])><div><div class="eyebrow">SCHOOL WORKSPACE</div><h1>{{ $meta['title'] }}</h1><p>{{ match ($module) {
+<div class="page-heading"><div><div class="eyebrow">SCHOOL WORKSPACE</div><h1>{{ $meta['title'] }}</h1><p>{{ match ($module) {
  'teachers' => 'Meet the educators shaping tomorrow.',
  'classes' => 'Organize classrooms and learning communities.',
  'subjects' => 'Explore and manage academic subjects.',
  'attendance' => 'Track student attendance with clarity.',
  'examinations' => 'Organize assessments and examination schedules.',
- 'grades' => 'Track academic performance and student progress.',
  'fees' => 'Manage tuition, payments, and outstanding balances.',
  'assignments' => 'Organize lessons, activities, and coursework.',
  'schedules' => 'Keep every school day organized.',
@@ -135,6 +136,14 @@
         <button type="button" class="btn" data-subject-view="grid" aria-pressed="false" aria-label="{{ __('Grid view') }}"><i class="bi bi-grid" aria-hidden="true"></i></button>
     </div>
 </div>
+@elseif($module === 'grades')
+<div class="panel-header">
+    <h2>{{ __('Results & Grades') }} <span>{{ number_format($records->total()) }} {{ __('Records') }}</span></h2>
+    @if($canWrite)
+        <a href="{{ route('modules.create', $module) }}" class="btn btn-primary"><i class="bi bi-plus-lg"></i> {{ __('Add record') }}</a>
+        <a href="{{ route('modules.index', 'examinations') }}" class="btn btn-light"><i class="bi bi-table"></i> {{ __('Class scores') }}</a>
+    @endif
+</div>
 @elseif($module !== 'announcements')
 <div class="panel-header"><h2>@if($module === 'parents')<i class="bi bi-people-fill" aria-hidden="true"></i> {{ __('Parents & guardians') }}@else{{ $meta['title'] }}@endif <span class="badge text-bg-light">{{ $module === 'classes' ? $uniqueClassCount : number_format($records->total()) }}</span></h2>@if($module === 'classes')<span class="small text-secondary">{{ $records->total() }} program / session entries · Classes counted by grade and section</span>@endif</div>
 @endif
@@ -158,7 +167,7 @@
             <input id="parent-attendance-date" class="form-control" type="date" name="date" value="{{ $parentAttendanceDate->toDateString() }}">
         </div>
         <a class="parent-filter-reset" href="{{ route('modules.index', $module) }}"><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i> {{ __('Reset') }}</a>
-        <div><label for="parent-program" class="form-label"><i class="bi bi-mortarboard" aria-hidden="true"></i>{{ __('Program') }}</label><select id="parent-program" name="program" class="form-select"><option value="">{{ __('All programs') }}</option>@foreach($parentSummary['programs']->keys() as $program)<option value="{{ $program }}" @selected(request('program') === $program)>{{ __($program === 'Japan' ? 'Japanese' : $program) }}</option>@endforeach</select></div>
+        <div><label for="parent-program" class="form-label"><i class="bi bi-people-fill" aria-hidden="true"></i>{{ __('Program') }}</label><select id="parent-program" name="program" class="form-select"><option value="">{{ __('All programs') }}</option>@foreach($parentSummary['programs']->keys() as $program)<option value="{{ $program }}" @selected(request('program') === $program)>{{ __($program === 'Japan' ? 'Japanese' : $program) }}</option>@endforeach</select></div>
         <div><label for="parent-session" class="form-label"><i class="bi bi-clock" aria-hidden="true"></i>{{ __('Session') }}</label><select id="parent-session" name="session" class="form-select"><option value="">{{ __('All sessions') }}</option>@foreach(['Morning', 'Afternoon', 'Evening'] as $session)<option value="{{ $session }}" @selected(request('session') === $session)>{{ $session }}</option>@endforeach</select></div>
         <div><label for="parent-grade" class="form-label"><i class="bi bi-layers" aria-hidden="true"></i>Grade / class</label><select id="parent-grade" name="grade" class="form-select"><option value="">All grades / classes</option>@foreach($parentGrades as $grade)<option value="{{ $grade->name.'::'.$grade->section }}" data-program="{{ $grade->program }}" data-session="{{ $grade->session }}" @selected(request('grade') === $grade->name.'::'.$grade->section)>{{ $grade->name }}{{ $grade->section }}</option>@endforeach</select></div>
     @endif
@@ -248,16 +257,14 @@
     @php($resultRoom = $gradeFilters['rooms']->get($record->result_room))
     <td>
         <div class="grade-detail">
-            <i class="bi bi-mortarboard" aria-hidden="true"></i>
+            <i class="bi bi-people-fill" aria-hidden="true"></i>
             <div><strong>{{ $resultRoom?->grade_section ?? '–' }}</strong>
                 <small>{{ collect([$resultRoom?->program, $resultRoom?->session])->filter()->join(' · ') }}</small>
             </div>
         </div>
     </td>
-    <td><span @class(['grade-pill', 'top-rank' => in_array($record->exam_rank, [1, 2, 3])])>No. {{ $record->exam_rank }}</span></td>
-    <td><strong>{{ round($record->percentage, 1) }}%</strong>
-        <progress aria-hidden="true" max="100" value="{{ max(0, min(100, $record->percentage)) }}"></progress>
-    </td>
+    <td><span @class(['grade-pill', 'top-rank' => in_array($record->exam_rank, [1, 2, 3])])><i class="bi bi-award" aria-hidden="true"></i> No. {{ $record->exam_rank }}</span></td>
+    <td><span class="grade-pill grade-percent">{{ round($record->percentage, 1) }}%</span></td>
     <td>@include('school.partials.status', ['status' => $record->letter_grade, 'prefix' => 'grade-'])</td>
 @endif
 <td>@include('school.modules._record-actions')</td></tr>
