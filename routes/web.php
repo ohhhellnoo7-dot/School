@@ -169,6 +169,9 @@ Route::middleware(['auth', 'role:administrator,teacher,student,parent', \App\Htt
     Route::get('/students/excuses/report', [\App\Http\Controllers\StudentExcuseController::class, 'index'])->middleware('role:administrator')->name('students.excuses.index');
     Route::get('/students/excuses/count', [\App\Http\Controllers\StudentExcuseController::class, 'count'])->middleware('role:administrator')->name('students.excuses.count');
     Route::post('/students/excuses/seen', [\App\Http\Controllers\StudentExcuseController::class, 'markSeen'])->middleware('role:administrator')->name('students.excuses.seen');
+    Route::get('/promotions', [\App\Http\Controllers\PromotionController::class, 'index'])->middleware('role:administrator,teacher')->name('promotions.index');
+    Route::post('/promotions/holds', [\App\Http\Controllers\PromotionController::class, 'holds'])->middleware('role:teacher')->name('promotions.holds');
+    Route::post('/promotions/pass', [\App\Http\Controllers\PromotionController::class, 'pass'])->middleware('role:administrator')->name('promotions.pass');
     Route::resource('/students', StudentController::class);
     Route::get('/students/family/{child}', [\App\Http\Controllers\FamilyDashboardController::class, 'show'])->whereNumber('child')->name('students.family.show');
     Route::get('/students/family/{child}/edit', [\App\Http\Controllers\FamilyDashboardController::class, 'edit'])->whereNumber('child')->name('students.family.edit');
