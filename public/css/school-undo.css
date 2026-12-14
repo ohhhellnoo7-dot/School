@@ -1,0 +1,282 @@
+#undo-dialog {
+    --sky: color-mix(in srgb, var(--primary) 17%, var(--surface));
+    --iris: color-mix(in srgb, var(--violet, #8661ff) 68%, #849dff);
+    --water: color-mix(in srgb, var(--primary) 45%, #44dafa);
+    --ridge: color-mix(in srgb, var(--primary) 24%, var(--surface));
+    --leaves: #64a349;
+    --tone: var(--primary);
+    --edge: color-mix(in srgb, var(--tone) 26%, var(--surface));
+    --paper: color-mix(in srgb, var(--surface) 94%, transparent);
+    --land: clamp(60px, 14vw, 95px);
+    --speed: 500ms;
+    margin: auto;
+    width: min(620px, 94vw);
+    max-width: none;
+    max-height: 94dvh;
+    border-radius: clamp(21px, 5vw, 34px);
+    text-align: center;
+    color: var(--text-primary);
+    background: transparent;
+    overflow-x: hidden;
+    border: 2px solid transparent;
+    padding: 0;
+    backdrop-filter: blur(18px);
+    position: fixed;
+    isolation: isolate;
+}
+#undo-dialog::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    padding: 2px;
+    border-radius: inherit;
+    pointer-events: none;
+    z-index: 2;
+    mask: linear-gradient(black 0 0) content-box, linear-gradient(black 0 0);
+    mask-composite: exclude;
+    background: linear-gradient(115deg, var(--surface), var(--water), var(--surface), var(--iris), var(--surface)) 0 0 / 250% 100%;
+}
+#undo-dialog {
+    box-shadow: 0 22px 85px #04193a55, 0 0 22px var(--edge);
+    overflow-wrap: anywhere;
+    scrollbar-width: thin;
+}
+#undo-dialog[open] { animation: ud-enter 400ms ease-out; }
+#undo-dialog[open]::before { animation: ud-border 7s ease-in-out infinite alternate; }
+#undo-dialog::backdrop { background: #04172b80; backdrop-filter: blur(6px); transition: opacity .25s; }
+#undo-dialog[data-leaving] { opacity: 0; transition: opacity .25s; }
+#undo-dialog[data-leaving]::backdrop { opacity: 0; }
+#undo-dialog [hidden] { display: none !important; }
+#undo-dialog .ud-glass {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    padding: 14px 0 var(--land);
+    border-radius: inherit;
+    background: radial-gradient(ellipse at 93% 8%, color-mix(in srgb,var(--iris) 19%,transparent),transparent 45%),
+        linear-gradient(var(--sky),var(--paper) 51%,var(--paper) 76%,var(--sky));
+    box-shadow: inset 0 0 18px var(--edge);
+}
+#undo-dialog .ud-sky { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
+.ud-land,.ud-front,.ud-campus { position: absolute; inset: auto 0 0; width: 100%; height: var(--land); }
+.ud-campus {
+    background: url('../images/undo-school.png') center bottom / 100% 405% no-repeat;
+    mask-image: linear-gradient(transparent 10%,black 36%);
+}
+.ud-ridge { animation: ud-parallax 16s ease-in-out infinite alternate; }
+.ud-flag { animation: ud-wave 2.6s ease-in-out infinite alternate; }
+.ud-tree { animation: ud-sway 4s ease-in-out infinite alternate; }
+.ud-windows { animation: ud-glow 3s ease-in-out infinite alternate; }
+.ud-cloud {
+    position: absolute;
+    width: 80px;
+    height: 14px;
+    left: -110px;
+    border-radius: 60px;
+    background: white;
+    opacity: .38;
+    filter: blur(2px);
+    animation: ud-drift 25s linear infinite;
+}
+.ud-cloud::before,.ud-cloud::after {
+    content: "";
+    position: absolute;
+    background: inherit;
+    border-radius: 100%;
+    width: 36px;
+    height: 32px;
+    left: 14px;
+    bottom: 0;
+}
+.ud-cloud::after { left: 43px; width: 23px; height: 21px; }
+.ud-light,.ud-petal { position: absolute; display: block; pointer-events: none; }
+.ud-petal {
+    top: -15px;
+    width: 8px;
+    height: 12px;
+    background: linear-gradient(145deg,#fff,#ff96c9);
+    border-radius: 90% 15% 80% 25%;
+    opacity: .65;
+    animation: ud-fall var(--duration,9s) linear infinite;
+}
+.ud-light {
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: white;
+    box-shadow: 0 0 7px 2px var(--water);
+    animation: ud-twinkle 4s ease-in-out infinite alternate;
+}
+.ud-turbines,.ud-wave { display: none; }
+[data-theme="windy-breeze"] .ud-turbines { display: block; color: #56869e; }
+.ud-blades { animation: ud-turn 9s linear infinite; }
+[data-theme="windy-breeze"] .ud-petal { background: linear-gradient(135deg,#d0ed75,#56a836); }
+[data-theme="christmas"] .ud-petal { border-radius: 50%; width: 6px; height: 6px; background: white; box-shadow: 0 0 4px #9ad8ff; }
+[data-theme="christmas"] #undo-dialog { --leaves: #237364; --water: #a0deeb; }
+[data-theme="ocean"] .ud-petal { animation-direction: reverse; border-radius: 100%; height: 9px; background: #8edbff44; border: 1px solid #50ccff; }
+[data-theme="ocean"] .ud-wave { display: block; opacity: .65; animation: ud-tide 6s linear infinite; }
+[data-theme="autumn"] #undo-dialog { --leaves: #d87829; --water: #ffbb61; }
+[data-theme="autumn"] .ud-petal { background: #eb8b32; }
+:is([data-theme="khmer"],[data-theme="khmer-heritage"]) #undo-dialog { --water: #efc35c; }
+:is([data-theme="spring"],[data-theme="cute"]) #undo-dialog { --water: #ff99cb; }
+:is([data-theme="night"],[data-theme="galaxy"],[data-theme="luxury"],[data-theme="midnight-blue"],[data-theme="cyberpunk"]) .ud-campus { filter: brightness(.61) saturate(.85); }
+#undo-dialog .ud-emblem {
+    position: relative;
+    width: clamp(105px,24vw,146px);
+    aspect-ratio: 1;
+    margin: 0 auto 7px;
+    color: var(--tone);
+}
+.ud-emblem svg { width: 100%; height: 100%; overflow: visible; }
+.ud-ring {
+    position: absolute;
+    inset: 3px;
+    border-radius: 50%;
+    box-shadow: 0 0 12px var(--water), inset 0 0 12px var(--water);
+    background: conic-gradient(transparent 4%,var(--water),#237bff,var(--iris),transparent 95%);
+    mask-image: radial-gradient(closest-side,transparent 87%,black 90%);
+    opacity: .6;
+}
+.ud-academic { filter: drop-shadow(0 5px 4px #13386d44); transition: opacity .35s,transform .35s; transform-origin: center; }
+.ud-orbit { transform-origin: center; animation: ud-turn 12s linear infinite; }
+.ud-check,.ud-warning,.ud-emblem i { opacity: 0; }
+#undo-dialog:is([data-state="validating"],[data-state="restoring"]) .ud-ring {
+    animation: ud-turn 1.5s linear infinite;
+    opacity: 1;
+}
+.ud-cap { animation: ud-float 3s ease-in-out infinite; }
+.ud-books { transform-origin: 70px 95px; animation: ud-breathe 3s ease-in-out infinite; }
+#undo-dialog[data-state="success"] { --tone: #19ba71; --water: #59e8bd; --iris: #2bc578; }
+#undo-dialog[data-state="error"] { --tone: #f06473; --water: #ff9b97; --iris: #f5859a; }
+#undo-dialog:is([data-state="success"],[data-state="error"]) .ud-academic { opacity: 0; transform: scale(.45); }
+#undo-dialog:is([data-state="success"],[data-state="error"]) .ud-ring { background: var(--tone); opacity: 1; transition: opacity .35s; }
+#undo-dialog[data-state="error"] .ud-warning { opacity: 1; transform-origin: center; animation: ud-enter .4s ease-out; }
+#undo-dialog[data-state="success"] .ud-check { opacity: 1; stroke-dasharray: 120; animation: ud-draw 600ms ease-out both; }
+#undo-dialog[data-state="success"] .ud-emblem i {
+    position: absolute;
+    top: 50%; left: 50%;
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: var(--tone);
+    animation: ud-burst 1.1s ease-out both;
+}
+#undo-dialog[data-state="success"] .ud-emblem i:nth-child(even) { background: #ffbc39; animation-delay: .14s; }
+.ud-content { padding-inline: 5%; }
+#undo-dialog[data-state="validating"] .ud-content,
+#undo-dialog[data-state="confirm"] #undo-detail,
+#undo-dialog[data-state="success"] .ud-content > [aria-live] { animation: ud-enter 400ms ease-out; }
+#undo-dialog h2 { color: color-mix(in srgb,var(--tone) 42%,var(--text-primary)); margin: 0 0 5px; font-size: clamp(20px,4.3vw,26px); font-weight: 800; letter-spacing: -.035em; }
+#undo-dialog p { margin: 0; font-size: 14px; line-height: 1.5; }
+#undo-detail { margin: 12px auto 0; font-size: 14px; line-height: 1.65; }
+#undo-detail b { margin-right: 6px; }
+#undo-detail p { margin-top: 5px; color: color-mix(in srgb, var(--danger) 64%,var(--text-primary)); }
+#undo-actions { display: flex; gap: 12px; justify-content: center; }
+#undo-actions button {
+    margin: 16px 0 4px;
+    width: min(155px,46%);
+    min-height: 44px;
+    border-radius: 28px;
+    background: var(--surface);
+    border: 1px solid var(--edge);
+    font: inherit;
+    font-weight: 700;
+    font-size: 14px;
+    color: var(--text-primary);
+    cursor: pointer;
+    box-shadow: 0 4px 10px var(--shadow-color);
+}
+#undo-actions #undo-ok { background: var(--action); color: var(--on-action); }
+#undo-actions button:focus-visible { outline: 3px solid var(--primary); outline-offset: 3px; }
+#undo-actions button:hover { filter: brightness(.94); }
+#undo-progress { animation: ud-enter var(--speed) ease-out; }
+#undo-progress ol {
+    position: relative;
+    display: flex;
+    list-style: none;
+    margin: 20px 0 15px;
+    padding: 0;
+    background: linear-gradient(var(--edge),var(--edge)) center 14px / 66.67% 3px no-repeat;
+}
+#undo-progress ol::before {
+    content: "";
+    position: absolute;
+    left: 16.667%; top: 14px; width: 66.667%; height: 3px;
+    transform: scaleX(0);
+    transform-origin: left;
+    transition: transform var(--speed);
+    background: linear-gradient(90deg,var(--primary),var(--water));
+}
+[data-state="restoring"] #undo-progress ol::before { transform: scaleX(.5); }
+[data-state="success"] #undo-progress ol::before { transform: scaleX(1); }
+#undo-progress li { position: relative; flex: 1; font-size: 12px; padding-inline: 3px; }
+#undo-progress li::before {
+    content: "";
+    display: grid;
+    place-items: center;
+    width: 30px; height: 30px;
+    box-sizing: border-box;
+    margin: 0 auto 8px;
+    border-radius: 50%;
+    background: var(--edge);
+}
+#undo-progress li.done::before {
+    content: "\2713";
+    background: var(--action);
+    color: var(--on-action);
+    font: bold 18px/1 sans-serif;
+    animation: ud-enter .35s ease-out;
+}
+#undo-progress li[aria-current] { font-weight: 700; }
+#undo-progress li[aria-current]::before {
+    background: var(--surface);
+    border: 4px solid var(--tone);
+    border-top-color: var(--surface);
+    animation: ud-turn 1s linear infinite, ud-pulse 1s ease-in-out alternate infinite;
+}
+.ud-track { width: 72%; margin: auto; background: var(--edge); border-radius: 20px; overflow: hidden; }
+.ud-track::before {
+    content: "";
+    display: block;
+    height: 15px;
+    width: 60%;
+    border-radius: inherit;
+    background: repeating-linear-gradient(120deg,transparent 0 8px,#ffffff33 8px 14px) 0 0 / 32px 100%,linear-gradient(90deg,#256bff,#25d8ff);
+    box-shadow: 5px 0 9px #40ddff;
+    animation: ud-slide 1.7s ease-in-out infinite, ud-stripe .7s linear infinite;
+}
+[data-state="success"] .ud-track::before { width: 100%; background: var(--tone); animation: none; }
+@keyframes ud-enter { from { opacity: 0; transform: scale(.91); filter: blur(6px); } }
+@keyframes ud-border { to { background-position: 100% 0; } }
+@keyframes ud-drift { to { transform: translateX(850px); } }
+@keyframes ud-fall {
+    0% { transform: translate(-15px,0) rotate(0); }
+    35% { transform: translate(24px,195px) rotate(125deg); }
+    65% { transform: translate(-10px,360px) rotate(250deg); }
+    100% { transform: translate(34px,570px) rotate(380deg); }
+}
+@keyframes ud-twinkle { from { opacity: .1; } to { transform: translate(10px,-24px) scale(1.5); } }
+@keyframes ud-parallax { from { transform: translateX(-12px); } to { transform: translateX(12px); } }
+@keyframes ud-sway { from { transform: rotate(-4deg); } to { transform: rotate(5deg); } }
+@keyframes ud-wave { from { transform: skewY(-7deg) scaleX(.78); } to { transform: skewY(6deg); } }
+@keyframes ud-glow { from { opacity: .1; } to { opacity: .86; } }
+@keyframes ud-tide { to { transform: translateX(120px); } }
+@keyframes ud-turn { to { transform: rotate(360deg); } }
+@keyframes ud-float { 50% { transform: translateY(-7px); } }
+@keyframes ud-breathe { 50% { transform: scale(1.04); } }
+@keyframes ud-draw { from { stroke-dashoffset: 120; } to { stroke-dashoffset: 0; } }
+@keyframes ud-burst { from { opacity: 1; transform: rotate(var(--angle)) translateY(42px); } to { opacity: 0; transform: rotate(var(--angle)) translateY(118px); } }
+@keyframes ud-pulse { from { box-shadow: 0 0 2px var(--tone); } to { box-shadow: 0 0 14px var(--tone); } }
+@keyframes ud-slide { from { transform: translateX(-110%); } to { transform: translateX(180%); } }
+@keyframes ud-stripe { to { background-position: 32px 0,0 0; } }
+@media (max-height: 520px) {
+    #undo-dialog { --land: 40px; }
+    #undo-dialog .ud-emblem { width: 78px; }
+    #undo-dialog .ud-glass { padding-top: 6px; }
+}
+@media (prefers-reduced-motion: reduce) {
+    #undo-dialog, #undo-dialog::before, #undo-dialog *, #undo-dialog *::before, #undo-dialog::backdrop {
+        animation: none !important;
+        transition: none !important;
+    }
+    #undo-dialog .ud-track::before { width: 100%; }
+}

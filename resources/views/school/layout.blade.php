@@ -30,6 +30,7 @@
         <link rel="stylesheet" href="{{ asset('css/student-excuses.css') }}?v={{ filemtime(public_path('css/student-excuses.css')) }}">
     @endif
     @stack('styles')
+    <link rel="stylesheet" href="{{ asset('css/school-undo.css') }}?v={{ filemtime(public_path('css/school-undo.css')) }}">
     @if(auth()->user()->role === 'teacher')
         <link rel="stylesheet" href="{{ asset('css/teacher-excuse-review.css') }}?v={{ filemtime(public_path('css/teacher-excuse-review.css')) }}">
     @endif

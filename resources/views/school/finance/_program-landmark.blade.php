@@ -13,10 +13,13 @@
             <path stroke="#95531f" stroke-width="2" d="M30 38V51M34 38V51M38 38V51M42 38V51M23 52H49"/>
             @break
         @case('Chinese')
-            <path fill="#c92537" d="M25 17H47V26H25ZM19 28H53V38H19ZM15 39H57V49H15Z"/>
-            <path fill="#ffbc42" d="M35 1H37V8H35ZM32 18H40V23H32ZM28 28H44V33H28ZM25 39H47V48H25Z"/>
-            <path fill="#7d2330" stroke="#eb8732" stroke-linejoin="round" d="M36 5Q20 18 13 12L18 18H54L59 12Q52 18 36 5ZM26 21Q14 28 8 22L14 29H58L64 22Q58 28 46 21ZM21 32Q10 38 3 32L10 39H62L69 32Q62 38 51 32Z"/>
-            <path fill="#9b3537" d="M32 41H40V49H32ZM10 49H62V52H10Z"/>
+            <title>Great Wall of China</title>
+            <path fill="#639c70" d="M1 42Q12 13 25 22Q36 2 50 15L71 42Z"/>
+            <path fill="#a64732" d="M52 12C27 12 20 26 42 31S46 46 16 39V51C63 56 72 30 46 25S42 18 52 18Z"/>
+            <path fill="none" stroke="#ffcd79" stroke-width="4" d="M52 13C27 13 21 24 43 28S54 49 17 43"/>
+            <path fill="#d45a33" d="M45 2H50V6H54V2H59V6H63V2H68V11L66 13L68 23H45L47 13L45 11ZM3 22H10V27H15V22H22V27H27V22H34V33L31 36L34 52H3L6 36L3 33Z"/>
+            <path fill="#ffbf56" d="M45 10H68V13H45ZM3 32H34V36H3Z"/>
+            <path fill="#692632" d="M53 23V18a3.5 3.5 0 0 1 7 0V23ZM13 52V44a5.5 5.5 0 0 1 11 0V52Z"/>
             @break
         @case('Khmer')
             <g fill="#df882b">
