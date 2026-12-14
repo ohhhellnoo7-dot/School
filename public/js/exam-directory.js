@@ -46,7 +46,7 @@
         function drawPercent(percent) {
             progress.style.setProperty('--percent', percent + '%');
             progress.querySelector('progress').value = percent;
-            progress.querySelector('b').textContent = percent + '%';
+            progress.querySelector('b').textContent = Math.floor(percent) + '%';
         }
         function report(done, total, filled) {
             progress.querySelector('p').textContent = done === total ? 'Saved all ' + total + ' classes'
@@ -76,6 +76,7 @@
         };
         stopButton.onclick = () => {
             stop = true;
+            stopButton.querySelector('i').className = 'bi bi-check-square-fill';
             stopButton.disabled = true;
             progress.querySelector('p').textContent = 'Stopping after this class…';
         };
@@ -91,23 +92,24 @@
             running = true;
             stop = false;
             stopButton.disabled = false;
+            stopButton.querySelector('i').className = 'bi bi-square';
             stage('progress');
             program.disabled = month.disabled = sample.disabled = submit.disabled = true;
             let filled = 0, done = 0;
-            let percent = 0, frame = 0, lastStep = 0;
+            let percent = 0, frame = 0, start = 0, from = 0, target = 0;
+            const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
             let finish;
             const animationDone = new Promise(resolve => { finish = resolve; });
             drawPercent(0);
             // Keep requests independent of painting. Never advance beyond confirmed saves.
             function tick(now) {
                 frame = 0;
-                const target = Math.floor(done * 100 / queue.length);
-                if (percent < target && now - lastStep >= 16) {
-                    drawPercent(++percent);
-                    lastStep = now;
-                }
-                if (percent < target) frame = requestAnimationFrame(tick);
-                else if (percent === 100) setTimeout(finish, 200);
+                const duration = 180 + (target - from) * 6;
+                const t = reduced.matches ? 1 : Math.min(1, Math.max(0, (now - start) / duration));
+                percent = t === 1 ? target : from + (target - from) * (1 - (1 - t) ** 2);
+                drawPercent(percent);
+                if (t < 1) frame = requestAnimationFrame(tick);
+                else if (target === 100) setTimeout(finish, 200);
             }
             try {
                 report(done, queue.length, filled);
@@ -118,7 +120,10 @@
                     filled += (await response.json()).filled;
                     done++;
                     report(done, queue.length, filled);
-                    if (!frame) frame = requestAnimationFrame(tick);
+                    from = percent;
+                    target = done * 100 / queue.length;
+                    start = performance.now();
+                    if (!frame) tick(start);
                 }
                 if (done === queue.length) {
                     stopButton.disabled = true;

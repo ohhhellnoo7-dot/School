@@ -243,7 +243,7 @@
         {{ $resultRoom?->grade_section ?? '–' }}
         <small class="d-block text-secondary">{{ collect([$resultRoom?->program, $resultRoom?->session])->filter()->join(' · ') }}</small>
     </td>
-    <td class="text-nowrap fw-semibold">No. {{ $record->exam_rank }}</td>
+    <td @class(['text-nowrap fw-semibold', 'text-danger' => in_array($record->exam_rank, [1, 2, 3])])>No. {{ $record->exam_rank }}</td>
     <td>{{ round($record->percentage, 1) }}%</td>
     <td>@include('school.partials.status', ['status' => $record->letter_grade, 'prefix' => 'grade-'])</td>
 @endif

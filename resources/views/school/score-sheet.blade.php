@@ -131,7 +131,7 @@
                 @php($total = $results[$student->id]['total'] ?? null)
                 <td data-caption="Total / {{ $totalMaximum }}" class="sb-total">{{ ($scaleTotal && $total !== null ? round($total * 100 / $rawMaximum, 2) : $total) ?? '–' }}</td>
                     <td data-caption="Average / 100" class="sb-mean">{{ $results[$student->id]['average'] ?? 'Pending' }}</td>
-                    <td data-caption="Rank" class="sb-rank">{{ $results[$student->id]['rank'] ?? '–' }}</td>
+                    <td data-caption="Rank" @class(['sb-rank', 'text-danger' => in_array($results[$student->id]['rank'] ?? null, [1, 2, 3])])>{{ $results[$student->id]['rank'] ?? '–' }}</td>
                     <td data-caption="Grade" class="sb-grade">{{ $results[$student->id]['grade'] ?? '–' }}</td>
                 </tr>
             @empty

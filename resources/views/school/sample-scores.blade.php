@@ -80,7 +80,10 @@
         <div class="sf-ring"><svg aria-hidden="true" viewBox="0 0 215 210"><use href="#fill-art"/></svg></div>
         <h2 id="sf-running" tabindex="-1">Adding sample marks…</h2>
         <p role="status"></p>
-        <div class="sf-track"><progress max="100" value="0" aria-label="Classes saved"></progress><b></b></div>
+        <div class="sf-track">
+            <div class="sf-bar"><progress max="100" value="0" aria-label="Classes saved"></progress></div>
+            <b></b>
+        </div>
         <div class="sf-info"><i class="bi bi-info-circle"></i> <span></span></div>
         <button type="button"><i class="bi bi-square"></i> Stop after class</button>
     </section>

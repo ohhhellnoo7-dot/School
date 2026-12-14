@@ -65,13 +65,17 @@
             const rankCell = tr.querySelector('.sb-rank');
             row.summary = {sum, count, complete, rankCell, scores};
             if (count) standings.push({sum, rankCell});
-            else rankCell.textContent = '–';
+            else {
+                rankCell.textContent = '–';
+                rankCell.classList.remove('text-danger');
+            }
         }
         edited.clear();
         let rank = 0;
         standings.sort((a,b) => b.sum - a.sum).forEach(({sum,rankCell}, i) => {
             if (!i || sum !== standings[i-1].sum) rank = i + 1;
             if (rankCell.textContent !== String(rank)) rankCell.textContent = rank;
+            rankCell.classList.toggle('text-danger', rank <= 3);
         });
         find('#sb-provisional').hidden = done === rows.length;
         for (const i of monthly) {

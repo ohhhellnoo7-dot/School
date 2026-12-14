@@ -61,9 +61,14 @@ html[data-theme=light] #ex-samples[data-stage=result] {--sea:#00b89b;--button:li
 }
 #ex-samples .sf-ring svg {width:100%;height:100%;padding:9px;border-radius:50%;background:linear-gradient(135deg,var(--surface),var(--tint))}
 #ex-samples .sf-track {display:flex;align-items:center;gap:10px;margin:10px auto;width:85%}
-#ex-samples progress {appearance:none;flex:1;min-width:0;height:13px;background:var(--edge);border:none;border-radius:1rem;overflow:hidden;accent-color:var(--sb-brand)}
-#ex-samples progress::-webkit-progress-bar {background:var(--edge)}
-#ex-samples progress::-webkit-progress-value {border-radius:1rem;background:repeating-linear-gradient(125deg,#ffffff20 0 6px,transparent 6px 12px),linear-gradient(90deg,var(--sb-brand),var(--sea))}
+#ex-samples .sf-track b {width:4.5ch;text-align:right;font-variant-numeric:tabular-nums}
+#ex-samples .sf-bar {position:relative;flex:1;height:13px;background:var(--edge);border-radius:1rem}
+#ex-samples progress {position:absolute;inset:0;width:100%;height:100%;opacity:0}
+#ex-samples .sf-bar::before {
+    content:"";display:block;height:100%;width:var(--percent,0%);border-radius:inherit;
+    background:linear-gradient(120deg,#ffffff30 25%,transparent 25% 50%,#ffffff30 50% 75%,transparent 75%) 0 0 / 32px 55.43px,
+        linear-gradient(90deg,var(--sb-brand),var(--sea))
+}
 #ex-samples .sf-info {display:inline-flex;align-items:center;gap:10px;background:var(--tint);border-radius:11px;padding:7px 16px;font-size:12px}
 #ex-samples .sf-progress button {display:flex;margin:12px auto 0}
 #ex-samples .sf-result {padding-block:22px 32px;overflow:hidden}
@@ -89,6 +94,10 @@ html[data-theme=light] #ex-samples[data-stage=result] {--sea:#00b89b;--button:li
 #ex-samples .sf-check circle {opacity:.65}
 #ex-samples .sf-stats b {font-variant-numeric:tabular-nums}
 @media (prefers-reduced-motion:no-preference) {
+    #ex-samples .sf-progress {animation:sf-rise .28s ease-out both}
+    #ex-samples .sf-bar::before {animation:sf-stripes 1s linear infinite}
+    #ex-samples .sf-ring use {transform-origin:center;animation:sf-float 2.6s ease-in-out infinite alternate}
+    #ex-samples[data-stage=progress] .sf-waves {transform-origin:bottom;animation:sf-swell 3s ease-in-out infinite alternate}
     #ex-samples[data-stage=result] .sf-check {animation:sf-pop .54s ease-out both}
     #ex-samples .sf-check :is(path,circle) {stroke-dasharray:1;animation:sf-draw .36s .12s ease-out both}
     #ex-samples .sf-check path {animation-delay:.27s}
@@ -105,6 +114,9 @@ html[data-theme=light] #ex-samples[data-stage=result] {--sea:#00b89b;--button:li
     }
     #ex-samples[data-stage=result] .sf-waves {transform-origin:bottom;animation:sf-tide 2s ease-in-out infinite alternate}
 }
+@keyframes sf-stripes {to{background-position:32px 0,0 0}}
+@keyframes sf-float {from{transform:translateY(4px) rotate(-2deg)}to{transform:translateY(-6px) rotate(2deg)}}
+@keyframes sf-swell {from{transform:scaleY(.84)}to{transform:scaleY(1.06)}}
 @keyframes sf-pop {
     0% {opacity:0;transform:scale(.35)}
     55% {opacity:1;transform:scale(1.14)}
