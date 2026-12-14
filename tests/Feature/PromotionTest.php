@@ -14,6 +14,31 @@ class PromotionTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_grade_twelve_history_covers_every_program_even_before_graduation(): void
+    {
+        $this->actingAs(User::factory()->create(['role' => 'administrator']));
+        $history = route('promotions.graduates');
+        $graduates = [];
+        foreach (['Khmer', 'Chinese', 'English', 'Japan'] as $program) {
+            $data = ['name' => 'Grade 12', 'program' => $program, 'section' => 'Z'];
+            $group = ClassGroup::create($data + ['grade' => 12, 'status' => 'active']);
+            $class = SchoolClass::create($data + ['class_group_id' => $group->id, 'session' => 'Morning']);
+            $graduates[$program] = Student::factory()->create(['school_class_id' => $class->id]);
+        }
+        $this->get($history)->assertOk()->assertViewHas('programs', fn ($programs) => ! array_diff(array_keys($graduates), $programs->all()));
+        foreach ($graduates as $program => $student) {
+            $token = $this->get(route('promotions.index', compact('program')))->assertOk()->viewData('token');
+            $this->post(route('promotions.pass'), ['program' => $program, 'confirm' => 1, 'snapshot' => $token])
+                ->assertRedirect()->assertSessionHasNoErrors();
+            $this->assertSame('graduated', $student->fresh()->status);
+        }
+        $this->get($history)->assertOk()->assertViewHas('graduates', fn ($list) => $list->total() === 4);
+        foreach ($graduates as $program => $student) {
+            $this->get(route('promotions.graduates', compact('program')))->assertOk()
+                ->assertSee($student->student_number)->assertViewHas('graduates', fn ($list) => $list->total() === 1);
+        }
+    }
+
     public function test_selected_pass_only_advances_checked_eligible_students(): void
     {
         $admin = User::factory()->create(['role' => 'administrator']);

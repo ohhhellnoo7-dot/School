@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\ClassGroup;
+use App\Models\Program;
 use App\Models\Student;
 use App\Support\AcademicYear;
 use Illuminate\Support\Carbon;
@@ -25,14 +26,19 @@ class PromotionController extends Controller
         $request->validate(['year' => 'sometimes|digits:4', 'program' => 'sometimes|string|max:255']);
         $zone = config('classrooms.timezone');
         $history = DB::table('student_promotions')->where('decision', 'graduated');
-        $programs = (clone $history)->distinct()->orderBy('program')->pluck('program');
+        $programs = collect(Program::names())
+            ->merge(ClassGroup::active()->distinct()->pluck('program'))
+            ->merge((clone $history)->distinct()->pluck('program'))
+            ->filter()->unique()->sort()->values();
         $program = $request->input('program');
+        $records = (clone $history)->get(['program', 'decided_at']);
+        $years = $records->groupBy(fn ($record) => Carbon::parse($record->decided_at)->timezone($zone)->year)
+            ->map(fn ($group) => $program === null ? $group->count() : $group->where('program', $program)->count())
+            ->sortKeysDesc();
+        $year = $request->integer('year', $years->keys()->first() ?? now($zone)->year);
         if ($program !== null) {
             $history->where('program', $program);
         }
-        $years = (clone $history)->pluck('decided_at')
-            ->countBy(fn ($date) => Carbon::parse($date)->timezone($zone)->year)->sortKeysDesc();
-        $year = $request->integer('year', $years->keys()->first() ?? now($zone)->year);
         $start = Carbon::create($year, 1, 1, 0, 0, 0, $zone);
         $graduates = $history->join('students', 'students.id', '=', 'student_promotions.student_id')
             ->where('decided_at', '>=', $start->copy()->timezone(config('app.timezone')))
