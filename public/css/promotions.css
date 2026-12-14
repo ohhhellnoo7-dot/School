@@ -97,10 +97,42 @@ body:has(#promotion) #main-content {
 #promotion .pr-actions input[type=checkbox]{width:18px;height:18px}
 #promotion .pr-actions label{cursor:pointer}
 #promotion .pr-actions .btn-primary{background:var(--button);color:var(--on-action);border:none}
+/* Medium sizing for the promotion roster only. */
+#promotion:where(:not(.pr-history)){font-size:14px}
+#promotion:where(:not(.pr-history)) .pr-hero{gap:14px;margin:0 5px 16px}
+#promotion:where(:not(.pr-history)) .pr-cap{flex:0 0 52px;height:52px;font-size:28px}
+#promotion:where(:not(.pr-history)) h1{font-size:clamp(22px,1.5vw,27px)}
+#promotion:where(:not(.pr-history)) .pr-year summary{gap:12px;min-height:42px;padding:0 18px}
+#promotion:where(:not(.pr-history)) .pr-programs{margin:0 10px 14px}
+#promotion:where(:not(.pr-history)) .pr-programs strong{font-size:15px}
+#promotion:where(:not(.pr-history)) .pr-programs a{padding:0 18px;min-height:37px;min-width:110px}
+#promotion:where(:not(.pr-history)) .pr-landmark{width:1.4em;height:1.4em}
+#promotion:where(:not(.pr-history)) .pr-stat{gap:12px;padding:10px 14px;border:4px solid var(--frame);font-size:14px}
+#promotion:where(:not(.pr-history)) .pr-stat>i:first-child{width:clamp(40px,3vw,50px);font-size:24px}
+#promotion:where(:not(.pr-history)) .pr-stat strong{font-size:clamp(22px,1.5vw,27px)}
+#promotion:where(:not(.pr-history)) .pr-art{font-size:clamp(28px,2.4vw,40px)}
+#promotion:where(:not(.pr-history)) .pr-processed{padding:10px 16px;gap:12px;min-height:48px}
+#promotion:where(:not(.pr-history)) .pr-processed i{font-size:18px}
+#promotion:where(:not(.pr-history)) .pr-processed .btn{font-size:13px;padding:6px 12px;min-height:36px}
+#promotion:where(:not(.pr-history)) .pr-panel{padding:10px}
+#promotion:where(:not(.pr-history)) .pr-scroll{max-height:max(350px,calc(100vh - 390px))}
+#promotion:where(:not(.pr-history)) table{font-size:14px}
+#promotion:where(:not(.pr-history)) th{height:39px;font-size:14px}
+#promotion:where(:not(.pr-history)) td{height:54px}
+#promotion:where(:not(.pr-history)) td:nth-child(2){font-size:15px}
+#promotion:where(:not(.pr-history)) input[type=checkbox]{width:18px;height:18px}
+#promotion:where(:not(.pr-history)) .pr-student{gap:12px;font-size:15px}
+#promotion:where(:not(.pr-history)) .pr-student img{width:40px;height:40px}
+#promotion:where(:not(.pr-history)) .pr-student small{font-size:13px}
+#promotion:where(:not(.pr-history)) .pr-pill{padding:5px 12px}
+#promotion:where(:not(.pr-history)) .pr-session{margin-right:6px;font-size:17px}
+#promotion:where(:not(.pr-history)) .pr-arrow{font-size:22px}
+#promotion:where(:not(.pr-history)) .pr-actions{margin:22px 0 12px}
+
 @media(min-width:1600px){
     body:has(#promotion) .topbar{padding-block:6px!important;min-height:66px!important}
 }
-@media(max-width:1350px){
+@media(max-width:1150px){
     #promotion .pr-stats{grid-auto-flow:row;grid-template-columns:repeat(2,minmax(0,1fr))}
     #promotion .pr-stat{padding-block:7px}
     #promotion .pr-programs{margin-inline:0}

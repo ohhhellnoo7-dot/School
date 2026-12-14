@@ -17,24 +17,27 @@
     isolation: isolate;
     margin-bottom: 16px;
 }
-#grade-overview::before {
+#grade-overview header::before {
     content: "";
     position: absolute;
     z-index: -1;
-    inset: -18px -18px -16px;
+    /* Anchor the landscape to the title so wrapping cards never shift the school. */
+    inset: -16px -12px -42px;
+    pointer-events: none;
     background:
-        linear-gradient(transparent 48%, var(--app-bg) 86%),
-        linear-gradient(90deg,var(--app-bg),color-mix(in srgb,var(--app-bg) 85%,transparent) 25%,transparent 59%),
-        var(--scene,url('../images/grades.png')) center 55% / 100% 145% no-repeat;
-    background-color: var(--primary);
-    background-blend-mode: normal,normal,soft-light;
+        linear-gradient(90deg, var(--app-bg) 0%, color-mix(in srgb, var(--app-bg) 94%, transparent) clamp(240px, 25%, 440px), transparent max(560px, 64%)),
+        linear-gradient(var(--scene-shade, transparent), var(--scene-shade, transparent)),
+        var(--scene,url('../images/grades.png')) center 60% / 100% 190% no-repeat;
+    mask-image: linear-gradient(black 58%, transparent 100%);
 }
-[data-theme="windy-breeze"] #grade-overview::before,
-[data-theme="light"] #grade-overview::before { background-blend-mode: normal; }
+:is([data-theme="night"], [data-theme="luxury"], [data-theme="galaxy"], [data-theme="cyberpunk"], [data-theme="midnight-blue"]) #grade-overview {
+    --scene-shade: color-mix(in srgb, var(--app-bg) 48%, transparent);
+}
 [data-theme="christmas"] #grade-overview { --scene: url('../images/christmas-school-hero.png'); }
 [data-theme="autumn"] #grade-overview { --scene: url('../images/autumn-school-hero.png'); }
 [data-theme="ocean"] #grade-overview { --scene: url('../images/ocean-school-hero.png'); }
 #grade-overview header {
+    position:relative;
     display:flex;
     gap:12px;
     align-items:center;
@@ -211,7 +214,16 @@
 @container (max-width: 700px) {
     #grade-filters { grid-template-columns:repeat(2,minmax(0,1fr)); }
     #grade-filters > div:last-child { grid-column:1/-1; }
-    #grade-overview header { background:color-mix(in srgb,var(--app-bg) 85%,transparent); border-radius:12px; padding:10px; margin-bottom:10px; }
+    #grade-overview header { padding:10px 0 92px; align-items:flex-start; }
+    #grade-overview header::before {
+        inset: auto 0 -16px;
+        height: 108px;
+        background-size: 100% 100%, 100% 100%, 100% 165%;
+        background-position: center;
+        background-image: linear-gradient(var(--app-bg), transparent 35%),
+            linear-gradient(var(--scene-shade, transparent), var(--scene-shade, transparent)),
+            var(--scene,url('../images/grades.png'));
+    }
     .grade-stats { grid-template-columns:repeat(2,minmax(0,1fr)); }
     .grade-stats article:last-child { grid-column:1/-1; }
     .grade-stats article { flex-wrap:wrap; }
