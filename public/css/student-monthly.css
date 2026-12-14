@@ -1,5 +1,38 @@
 /* Monthly student marks share the teacher roster's palette and row rhythm. */
-#class-attendance { overflow:visible; }
+#class-attendance { overflow:visible; scroll-margin-top:100px; }
+#class-attendance :is(.monthly-toolbar,.monthly-heading,.monthly-class,.monthly-toolbar form) {
+    display:flex; flex-wrap:wrap; align-items:center; gap:10px;
+}
+#class-attendance .monthly-toolbar {
+    justify-content:space-between; gap:16px; padding:16px 18px; border-radius:16px;
+    background:linear-gradient(110deg,color-mix(in srgb,var(--primary) 10%,var(--surface)),var(--surface));
+    border:1px solid color-mix(in srgb,var(--primary) 20%,var(--surface));
+}
+#class-attendance .monthly-heading>i {
+    display:grid; place-items:center; width:38px; height:38px; border-radius:12px;
+    color:var(--primary); background:var(--surface); font-size:20px;
+}
+#class-attendance .monthly-heading span {
+    font-size:13px; font-weight:700; border-radius:20px; padding:5px 12px;
+    background:color-mix(in srgb,var(--primary) 12%,transparent);
+}
+#class-attendance .monthly-context p { margin:8px 0 0!important; font-size:14px; line-height:1.8; }
+#class-attendance .monthly-toolbar form { align-items:flex-end; min-width:0; }
+#class-attendance .monthly-toolbar label { flex:1 1 175px; min-width:0; font-size:13px; font-weight:600; }
+#class-attendance .monthly-toolbar input[type=month] { margin-top:4px; min-width:0; width:100%; }
+#class-attendance .monthly-toolbar :is(input[type=month],button) { min-height:44px; }
+#class-attendance .monthly-class {
+    margin:20px 0 12px; gap:8px 20px; font-size:14px; overflow-wrap:anywhere;
+}
+#class-attendance .monthly-class h3 { padding-inline-start:10px; border-inline-start:4px solid var(--primary); font-weight:750; }
+#class-attendance .monthly-class i { color:var(--primary); margin-inline-end:4px; }
+#class-attendance .monthly-class strong { margin-inline-start:auto; }
+@media(max-width:640px) {
+    #class-attendance.panel { padding:12px!important; }
+    #class-attendance .monthly-toolbar { padding:12px; }
+    #class-attendance .monthly-toolbar :is(form,button) { width:100%; }
+    #class-attendance .monthly-class strong { margin-inline-start:0; }
+}
 #class-attendance > .table-responsive {
     width:100%; max-width:100%; overflow:auto; contain:inline-size layout paint;
 }

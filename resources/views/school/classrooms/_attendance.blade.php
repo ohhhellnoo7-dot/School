@@ -3,9 +3,16 @@
 <script src="{{ asset('js/attendance-table-headers.js') }}?v={{ filemtime(public_path('js/attendance-table-headers.js')) }}" defer></script>
 @endonce
 <section class="panel p-4 my-4" id="class-attendance" aria-label="Monthly student attendance">
-    <h2 class="h5">Student attendance · {{ $selectedProgram }} · {{ $selectedSession }}</h2>
-    @include('school.classrooms._evening-period-time')
-    <form method="get" class="d-flex flex-wrap align-items-end gap-2 mb-3">
+    <div class="monthly-toolbar">
+        <div class="monthly-context">
+            <div class="monthly-heading">
+                <i class="bi bi-calendar2-check" aria-hidden="true"></i>
+                <h2 class="h5 m-0">{{ __('Student attendance') }}</h2>
+                <span>{{ $selectedProgram }} · {{ $selectedSession }}</span>
+            </div>
+            @include('school.classrooms._evening-period-time')
+        </div>
+        <form method="get" action="{{ url()->current() }}#class-attendance">
         @foreach(request()->only('date', 'time', 'academic_year', 'class_days') as $key => $value)
             <input type="hidden" name="{{ $key }}" value="{{ $value }}">
         @endforeach
@@ -13,8 +20,9 @@
         <input type="hidden" name="session" value="{{ $selectedSession }}">
         <input type="hidden" name="evening_period" value="{{ $selectedEveningPeriod }}">
         <label>Month<input class="form-control" type="month" name="attendance_month" value="{{ $attendanceMonth->format('Y-m') }}" required></label>
-        <button class="btn btn-outline-primary">Show attendance</button>
-    </form>
+        <button class="btn btn-primary">Show attendance <i class="bi bi-arrow-right ms-1" aria-hidden="true"></i></button>
+        </form>
+    </div>
     @forelse($attendanceClasses as $attendanceClass)
         @php
             $classStudents = $roomStudents->filter(fn ($student) => $student->studyClasses->contains('id', $attendanceClass->id));
@@ -24,9 +32,12 @@
                 || \App\Models\Schedule::where('school_class_id', $attendanceClass->timetableOwnerId())->where('teacher_id', auth()->id())->exists()
             ));
         @endphp
-        <h3 class="h6 mt-4">{{ $attendanceClass->label }} · {{ $attendanceMonth->format('F Y') }}</h3>
-        @include('school.classrooms._evening-period-time')
-        <p class="small">Class teacher: {{ $attendanceClass->teacher?->name ?? 'Unassigned' }}</p>
+        <div class="monthly-class">
+            <h3 class="h6 m-0">{{ $attendanceClass->grade_section }}@if($stream = \App\Models\ClassGroup::STREAMS[$attendanceClass->classGroup?->stream] ?? null) · {{ $stream }}@endif</h3>
+            <span><i class="bi bi-person-badge" aria-hidden="true"></i> Class teacher: {{ $attendanceClass->teacher?->name ?? 'Unassigned' }}</span>
+            <span><i class="bi bi-people" aria-hidden="true"></i> {{ $classStudents->count() }} {{ Str::plural('student', $classStudents->count()) }}</span>
+            <strong>{{ $attendanceMonth->format('F Y') }}</strong>
+        </div>
         <div class="table-responsive mb-3" tabindex="0" aria-label="{{ $attendanceClass->label }} attendance sheet">
             <table class="table table-bordered table-sm align-middle text-center student-monthly-grid" data-attendance-grid>
                 <thead><tr><th scope="col">No.</th><th scope="col" class="text-start text-nowrap">Student's name</th><th scope="col">Sex</th>

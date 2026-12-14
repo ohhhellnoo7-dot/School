@@ -106,6 +106,8 @@ html[data-theme=light] #exam-directory{
 #exam-directory .ex-title{gap:1.1cqw;align-items:flex-start;min-height:4.4cqw}
 #exam-directory .ex-title>i{width:3.7cqw;margin-top:.1cqw;background:linear-gradient(140deg,color-mix(in srgb,var(--tile) 64%,white),var(--tile) 65%,color-mix(in srgb,var(--tile) 80%,black));color:white;border:1px solid white;box-shadow:0 4px 16px color-mix(in srgb,var(--tile) 30%,transparent);font-size:2cqw}
 #exam-directory h2{font-size:clamp(18px,1.65cqw,26px);font-weight:850;letter-spacing:-.025em;line-height:1.16;margin-bottom:.17em;overflow-wrap:anywhere}
+#exam-directory .ex-home .ex-title h2{color:var(--danger,#b91c1c)}
+html[data-theme=light] #exam-directory .ex-home .ex-title h2{color:#b91c1c}
 #exam-directory .ex-title small{display:block;font-size:.9em}
 #exam-directory .ex-details{display:grid;gap:.42cqw;font-size:.94em;padding-left:.35cqw}
 #exam-directory .ex-details span{gap:.65cqw}
