@@ -12,6 +12,22 @@
             let scoped;
             function filterSubjects() {
                 scoped = options.filter(option => option !== all && (!program || option.dataset.program === program.value));
+                if (program) {
+                    const empty = scoped.length === 0;
+                    const message = form.querySelector('#aw-unavailable');
+                    message.hidden = !empty;
+                    message.textContent = empty
+                        ? 'No classes with assigned subjects are linked to you in ' + program.value + '. Ask your administrator to check your teaching assignments.'
+                        : '';
+                    form.querySelector('#aw-targets').hidden = empty;
+                    form.querySelector('#aw-publish').disabled = empty;
+                    subject.disabled = classes.disabled = empty;
+                    if (empty) {
+                        classes.replaceChildren();
+                        subject.replaceChildren();
+                        return;
+                    }
+                }
                 const names = new Set(scoped.map(option => option.dataset.subject));
                 const previous = subject.value;
                 subject.replaceChildren(...subjects.filter(option => names.has(option.value)));
@@ -35,6 +51,13 @@
                     classes.replaceChildren(...available);
                 }
                 classes.value = selected?.value ?? available[0].value;
+                if (program) {
+                    const single = new Set(scoped.map(option => option.dataset.class)).size === 1;
+                    const label = form.querySelector('#aw-single-class');
+                    classes.hidden = single;
+                    label.hidden = !single;
+                    label.textContent = single ? ' · ' + available[0].textContent : '';
+                }
             }
             program?.addEventListener('change', () => {
                 classes.selectedIndex = -1;

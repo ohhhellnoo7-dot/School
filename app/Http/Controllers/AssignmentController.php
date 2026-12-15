@@ -51,7 +51,7 @@ class AssignmentController extends Controller
         $eligible = SchoolModules::assignmentSubjects($request->user());
         if ($teacher) {
             $programs = (clone $eligible)->with('schoolClass:id,program')->get(['school_class_id'])
-                ->pluck('schoolClass.program')->unique();
+                ->pluck('schoolClass.program')->concat($request->user()->teachingPrograms())->unique();
             $request->validate(['program' => [$programs->count() > 1 ? 'required' : 'sometimes', 'string', Rule::in($programs)]]);
             $program = $request->input('program', $programs->first());
             $eligible->whereHas('schoolClass', fn ($class) => $class->where('program', $program));

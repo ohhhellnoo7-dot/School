@@ -1,9 +1,9 @@
 @php
     $edit = $editing?->exists;
     $options = $subjects->flatten(1)->sortBy('name');
-    $programs = $options->pluck('schoolClass.program')->unique()->sort();
+    $programs = $options->pluck('schoolClass.program')->concat(auth()->user()->teachingPrograms())->unique()->sort();
     $selected = $options->firstWhere('id', old('subject_id', $editing?->subject_id)) ?? $options->first();
-    $multipleClasses = $subjects->count() > 1;
+    $multipleClasses = $subjects->count() > 1 || $programs->count() > 1;
     $allClasses = !$edit && old('subject_id') === 'all';
     if ($allClasses) {
         $selected = $options->where('schoolClass.program', old('program'))->firstWhere('name', old('subject_name')) ?? $selected;
@@ -23,12 +23,13 @@
             <label>Program
                 <select id="aw-program" class="form-select" name="program" required>
                     @foreach($programs as $program)
-                        <option value="{{ $program }}" @selected($selected->schoolClass->program === $program)>{{ $program }}</option>
+                        <option value="{{ $program }}" @selected(($selected?->schoolClass->program ?? auth()->user()->program) === $program)>{{ $program }}</option>
                     @endforeach
                 </select>
             </label>
+            <p id="aw-unavailable" class="alert alert-info mb-0" role="status" hidden></p>
         @endif
-        <div class="aw-fields">
+        <div class="aw-fields" id="aw-targets">
             <label>Subject
                 <select id="aw-subject" class="form-select" name="{{ $multipleClasses ? 'subject_name' : 'subject_id' }}" required>
                     @foreach($options->uniqueStrict('name') as $subject)
@@ -37,7 +38,7 @@
                 </select>
             </label>
             @if($multipleClasses)
-                <label>Class
+                <label id="aw-class-label">Class
                     <select id="aw-class" class="form-select" name="subject_id" required>
                         @unless($edit)
                             <option value="all" @selected($allClasses)>All classes</option>
@@ -46,6 +47,7 @@
                             <option value="{{ $subject->id }}" data-program="{{ $subject->schoolClass->program }}" data-subject="{{ $subject->name }}" data-class="{{ $subject->school_class_id }}" @selected(!$allClasses && $selected->is($subject)) @disabled($selected->name !== $subject->name)>{{ $subject->schoolClass->label }}</option>
                         @endforeach
                     </select>
+                    <strong id="aw-single-class" class="mt-2" hidden></strong>
                 </label>
             @else
                 <div>Class<strong class="d-block mt-2">{{ $selected->schoolClass->label }}</strong></div>
@@ -73,7 +75,7 @@
         </label>
         <div class="d-flex gap-2 justify-content-end">
             <button type="button" data-close class="btn btn-light">Cancel</button>
-            <button class="btn btn-primary">{{ $edit ? 'Save changes' : 'Publish assignment' }}</button>
+            <button id="aw-publish" class="btn btn-primary">{{ $edit ? 'Save changes' : 'Publish assignment' }}</button>
         </div>
     </form>
 </dialog>

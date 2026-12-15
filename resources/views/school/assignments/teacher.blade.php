@@ -6,11 +6,12 @@
     <header class="aw-head">
         <span class="aw-icon"><i class="bi bi-journal-check"></i></span>
         <div><h1>Assignments</h1><p>Set requirements, deadlines and team sizes for your classes.</p></div>
-        <button class="btn btn-primary ms-auto" id="aw-create" @disabled($subjects->isEmpty())><i class="bi bi-plus-lg"></i> Create assignment</button>
+        <button class="btn btn-primary ms-auto" id="aw-create" @disabled($subjects->isEmpty() && count(auth()->user()->teachingPrograms()) < 2)><i class="bi bi-plus-lg"></i> Create assignment</button>
     </header>
     @if($subjects->isEmpty())
         <p class="panel p-4">No teaching subjects are linked to your account. Ask your administrator to check your classes.</p>
-    @else
+    @endif
+    @if($subjects->isNotEmpty() || count(auth()->user()->teachingPrograms()) > 1)
         @include('school.assignments.form')
     @endif
     <div class="aw-bar">

@@ -100,6 +100,19 @@ class AssignmentTeamsTest extends TestCase
         $this->get('/school/assignments/'.Assignment::first()->id.'/edit')->assertDontSee('value="all"', false);
     }
 
+    public function test_evening_program_is_shown_before_subjects_are_assigned(): void
+    {
+        $teacher = User::factory()->create(['role' => 'teacher', 'program' => 'Khmer',
+            'teacher_session_programs' => ['evening_1' => ['program' => 'English', 'period' => 3]]]);
+        $this->actingAs($teacher)->get('/school/assignments')->assertOk()->assertSee('id="aw-program"', false);
+        $math = Subject::create(['school_class_id' => $this->cohort('A')->id, 'teacher_id' => $teacher->id,
+            'name' => 'Math', 'code' => 'M7']);
+        $this->get('/school/assignments')->assertOk()->assertSeeInOrder(['aw-program', 'English', 'Khmer', 'aw-subject']);
+        $data = ['subject_id' => $math->id, 'title' => 'Numbers', 'description' => 'Count', 'due_date' => today()->addDay()->toDateString()];
+        $this->post('/school/assignments', ['program' => 'English'] + $data)->assertSessionHasErrors('subject_id');
+        $this->post('/school/assignments', ['program' => 'Khmer'] + $data)->assertSessionHasNoErrors();
+    }
+
     public function test_program_selection_limits_individual_and_all_class_publication(): void
     {
         $teacher = User::factory()->create(['role' => 'teacher']);
