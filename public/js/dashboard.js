@@ -8,7 +8,7 @@
     let monthlyChart;
     let attendanceMode = 'combined';
     let latestPayload;
-    let pending = false;
+    let pending = null;
     let sessionExpired = false;
     const fragmentRequests = new Map();
     const weeklyFiltersAreEditing = () => content.querySelector('[data-weekly-filters]:focus-within, [data-weekly-filters][data-dirty]');
@@ -203,13 +203,19 @@
         }
     }
 
-    async function refresh({ automatic = false } = {}) {
-        if (!content.isConnected || pending || fragmentRequests.size || document.hidden || sessionExpired || weeklyFiltersAreEditing() || rosterIsEditing() || content.querySelector('.attendance-actions[open]')) return;
-        pending = true;
+    async function refresh({ automatic = false, afterUndo = false } = {}) {
+        if (!content.isConnected || sessionExpired || weeklyFiltersAreEditing() || rosterIsEditing()) return;
+        if (afterUndo) {
+            // Responses requested before the restore can contain outdated attendance.
+            pending?.abort();
+            fragmentRequests.forEach(request => request.abort());
+            fragmentRequests.clear();
+        } else if (pending || fragmentRequests.size || document.hidden || content.querySelector('.attendance-actions[open]')) return;
+        const controller = new AbortController();
+        pending = controller;
         button.disabled = true;
         content.setAttribute('aria-busy', 'true');
         status.textContent = 'Updating dashboard…';
-        const controller = new AbortController();
         const timeout = setTimeout(() => controller.abort(), 15000);
         try {
             const url = new URL(content.dataset.url, window.location.origin);
@@ -230,6 +236,7 @@
             }
             if (!response.ok) throw new Error('Dashboard request failed');
             const payload = await response.json();
+            if (pending !== controller) return;
             if (typeof payload.html !== 'string' || !payload.charts) throw new Error('Invalid dashboard response');
             if (!content.isConnected || fragmentRequests.size || currentSearch !== window.location.search || weeklyFiltersAreEditing() || rosterIsEditing()) {
                 status.textContent = 'Dashboard refresh paused while editing attendance.';
@@ -260,13 +267,17 @@
             renderCharts(payload);
             if (modeFocus) content.querySelector(`[data-attendance-mode="${modeFocus}"]`)?.focus({preventScroll: true});
             status.textContent = `Updated ${new Date().toLocaleTimeString()} · refreshes every 30 seconds`;
+            return true;
         } catch (_) {
+            if (pending !== controller) return;
             status.textContent = 'Could not refresh. Showing the last loaded data. Try Refresh again.';
         } finally {
             clearTimeout(timeout);
-            pending = false;
-            button.disabled = sessionExpired;
-            content.setAttribute('aria-busy', 'false');
+            if (pending === controller) {
+                pending = null;
+                button.disabled = sessionExpired;
+                content.setAttribute('aria-busy', 'false');
+            }
         }
     }
 
@@ -277,6 +288,7 @@
         charts = [];
         renderCharts(latestPayload);
     }).observe(document.documentElement, {attributes: true, attributeFilter: ['data-theme']});
+    content.refreshAfterUndo = () => refresh({ automatic: true, afterUndo: true });
     button.addEventListener('click', () => refresh());
     content.addEventListener('click', event => {
         const control = event.target.closest('[data-attendance-mode]');

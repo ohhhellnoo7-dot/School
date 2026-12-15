@@ -104,10 +104,21 @@
                 ? 'Could not check the latest change. Check your connection and retry.'
                 : 'The connection was interrupted. Check your records before trying again.');
         }
+        const dashboard = document.getElementById('dashboard-content');
+        if (dashboard?.refreshAfterUndo) {
+            show('restoring', 'Records restored', 'Updating the dashboard...');
+            if (!await dashboard.refreshAfterUndo()) {
+                return show('empty', 'Records restored', 'The dashboard could not update. Finish any edits and click Refresh to see the restored records.');
+            }
+        }
         show('success', 'Successfully restored!', 'Your previous records have been restored successfully.');
         setTimeout(() => {
             dialog.dataset.leaving = 'true';
-            setTimeout(() => location.reload(), 250);
+            setTimeout(() => {
+                if (!dashboard?.refreshAfterUndo) return location.reload();
+                dialog.close();
+                delete dialog.dataset.leaving;
+            }, 250);
         }, 1300);
     });
 })();
