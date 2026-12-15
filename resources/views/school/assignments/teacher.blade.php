@@ -26,6 +26,17 @@
         @forelse($works as $work)
             <article class="aw-card panel">
                 @include('school.assignments.work')
+                <details class="aw-teams" @if($work->submissions->isNotEmpty()) open @endif>
+                    <summary class="fw-bold"><i class="bi bi-file-earmark-pdf"></i> Submitted PDFs ({{ $work->submissions->count() }})</summary>
+                    @forelse($work->submissions as $file)
+                        <div class="aw-team mt-2">
+                            <div>{{ $file->student->name }}<small>{{ $file->updated_at->format('M j, Y · g:i A') }}</small></div>
+                            <a class="btn btn-sm btn-outline-primary" download href="{{ route('assignments.download', [$work->id, $file->id]) }}"><i class="bi bi-download"></i> Download PDF</a>
+                        </div>
+                    @empty
+                        <small>No submissions yet.</small>
+                    @endforelse
+                </details>
                 <footer class="aw-bar">
                     <a class="btn btn-outline-primary btn-sm" href="{{ route('modules.edit', ['assignments', $work]) }}"><i class="bi bi-pencil"></i> Edit</a>
                     <form method="post" action="{{ route('modules.destroy', ['assignments', $work]) }}" data-confirm="Delete this assignment and all its teams?">

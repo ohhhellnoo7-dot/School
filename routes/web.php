@@ -314,6 +314,11 @@ Route::middleware(['auth', 'role:administrator,teacher,student,parent', \App\Htt
         ->middleware('role:administrator')->name('scores.attendance-rules');
     Route::put('/school/examinations/maximums', [\App\Http\Controllers\TeacherScoresController::class, 'settings'])
         ->middleware('role:administrator')->name('scores.settings');
+    Route::get('/student/assignments/status', [\App\Http\Controllers\AssignmentController::class, 'status'])->name('assignments.status');
+    Route::post('/assignments/{id}/pdf', [\App\Http\Controllers\AssignmentSubmissionController::class, 'store'])
+        ->whereNumber('id')->name('assignments.submit');
+    Route::get('/assignments/{id}/pdf/{submission}', [\App\Http\Controllers\AssignmentSubmissionController::class, 'download'])
+        ->whereNumber(['id', 'submission'])->name('assignments.download');
     Route::get('/student/assignments', [\App\Http\Controllers\AssignmentController::class, 'inbox'])->name('assignments.inbox');
     Route::post('/assignments/read', [\App\Http\Controllers\AssignmentController::class, 'read'])->name('assignments.read');
     Route::post('/assignments/{id}/join', [\App\Http\Controllers\AssignmentController::class, 'join'])->whereNumber('id')->name('assignments.join');

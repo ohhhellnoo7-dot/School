@@ -6,7 +6,7 @@
     $options = $options->sortByDesc(fn ($item) => $item->is($selected))
         ->unique(fn ($item) => $item->school_class_id.'|'.($item->schoolClass->program === 'Khmer' ? $item->name : ''))->sortBy('name');
     $multipleClasses = $subjects->count() > 1 || $programs->count() > 1;
-    $allClasses = !$edit && old('subject_id') === 'all';
+    $allClasses = old('subject_id') === 'all';
     if ($allClasses) {
         $selected = $options->where('schoolClass.program', old('program', $programs->first()))
             ->when(old('subject_name'), fn ($items) => $items->where('name', old('subject_name')))->first() ?? $selected;
@@ -48,9 +48,7 @@
             @if($multipleClasses)
                 <label id="aw-class-label">Class
                     <select id="aw-class" class="form-select" name="subject_id" required>
-                        @unless($edit)
-                            <option value="all" @selected($allClasses)>All classes</option>
-                        @endunless
+                        <option value="all" @selected($allClasses)>All classes</option>
                         @foreach($options as $subject)
                             <option value="{{ $subject->id }}" data-program="{{ $subject->schoolClass->program }}" data-subject="{{ $subject->schoolClass->program === 'Khmer' ? $subject->name : '' }}" data-class="{{ $subject->school_class_id }}" @selected(!$allClasses && $selected->is($subject)) @disabled(!$selected->is($subject))>{{ $subject->schoolClass->label }}</option>
                         @endforeach

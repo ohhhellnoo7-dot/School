@@ -97,7 +97,7 @@ a.attendance-status-tile:hover, a.attendance-status-tile:focus-visible { outline
                 @if($studentSection === 'coursework')<div class="nav-group-caption">{{ __('Academics') }}</div>@endif
                 @if($studentSection === 'coursework')
                     @php($unreadAssignments = \App\Models\Assignment::unreadCountFor(auth()->user()))
-                    <a href="{{ route('assignments.inbox') }}" @if(request()->routeIs('assignments.inbox')) class="active" aria-current="page" @endif>
+                    <a href="{{ route('assignments.inbox') }}" data-assignment-status="{{ route('assignments.status') }}" @if(request()->routeIs('assignments.inbox')) class="active" aria-current="page" @endif>
                         <i class="bi bi-clipboard-check" aria-hidden="true"></i><span class="nav-label">{{ __('Assignments') }}</span>
                         @if($unreadAssignments)
                             <span class="ms-auto badge rounded-pill bg-danger text-white" data-assignment-count aria-live="polite" aria-label="{{ $unreadAssignments }} unread assignments">{{ $unreadAssignments }}</span>
@@ -253,6 +253,9 @@ a.attendance-status-tile:hover, a.attendance-status-tile:focus-visible { outline
 @endif
 <script src="{{ asset('js/directory-search.js') }}?v={{ filemtime(public_path('js/directory-search.js')) }}" defer></script>
 <script src="{{ asset('js/portal-search.js') }}?v={{ filemtime(public_path('js/portal-search.js')) }}" defer></script>
+@if(auth()->user()->role === 'student')
+<script src="{{ asset('js/assignment-status.js') }}?v={{ filemtime(public_path('js/assignment-status.js')) }}" defer></script>
+@endif
 <template id="portal-page-scripts-start"></template>
 @stack('scripts')
 <template id="portal-page-scripts-end"></template>

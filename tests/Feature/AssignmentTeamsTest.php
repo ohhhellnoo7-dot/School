@@ -27,6 +27,31 @@ class AssignmentTeamsTest extends TestCase
         return $account;
     }
 
+    public function test_live_status_tracks_publication_reads_and_edits_for_enrolled_students_only(): void
+    {
+        $teacher = User::factory()->create(['role' => 'teacher']);
+        $class = $this->cohort('A');
+        $student = $this->pupil($class);
+        $other = $this->pupil($this->cohort('B'));
+        $subject = Subject::create(['school_class_id' => $class->id, 'teacher_id' => $teacher->id, 'name' => 'English', 'code' => 'ENG']);
+        $url = route('assignments.status');
+        $initial = $this->actingAs($student)->getJson($url.'?version=initial')->assertOk()
+            ->assertJson(['unread' => 0, 'upcoming' => 0])->json('version');
+        $data = ['subject_id' => $subject->id, 'title' => 'Writing practice', 'description' => 'Write a letter',
+            'due_date' => today()->addDay()->toDateString()];
+        $this->actingAs($teacher)->getJson($url)->assertForbidden();
+        $this->post('/school/assignments', $data)->assertSessionHasNoErrors();
+        $work = Assignment::firstOrFail();
+        $this->actingAs($other)->getJson($url.'?version='.$initial)->assertJson(['unread' => 0, 'upcoming' => 0])->assertJsonMissingPath('html');
+        $this->actingAs($student)->getJson($url)->assertExactJson(['unread' => 1, 'upcoming' => 1]);
+        $version = $this->getJson($url.'?version='.$initial)->assertOk()->assertSee('Writing practice')->json('version');
+        $this->getJson($url.'?version='.$version)->assertJsonMissingPath('html');
+        $this->postJson(route('assignments.read'), ['ids' => [$work->id]])->assertNoContent();
+        $this->getJson($url)->assertExactJson(['unread' => 0, 'upcoming' => 1]);
+        $this->actingAs($teacher)->put('/school/assignments/'.$work->id, ['description' => 'Write two letters'] + $data)->assertSessionHasNoErrors();
+        $this->actingAs($student)->getJson($url.'?version='.$initial)->assertJson(['unread' => 1])->assertSee('Write two letters');
+    }
+
     public function test_teacher_and_student_assignment_workflow(): void
     {
         $teacher = User::factory()->create(['role' => 'teacher']);
@@ -101,7 +126,37 @@ class AssignmentTeamsTest extends TestCase
         $this->post('/school/assignments', $data)->assertSessionHasNoErrors();
         $this->assertSame($expected, Assignment::orderBy('id')->pluck('subject_id')->all());
         $this->assertSame(2, Assignment::where('team_size', 3)->count());
-        $this->get('/school/assignments/'.Assignment::first()->id.'/edit')->assertDontSee('value="all"', false);
+        $url = '/school/assignments/'.Assignment::first()->id;
+        $this->get($url.'/edit')->assertSee('value="all"', false);
+        $ids = Assignment::orderBy('id')->pluck('id')->all();
+        Assignment::query()->update(['publication_id' => null]);
+        $this->put($url, ['title' => 'Revised'] + $data)->assertSessionHasNoErrors();
+        $this->assertSame(2, Assignment::where('title', 'Revised')->count());
+        $this->put($url, ['title' => 'Final'] + $data)->assertSessionHasNoErrors();
+        $this->assertSame($ids, Assignment::orderBy('id')->pluck('id')->all());
+        $this->assertSame(2, Assignment::where('title', 'Final')->count());
+    }
+
+    public function test_editing_one_assignment_for_all_classes_preserves_teams_and_is_atomic(): void
+    {
+        $teacher = User::factory()->create(['role' => 'teacher']);
+        foreach (['A', 'B'] as $section) {
+            $class = $this->cohort($section);
+            $subject = Subject::create(['school_class_id' => $class->id, 'teacher_id' => $teacher->id,
+                'name' => 'Science', 'code' => 'SCI'.$section]);
+        }
+        $data = ['title' => 'Project', 'description' => 'Explore', 'team_size' => 2, 'mode' => 'team',
+            'due_date' => today()->addDay()->toDateString()];
+        $this->actingAs($teacher)->post('/school/assignments', ['subject_id' => $subject->id] + $data)->assertSessionHasNoErrors();
+        $original = Assignment::firstOrFail();
+        $this->actingAs($this->pupil($class))->post(route('assignments.join', $original->id), ['team' => 0])->assertSessionHasNoErrors();
+        $bulk = ['subject_id' => 'all', 'subject_name' => 'Science'] + $data;
+        $this->actingAs($teacher)->put('/school/assignments/'.$original->id, $bulk)->assertSessionHasNoErrors();
+        $this->assertDatabaseCount('assignments', 2);
+        $this->assertSame(1, $original->participants()->count());
+        $this->assertSame($subject->id, $original->fresh()->subject_id);
+        $this->put('/school/assignments/'.$original->id, ['team_size' => 4] + $bulk)->assertSessionHasErrors('team_size');
+        $this->assertSame(2, Assignment::where('team_size', 2)->count());
     }
 
     public function test_english_group_lead_can_publish_only_in_their_evening_session(): void

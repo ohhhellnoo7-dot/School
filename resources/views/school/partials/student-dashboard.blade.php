@@ -72,7 +72,7 @@
                 ] as [$target, $icon, $value, $label, $tone])
                     <a class="sd-metric sd-{{ $tone }}" href="{{ $target === 'assignments' ? route('assignments.inbox') : route('dashboard', ['section' => $target]) }}">
                         <i class="bi bi-{{ $icon }} sd-icon" aria-hidden="true"></i>
-                        <span><strong>{{ $value }}</strong><small>{{ __($label) }}</small></span>
+                        <span><strong @if($target === 'assignments') data-assignment-upcoming @endif>{{ $value }}</strong><small>{{ __($label) }}</small></span>
                     </a>
                 @endforeach
             </div>

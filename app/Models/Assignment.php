@@ -33,6 +33,11 @@ class Assignment extends Model
         return $this->belongsTo(User::class);
     }
 
+    public function submissions()
+    {
+        return $this->hasMany(AssignmentSubmission::class);
+    }
+
     public function participants()
     {
         return $this->hasMany(AssignmentStudent::class);

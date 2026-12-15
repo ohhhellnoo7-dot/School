@@ -20,11 +20,35 @@ class AssignmentController extends Controller
             ->latest('due_date')->latest('id');
     }
 
+    public function status(Request $request)
+    {
+        $user = $request->user();
+        abort_unless($user->role === 'student', 403);
+        $visible = SchoolModules::query('assignments', $user);
+        $counts = [
+            'unread' => Assignment::unreadCountFor($user),
+            'upcoming' => (clone $visible)->byDeadline()->count(),
+        ];
+        if ($request->has('version')) {
+            $rows = $visible->select(['id', 'updated_at'])->orderBy('id')
+                ->withCount(['participants as members' => fn ($q) => $q->whereNotNull('team')])
+                ->get()->map(fn ($row) => [$row->id, $row->getRawOriginal('updated_at'), $row->members]);
+            $counts['version'] = hash('sha256', json_encode([$rows, $counts]));
+            if ($request->query('version') !== $counts['version']) {
+                $counts['html'] = $this->inbox($request)->fragment('profiles');
+            }
+        }
+
+        return response()->json($counts)->header('Cache-Control', 'private, no-store');
+    }
+
     public function inbox(Request $request)
     {
         abort_unless($request->user()->role === 'student', 403);
         $student = $request->user()->student;
-        $profiles = $this->assignments($request)->with(['author', 'subject.teacher', 'subject.schoolClass.teacher'])->get()
+        $profiles = $this->assignments($request)->with(['author', 'subject.teacher', 'subject.schoolClass.teacher',
+            'submissions' => fn ($files) => $files->where('student_id', $student?->id)->select('id', 'assignment_id', 'updated_at'),
+        ])->get()
             ->groupBy(fn ($work) => $work->author_id ?: $work->subject->teacher_id ?: $work->subject->schoolClass->teacher_id ?: 0);
         return view('school.assignments.student', compact('profiles', 'student'));
     }
@@ -32,7 +56,9 @@ class AssignmentController extends Controller
     public function index(Request $request, ?Assignment $editing = null)
     {
         $user = $request->user();
-        $query = $this->assignments($request);
+        $query = $this->assignments($request)->with([
+            'submissions:id,assignment_id,student_id,updated_at', 'submissions.student:id,name',
+        ]);
         $subjects = SchoolModules::assignmentSubjects($user)->with('schoolClass.classGroup')
             ->orderBy('name')->get()->groupBy('school_class_id');
         $search = $request->validate(['search' => 'nullable|string|max:100'])['search'] ?? '';
@@ -48,7 +74,7 @@ class AssignmentController extends Controller
     {
         $teacher = $request->user()->role === 'teacher';
         $editing = $record->exists;
-        $allClasses = $teacher && !$editing && $request->input('subject_id') === 'all';
+        $allClasses = $teacher && $request->input('subject_id') === 'all';
         $eligible = SchoolModules::assignmentSubjects($request->user());
         if ($teacher) {
             $programs = (clone $eligible)->with('schoolClass:id,program')->get(['school_class_id'])
@@ -80,40 +106,79 @@ class AssignmentController extends Controller
                 $targets = $eligible
                     ->when(isset($data['subject_name']), fn ($query) => $query->where('name', $data['subject_name']))
                     ->orderBy('id')->lockForUpdate()
-                    ->get()->unique('school_class_id');
+                    ->get();
                 if ($targets->isEmpty()) {
                     throw ValidationException::withMessages(['subject_name' => 'No assigned classes were found for this subject.']);
                 }
                 unset($data['subject_name']);
-                $data['subject_id'] = $targets->first()->id;
             }
             $work = $record->exists
                 ? SchoolModules::query('assignments', $request->user())->lockForUpdate()->findOrFail($record->id)
                 : $record;
-            $work->fill($data);
-            if ($teacher && (!$work->exists || $work->isDirty(['due_date', 'due_time'])) && $work->deadline()->isPast()) {
-                throw ValidationException::withMessages(['due_date' => 'Choose a deadline in the future.']);
-            }
-            if ($work->exists && $work->isDirty(['subject_id', 'team_size'])
-                && $work->participants()->whereNotNull('team')->exists()) {
-                throw ValidationException::withMessages(['team_size' => 'Students have already joined teams. Keep the same subject and team size.']);
-            }
-            if ($work->exists && $work->isDirty()) {
-                $work->participants()->update(['read_at' => null]);
-            }
-            if ($allClasses) {
-                foreach ($targets as $target) {
-                    Assignment::create(['subject_id' => $target->id] + $data);
+            if (!$allClasses) {
+                if ($work->exists && $work->subject_id != $data['subject_id']) {
+                    $data['publication_id'] = null;
                 }
-                return $targets->count();
+                $this->saveClassWork($work, $data, $teacher);
+                return 1;
             }
-            $work->save();
-            return 1;
+
+            $copies = collect();
+            if ($work->exists) {
+                if (!$targets->contains('id', $work->subject_id)) {
+                    throw ValidationException::withMessages(['subject_id' => 'Keep the original program and subject when updating all classes.']);
+                }
+                if ($work->author_id === $request->user()->id) {
+                    $siblings = Assignment::where('author_id', $work->author_id)
+                        ->whereIn('subject_id', $targets->modelKeys());
+                    if ($work->publication_id) {
+                        $siblings->where('publication_id', $work->publication_id);
+                    } elseif ($work->created_at) {
+                        // Older bulk posts shared a timestamp and identical assignment details.
+                        $siblings->whereNull('publication_id')->where(\Illuminate\Support\Arr::only($work->getRawOriginal(), [
+                            'created_at', 'title', 'description', 'due_date', 'due_time', 'team_size',
+                        ]));
+                    } else {
+                        $siblings->whereKey($work->id);
+                    }
+                    $copies = $siblings->lockForUpdate()->get()->keyBy('subject_id');
+                }
+                $copies->put($work->subject_id, $work);
+            }
+            $data['publication_id'] = $work->publication_id ?: (string) \Illuminate\Support\Str::uuid();
+            $data['author_id'] = $request->user()->id;
+            $classes = $targets->groupBy('school_class_id');
+            foreach ($classes as $subjects) {
+                // A class can have multiple subject records. Preserve its existing assignment and teams.
+                $target = $subjects->first(fn ($subject) => $copies->has($subject->id)) ?? $subjects->first();
+                $this->saveClassWork($copies->get($target->id) ?? new Assignment(),
+                    ['subject_id' => $target->id] + $data, true);
+            }
+            return $classes->count();
         });
 
         return redirect()->route('modules.index', 'assignments')
-            ->with('success', $allClasses ? "Assignment published to $count classes." :
+            ->with('success', $allClasses ? "Assignment saved for $count classes." :
                 ($editing ? 'Assignment updated.' : 'Assignment published.'));
+    }
+
+    private function saveClassWork(Assignment $work, array $data, bool $teacher): void
+    {
+        $work->fill($data);
+        if ($work->exists && $work->isDirty(['subject_id', 'team_size']) && $work->submissions()->exists()) {
+            throw ValidationException::withMessages(['subject_id' => 'Keep the class, subject and team format for assignments with submitted PDFs.']);
+        }
+        if ($teacher && (!$work->exists || $work->isDirty(['due_date', 'due_time'])) && $work->deadline()->isPast()) {
+            throw ValidationException::withMessages(['due_date' => 'Choose a deadline in the future.']);
+        }
+        if ($work->exists && $work->isDirty(['subject_id', 'team_size'])
+            && $work->participants()->whereNotNull('team')->exists()) {
+            throw ValidationException::withMessages(['team_size' => 'Students have already joined teams. Keep the same subject and team size.']);
+        }
+        if ($work->exists && $work->isDirty()) {
+            $work->participants()->update(['read_at' => null]);
+        }
+        $work->save();
     }
 
     private function student(Request $request)
