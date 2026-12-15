@@ -100,12 +100,32 @@ class AssignmentTeamsTest extends TestCase
         $this->get('/school/assignments/'.Assignment::first()->id.'/edit')->assertDontSee('value="all"', false);
     }
 
+    public function test_program_selection_limits_individual_and_all_class_publication(): void
+    {
+        $teacher = User::factory()->create(['role' => 'teacher']);
+        foreach (['A' => 'Khmer', 'B' => 'Khmer', 'C' => 'English'] as $section => $program) {
+            $subjects[$section] = Subject::create(['school_class_id' => $this->cohort($section, $program)->id,
+                'teacher_id' => $teacher->id, 'name' => 'Math', 'code' => 'M'.$section]);
+        }
+        $this->actingAs($teacher)->get('/school/assignments')
+            ->assertSeeInOrder(['aw-program', 'English', 'Khmer', 'aw-subject', 'aw-class']);
+        $data = ['subject_id' => 'all', 'subject_name' => 'Math', 'title' => 'Numbers',
+            'description' => 'Count', 'due_date' => today()->addDay()->toDateString()];
+        $this->post('/school/assignments', $data)->assertSessionHasErrors('program');
+        $this->post('/school/assignments', ['program' => 'Japan'] + $data)->assertSessionHasErrors('program');
+        $this->post('/school/assignments', ['program' => 'Khmer', 'subject_id' => $subjects['C']->id] + $data)
+            ->assertSessionHasErrors('subject_id');
+        $this->post('/school/assignments', ['program' => 'Khmer'] + $data)->assertSessionHasNoErrors();
+        $this->assertEqualsCanonicalizing([$subjects['A']->id, $subjects['B']->id], Assignment::pluck('subject_id')->all());
+    }
+
     public function test_single_class_teacher_can_publish_individual_work_without_a_class_picker(): void
     {
         $teacher = User::factory()->create(['role' => 'teacher']);
         $class = $this->cohort('A', 'Japan', $teacher);
         $subject = Subject::create(['school_class_id' => $class->id, 'name' => 'Reading', 'code' => 'READ']);
-        $this->actingAs($teacher)->get('/school/assignments')->assertOk()->assertSee('Reading')->assertDontSee('id="aw-class"', false);
+        $this->actingAs($teacher)->get('/school/assignments')->assertOk()->assertSee('Reading')
+            ->assertDontSee('id="aw-class"', false)->assertDontSee('id="aw-program"', false);
         $this->post('/school/assignments', ['subject_id' => $subject->id, 'mode' => 'individual', 'title' => 'Read',
             'description' => 'Read chapter one', 'due_date' => today()->addDay()->toDateString()])->assertSessionHasNoErrors();
         $work = Assignment::firstOrFail();

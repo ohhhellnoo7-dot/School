@@ -48,8 +48,16 @@ class AssignmentController extends Controller
         $teacher = $request->user()->role === 'teacher';
         $editing = $record->exists;
         $allClasses = $teacher && !$editing && $request->input('subject_id') === 'all';
+        $eligible = SchoolModules::assignmentSubjects($request->user());
+        if ($teacher) {
+            $programs = (clone $eligible)->with('schoolClass:id,program')->get(['school_class_id'])
+                ->pluck('schoolClass.program')->unique();
+            $request->validate(['program' => [$programs->count() > 1 ? 'required' : 'sometimes', 'string', Rule::in($programs)]]);
+            $program = $request->input('program', $programs->first());
+            $eligible->whereHas('schoolClass', fn ($class) => $class->where('program', $program));
+        }
         $data = $request->validate([
-            'subject_id' => $allClasses ? ['in:all'] : ['required', 'integer', Rule::in(SchoolModules::assignmentSubjects($request->user())->pluck('id'))],
+            'subject_id' => $allClasses ? ['in:all'] : ['required', 'integer', Rule::in($eligible->pluck('id'))],
             'subject_name' => $allClasses ? ['required', 'string', 'max:255'] : ['exclude'],
             'title' => 'required|string|max:255',
             'description' => 'required|string|max:10000',
@@ -63,9 +71,9 @@ class AssignmentController extends Controller
         }
         unset($data['mode']);
 
-        $count = DB::transaction(function () use ($request, $record, $data, $teacher, $allClasses) {
+        $count = DB::transaction(function () use ($request, $record, $data, $teacher, $allClasses, $eligible) {
             if ($allClasses) {
-                $targets = SchoolModules::assignmentSubjects($request->user())
+                $targets = $eligible
                     ->where('name', $data['subject_name'])->orderBy('id')->lockForUpdate()
                     ->get()->unique('school_class_id');
                 if ($targets->isEmpty()) {

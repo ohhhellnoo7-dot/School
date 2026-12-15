@@ -5,18 +5,29 @@
         const classes = form.querySelector('#aw-class');
         if (classes) {
             const subject = form.querySelector('#aw-subject');
+            const program = form.querySelector('#aw-program');
+            const subjects = [...subject.options];
             const options = [...classes.options];
             const all = options.find(option => option.value === 'all');
-            function filterClasses() {
+            let scoped;
+            function filterSubjects() {
+                scoped = options.filter(option => option !== all && (!program || option.dataset.program === program.value));
+                const names = new Set(scoped.map(option => option.dataset.subject));
+                const previous = subject.value;
+                subject.replaceChildren(...subjects.filter(option => names.has(option.value)));
+                if (names.has(previous)) subject.value = previous;
+                filterClasses();
+            }
+            function filterClasses(reset = false) {
                 const current = classes.selectedOptions[0];
-                const available = options.filter(option => option.dataset.subject === subject.value);
+                const available = scoped.filter(option => option.dataset.subject === subject.value);
                 const selected = available.includes(current) ? current :
                     available.find(option => option.dataset.class === current?.dataset.class);
                 available.forEach(option => option.disabled = false);
                 if (all && available.length > 1) {
                     all.textContent = 'All classes (' + available.length + ')';
                     classes.replaceChildren(all, ...available);
-                    if (current === all) {
+                    if (!reset && current === all) {
                         classes.value = 'all';
                         return;
                     }
@@ -25,8 +36,12 @@
                 }
                 classes.value = selected?.value ?? available[0].value;
             }
-            subject.addEventListener('change', filterClasses);
-            filterClasses();
+            program?.addEventListener('change', () => {
+                classes.selectedIndex = -1;
+                filterSubjects();
+            });
+            subject.addEventListener('change', () => filterClasses(true));
+            filterSubjects();
         }
         function format() {
             const team = form.elements.mode.value === 'team';
