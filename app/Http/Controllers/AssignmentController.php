@@ -47,8 +47,10 @@ class AssignmentController extends Controller
     {
         $teacher = $request->user()->role === 'teacher';
         $editing = $record->exists;
+        $allClasses = $teacher && !$editing && $request->input('subject_id') === 'all';
         $data = $request->validate([
-            'subject_id' => ['required', 'integer', Rule::in(SchoolModules::assignmentSubjects($request->user())->pluck('id'))],
+            'subject_id' => $allClasses ? ['in:all'] : ['required', 'integer', Rule::in(SchoolModules::assignmentSubjects($request->user())->pluck('id'))],
+            'subject_name' => $allClasses ? ['required', 'string', 'max:255'] : ['exclude'],
             'title' => 'required|string|max:255',
             'description' => 'required|string|max:10000',
             'due_date' => ['required', 'date_format:Y-m-d'],
@@ -61,7 +63,17 @@ class AssignmentController extends Controller
         }
         unset($data['mode']);
 
-        DB::transaction(function () use ($request, $record, $data, $teacher) {
+        $count = DB::transaction(function () use ($request, $record, $data, $teacher, $allClasses) {
+            if ($allClasses) {
+                $targets = SchoolModules::assignmentSubjects($request->user())
+                    ->where('name', $data['subject_name'])->orderBy('id')->lockForUpdate()
+                    ->get()->unique('school_class_id');
+                if ($targets->isEmpty()) {
+                    throw ValidationException::withMessages(['subject_name' => 'No assigned classes were found for this subject.']);
+                }
+                unset($data['subject_name']);
+                $data['subject_id'] = $targets->first()->id;
+            }
             $work = $record->exists
                 ? SchoolModules::query('assignments', $request->user())->lockForUpdate()->findOrFail($record->id)
                 : $record;
@@ -76,11 +88,19 @@ class AssignmentController extends Controller
             if ($work->exists && $work->isDirty()) {
                 $work->participants()->update(['read_at' => null]);
             }
+            if ($allClasses) {
+                foreach ($targets as $target) {
+                    Assignment::create(['subject_id' => $target->id] + $data);
+                }
+                return $targets->count();
+            }
             $work->save();
+            return 1;
         });
 
         return redirect()->route('modules.index', 'assignments')
-            ->with('success', $editing ? 'Assignment updated.' : 'Assignment published.');
+            ->with('success', $allClasses ? "Assignment published to $count classes." :
+                ($editing ? 'Assignment updated.' : 'Assignment published.'));
     }
 
     private function student(Request $request)

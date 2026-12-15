@@ -77,6 +77,29 @@ class AssignmentTeamsTest extends TestCase
         $this->actingAs($three)->post($join, ['team' => 0])->assertSessionHasErrors('team');
     }
 
+    public function test_all_classes_only_publishes_to_the_teachers_matching_subjects(): void
+    {
+        $teacher = User::factory()->create(['role' => 'teacher']);
+        $other = User::factory()->create(['role' => 'teacher']);
+        foreach (['A', 'B', 'C'] as $section) {
+            $class = $this->cohort($section);
+            $math = Subject::create(['school_class_id' => $class->id, 'teacher_id' => $section === 'C' ? $other->id : $teacher->id,
+                'name' => 'Math', 'code' => 'M'.$section]);
+            if ($section !== 'C') {
+                $expected[] = $math->id;
+            }
+        }
+        Subject::create(['school_class_id' => $class->id, 'teacher_id' => $teacher->id, 'name' => 'Reading', 'code' => 'READ']);
+        $this->actingAs($teacher)->get('/school/assignments')->assertSee('All classes');
+        $data = ['subject_id' => 'all', 'subject_name' => 'Math', 'mode' => 'team', 'team_size' => 3,
+            'title' => 'Fractions', 'description' => 'Solve together', 'due_date' => today()->addDay()->toDateString()];
+        $this->post('/school/assignments', ['subject_name' => 'Science'] + $data)->assertSessionHasErrors('subject_name');
+        $this->post('/school/assignments', $data)->assertSessionHasNoErrors();
+        $this->assertSame($expected, Assignment::orderBy('id')->pluck('subject_id')->all());
+        $this->assertSame(2, Assignment::where('team_size', 3)->count());
+        $this->get('/school/assignments/'.Assignment::first()->id.'/edit')->assertDontSee('value="all"', false);
+    }
+
     public function test_single_class_teacher_can_publish_individual_work_without_a_class_picker(): void
     {
         $teacher = User::factory()->create(['role' => 'teacher']);

@@ -6,13 +6,23 @@
         if (classes) {
             const subject = form.querySelector('#aw-subject');
             const options = [...classes.options];
+            const all = options.find(option => option.value === 'all');
             function filterClasses() {
                 const current = classes.selectedOptions[0];
                 const available = options.filter(option => option.dataset.subject === subject.value);
                 const selected = available.includes(current) ? current :
                     available.find(option => option.dataset.class === current?.dataset.class);
                 available.forEach(option => option.disabled = false);
-                classes.replaceChildren(...available);
+                if (all && available.length > 1) {
+                    all.textContent = 'All classes (' + available.length + ')';
+                    classes.replaceChildren(all, ...available);
+                    if (current === all) {
+                        classes.value = 'all';
+                        return;
+                    }
+                } else {
+                    classes.replaceChildren(...available);
+                }
                 classes.value = selected?.value ?? available[0].value;
             }
             subject.addEventListener('change', filterClasses);
