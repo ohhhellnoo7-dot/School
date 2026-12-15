@@ -3,18 +3,20 @@
     if (dialog) {
         const form = dialog.querySelector('form');
         const classes = form.querySelector('#aw-class');
-        const subject = form.elements.subject_id;
-        const options = [...subject.options];
-        function filterSubjects() {
-            const selected = subject.value;
-            const available = options.filter(option => option.dataset.class === classes.value);
-            available.forEach(option => option.disabled = false);
-            subject.replaceChildren(...available);
-            subject.value = available.find(option => option.value === selected)?.value ?? available[0].value;
-        }
         if (classes) {
-            classes.addEventListener('change', filterSubjects);
-            filterSubjects();
+            const subject = form.querySelector('#aw-subject');
+            const options = [...classes.options];
+            function filterClasses() {
+                const current = classes.selectedOptions[0];
+                const available = options.filter(option => option.dataset.subject === subject.value);
+                const selected = available.includes(current) ? current :
+                    available.find(option => option.dataset.class === current?.dataset.class);
+                available.forEach(option => option.disabled = false);
+                classes.replaceChildren(...available);
+                classes.value = selected?.value ?? available[0].value;
+            }
+            subject.addEventListener('change', filterClasses);
+            filterClasses();
         }
         function format() {
             const team = form.elements.mode.value === 'team';

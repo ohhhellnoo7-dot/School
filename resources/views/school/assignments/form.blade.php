@@ -1,6 +1,8 @@
 @php
     $edit = $editing?->exists;
-    $selected = $subjects->flatten(1)->firstWhere('id', old('subject_id', $editing?->subject_id)) ?? $subjects->first()->first();
+    $options = $subjects->flatten(1)->sortBy('name');
+    $selected = $options->firstWhere('id', old('subject_id', $editing?->subject_id)) ?? $options->first();
+    $multipleClasses = $subjects->count() > 1;
     $team = old('mode', $editing?->team_size ? 'team' : 'individual') === 'team';
 @endphp
 <dialog id="aw-dialog" class="aw" aria-labelledby="aw-title" data-open="{{ $editing || old('mode') ? 1 : 0 }}" data-return="{{ $editing ? route('modules.index', 'assignments') : '' }}">
@@ -13,26 +15,24 @@
         </div>
         @if($errors->any())<div class="alert alert-danger">{{ $errors->first() }}</div>@endif
         <div class="aw-fields">
-            @if($subjects->count() > 1)
+            <label>Subject
+                <select id="aw-subject" class="form-select" @unless($multipleClasses) name="subject_id" @endunless required>
+                    @foreach($options->uniqueStrict('name') as $subject)
+                        <option value="{{ $multipleClasses ? $subject->name : $subject->id }}" @selected($selected->name === $subject->name)>{{ $subject->name }}</option>
+                    @endforeach
+                </select>
+            </label>
+            @if($multipleClasses)
                 <label>Class
-                    <select id="aw-class" class="form-select">
-                        @foreach($subjects as $id => $options)
-                            <option value="{{ $id }}" @selected($selected->school_class_id == $id)>{{ $options->first()->schoolClass->label }}</option>
+                    <select id="aw-class" class="form-select" name="subject_id" required>
+                        @foreach($options as $subject)
+                            <option value="{{ $subject->id }}" data-subject="{{ $subject->name }}" data-class="{{ $subject->school_class_id }}" @selected($selected->is($subject)) @disabled($selected->name !== $subject->name)>{{ $subject->schoolClass->label }}</option>
                         @endforeach
                     </select>
                 </label>
             @else
                 <div>Class<strong class="d-block mt-2">{{ $selected->schoolClass->label }}</strong></div>
             @endif
-            <label>Subject
-                <select class="form-select" name="subject_id" required>
-                    @foreach($subjects as $id => $options)
-                        @foreach($options as $subject)
-                            <option value="{{ $subject->id }}" data-class="{{ $id }}" @selected($selected->is($subject)) @disabled($selected->school_class_id != $id)>{{ $subject->name }}</option>
-                        @endforeach
-                    @endforeach
-                </select>
-            </label>
         </div>
         <label>Assignment title
             <input class="form-control" name="title" value="{{ old('title', $editing?->title) }}" maxlength="255" required placeholder="e.g. A story about our community">

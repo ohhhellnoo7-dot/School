@@ -34,10 +34,13 @@ class AssignmentTeamsTest extends TestCase
         $b = $this->cohort('B');
         $english = Subject::create(['school_class_id' => $a->id, 'teacher_id' => $teacher->id, 'name' => 'English', 'code' => 'ENG7']);
         Subject::create(['school_class_id' => $b->id, 'teacher_id' => $teacher->id, 'name' => 'Mathematics', 'code' => 'MAT7']);
+        Subject::create(['school_class_id' => $a->id, 'teacher_id' => $teacher->id, 'name' => 'Mathematics', 'code' => 'MAT7A']);
         $foreign = Subject::create(['school_class_id' => $a->id, 'name' => 'Other lesson', 'code' => 'OTHER']);
         $url = '/school/assignments';
-        $this->actingAs($teacher)->get($url)->assertOk()->assertSee('Create assignment')
-            ->assertSee('aw-class')->assertSee('Mathematics')->assertDontSee('Other lesson');
+        $page = $this->actingAs($teacher)->get($url)->assertOk()->assertSee('Create assignment')
+            ->assertSeeInOrder(['aw-subject', 'Mathematics', 'aw-class'])->assertDontSee('Other lesson');
+        $this->assertSame(1, substr_count($page->getContent(), 'value="Mathematics"'));
+        $this->assertSame(2, substr_count($page->getContent(), 'data-subject="Mathematics"'));
         $payload = ['subject_id' => $english->id, 'mode' => 'team', 'team_size' => 2, 'title' => 'Poetry',
             'description' => 'Write two verses', 'due_date' => today()->addDay()->toDateString(), 'due_time' => '15:00'];
         $this->post($url, ['subject_id' => $foreign->id] + $payload)->assertSessionHasErrors('subject_id');
