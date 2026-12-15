@@ -8,6 +8,14 @@ class Assignment extends Model
 {
     protected $guarded = [];
 
+    public function courseLabel(): string
+    {
+        $room = $this->subject->schoolClass;
+        return $this->author_id && $room->program !== 'Khmer'
+            ? $room->program.' · '.$room->grade_section
+            : $this->subject->name;
+    }
+
     public function author()
     {
         return $this->belongsTo(User::class);

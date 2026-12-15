@@ -243,7 +243,7 @@ class StudentWorkspaceController extends Controller
         $assignmentFilter = $data['assignment_filter'] ?? 'all';
         $courseworkPanel = $data['coursework_panel'] ?? null;
         $today = today();
-        $assignments = $query('assignments')->with('subject')
+        $assignments = $query('assignments')->with('subject.schoolClass')
             ->when($search !== '', fn ($assignments) => $assignments->where(fn ($matches) => $matches
                 ->where('title', 'like', $pattern)->orWhere('description', 'like', $pattern)
                 ->orWhereHas('subject', fn ($subject) => $subject->where('name', 'like', $pattern))));

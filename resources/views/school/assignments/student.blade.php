@@ -16,7 +16,7 @@
         <details class="aw-profile panel" data-unread="{{ json_encode($unread) }}" @if($items->contains('id', session('joined') ?? old('assignment_id'))) open @endif>
             <summary>
                 @if($teacher)<img src="{{ $teacher->profile_photo_url }}" alt="" width="54" height="54">@else<i class="bi bi-book fs-2"></i>@endif
-                <span><strong>{{ $teacher?->name ?? 'Class assignments' }}</strong><small>{{ $items->pluck('subject.name')->unique()->join(' · ') }}</small></span>
+                <span><strong>{{ $teacher?->name ?? 'Class assignments' }}</strong><small>{{ $items->map->courseLabel()->unique()->join(' · ') }}</small></span>
                 @if($unread)<span class="badge rounded-pill text-bg-danger" data-count aria-label="{{ count($unread) }} unread">{{ count($unread) }}</span>@endif
                 <span class="ms-auto">{{ $items->count() }} {{ Str::plural('assignment', $items->count()) }}</span>
                 <i class="bi bi-chevron-down"></i>

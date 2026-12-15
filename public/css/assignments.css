@@ -72,6 +72,7 @@
 }
 #aw-dialog::backdrop { background: #061a4166; backdrop-filter: blur(5px); }
 #aw-dialog form { display: grid; gap: 18px; }
+#aw-targets:has(#aw-subject-label[hidden]), #aw-targets:not(:has(#aw-subject-label)) { grid-template-columns: 1fr; }
 .aw-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 .aw label { font-weight: 600; min-width: 0; }
 .aw label :is(.form-control, .form-select) { margin-top: 6px; }

@@ -58,7 +58,7 @@ class AssignmentController extends Controller
         }
         $data = $request->validate([
             'subject_id' => $allClasses ? ['in:all'] : ['required', 'integer', Rule::in($eligible->pluck('id'))],
-            'subject_name' => $allClasses ? ['required', 'string', 'max:255'] : ['exclude'],
+            'subject_name' => $allClasses && $program === 'Khmer' ? ['required', 'string', 'max:255'] : ['exclude'],
             'title' => 'required|string|max:255',
             'description' => 'required|string|max:10000',
             'due_date' => ['required', 'date_format:Y-m-d'],
@@ -77,7 +77,8 @@ class AssignmentController extends Controller
         $count = DB::transaction(function () use ($request, $record, $data, $teacher, $allClasses, $eligible) {
             if ($allClasses) {
                 $targets = $eligible
-                    ->where('name', $data['subject_name'])->orderBy('id')->lockForUpdate()
+                    ->when(isset($data['subject_name']), fn ($query) => $query->where('name', $data['subject_name']))
+                    ->orderBy('id')->lockForUpdate()
                     ->get()->unique('school_class_id');
                 if ($targets->isEmpty()) {
                     throw ValidationException::withMessages(['subject_name' => 'No assigned classes were found for this subject.']);

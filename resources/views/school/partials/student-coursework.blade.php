@@ -39,7 +39,7 @@
             @forelse($assignments as $assignment)
                 @php
                     $overdue = $assignment->deadline()->isPast();
-                    $icon = $subjectIcon($assignment->subject?->name);
+                    $icon = $subjectIcon($assignment->courseLabel());
                 @endphp
                 <li>
                     <details class="cw-assignment">
@@ -47,7 +47,7 @@
                             <span class="cw-symbol" data-icon="{{ $icon }}"><i class="bi bi-{{ $icon }}" aria-hidden="true"></i></span>
                             <span class="cw-copy">
                                 <strong>{{ $assignment->title }}</strong>
-                                <span>{{ collect([$assignment->subject?->name, \Illuminate\Support\Str::limit($assignment->description ?? '', 120)])->filter()->join(' · ') }}</span>
+                                <span>{{ collect([$assignment->courseLabel(), \Illuminate\Support\Str::limit($assignment->description ?? '', 120)])->filter()->join(' · ') }}</span>
                             </span>
                             <span class="cw-pill {{ $overdue ? 'cw-overdue' : '' }}"><i class="bi bi-hourglass-split" aria-hidden="true"></i>{{ $overdue ? __('Overdue') : __('Upcoming') }}</span>
                             <span class="cw-date"><i class="bi bi-calendar3" aria-hidden="true"></i>{{ __('Due: :date', ['date' => $assignment->deadline()->translatedFormat('M j, Y · g:i A')]) }}</span>

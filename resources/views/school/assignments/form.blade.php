@@ -4,12 +4,14 @@
     $programs = $options->pluck('schoolClass.program')->concat(auth()->user()->teachingPrograms())->unique()->sort();
     $selected = $options->firstWhere('id', old('subject_id', $editing?->subject_id)) ?? $options->first();
     $options = $options->sortByDesc(fn ($item) => $item->is($selected))
-        ->unique(fn ($item) => $item->school_class_id.'|'.$item->name)->sortBy('name');
+        ->unique(fn ($item) => $item->school_class_id.'|'.($item->schoolClass->program === 'Khmer' ? $item->name : ''))->sortBy('name');
     $multipleClasses = $subjects->count() > 1 || $programs->count() > 1;
     $allClasses = !$edit && old('subject_id') === 'all';
     if ($allClasses) {
-        $selected = $options->where('schoolClass.program', old('program'))->firstWhere('name', old('subject_name')) ?? $selected;
+        $selected = $options->where('schoolClass.program', old('program', $programs->first()))
+            ->when(old('subject_name'), fn ($items) => $items->where('name', old('subject_name')))->first() ?? $selected;
     }
+    $khmer = $selected?->schoolClass->program === 'Khmer';
     $team = old('mode', $editing?->team_size ? 'team' : 'individual') === 'team';
 @endphp
 <dialog id="aw-dialog" class="aw" aria-labelledby="aw-title" data-open="{{ $editing || old('mode') ? 1 : 0 }}" data-return="{{ $editing ? route('modules.index', 'assignments') : '' }}">
@@ -32,13 +34,17 @@
             <p id="aw-unavailable" class="alert alert-info mb-0" role="status" hidden></p>
         @endif
         <div class="aw-fields" id="aw-targets">
-            <label>Subject
-                <select id="aw-subject" class="form-select" name="{{ $multipleClasses ? 'subject_name' : 'subject_id' }}" required>
-                    @foreach($options->uniqueStrict('name') as $subject)
+            @if($multipleClasses || $khmer)
+            <label id="aw-subject-label" @if(!$khmer) hidden @endif>Subject
+                <select id="aw-subject" class="form-select" name="{{ $multipleClasses ? 'subject_name' : 'subject_id' }}" @disabled(!$khmer) required>
+                    @foreach($options->where('schoolClass.program', 'Khmer')->uniqueStrict('name') as $subject)
                         <option value="{{ $multipleClasses ? $subject->name : $subject->id }}" @selected($selected->name === $subject->name)>{{ $subject->name }}</option>
                     @endforeach
                 </select>
             </label>
+            @else
+                <input type="hidden" name="subject_id" value="{{ $selected->id }}">
+            @endif
             @if($multipleClasses)
                 <label id="aw-class-label">Class
                     <select id="aw-class" class="form-select" name="subject_id" required>
@@ -46,7 +52,7 @@
                             <option value="all" @selected($allClasses)>All classes</option>
                         @endunless
                         @foreach($options as $subject)
-                            <option value="{{ $subject->id }}" data-program="{{ $subject->schoolClass->program }}" data-subject="{{ $subject->name }}" data-class="{{ $subject->school_class_id }}" @selected(!$allClasses && $selected->is($subject)) @disabled($selected->name !== $subject->name)>{{ $subject->schoolClass->label }}</option>
+                            <option value="{{ $subject->id }}" data-program="{{ $subject->schoolClass->program }}" data-subject="{{ $subject->schoolClass->program === 'Khmer' ? $subject->name : '' }}" data-class="{{ $subject->school_class_id }}" @selected(!$allClasses && $selected->is($subject)) @disabled(!$selected->is($subject))>{{ $subject->schoolClass->label }}</option>
                         @endforeach
                     </select>
                     <strong id="aw-single-class" class="mt-2" hidden></strong>

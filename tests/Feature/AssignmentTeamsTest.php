@@ -156,17 +156,35 @@ class AssignmentTeamsTest extends TestCase
         $this->assertEqualsCanonicalizing([$subjects['A']->id, $subjects['B']->id], Assignment::pluck('subject_id')->all());
     }
 
+    public function test_chinese_all_classes_publishes_once_per_class_without_a_subject(): void
+    {
+        $teacher = User::factory()->create(['role' => 'teacher', 'program' => 'Chinese']);
+        foreach (['A' => ['Reading', 'Writing'], 'B' => ['Speaking']] as $section => $names) {
+            $room = $this->cohort($section, 'Chinese', $teacher);
+            foreach ($names as $name) {
+                Subject::create(['school_class_id' => $room->id, 'name' => $name, 'code' => $section.$name]);
+            }
+        }
+        $page = $this->actingAs($teacher)->get('/school/assignments')->assertOk()->assertDontSee('Reading');
+        $this->assertSame(2, substr_count($page->getContent(), 'data-program="Chinese"'));
+        $this->post('/school/assignments', ['subject_id' => 'all', 'title' => 'Practice',
+            'description' => 'Review', 'due_date' => today()->addDay()->toDateString()])->assertSessionHasNoErrors();
+        $this->assertDatabaseCount('assignments', 2);
+        $this->assertCount(2, Assignment::with('subject')->get()->pluck('subject.school_class_id')->unique());
+    }
+
     public function test_single_class_teacher_can_publish_individual_work_without_a_class_picker(): void
     {
         $teacher = User::factory()->create(['role' => 'teacher']);
         $class = $this->cohort('A', 'Japan', $teacher);
         $subject = Subject::create(['school_class_id' => $class->id, 'name' => 'Reading', 'code' => 'READ']);
-        $this->actingAs($teacher)->get('/school/assignments')->assertOk()->assertSee('Reading')
+        $this->actingAs($teacher)->get('/school/assignments')->assertOk()->assertDontSee('Reading')->assertSee('Japan')
+            ->assertDontSee('id="aw-subject"', false)
             ->assertDontSee('id="aw-class"', false)->assertDontSee('id="aw-program"', false);
         $this->post('/school/assignments', ['subject_id' => $subject->id, 'mode' => 'individual', 'title' => 'Read',
             'description' => 'Read chapter one', 'due_date' => today()->addDay()->toDateString()])->assertSessionHasNoErrors();
         $work = Assignment::firstOrFail();
-        $this->actingAs($this->pupil($class))->get(route('assignments.inbox'))->assertSee($teacher->name)->assertSee('Individual');
+        $this->actingAs($this->pupil($class))->get(route('assignments.inbox'))->assertSee($teacher->name)->assertSee('Individual')->assertDontSee('Reading');
         $this->post(route('assignments.join', $work->id), ['team' => 0])->assertSessionHasErrors('team');
     }
 }

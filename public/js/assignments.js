@@ -28,6 +28,8 @@
                         return;
                     }
                 }
+                const khmer = scoped[0].dataset.program === 'Khmer';
+                form.querySelector('#aw-subject-label').hidden = subject.disabled = !khmer;
                 const names = new Set(scoped.map(option => option.dataset.subject));
                 const previous = subject.value;
                 subject.replaceChildren(...subjects.filter(option => names.has(option.value)));
@@ -36,7 +38,7 @@
             }
             function filterClasses(reset = false) {
                 const current = classes.selectedOptions[0];
-                const available = scoped.filter(option => option.dataset.subject === subject.value);
+                const available = subject.disabled ? scoped : scoped.filter(option => option.dataset.subject === subject.value);
                 const selected = available.includes(current) ? current :
                     available.find(option => option.dataset.class === current?.dataset.class);
                 available.forEach(option => option.disabled = false);

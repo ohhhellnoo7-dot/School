@@ -5,7 +5,7 @@
     $canJoin = isset($student) && !$closed && !$mine;
 @endphp
 <div class="aw-bar">
-    <strong class="aw-subject">{{ $work->subject->name }}</strong>
+    <strong class="aw-subject">{{ $work->courseLabel() }}</strong>
     <span class="aw-mode"><i class="bi bi-{{ $work->team_size ? 'people' : 'person' }}"></i>
         {{ $work->team_size ? 'Up to '.$work->team_size.' per team' : 'Individual' }}
     </span>
