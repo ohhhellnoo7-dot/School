@@ -57,7 +57,7 @@ class AssignmentController extends Controller
     {
         $user = $request->user();
         $query = $this->assignments($request)->with([
-            'submissions:id,assignment_id,student_id,updated_at', 'submissions.student:id,name',
+            'submissions:id,assignment_id,student_id,filename,updated_at', 'submissions.student:id,name',
         ]);
         $subjects = SchoolModules::assignmentSubjects($user)->with('schoolClass.classGroup')
             ->orderBy('name')->get()->groupBy('school_class_id');
@@ -166,7 +166,7 @@ class AssignmentController extends Controller
     {
         $work->fill($data);
         if ($work->exists && $work->isDirty(['subject_id', 'team_size']) && $work->submissions()->exists()) {
-            throw ValidationException::withMessages(['subject_id' => 'Keep the class, subject and team format for assignments with submitted PDFs.']);
+            throw ValidationException::withMessages(['subject_id' => 'Keep the class, subject and team format for assignments with submitted files.']);
         }
         if ($teacher && (!$work->exists || $work->isDirty(['due_date', 'due_time'])) && $work->deadline()->isPast()) {
             throw ValidationException::withMessages(['due_date' => 'Choose a deadline in the future.']);

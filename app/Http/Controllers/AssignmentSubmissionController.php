@@ -13,27 +13,27 @@ class AssignmentSubmissionController extends Controller
     {
         $user = $request->user();
         abort_unless($user->role === 'student' && $user->student, 403);
-        $request->validate(['pdf' => 'required|file|extensions:pdf|mimetypes:application/pdf|max:2048']);
-        $bytes = $request->file('pdf')->get();
-        if (!str_starts_with($bytes, '%PDF-') || !str_contains(substr($bytes, -1024), '%%EOF')) {
-            throw ValidationException::withMessages(['pdf' => 'Choose a complete PDF document.']);
-        }
+        $request->validate(['file' => 'required|file|max:2048']);
+        $upload = $request->file('file');
+        $filename = preg_replace('/[\p{Cc}\p{Cf}]/u', '', $upload->getClientOriginalName());
+        $filename = mb_substr(trim($filename ?? ''), -255) ?: 'submission';
+        $bytes = $upload->get();
 
-        DB::transaction(function () use ($user, $id, $bytes) {
+        DB::transaction(function () use ($user, $id, $bytes, $filename) {
             $work = SchoolModules::query('assignments', $user)->lockForUpdate()->findOrFail($id);
             if ($work->deadline()->isPast()) {
-                throw ValidationException::withMessages(['pdf' => 'The submission deadline has passed.']);
+                throw ValidationException::withMessages(['file' => 'The submission deadline has passed.']);
             }
             $student = $user->student->id;
             if ($work->team_size && !$work->participants()->where('student_id', $student)->whereNotNull('team')->exists()) {
-                throw ValidationException::withMessages(['pdf' => 'Join a team before submitting your PDF.']);
+                throw ValidationException::withMessages(['file' => 'Join a team before submitting your file.']);
             }
             // Keep the file and its access record together, including on replacement and deletion.
-            $work->submissions()->updateOrCreate(['student_id' => $student], ['pdf' => base64_encode($bytes)]);
+            $work->submissions()->updateOrCreate(['student_id' => $student], ['pdf' => base64_encode($bytes), 'filename' => $filename]);
         });
 
         return redirect()->route('assignments.inbox')->withFragment('assignment-'.$id)
-            ->with('joined', $id)->with('success', 'Your PDF was submitted.');
+            ->with('joined', $id)->with('success', 'Your file was submitted.');
     }
 
     public function download(Request $request, int $id, int $submission)
@@ -45,9 +45,13 @@ class AssignmentSubmissionController extends Controller
             ->when($user->role === 'student', fn ($query) => $query->where('student_id', $user->student?->id))
             ->findOrFail($submission);
 
+        $legacy = "assignment-{$id}-student-{$file->student_id}.pdf";
+        $name = $file->filename ?? $legacy;
+        $fallback = preg_replace('/[^a-zA-Z0-9._ -]/', '_', $name);
+
         return response(base64_decode($file->pdf, true), 200, [
-            'Content-Type' => 'application/pdf',
-            'Content-Disposition' => 'attachment; filename="assignment-'.$id.'-student-'.$file->student_id.'.pdf"',
+            'Content-Type' => 'application/octet-stream',
+            'Content-Disposition' => \Symfony\Component\HttpFoundation\HeaderUtils::makeDisposition('attachment', $name, $fallback),
             'Cache-Control' => 'private, no-store',
             'X-Content-Type-Options' => 'nosniff',
         ]);

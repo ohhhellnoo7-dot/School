@@ -46,21 +46,21 @@
         </section>
         @include('school.assignments.teams')
         <section class="study-upload" id="submit-{{ $work->id }}">
-            <h3><i class="bi bi-file-earmark-pdf"></i> Submit your PDF</h3>
+            <h3><i class="bi bi-file-earmark-arrow-up"></i> Submit your file</h3>
             @if($file)
                 <a href="{{ route('assignments.download', [$work->id, $file->id]) }}" download><i class="bi bi-download"></i> Download your submission</a>
             @endif
             @if($closed)
                 <p>Submissions are closed.</p>
             @elseif($needsTeam)
-                <p>Join or start a team above before submitting your PDF.</p>
+                <p>Join or start a team above before submitting your file.</p>
             @else
                 <form action="{{ route('assignments.submit', $work->id) }}" method="post" enctype="multipart/form-data">
                     @csrf
                     <input type="hidden" name="assignment_id" value="{{ $work->id }}">
-                    <label for="pdf-{{ $work->id }}">PDF only · Up to 2 MB{{ $work->team_size ? ' · Each member submits their own file' : '' }}</label>
-                    <input class="form-control" type="file" id="pdf-{{ $work->id }}" name="pdf" accept=".pdf,application/pdf" required>
-                    <button class="btn btn-primary"><i class="bi bi-cloud-arrow-up"></i> {{ $file ? 'Replace PDF' : 'Submit PDF' }}</button>
+                    <label for="file-{{ $work->id }}">All file types · Up to 2 MB{{ $work->team_size ? ' · Each member submits their own file' : '' }}</label>
+                    <input class="form-control" type="file" id="file-{{ $work->id }}" name="file" required>
+                    <button class="btn btn-primary"><i class="bi bi-cloud-arrow-up"></i> {{ $file ? 'Replace file' : 'Submit file' }}</button>
                 </form>
             @endif
         </section>

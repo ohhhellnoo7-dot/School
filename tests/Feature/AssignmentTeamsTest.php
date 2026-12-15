@@ -232,6 +232,27 @@ class AssignmentTeamsTest extends TestCase
         $this->assertCount(2, Assignment::with('subject')->get()->pluck('subject.school_class_id')->unique());
     }
 
+    public function test_assignment_files_can_be_replaced_and_downloaded(): void
+    {
+        $teacher = User::factory()->create(['role' => 'teacher']);
+        $class = $this->cohort('A', 'Japan', $teacher);
+        $subject = Subject::create(['school_class_id' => $class->id, 'name' => 'Reading', 'code' => 'READ']);
+        $this->actingAs($teacher)->post('/school/assignments', ['subject_id' => $subject->id, 'mode' => 'individual',
+            'title' => 'Read', 'description' => 'Read chapter one', 'due_date' => today()->addDay()->toDateString()])->assertSessionHasNoErrors();
+        $work = Assignment::firstOrFail();
+        $student = $this->pupil($class);
+        $url = route('assignments.submit', $work->id);
+        foreach (['notes.txt' => 'hello', 'data.bin' => "abc\0\xff"] as $name => $data) {
+            $this->actingAs($student)->post($url, ['file' => \Illuminate\Http\UploadedFile::fake()->createWithContent($name, $data)])->assertSessionHasNoErrors();
+            $file = $work->submissions()->sole();
+            $download = route('assignments.download', [$work->id, $file->id]);
+            $this->actingAs($teacher)->get($download)->assertDownload($name)->assertContent($data);
+        }
+        $this->actingAs($student)->post($url, ['file' => \Illuminate\Http\UploadedFile::fake()->create('large.zip', 2049)])->assertSessionHasErrors('file');
+        $file->update(['filename' => null, 'pdf' => base64_encode('%PDF-legacy')]);
+        $this->get($download)->assertDownload("assignment-{$work->id}-student-{$file->student_id}.pdf")->assertContent('%PDF-legacy');
+    }
+
     public function test_single_class_teacher_can_publish_individual_work_without_a_class_picker(): void
     {
         $teacher = User::factory()->create(['role' => 'teacher']);
