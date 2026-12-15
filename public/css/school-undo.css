@@ -238,13 +238,19 @@
     content: "";
     display: block;
     height: 15px;
-    width: 100%;
+    width: 0;
+    transition: width .45s ease-out;
     border-radius: inherit;
     background: repeating-linear-gradient(120deg,transparent 0 8px,#ffffff33 8px 14px) 0 0 / 32px 100%,linear-gradient(90deg,#256bff,#25d8ff);
     box-shadow: 5px 0 9px #40ddff;
     animation: ud-stripe .7s linear infinite;
 }
-[data-state="success"] .ud-track::before { background: var(--tone); animation: none; }
+[data-state="validating"] .ud-track::before { width: 33.33%; }
+[data-state="restoring"] .ud-track::before { width: 66.67%; }
+[data-state="success"] .ud-track::before { width: 100%; background: var(--tone); animation: none; }
+@starting-style {
+    #undo-dialog .ud-track::before { width: 0; }
+}
 @keyframes ud-enter { from { opacity: 0; transform: scale(.91); filter: blur(6px); } }
 @keyframes ud-border { to { background-position: 100% 0; } }
 @keyframes ud-drift { to { transform: translateX(850px); } }
