@@ -58,6 +58,9 @@
 .aw-profile[open] summary { border-bottom: 1px solid var(--aw-line); }
 .aw-profile[open] .bi-chevron-down { transform: rotate(180deg); }
 .aw-teams { display: grid; gap: 10px; }
+.aw-members { display: flex; flex-wrap: wrap; gap: 8px 18px; list-style: none; margin: 8px 0 0; padding: 0; }
+.aw-members li { display: flex; align-items: center; gap: 8px; font-size: .92rem; font-weight: 600; }
+.aw-members img { border-radius: 50%; object-fit: cover; border: 2px solid var(--bs-body-bg); flex: none; }
 .aw-mine, .aw-choice:has(:checked) { outline: 2px solid var(--aw-accent); }
 #aw-dialog {
     border: 1px solid var(--aw-line);

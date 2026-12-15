@@ -15,7 +15,8 @@ class AssignmentController extends Controller
     private function assignments(Request $request)
     {
         return SchoolModules::query('assignments', $request->user())
-            ->with(['subject.schoolClass.classGroup', 'participants.student:id,name'])
+            ->with(['subject.schoolClass.classGroup', 'participants.student:id,name,user_id,photo,gender',
+                'participants.student.user:id,profile_photo_path,gender'])
             ->latest('due_date')->latest('id');
     }
 

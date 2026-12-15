@@ -156,17 +156,33 @@ const initializeDirectorySearch = () => {
             const program = form.elements.namedItem('program');
             const session = form.elements.namedItem('session');
             const sessionFilter = form.querySelector('[data-account-session-filter]');
+            const gradeFilter = form.querySelector('[data-account-grade-filter]');
+            const grade = form.elements.namedItem('grade');
+            const grades = [...grade.querySelectorAll('[data-classes]')].map(option => [option, JSON.parse(option.dataset.classes)]);
+            function syncGrades() {
+                gradeFilter.hidden = grade.disabled = role.value !== 'student';
+                if (grade.disabled) grade.value = '';
+                for (const [option, classes] of grades) {
+                    option.hidden = option.disabled = !classes.some(room =>
+                        (!program.value || room.program === program.value) &&
+                        (!session.value || room.session === session.value));
+                    if (option.disabled && option.selected) grade.value = '';
+                }
+            }
             const syncAccountFilters = () => {
                 const showProgram = ['student', 'teacher'].includes(role.value);
                 accountProgramFilter.hidden = program.disabled = !showProgram;
                 if (!showProgram) program.value = '';
                 sessionFilter.hidden = session.disabled = !showProgram;
                 if (!showProgram) session.value = '';
+                syncGrades();
                 homeroomFilter.hidden = homeroom.disabled = role.value !== 'teacher';
                 if (homeroom.disabled) homeroom.checked = false;
             };
             syncAccountFilters();
             role.addEventListener('change', syncAccountFilters);
+            program.addEventListener('change', syncGrades);
+            session.addEventListener('change', syncGrades);
             form.addEventListener('homeroom-updated', () => refresh());
         }
         form.addEventListener('change', event => {

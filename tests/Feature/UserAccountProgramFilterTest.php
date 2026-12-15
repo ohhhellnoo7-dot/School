@@ -47,6 +47,22 @@ class UserAccountProgramFilterTest extends TestCase
 
     }
 
+    public function test_grade_and_session_must_match_the_same_student_enrollment(): void
+    {
+        $admin = User::factory()->create(['role' => 'administrator']);
+        $account = User::factory()->create(['role' => 'student']);
+        $a = SchoolClass::create(['name' => 'Grade 7', 'section' => 'A', 'program' => 'Khmer', 'session' => 'Afternoon']);
+        $b = SchoolClass::create(['name' => 'Grade 8', 'section' => 'B', 'program' => 'English', 'session' => 'Morning']);
+        $pupil = Student::factory()->create(['user_id' => $account->id, 'school_class_id' => $a->id]);
+        $pupil->studyClasses()->attach($b);
+        $url = '/school/users?filter=student&program=Khmer&session=Afternoon&grade=Grade%20';
+        $this->actingAs($admin)->get($url.'7', ['X-Requested-With' => 'XMLHttpRequest'])
+            ->assertOk()->assertSee('All grades')->assertSee('Grade 7A')->assertDontSee('Grade 8B')
+            ->assertViewHas('records', fn ($records) => $records->modelKeys() === [$account->id]);
+        $this->get($url.'8')->assertOk()->assertViewHas('records', fn ($records) => $records->isEmpty());
+        $this->get('/school/users?filter=student&grade=Grade%208')->assertOk()->assertSee('Grade 8B')->assertDontSee('Grade 7A');
+    }
+
     public function test_student_accounts_are_filtered_by_enrolled_program(): void
     {
         $admin = User::factory()->create(['role' => 'administrator']);

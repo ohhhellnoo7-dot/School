@@ -298,18 +298,28 @@ class SchoolModuleController extends Controller
                     ->orWhereIn('users.id', ClassGroup::forProgram('Khmer')->active()->select('second_homeroom_teacher_id')));
         }
         $accountPrograms = $module === 'users' ? Program::names() : [];
+        if ($module === 'users') {
+            $accountGrades = SchoolClass::query()->distinct()->get(['name', 'program', 'session'])
+                ->groupBy('name')->sortKeys(SORT_NATURAL);
+        }
         if ($module === 'users' && in_array($request->input('filter'), ['student', 'teacher'], true)) {
             $filters = $request->validate([
                 'program' => ['nullable', Rule::in($accountPrograms)],
+                'grade' => ['exclude_unless:filter,student', 'nullable', 'string', Rule::in($accountGrades->keys())],
                 'session' => 'nullable|in:Morning,Afternoon,Evening',
             ]);
             $program = $filters['program'] ?? null;
             $session = $filters['session'] ?? null;
+            $grade = $filters['grade'] ?? null;
             $matchingClass = fn ($classes) => $classes
+                ->when($grade !== null, fn ($q) => $q->where('school_classes.name', $grade))
                 ->when($program, fn ($q) => $q->where('school_classes.program', $program))
                 ->when($session, fn ($q) => $q->where('school_classes.session', $session));
-            if (($program || $session) && $request->input('filter') === 'student') {
-                $query->whereHas('student.studyClasses', $matchingClass);
+            if ($request->input('filter') === 'student') {
+                $query->with(['student.studyClasses' => $matchingClass]);
+                if ($program || $session || $grade !== null) {
+                    $query->whereHas('student.studyClasses', $matchingClass);
+                }
             } elseif ($program || $session) {
                 $slots = match ($session) {
                     'Morning', 'Afternoon' => [$session],
@@ -435,6 +445,7 @@ class SchoolModuleController extends Controller
 
             return view('school.modules.user-accounts', [
                 'module' => $module, 'meta' => $meta, 'accountPrograms' => $accountPrograms,
+                'accountGrades' => $accountGrades,
                 'accountSummary' => $accountSummary, 'sortable' => $sortable, 'sortChoice' => $sort.':'.$direction,
                 'records' => $records, 'homerooms' => $homerooms,
             ]);

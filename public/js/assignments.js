@@ -1,4 +1,11 @@
 (() => {
+    document.querySelectorAll('.aw-members img[data-avatar]').forEach(image => {
+        const fallback = () => {
+            if (image.getAttribute('src') !== image.dataset.avatar) image.src = image.dataset.avatar;
+        };
+        image.addEventListener('error', fallback, {once: true});
+        if (image.complete && !image.naturalWidth) fallback();
+    });
     const dialog = document.getElementById('aw-dialog');
     if (dialog) {
         const form = dialog.querySelector('form');
@@ -99,7 +106,16 @@
                     },
                     body: JSON.stringify({ids: JSON.parse(profile.dataset.unread)})
                 });
-                if (response.status === 204) badge.remove();
+                if (response.status === 204 && badge.isConnected) {
+                    badge.remove();
+                    const sidebar = document.querySelector('[data-assignment-count]');
+                    if (!sidebar) return;
+                    const remaining = [...document.querySelectorAll('.aw-profile [data-count]')]
+                        .reduce((sum, item) => sum + Number(item.textContent), 0);
+                    if (!remaining) return sidebar.remove();
+                    sidebar.textContent = remaining;
+                    sidebar.setAttribute('aria-label', remaining + ' unread assignments');
+                }
             } catch {
                 // Keep the badge so reopening the profile retries the acknowledgement.
             }

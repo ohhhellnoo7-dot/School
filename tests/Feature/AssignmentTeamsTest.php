@@ -55,17 +55,21 @@ class AssignmentTeamsTest extends TestCase
         $join = route('assignments.join', $work->id);
         $inbox = route('assignments.inbox');
         $this->actingAs($other)->get($url)->assertRedirect($inbox);
-        $this->get($inbox)->assertOk()->assertDontSee('Write two verses');
+        $this->get($inbox)->assertOk()->assertDontSee('Write two verses')->assertDontSee('data-assignment-count');
         $this->post($join, ['team' => 0])->assertNotFound();
-        $this->actingAs($one)->get($inbox)->assertOk()->assertSee($teacher->name)->assertSee('1 unread')->assertSee('Write two verses');
+        $this->actingAs($one)->get('/dashboard')->assertOk()->assertSee('data-assignment-count');
+        $this->get($inbox)->assertOk()->assertSee($teacher->name)->assertSee('1 unread')->assertSee('Write two verses')->assertSee('data-assignment-count');
         $this->postJson(route('assignments.read'), ['ids' => [$work->id]])->assertNoContent();
-        $this->get($inbox)->assertDontSee('1 unread');
+        $this->get($inbox)->assertDontSee('1 unread')->assertDontSee('data-assignment-count');
         $this->post($join, ['team' => 0])->assertSessionHasNoErrors();
         $this->post($join, ['team' => 0])->assertSessionHasErrors('team');
         $this->actingAs($two)->post($join, ['team' => 1])->assertSessionHasNoErrors();
-        $this->actingAs($three)->get($inbox)->assertSee('Full')->assertSee('2/2');
+        $one->student->update(['photo' => 'students/team-member.png']);
+        $this->actingAs($three)->get($inbox)->assertSee('Full')->assertSee('2/2')
+            ->assertSee(route('classmates.photo', $one->student))->assertSee($one->student->name)->assertSee('data-avatar');
         $this->post($join, ['team' => 1])->assertSessionHasErrors('team');
-        $this->actingAs($teacher)->get($url)->assertOk()->assertSee('2/2');
+        $this->actingAs($teacher)->get($url)->assertOk()->assertSee('2/2')
+            ->assertSee(route('students.photo', $one->student))->assertSee($two->student->name);
         $this->put("$url/$work->id", ['team_size' => 3] + $payload)->assertSessionHasErrors('team_size');
         $this->put("$url/$work->id", ['description' => 'Write three verses'] + $payload)->assertSessionHasNoErrors();
         $this->actingAs($one)->get($inbox)->assertSee('Write three verses')->assertSee('1 unread')->assertSee('Your team');

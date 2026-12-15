@@ -96,8 +96,12 @@ a.attendance-status-tile:hover, a.attendance-status-tile:focus-visible { outline
             @foreach(\App\Http\Controllers\StudentWorkspaceController::SECTIONS as $studentSection => [$label, $icon])
                 @if($studentSection === 'coursework')<div class="nav-group-caption">{{ __('Academics') }}</div>@endif
                 @if($studentSection === 'coursework')
+                    @php($unreadAssignments = \App\Models\Assignment::unreadCountFor(auth()->user()))
                     <a href="{{ route('assignments.inbox') }}" @if(request()->routeIs('assignments.inbox')) class="active" aria-current="page" @endif>
                         <i class="bi bi-clipboard-check" aria-hidden="true"></i><span class="nav-label">{{ __('Assignments') }}</span>
+                        @if($unreadAssignments)
+                            <span class="ms-auto badge rounded-pill bg-danger text-white" data-assignment-count aria-live="polite" aria-label="{{ $unreadAssignments }} unread assignments">{{ $unreadAssignments }}</span>
+                        @endif
                     </a>
                 @endif
                 @php($activeSection = (request()->routeIs('dashboard') && request('section') === $studentSection)

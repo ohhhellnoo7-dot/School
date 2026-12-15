@@ -23,7 +23,20 @@
         @foreach($teams as $number => $members)
             <div class="aw-team {{ $mine == $number ? 'aw-mine' : '' }}">
                 <div>Team {{ $number }} · {{ $members->count() }}/{{ $work->team_size }}
-                    <small>{{ $members->pluck('student.name')->join(', ') }}</small>
+                    <ul class="aw-members">
+                        @foreach($members as $member)
+                            @php
+                                $pupil = $member->student;
+                                $avatar = \App\Support\DefaultAvatar::url('student', $pupil->gender ?: $pupil->user?->gender);
+                                $photo = isset($student) && ($pupil->photo || $pupil->user?->profile_photo_path)
+                                    ? route('classmates.photo', $pupil) : $pupil->profile_photo_url;
+                            @endphp
+                            <li>
+                                <img src="{{ $photo }}" data-avatar="{{ $avatar }}" width="36" height="36" alt="" loading="lazy">
+                                <span>{{ $pupil->name }}</span>
+                            </li>
+                        @endforeach
+                    </ul>
                 </div>
                 @if($members->count() >= $work->team_size)
                     <span>Full</span>

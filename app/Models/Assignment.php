@@ -16,6 +16,18 @@ class Assignment extends Model
             : $this->subject->name;
     }
 
+    public static function unreadCountFor(User $user): int
+    {
+        if ($user->role !== 'student' || !$user->student) {
+            return 0;
+        }
+
+        return \App\Support\SchoolModules::query('assignments', $user)
+            ->whereDoesntHave('participants', fn ($rows) => $rows
+                ->where('student_id', $user->student->id)->whereNotNull('read_at'))
+            ->count();
+    }
+
     public function author()
     {
         return $this->belongsTo(User::class);

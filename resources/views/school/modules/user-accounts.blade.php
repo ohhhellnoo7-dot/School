@@ -10,6 +10,7 @@
     $canWrite = \App\Support\SchoolModules::canWrite(auth()->user(), $module);
     $showProgram = in_array(request('filter'), ['student', 'teacher'], true);
     $showHomeroom = request('filter') === 'teacher';
+    $showGrade = request('filter') === 'student';
     $roleIcons = ['student' => 'mortarboard-fill', 'teacher' => 'person-video3', 'parent' => 'people-fill', 'administrator' => 'briefcase-fill'];
 @endphp
 <div class="user-accounts">
@@ -75,6 +76,14 @@
                     @endforeach
                 </select>
             </div>
+            <div data-account-grade-filter @unless($showGrade) hidden @endunless>
+                <select class="form-select" name="grade" aria-label="{{ __('Grade') }}" @disabled(!$showGrade)>
+                    <option value="">{{ __('All grades') }}</option>
+                    @foreach($accountGrades as $grade => $classes)
+                        <option value="{{ $grade }}" data-classes="{{ $classes->toJson() }}" @selected($showGrade && request('grade') === (string) $grade)>{{ $grade }}</option>
+                    @endforeach
+                </select>
+            </div>
             <select class="form-select" name="status" aria-label="{{ __('Status') }}">
                 <option value="">{{ __('All statuses') }}</option>
                 <option value="active" @selected(request('status') === 'active')>{{ __('Active') }}</option>
@@ -108,6 +117,7 @@
                     <th scope="col">{{ __('Profile') }}</th>
                     <th scope="col">ID</th>
                     <th scope="col">{{ __('Name') }}</th>
+                    @if($showGrade)<th scope="col">{{ __('Grade') }}</th>@endif
                     <th scope="col">{{ __('Email') }}</th>
                     @if($canWrite)<th scope="col">{{ __('Password') }}</th>@endif
                     <th scope="col">{{ __('Phone') }}</th>
@@ -126,6 +136,9 @@
                                     <div class="mt-1"><span class="badge rounded-pill text-bg-info"><i class="bi bi-building me-1" aria-hidden="true"></i>{{ $classroom->display_name }}</span></div>
                                 @endforeach
                             </th>
+                            @if($showGrade)
+                                <td>{{ $record->student?->studyClasses->pluck('grade_section')->unique()->sort(SORT_NATURAL)->join(', ') ?: __('Not enrolled') }}</td>
+                            @endif
                             <td><span class="accounts-email"><i class="bi bi-envelope" aria-hidden="true"></i>{{ $record->email }}</span></td>
                             @if($canWrite)
                                 <td><a class="btn btn-sm btn-light accounts-password" href="{{ route('modules.edit', ['users', $record->id]) }}#password"><i class="bi bi-lock me-1" aria-hidden="true"></i>{{ __('Change password') }}</a></td>
@@ -137,7 +150,7 @@
                             <td class="accounts-row-actions">@include('school.modules._record-actions')</td>
                         </tr>
                     @empty
-                        <tr><td colspan="{{ $canWrite ? 9 : 8 }}"><p class="empty-state mb-0">{{ __('No records found. Try another filter.') }}</p></td></tr>
+                        <tr><td colspan="{{ ($canWrite ? 9 : 8) + (int) $showGrade }}"><p class="empty-state mb-0">{{ __('No records found. Try another filter.') }}</p></td></tr>
                     @endforelse
                 </tbody>
             </table>
@@ -161,7 +174,7 @@
                 </div>
             @endif
             <form method="get" action="{{ route('modules.index', 'users') }}" class="accounts-page-size">
-                @foreach(request()->only(['search', 'filter', 'program', 'session', 'status', 'order', 'sort', 'direction', 'homeroom']) as $key => $value)
+                @foreach(request()->only(['search', 'filter', 'program', 'session', 'grade', 'status', 'order', 'sort', 'direction', 'homeroom']) as $key => $value)
                     <input type="hidden" name="{{ $key }}" value="{{ $value }}">
                 @endforeach
                 <label for="accounts-per-page">{{ __('Rows per page') }}</label>
