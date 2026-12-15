@@ -100,6 +100,30 @@ class AssignmentTeamsTest extends TestCase
         $this->get('/school/assignments/'.Assignment::first()->id.'/edit')->assertDontSee('value="all"', false);
     }
 
+    public function test_english_group_lead_can_publish_only_in_their_evening_session(): void
+    {
+        $teacher = User::factory()->create(['role' => 'teacher', 'program' => 'Khmer',
+            'teacher_session_programs' => ['evening_1' => ['program' => 'English', 'period' => 3]]]);
+        $other = User::factory()->create(['role' => 'teacher']);
+        $group = \App\Models\ClassGroup::create(['name' => 'Grade 1', 'grade' => 1, 'program' => 'English',
+            'teacher_id' => $teacher->id, 'status' => 'active']);
+        foreach (['Morning', 'Evening'] as $session) {
+            $room = SchoolClass::create(['name' => 'Grade 1', 'section' => 'A', 'program' => 'English',
+                'session' => $session, 'class_group_id' => $group->id, 'teacher_id' => $other->id]);
+            $lessons[$session] = Subject::create(['school_class_id' => $room->id, 'teacher_id' => $other->id,
+                'name' => 'English Writing', 'code' => 'W'.$session]);
+        }
+        $this->actingAs($teacher)->get('/school/assignments')->assertOk()
+            ->assertSee('Grade 1 · A · English · Evening')->assertDontSee('Grade 1 · A · English · Morning');
+        $data = ['program' => 'English', 'title' => 'Short story', 'description' => 'Write a story',
+            'due_date' => today()->addDay()->toDateString()];
+        $this->post('/school/assignments', ['subject_id' => $lessons['Morning']->id] + $data)->assertSessionHasErrors('subject_id');
+        $this->post('/school/assignments', ['subject_id' => $lessons['Evening']->id] + $data)->assertSessionHasNoErrors();
+        $this->get('/school/assignments')->assertSee('Short story');
+        $this->actingAs($other)->get('/school/assignments')->assertDontSee('Short story');
+        $this->actingAs($this->pupil($room))->get(route('assignments.inbox'))->assertSee($teacher->name)->assertSee('Short story');
+    }
+
     public function test_evening_program_is_shown_before_subjects_are_assigned(): void
     {
         $teacher = User::factory()->create(['role' => 'teacher', 'program' => 'Khmer',

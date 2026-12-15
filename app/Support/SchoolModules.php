@@ -79,10 +79,15 @@ class SchoolModules
             return self::subjects($user);
         }
 
-        return Subject::where(fn ($query) => $query->where('teacher_id', $user->id)
-            ->orWhere(fn ($unassigned) => $unassigned->whereNull('teacher_id')
-                ->whereHas('schoolClass', fn ($class) => $class->where('program', '!=', 'Khmer')
-                    ->where('teacher_id', $user->id))));
+        $rooms = SchoolClass::where('program', '!=', 'Khmer')
+            ->where(fn ($query) => $query->where('teacher_id', $user->id)
+                ->orWhereHas('classGroup', fn ($group) => $group->active()->where('teacher_id', $user->id)))
+            ->with(['teacher', 'classGroup.teacher'])->get()
+            ->filter(fn ($room) => $room->sessionTeacher()?->is($user))->modelKeys();
+
+        return Subject::whereHas('schoolClass', fn ($room) => $room->whereNull('merged_into_class_id'))
+            ->where(fn ($query) => $query->where('teacher_id', $user->id)
+                ->orWhereIn('school_class_id', $rooms));
     }
 
     public static function query(string $module, User $user): Builder
@@ -110,7 +115,11 @@ class SchoolModules
             'schedules' => $user->role === 'teacher'
                 ? $query->where('teacher_id', $user->id)
                 : $query->whereIn('school_class_id', SchoolClass::whereIn('id', SchoolClass::enrolledFor($user)->select('school_classes.id'))->get()->map->timetableOwnerId()->unique()->all()),
-            'assignments' => $query->whereIn('subject_id', self::assignmentSubjects($user)->select('id')),
+            'assignments' => $query->whereIn('subject_id', self::assignmentSubjects($user)->select('id'))
+                ->when($user->role === 'teacher', fn ($works) => $works->where(fn ($owner) => $owner
+                    ->where('author_id', $user->id)->orWhere(fn ($legacy) => $legacy->whereNull('author_id')
+                        ->whereHas('subject', fn ($subject) => $subject->where(fn ($assigned) => $assigned
+                            ->where('teacher_id', $user->id)->orWhereNull('teacher_id')))))),
             'examinations' => $query->whereIn('subject_id', self::subjects($user)->select('id')),
             default => $query->whereRaw('1 = 0'),
         };

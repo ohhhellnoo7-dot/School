@@ -8,6 +8,11 @@ class Assignment extends Model
 {
     protected $guarded = [];
 
+    public function author()
+    {
+        return $this->belongsTo(User::class);
+    }
+
     public function participants()
     {
         return $this->hasMany(AssignmentStudent::class);

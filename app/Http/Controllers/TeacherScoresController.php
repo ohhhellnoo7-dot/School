@@ -50,17 +50,7 @@ class TeacherScoresController extends Controller
                 if (!$room->singleTeacher) return true;
 
                 $group = $room->classGroup;
-                $lead = $group?->status === 'active' && $group->program === $room->program ? $group->teacher : null;
-                // A group assignment with a specific session overrides the room default only in that session.
-                if ($lead?->teacher_session_programs) {
-                    $matches = collect($lead->teacher_session_programs)->contains(function ($slot, $key) use ($room) {
-                        $session = str_starts_with($key, 'evening_') ? 'Evening' : $key;
-                        return $session === $room->session && ($slot['program'] ?? null) === $room->program;
-                    });
-                    $owner = $matches ? $lead : $room->teacher;
-                } else {
-                    $owner = $room->teacher ?? $lead;
-                }
+                $owner = $room->sessionTeacher();
                 if (!$owner && !$room->teacher_id && !$group?->teacher_id) {
                     $ids = $room->timetableOwner()->subjects()->forTeaching()->whereNotNull('teacher_id')
                         ->distinct()->pluck('teacher_id');

@@ -3,6 +3,8 @@
     $options = $subjects->flatten(1)->sortBy('name');
     $programs = $options->pluck('schoolClass.program')->concat(auth()->user()->teachingPrograms())->unique()->sort();
     $selected = $options->firstWhere('id', old('subject_id', $editing?->subject_id)) ?? $options->first();
+    $options = $options->sortByDesc(fn ($item) => $item->is($selected))
+        ->unique(fn ($item) => $item->school_class_id.'|'.$item->name)->sortBy('name');
     $multipleClasses = $subjects->count() > 1 || $programs->count() > 1;
     $allClasses = !$edit && old('subject_id') === 'all';
     if ($allClasses) {

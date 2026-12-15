@@ -50,6 +50,22 @@ class SchoolClass extends Model
         return collect([$this->name, $this->section, $this->program, $this->session, ClassGroup::STREAMS[$this->classGroup?->stream] ?? null])->filter()->join(' · ');
     }
 
+    public function sessionTeacher(): ?User
+    {
+        $group = $this->classGroup;
+        $lead = $group?->status === 'active' && $group->program === $this->program ? $group->teacher : null;
+        if (!$lead?->teacher_session_programs) {
+            return $this->teacher ?? $lead;
+        }
+        foreach ($lead->teacher_session_programs as $key => $slot) {
+            $session = str_starts_with($key, 'evening_') ? 'Evening' : $key;
+            if ($session === $this->session && ($slot['program'] ?? null) === $this->program) {
+                return $lead;
+            }
+        }
+        return $this->teacher;
+    }
+
     public function teacher()
     {
         return $this->belongsTo(User::class, 'teacher_id');

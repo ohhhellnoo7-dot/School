@@ -10,7 +10,7 @@
     @forelse($profiles as $items)
         @php
             $subject = $items->first()->subject;
-            $teacher = $subject->teacher ?? $subject->schoolClass->teacher;
+            $teacher = $items->first()->author ?? $subject->teacher ?? $subject->schoolClass->teacher;
             $unread = $items->filter(fn ($item) => !$item->participants->firstWhere('student_id', $student?->id)?->read_at)->modelKeys();
         @endphp
         <details class="aw-profile panel" data-unread="{{ json_encode($unread) }}" @if($items->contains('id', session('joined') ?? old('assignment_id'))) open @endif>

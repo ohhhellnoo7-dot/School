@@ -23,8 +23,8 @@ class AssignmentController extends Controller
     {
         abort_unless($request->user()->role === 'student', 403);
         $student = $request->user()->student;
-        $profiles = $this->assignments($request)->with(['subject.teacher', 'subject.schoolClass.teacher'])->get()
-            ->groupBy(fn ($work) => $work->subject->teacher_id ?: $work->subject->schoolClass->teacher_id ?: 0);
+        $profiles = $this->assignments($request)->with(['author', 'subject.teacher', 'subject.schoolClass.teacher'])->get()
+            ->groupBy(fn ($work) => $work->author_id ?: $work->subject->teacher_id ?: $work->subject->schoolClass->teacher_id ?: 0);
         return view('school.assignments.student', compact('profiles', 'student'));
     }
 
@@ -70,6 +70,9 @@ class AssignmentController extends Controller
             $data['team_size'] = null;
         }
         unset($data['mode']);
+        if ($teacher && !$editing) {
+            $data['author_id'] = $request->user()->id;
+        }
 
         $count = DB::transaction(function () use ($request, $record, $data, $teacher, $allClasses, $eligible) {
             if ($allClasses) {

@@ -72,6 +72,8 @@ class ProfileController extends Controller
             || (clone $students)->where(fn ($q) => $q->where('user_id', $user->id)->orWhere('parent_id', $user->id))->exists()
             || ($user->role === 'teacher' && (
                 \App\Support\SchoolModules::subjects($viewer)->where('teacher_id', $user->id)->exists()
+                || ($viewer->role === 'student' && \App\Support\SchoolModules::query('assignments', $viewer)
+                    ->where('author_id', $user->id)->exists())
                 || \App\Models\SchoolClass::enrolledFor($viewer)->where('teacher_id', $user->id)->exists()
                 || ($viewer->role === 'student' && \App\Support\SchoolModules::query('schedules', $viewer)
                     ->forAcademicYear(\App\Support\AcademicYear::current())
