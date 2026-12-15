@@ -1,0 +1,89 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Assignment;
+use App\Models\SchoolClass;
+use App\Models\Student;
+use App\Models\Subject;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class AssignmentTeamsTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private function cohort($section, $program = 'Khmer', $teacher = null)
+    {
+        return SchoolClass::create(['name' => 'Grade 7', 'section' => $section, 'program' => $program,
+            'session' => 'Morning', 'teacher_id' => $teacher?->id]);
+    }
+
+    private function pupil($class)
+    {
+        $account = User::factory()->create(['role' => 'student']);
+        Student::factory()->create(['school_class_id' => $class->id, 'user_id' => $account->id]);
+        return $account;
+    }
+
+    public function test_teacher_and_student_assignment_workflow(): void
+    {
+        $teacher = User::factory()->create(['role' => 'teacher']);
+        $a = $this->cohort('A');
+        $b = $this->cohort('B');
+        $english = Subject::create(['school_class_id' => $a->id, 'teacher_id' => $teacher->id, 'name' => 'English', 'code' => 'ENG7']);
+        Subject::create(['school_class_id' => $b->id, 'teacher_id' => $teacher->id, 'name' => 'Mathematics', 'code' => 'MAT7']);
+        $foreign = Subject::create(['school_class_id' => $a->id, 'name' => 'Other lesson', 'code' => 'OTHER']);
+        $url = '/school/assignments';
+        $this->actingAs($teacher)->get($url)->assertOk()->assertSee('Create assignment')
+            ->assertSee('aw-class')->assertSee('Mathematics')->assertDontSee('Other lesson');
+        $payload = ['subject_id' => $english->id, 'mode' => 'team', 'team_size' => 2, 'title' => 'Poetry',
+            'description' => 'Write two verses', 'due_date' => today()->addDay()->toDateString(), 'due_time' => '15:00'];
+        $this->post($url, ['subject_id' => $foreign->id] + $payload)->assertSessionHasErrors('subject_id');
+        $this->post($url, ['team_size' => 1] + $payload)->assertSessionHasErrors('team_size');
+        $this->post($url, $payload)->assertSessionHasNoErrors()->assertRedirect($url);
+        $work = Assignment::firstOrFail();
+        $this->get("$url/$work->id/edit")->assertOk()->assertSee('Edit assignment');
+        $one = $this->pupil($a);
+        $two = $this->pupil($a);
+        $three = $this->pupil($a);
+        $other = $this->pupil($b);
+        $join = route('assignments.join', $work->id);
+        $inbox = route('assignments.inbox');
+        $this->actingAs($other)->get($url)->assertRedirect($inbox);
+        $this->get($inbox)->assertOk()->assertDontSee('Write two verses');
+        $this->post($join, ['team' => 0])->assertNotFound();
+        $this->actingAs($one)->get($inbox)->assertOk()->assertSee($teacher->name)->assertSee('1 unread')->assertSee('Write two verses');
+        $this->postJson(route('assignments.read'), ['ids' => [$work->id]])->assertNoContent();
+        $this->get($inbox)->assertDontSee('1 unread');
+        $this->post($join, ['team' => 0])->assertSessionHasNoErrors();
+        $this->post($join, ['team' => 0])->assertSessionHasErrors('team');
+        $this->actingAs($two)->post($join, ['team' => 1])->assertSessionHasNoErrors();
+        $this->actingAs($three)->get($inbox)->assertSee('Full')->assertSee('2/2');
+        $this->post($join, ['team' => 1])->assertSessionHasErrors('team');
+        $this->actingAs($teacher)->get($url)->assertOk()->assertSee('2/2');
+        $this->put("$url/$work->id", ['team_size' => 3] + $payload)->assertSessionHasErrors('team_size');
+        $this->put("$url/$work->id", ['description' => 'Write three verses'] + $payload)->assertSessionHasNoErrors();
+        $this->actingAs($one)->get($inbox)->assertSee('Write three verses')->assertSee('1 unread')->assertSee('Your team');
+        $this->travelTo($work->deadline()->subMinute());
+        $this->assertTrue(Assignment::byDeadline()->whereKey($work->id)->exists());
+        $this->travelTo($work->deadline()->addMinute());
+        $this->assertTrue(Assignment::byDeadline(true)->whereKey($work->id)->exists());
+        $this->assertFalse(Assignment::byDeadline()->whereKey($work->id)->exists());
+        $this->actingAs($three)->post($join, ['team' => 0])->assertSessionHasErrors('team');
+    }
+
+    public function test_single_class_teacher_can_publish_individual_work_without_a_class_picker(): void
+    {
+        $teacher = User::factory()->create(['role' => 'teacher']);
+        $class = $this->cohort('A', 'Japan', $teacher);
+        $subject = Subject::create(['school_class_id' => $class->id, 'name' => 'Reading', 'code' => 'READ']);
+        $this->actingAs($teacher)->get('/school/assignments')->assertOk()->assertSee('Reading')->assertDontSee('id="aw-class"', false);
+        $this->post('/school/assignments', ['subject_id' => $subject->id, 'mode' => 'individual', 'title' => 'Read',
+            'description' => 'Read chapter one', 'due_date' => today()->addDay()->toDateString()])->assertSessionHasNoErrors();
+        $work = Assignment::firstOrFail();
+        $this->actingAs($this->pupil($class))->get(route('assignments.inbox'))->assertSee($teacher->name)->assertSee('Individual');
+        $this->post(route('assignments.join', $work->id), ['team' => 0])->assertSessionHasErrors('team');
+    }
+}

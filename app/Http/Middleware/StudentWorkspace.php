@@ -15,6 +15,9 @@ class StudentWorkspace
         }
 
         $route = $request->route()->getName();
+        if ($route === 'modules.index' && $request->route('module') === 'assignments') {
+            return redirect()->route('assignments.inbox');
+        }
         $section = match ($route) {
             'students.index', 'students.show' => 'record',
             'finance.index' => 'fees',
@@ -23,7 +26,7 @@ class StudentWorkspace
                 'classes', 'subjects' => 'classes',
                 'schedules' => 'timetable',
                 'attendance' => 'attendance',
-                'assignments', 'examinations', 'grades' => 'coursework',
+                'examinations', 'grades' => 'coursework',
                 'announcements' => 'announcements',
                 'fees' => 'fees',
                 default => null,
@@ -40,6 +43,7 @@ class StudentWorkspace
         }
 
         abort_unless(in_array($route, [
+            'assignments.inbox', 'assignments.read', 'assignments.join',
             'undo.latest', 'undo.restore',
             'dashboard', 'dashboard.data', 'profile.edit', 'profile.update', 'profile.photo', 'profile.photo.destroy', 'logout',
             'students.photo', 'users.photo', 'classmates.photo', 'students.study-sessions.store',

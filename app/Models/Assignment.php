@@ -8,6 +8,26 @@ class Assignment extends Model
 {
     protected $guarded = [];
 
+    public function participants()
+    {
+        return $this->hasMany(AssignmentStudent::class);
+    }
+
+    public function deadline()
+    {
+        return $this->due_date->copy()->setTimeFromTimeString($this->due_time ?: '23:59:59');
+    }
+
+    public function scopeByDeadline($query, bool $overdue = false)
+    {
+        $now = now();
+        return $query->where(fn ($dates) => $dates
+            ->whereDate('due_date', $overdue ? '<' : '>', $now)
+            ->orWhere(fn ($today) => $today->whereDate('due_date', $now)
+                ->where(fn ($time) => $time->whereTime('due_time', $overdue ? '<' : '>=', $now)
+                    ->when(!$overdue, fn ($legacy) => $legacy->orWhereNull('due_time')))));
+    }
+
     protected function casts(): array
     {
         return ['due_date' => 'date'];

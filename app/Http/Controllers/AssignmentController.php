@@ -1,0 +1,131 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Assignment;
+use App\Models\AssignmentStudent;
+use App\Support\SchoolModules;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+
+class AssignmentController extends Controller
+{
+    private function assignments(Request $request)
+    {
+        return SchoolModules::query('assignments', $request->user())
+            ->with(['subject.schoolClass.classGroup', 'participants.student:id,name'])
+            ->latest('due_date')->latest('id');
+    }
+
+    public function inbox(Request $request)
+    {
+        abort_unless($request->user()->role === 'student', 403);
+        $student = $request->user()->student;
+        $profiles = $this->assignments($request)->with(['subject.teacher', 'subject.schoolClass.teacher'])->get()
+            ->groupBy(fn ($work) => $work->subject->teacher_id ?: $work->subject->schoolClass->teacher_id ?: 0);
+        return view('school.assignments.student', compact('profiles', 'student'));
+    }
+
+    public function index(Request $request, ?Assignment $editing = null)
+    {
+        $user = $request->user();
+        $query = $this->assignments($request);
+        $subjects = SchoolModules::assignmentSubjects($user)->with('schoolClass.classGroup')
+            ->orderBy('name')->get()->groupBy('school_class_id');
+        $search = $request->validate(['search' => 'nullable|string|max:100'])['search'] ?? '';
+        $works = $query->when($search !== '', fn ($q) => $q->where(fn ($match) => $match
+            ->whereLike('title', "%$search%")->orWhereLike('description', "%$search%")
+            ->orWhereHas('subject', fn ($subject) => $subject->whereLike('name', "%$search%"))))
+            ->paginate(12)->withQueryString();
+
+        return view('school.assignments.teacher', compact('subjects', 'works', 'editing', 'search'));
+    }
+
+    public function save(Request $request, Assignment $record)
+    {
+        $teacher = $request->user()->role === 'teacher';
+        $editing = $record->exists;
+        $data = $request->validate([
+            'subject_id' => ['required', 'integer', Rule::in(SchoolModules::assignmentSubjects($request->user())->pluck('id'))],
+            'title' => 'required|string|max:255',
+            'description' => 'required|string|max:10000',
+            'due_date' => ['required', 'date_format:Y-m-d'],
+            'due_time' => 'sometimes|nullable|date_format:H:i',
+            'mode' => 'sometimes|required|in:individual,team',
+            'team_size' => 'required_if:mode,team|nullable|integer|min:2|max:32767',
+        ]);
+        if (($data['mode'] ?? null) === 'individual') {
+            $data['team_size'] = null;
+        }
+        unset($data['mode']);
+
+        DB::transaction(function () use ($request, $record, $data, $teacher) {
+            $work = $record->exists
+                ? SchoolModules::query('assignments', $request->user())->lockForUpdate()->findOrFail($record->id)
+                : $record;
+            $work->fill($data);
+            if ($teacher && (!$work->exists || $work->isDirty(['due_date', 'due_time'])) && $work->deadline()->isPast()) {
+                throw ValidationException::withMessages(['due_date' => 'Choose a deadline in the future.']);
+            }
+            if ($work->exists && $work->isDirty(['subject_id', 'team_size'])
+                && $work->participants()->whereNotNull('team')->exists()) {
+                throw ValidationException::withMessages(['team_size' => 'Students have already joined teams. Keep the same subject and team size.']);
+            }
+            if ($work->exists && $work->isDirty()) {
+                $work->participants()->update(['read_at' => null]);
+            }
+            $work->save();
+        });
+
+        return redirect()->route('modules.index', 'assignments')
+            ->with('success', $editing ? 'Assignment updated.' : 'Assignment published.');
+    }
+
+    private function student(Request $request)
+    {
+        abort_unless($request->user()->role === 'student' && $request->user()->student, 403);
+        return $request->user()->student;
+    }
+
+    public function read(Request $request)
+    {
+        $student = $this->student($request);
+        $ids = $request->validate(['ids' => 'required|array', 'ids.*' => 'integer'])['ids'];
+        $visible = SchoolModules::query('assignments', $request->user())->whereKey($ids)->pluck('id');
+        abort_unless($visible->count() === count($ids), 403);
+        AssignmentStudent::upsert($visible->map(fn ($id) => [
+            'assignment_id' => $id, 'student_id' => $student->id, 'read_at' => now(),
+        ])->all(), ['assignment_id', 'student_id'], ['read_at']);
+
+        return response()->noContent();
+    }
+
+    public function join(Request $request, int $id)
+    {
+        $student = $this->student($request);
+        $team = (int) $request->validate(['team' => 'required|integer|min:0'])['team'];
+        DB::transaction(function () use ($request, $student, $id, $team) {
+            // Serialize seat claims and changes to the limit on the same assignment.
+            $work = SchoolModules::query('assignments', $request->user())->lockForUpdate()->findOrFail($id);
+            if (!$work->team_size || $work->deadline()->isPast()) {
+                throw ValidationException::withMessages(['team' => 'This assignment is closed to team sign-ups.']);
+            }
+            $members = $work->participants()->whereNotNull('team')->get();
+            if ($members->contains('student_id', $student->id)) {
+                throw ValidationException::withMessages(['team' => 'You already belong to a team for this assignment.']);
+            }
+            if ($team === 0) {
+                $team = $members->max('team') + 1;
+            } elseif (!$members->contains('team', $team) || $members->where('team', $team)->count() >= $work->team_size) {
+                throw ValidationException::withMessages(['team' => 'That team is unavailable. Choose another team.']);
+            }
+            AssignmentStudent::upsert([[
+                'assignment_id' => $id, 'student_id' => $student->id, 'team' => $team, 'read_at' => now(),
+            ]], ['assignment_id', 'student_id'], ['team', 'read_at']);
+        }, 3);
+
+        return back()->with('joined', $id)->with('success', 'You joined a team.');
+    }
+}

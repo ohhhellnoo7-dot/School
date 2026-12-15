@@ -66,11 +66,11 @@
             <div class="sd-metrics">
                 @foreach([
                     ['attendance', 'calendar2-check', $attendanceRate === null ? '—' : $attendanceRate.'%', 'Attendance', 'green'],
-                    ['coursework', 'clipboard2-check', $assignmentCount, 'Upcoming assignments', 'blue'],
+                    ['assignments', 'clipboard2-check', $assignmentCount, 'Upcoming assignments', 'blue'],
                     ['announcements', 'megaphone', $announcementCount, 'Announcements this week', 'orange'],
                     ['timetable', 'layers', $todayLessonCount, 'Today’s lessons', 'purple'],
                 ] as [$target, $icon, $value, $label, $tone])
-                    <a class="sd-metric sd-{{ $tone }}" href="{{ route('dashboard', ['section' => $target]) }}">
+                    <a class="sd-metric sd-{{ $tone }}" href="{{ $target === 'assignments' ? route('assignments.inbox') : route('dashboard', ['section' => $target]) }}">
                         <i class="bi bi-{{ $icon }} sd-icon" aria-hidden="true"></i>
                         <span><strong>{{ $value }}</strong><small>{{ __($label) }}</small></span>
                     </a>

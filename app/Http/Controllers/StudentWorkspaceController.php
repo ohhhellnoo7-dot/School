@@ -60,7 +60,7 @@ class StudentWorkspaceController extends Controller
         if ($section === 'overview') {
             $attendance = $query('attendance')->whereDate('date', '<=', today())
                 ->selectRaw('status, COUNT(*) AS total')->groupBy('status')->pluck('total', 'status');
-            $upcoming = $query('assignments')->whereDate('due_date', '>=', today());
+            $upcoming = $query('assignments')->byDeadline();
             $published = $query('announcements');
             $studentSessions = $query('classes')->with(['classGroup.bookings.classSession', 'classGroup.bookings.classroom.buildingRecord'])
                 ->orderBy('program')->orderBy('name')->orderBy('section')->orderBy('session')->get();
@@ -249,12 +249,12 @@ class StudentWorkspaceController extends Controller
                 ->orWhereHas('subject', fn ($subject) => $subject->where('name', 'like', $pattern))));
         $assignmentCounts = [
             'all' => (clone $assignments)->count(),
-            'upcoming' => (clone $assignments)->whereDate('due_date', '>=', $today)->count(),
-            'overdue' => (clone $assignments)->whereDate('due_date', '<', $today)->count(),
+            'upcoming' => (clone $assignments)->byDeadline()->count(),
+            'overdue' => (clone $assignments)->byDeadline(true)->count(),
         ];
         $assignments = $assignments
             ->when($assignmentFilter !== 'all', fn ($assignments) => $assignments
-                ->whereDate('due_date', $assignmentFilter === 'overdue' ? '<' : '>=', $today))
+                ->byDeadline($assignmentFilter === 'overdue'))
             ->latest('due_date')->latest('id')->paginate(10, ['*'], 'assignments_page')->withQueryString();
 
         $examMatches = fn ($exams) => $exams->where(fn ($matches) => $matches
@@ -311,7 +311,7 @@ class StudentWorkspaceController extends Controller
             ->whereDate('paid_on', '<=', $today)->latest('paid_on')->latest('id')
             ->when(! $showAllActivity, fn ($payments) => $payments->limit(3))->get();
         $assignments = $query('assignments');
-        $assignmentCount = (clone $assignments)->whereDate('due_date', '>=', $today)->count();
+        $assignmentCount = (clone $assignments)->byDeadline()->count();
         $activity = collect()
             ->concat($assignments->latest('created_at')->latest('id')
                 ->when(! $showAllActivity, fn ($assignments) => $assignments->limit(3))->get()->map(fn ($assignment) => [

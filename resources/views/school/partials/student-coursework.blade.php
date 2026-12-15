@@ -38,7 +38,7 @@
         <ul class="cw-list">
             @forelse($assignments as $assignment)
                 @php
-                    $overdue = $assignment->due_date?->lt(today());
+                    $overdue = $assignment->deadline()->isPast();
                     $icon = $subjectIcon($assignment->subject?->name);
                 @endphp
                 <li>
@@ -50,10 +50,11 @@
                                 <span>{{ collect([$assignment->subject?->name, \Illuminate\Support\Str::limit($assignment->description ?? '', 120)])->filter()->join(' · ') }}</span>
                             </span>
                             <span class="cw-pill {{ $overdue ? 'cw-overdue' : '' }}"><i class="bi bi-hourglass-split" aria-hidden="true"></i>{{ $overdue ? __('Overdue') : __('Upcoming') }}</span>
-                            <span class="cw-date"><i class="bi bi-calendar3" aria-hidden="true"></i>{{ __('Due: :date', ['date' => $assignment->due_date?->translatedFormat('M j, Y')]) }}</span>
+                            <span class="cw-date"><i class="bi bi-calendar3" aria-hidden="true"></i>{{ __('Due: :date', ['date' => $assignment->deadline()->translatedFormat('M j, Y · g:i A')]) }}</span>
                             <span class="st-pill cw-view"><i class="bi bi-eye" aria-hidden="true"></i>{{ __('View') }}</span>
                         </summary>
                         <p>{{ $assignment->description ?: __('No instructions provided.') }}</p>
+                        @if($assignment->team_size)<a href="{{ route('assignments.inbox') }}#assignment-{{ $assignment->id }}">View teams</a>@endif
                     </details>
                 </li>
             @empty

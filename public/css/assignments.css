@@ -1,0 +1,83 @@
+.aw {
+    --aw-line: var(--bs-border-color, #d9e6ef);
+    --aw-wash: color-mix(in srgb, var(--bs-primary) 7%, var(--bs-body-bg));
+    --aw-accent: var(--bs-primary);
+    overflow-wrap: anywhere;
+}
+.aw-head, .aw-bar, .aw-team, .aw-profile summary {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    flex-wrap: wrap;
+}
+.aw-head {
+    padding: clamp(18px, 3vw, 34px);
+    background: linear-gradient(110deg, var(--bs-body-bg), var(--aw-wash));
+    border: 1px solid var(--aw-line);
+    border-radius: 24px;
+    margin-bottom: 24px;
+}
+.aw-icon {
+    display: grid;
+    place-items: center;
+    width: 62px;
+    height: 62px;
+    border-radius: 20px;
+    color: white;
+    font-size: 30px;
+    background: linear-gradient(135deg, #129ee7, #2455d2);
+}
+.aw h1, .aw h2, .aw h3 { margin: 0; font-weight: 750; }
+.aw h1 { font-size: clamp(24px, 3vw, 34px); }
+.aw h2, .aw h3 { font-size: 1.22rem; }
+.aw-head p, .aw small { display: block; margin: 4px 0 0; color: var(--bs-secondary-color); }
+.aw-bar, .aw-team { justify-content: space-between; }
+.aw-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
+    gap: 18px;
+    margin: 18px 0;
+}
+.aw-card.panel {
+    display: flex;
+    flex-direction: column;
+    gap: 13px;
+    padding: 23px;
+    border-radius: 20px;
+    min-width: 0;
+}
+.aw-card h3 { font-size: 1.35rem; }
+.aw-card footer { margin-top: auto; border-top: 1px solid var(--aw-line); padding-top: 14px; }
+.aw-subject { color: var(--aw-accent); }
+.aw-mode, .aw-team, .aw-choice { background: var(--aw-wash); padding: 10px 14px; border-radius: 12px; }
+.aw-mode { font-size: .84rem; font-weight: 600; border-radius: 30px; padding: 6px 12px; }
+.aw-requirements { white-space: pre-wrap; line-height: 1.65; margin: -6px 0 6px; }
+.aw-profile { margin-bottom: 14px; padding: 0 20px; }
+.aw-profile summary { cursor: pointer; padding: 18px 0; }
+.aw-profile summary img { object-fit: cover; border-radius: 50%; }
+.aw-profile[open] summary { border-bottom: 1px solid var(--aw-line); }
+.aw-profile[open] .bi-chevron-down { transform: rotate(180deg); }
+.aw-teams { display: grid; gap: 10px; }
+.aw-mine, .aw-choice:has(:checked) { outline: 2px solid var(--aw-accent); }
+#aw-dialog {
+    border: 1px solid var(--aw-line);
+    background: var(--bs-body-bg);
+    color: var(--bs-body-color);
+    border-radius: 24px;
+    width: min(680px, 94vw);
+    max-height: 92dvh;
+    margin: auto;
+    padding: clamp(18px, 3vw, 32px);
+    box-shadow: 0 28px 90px #061a4140;
+}
+#aw-dialog::backdrop { background: #061a4166; backdrop-filter: blur(5px); }
+#aw-dialog form { display: grid; gap: 18px; }
+.aw-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.aw label { font-weight: 600; min-width: 0; }
+.aw label :is(.form-control, .form-select) { margin-top: 6px; }
+.aw-choice { cursor: pointer; display: flex; align-items: center; gap: 10px; }
+@media (max-width: 560px) {
+    .aw-fields { grid-template-columns: 1fr; }
+    .aw-card.panel { padding: 16px; }
+    .aw-profile { padding: 0 12px; }
+}

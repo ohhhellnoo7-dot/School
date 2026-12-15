@@ -73,6 +73,18 @@ class SchoolModules
         return $query->whereIn('school_class_id', SchoolClass::enrolledFor($user)->select('school_classes.id'));
     }
 
+    public static function assignmentSubjects(User $user): Builder
+    {
+        if ($user->role !== 'teacher') {
+            return self::subjects($user);
+        }
+
+        return Subject::where(fn ($query) => $query->where('teacher_id', $user->id)
+            ->orWhere(fn ($unassigned) => $unassigned->whereNull('teacher_id')
+                ->whereHas('schoolClass', fn ($class) => $class->where('program', '!=', 'Khmer')
+                    ->where('teacher_id', $user->id))));
+    }
+
     public static function query(string $module, User $user): Builder
     {
         $query = self::get($module)['model']::query();
@@ -98,7 +110,8 @@ class SchoolModules
             'schedules' => $user->role === 'teacher'
                 ? $query->where('teacher_id', $user->id)
                 : $query->whereIn('school_class_id', SchoolClass::whereIn('id', SchoolClass::enrolledFor($user)->select('school_classes.id'))->get()->map->timetableOwnerId()->unique()->all()),
-            'examinations', 'assignments' => $query->whereIn('subject_id', self::subjects($user)->select('id')),
+            'assignments' => $query->whereIn('subject_id', self::assignmentSubjects($user)->select('id')),
+            'examinations' => $query->whereIn('subject_id', self::subjects($user)->select('id')),
             default => $query->whereRaw('1 = 0'),
         };
     }

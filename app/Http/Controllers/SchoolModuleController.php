@@ -99,6 +99,9 @@ class SchoolModuleController extends Controller
 
     public function index(Request $request, string $module)
     {
+        if ($module === 'assignments' && $request->user()->role === 'teacher') {
+            return app(AssignmentController::class)->index($request);
+        }
         if ($module === 'examinations' && ($request->user()->role === 'teacher'
             || ($request->user()->role === 'administrator' && !$request->boolean('records')))) {
             return app(TeacherScoresController::class)->index($request);
@@ -537,6 +540,9 @@ class SchoolModuleController extends Controller
 
     public function create(Request $request, string $module)
     {
+        if ($module === 'assignments' && $request->user()->role === 'teacher') {
+            return app(AssignmentController::class)->index($request, new \App\Models\Assignment());
+        }
         $meta = SchoolModules::get($module);
         $record = new $meta['model'];
         Gate::authorize('manage', [$record, $module]);
@@ -555,6 +561,9 @@ class SchoolModuleController extends Controller
         $meta = SchoolModules::get($module);
         $record = SchoolModules::query($module, $request->user())->findOrFail($id);
         Gate::authorize('manage', [$record, $module]);
+        if ($module === 'assignments' && $request->user()->role === 'teacher') {
+            return app(AssignmentController::class)->index($request, $record);
+        }
         if ($module === 'fees') {
             if ($request->isMethod('get')) return $record->exists ? app(SchoolFinanceController::class)->invoice($request, $record->id) : app(SchoolFinanceController::class)->billing($request);
             throw ValidationException::withMessages(['finance' => 'Use invoice payments or audited adjustments. Financial history cannot be overwritten or deleted.']);
@@ -571,6 +580,9 @@ class SchoolModuleController extends Controller
         $meta = SchoolModules::get($module);
         $record = new $meta['model'];
         Gate::authorize('manage', [$record, $module]);
+        if ($module === 'assignments' && $request->user()->role === 'teacher') {
+            return app(AssignmentController::class)->save($request, $record);
+        }
         if ($module === 'fees') {
             if ($request->isMethod('get')) return $record->exists ? app(SchoolFinanceController::class)->invoice($request, $record->id) : app(SchoolFinanceController::class)->billing($request);
             throw ValidationException::withMessages(['finance' => 'Use invoice payments or audited adjustments. Financial history cannot be overwritten or deleted.']);
@@ -606,6 +618,9 @@ class SchoolModuleController extends Controller
     {
         $record = SchoolModules::query($module, $request->user())->findOrFail($id);
         Gate::authorize('manage', [$record, $module]);
+        if ($module === 'assignments') {
+            return app(AssignmentController::class)->save($request, $record);
+        }
         if ($module === 'fees') {
             if ($request->isMethod('get')) return $record->exists ? app(SchoolFinanceController::class)->invoice($request, $record->id) : app(SchoolFinanceController::class)->billing($request);
             throw ValidationException::withMessages(['finance' => 'Use invoice payments or audited adjustments. Financial history cannot be overwritten or deleted.']);
