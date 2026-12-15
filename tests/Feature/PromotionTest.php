@@ -27,6 +27,9 @@ class PromotionTest extends TestCase
         }
         $this->get($history)->assertOk()->assertViewHas('programs', fn ($programs) => ! array_diff(array_keys($graduates), $programs->all()));
         foreach ($graduates as $program => $student) {
+            $this->get(route('promotions.index', compact('program')), ['X-Promotion-Preview' => '1'])
+                ->assertOk()->assertSee('aria-current="page"', false)
+                ->assertSee($student->name)->assertDontSee('<html', false);
             $token = $this->get(route('promotions.index', compact('program')))->assertOk()->viewData('token');
             $this->post(route('promotions.pass'), ['program' => $program, 'confirm' => 1, 'snapshot' => $token])
                 ->assertRedirect()->assertSessionHasNoErrors();

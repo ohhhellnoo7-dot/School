@@ -18,7 +18,12 @@ class PromotionController extends Controller
         $data = $this->preview($request);
         $data['profiles'] = $data['students']->loadMissing('user')->keyBy('id');
 
-        return view('school.promotions', $data);
+        $view = view('school.promotions', $data);
+        if ($request->header('X-Promotion-Preview') === '1') {
+            return response($view->fragment('promotion'))->header('Cache-Control', 'private, no-store');
+        }
+
+        return $view;
     }
 
     public function graduates(Request $request)

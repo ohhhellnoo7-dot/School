@@ -20,6 +20,7 @@
     $displayYear = str_replace('-', ' – ', $year);
 @endphp
 <section id="promotion">
+    @fragment('promotion')
     <header class="pr-hero">
         <span class="pr-cap"><i class="bi bi-mortarboard-fill"></i></span>
         <div>
@@ -38,6 +39,7 @@
                 @include('school.partials.program-landmark')
             </a>
         @endforeach
+        <span role="status" data-preview-status></span>
     </nav>
     @if(!$admin)
         <form method="get" class="d-flex flex-wrap gap-2 mb-3 align-items-center">
@@ -130,5 +132,6 @@
             @endif
         </div>
     </form>
+    @endfragment
 </section>
 @endsection
