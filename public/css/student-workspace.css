@@ -252,7 +252,6 @@
 .student-dashboard .khmer-calendar-legend button { padding: 0; border: 0; background: transparent; color: inherit; font: inherit; }
 .student-dashboard .khmer-calendar-legend button:hover { text-decoration: underline; }
 .sd-calendar-details { margin-block-start: .35rem; font-size: .8rem; color: var(--text-secondary); }
-.sd-calendar-details summary { cursor: pointer; }
 .sd-calendar-details .khmer-calendar-sidebar { margin-block-start: .5rem; }
 
 :root[data-theme="light"] .student-dashboard {

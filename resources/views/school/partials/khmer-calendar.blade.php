@@ -40,8 +40,7 @@
             </div>
         </div>
         @if($compactCalendar ?? false)
-            <details class="sd-calendar-details">
-                <summary>{{ __('Calendar details') }}</summary>
+            <div class="sd-calendar-details">
         @endif
         <div class="khmer-calendar-sidebar">
             <div class="khmer-calendar-selection" aria-live="polite" aria-atomic="true">
@@ -66,7 +65,7 @@
                     <p class="mb-0" data-holiday-coverage hidden>{{ __('khmer-calendar.coverage', [], $calendarLocale) }}</p>
             </div>
         </div>
-        @if($compactCalendar ?? false)</details>@endif
+        @if($compactCalendar ?? false)</div>@endif
     </div>
     <p class="small mb-0" data-calendar-fallback>{{ __('khmer-calendar.fallback', [], $calendarLocale) }}</p>
 </section>
