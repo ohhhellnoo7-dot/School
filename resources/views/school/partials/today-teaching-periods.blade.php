@@ -131,9 +131,12 @@
                                     <span class="teacher-schedule-program ms-1">{{ __($class->program) }}</span>
                                 @endif
                                 @if($period->subject)
-                                    <small class="d-flex align-items-center gap-2 text-secondary">
+                                    <small class="d-flex flex-wrap align-items-center gap-2 text-secondary">
                                         <span class="text-primary">@include('school.partials.subject-icon', ['name' => $period->subject->name])</span>
                                         <span>{{ $scheduleDate->isWeekend() ? __('Subject: :name', ['name' => $period->subject->name]) : $period->subject->name }}</span>
+                                        @if($isPersonalPeriod && !$isSchedulePreview && !$todayTeacherExcuse && $schoolTime >= $withSeconds($period->ends_at))
+                                            <span class="badge rounded-pill text-bg-success"><i class="bi bi-check-circle" aria-hidden="true"></i> {{ __('Finished') }}</span>
+                                        @endif
                                     </small>
                                 @endif
                                 @if($class && !$isSchedulePreview && $isPersonalPeriod)

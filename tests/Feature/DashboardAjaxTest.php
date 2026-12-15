@@ -139,7 +139,13 @@ class DashboardAjaxTest extends TestCase
         $this->travelTo(\Illuminate\Support\Carbon::parse('2026-11-16 08:00'));
         $html = $this->getJson('/dashboard/data')->assertOk()->json('html');
         $this->assertStringContainsString('class="teaching-period-current"', $html);
+        $this->assertStringNotContainsString('Finished</span>', $html);
+
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-11-16 08:50'));
+        $afterLesson = $this->getJson('/dashboard/data')->assertOk()->json('html');
         $this->assertMatchesRegularExpression('~Teaching now.*08:00–08:50.*Room A-TEST~s', $html);
+        $this->assertMatchesRegularExpression('~08:00–08:50(?:(?!</tr>).)*Finished</span>~s', $afterLesson);
+        $this->assertDoesNotMatchRegularExpression('~13:00–14:00(?:(?!</tr>).)*Finished</span>~s', $afterLesson);
 
         $this->travelTo(\Illuminate\Support\Carbon::parse('2026-11-16 18:00'));
         $html = $this->getJson('/dashboard/data')->assertOk()->json('html');
