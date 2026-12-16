@@ -55,8 +55,7 @@
                     @endforeach
                 </ol>
             </section>
-            @include('school.assignments.teams', ['teams'=>$groups->sortKeys(),'mine'=>null,'canJoin'=>false,'closed'=>$due->isPast()])
-            <details class="aw-teams" data-files="{{ $work->id }}" open>
+            <details class="aw-teams {{ $work->team_size ? 'ta-team-files' : '' }}" data-files="{{ $work->id }}" open>
                 @include('school.assignments.submitted-files')
             </details>
         </div>

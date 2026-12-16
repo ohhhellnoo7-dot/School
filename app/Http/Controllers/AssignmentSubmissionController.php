@@ -16,7 +16,11 @@ class AssignmentSubmissionController extends Controller
         $ids = $request->validate(['ids' => 'required|array|max:12', 'ids.*' => 'integer'])['ids'];
         $works = SchoolModules::query('assignments', $user)->whereKey($ids)
             ->with(['submissions:id,assignment_id,student_id,filename,updated_at,score,revision', 'submissions.student:id,name'])
-            ->get(['id']);
+            ->get(['id', 'team_size']);
+        $works->where('team_size', '>', 0)->load([
+            'participants.student:id,name,user_id,photo,gender',
+            'participants.student.user:id,profile_photo_path,gender',
+        ]);
 
         return response()->json($works->mapWithKeys(fn ($work) => [
             $work->id => view('school.assignments.submitted-files', compact('work'))->render(),
