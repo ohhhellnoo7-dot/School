@@ -19,7 +19,7 @@
                         @forelse($filesByStudent->pull($member->student_id, []) as $file)
                             @include('school.assignments.review-row', ['paired' => true])
                         @empty
-                            <small>Not submitted</small>
+                            <small>{{ $member->team_score !== null ? 'Team score '.(float) $member->team_score.' / 10' : 'Not submitted' }}</small>
                         @endforelse
                     </div>
                 </div>

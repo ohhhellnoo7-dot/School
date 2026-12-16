@@ -1,6 +1,7 @@
 (() => {
     const link = document.querySelector('[data-assignment-status]');
-    if (!link) return;
+    const reviews = document.querySelector('[data-pending-reviews]');
+    if (!link && !reviews) return;
     let pending;
 
     function showUnread(count) {
@@ -22,7 +23,7 @@
     async function sync() {
         if (document.hidden || pending) return;
         const inbox = document.querySelector('[data-assignment-profiles]');
-        const url = new URL(link.dataset.assignmentStatus);
+        const url = new URL(reviews?.dataset.pendingReviews ?? link.dataset.assignmentStatus);
         if (inbox) url.searchParams.set('version', inbox.dataset.version || 'initial');
         const controller = new AbortController();
         pending = controller;
@@ -34,6 +35,15 @@
             if (!response.ok || response.redirected) return;
             const data = await response.json();
             if (controller.signal.aborted || document.hidden || inbox !== document.querySelector('[data-assignment-profiles]')) return;
+            if (reviews) {
+                if (!Number.isInteger(data.pending)) return;
+                reviews.hidden = data.pending === 0;
+                if (reviews.textContent !== String(data.pending)) {
+                    reviews.textContent = data.pending;
+                    reviews.setAttribute('aria-label', data.pending + ' submissions awaiting grading');
+                }
+                return;
+            }
             showUnread(data.unread);
             const upcoming = document.querySelector('[data-assignment-upcoming]');
             if (upcoming) upcoming.textContent = data.upcoming;
@@ -60,6 +70,13 @@
     }
 
     document.addEventListener('assignments-read', () => pending?.abort());
+    document.addEventListener('assignment-graded', () => {
+        if (pending) {
+            pending.abort();
+            pending = null;
+        }
+        sync();
+    });
     document.addEventListener('visibilitychange', sync);
     document.addEventListener('portal-page-changed', sync);
     window.addEventListener('pageshow', event => { if (event.persisted) sync(); });

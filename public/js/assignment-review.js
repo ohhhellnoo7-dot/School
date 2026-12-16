@@ -75,6 +75,7 @@
         form.action = file.dataset.review;
         form.querySelector('a').href = download;
         form.elements.score.value = file.dataset.score;
+        save.textContent = file.dataset.team ? 'Save for Team ' + file.dataset.team : 'Save score';
         dialog.querySelector('header strong').textContent = row.querySelector('strong').textContent;
         dialog.querySelector('header small').textContent = file.textContent.trim();
         message.textContent = '';
@@ -133,6 +134,7 @@
             }
             if (!response.ok) throw Error();
             revision = result.revision;
+            document.dispatchEvent(new Event('assignment-graded'));
             message.textContent = 'Saved · ' + result.score + ' / 10';
             pending?.abort();
             pending = null;

@@ -9,6 +9,12 @@ use Illuminate\Validation\ValidationException;
 
 class AssignmentSubmissionController extends Controller
 {
+    public function pending(Request $request)
+    {
+        return response()->json(['pending' => \App\Models\Assignment::pendingReviewsFor($request->user())])
+            ->header('Cache-Control', 'private, no-store');
+    }
+
     public function live(Request $request)
     {
         $user = $request->user();
@@ -32,15 +38,27 @@ class AssignmentSubmissionController extends Controller
         $user = $request->user();
         abort_unless($user->role === 'teacher', 403);
         $data = $request->validate(['score' => 'required|numeric|between:0,10|decimal:0,2', 'revision' => 'required|string|max:36']);
-        $work = SchoolModules::query('assignments', $user)->findOrFail($id);
-        // Grade only the reviewed upload and keep the student's submission time intact.
-        $revision = (string) \Illuminate\Support\Str::uuid();
-        $updated = $work->submissions()->whereKey($submission)
-            ->when($data['revision'] === 'legacy', fn ($q) => $q->whereNull('revision'),
-                fn ($q) => $q->where('revision', $data['revision']))
-            ->toBase()->update(['score' => $data['score'], 'revision' => $revision]);
+        $revision = DB::transaction(function () use ($user, $id, $submission, $data) {
+            $work = SchoolModules::query('assignments', $user)->lockForUpdate()->findOrFail($id);
+            $file = $work->submissions()->whereKey($submission)->first(['student_id', 'revision']);
+            abort_unless($file && ($file->revision ?? 'legacy') === $data['revision'], 409,
+                'This submission changed. Review the latest file before scoring.');
 
-        abort_unless($updated, 409, 'This submission changed. Review the latest file before scoring.');
+            $ids = [$file->student_id];
+            if ($work->team_size) {
+                $team = $work->participants()->where('student_id', $file->student_id)->value('team');
+                $members = $team ? $work->participants()->where('team', $team)
+                    : $work->participants()->where('student_id', $file->student_id);
+                if ($team) $ids = $members->pluck('student_id')->all();
+                $members->update(['team_score' => $team ? $data['score'] : null]);
+            }
+
+            // Invalidate all open reviews for this team without changing upload times.
+            $revision = (string) \Illuminate\Support\Str::uuid();
+            $work->submissions()->whereIn('student_id', $ids)->toBase()
+                ->update(['score' => $data['score'], 'revision' => $revision]);
+            return $revision;
+        });
         return response()->json(['score' => (float) $data['score'], 'revision' => $revision]);
     }
 
@@ -67,7 +85,8 @@ class AssignmentSubmissionController extends Controller
             $submission = $work->submissions()->firstOrNew(['student_id' => $student]);
             $submission->fill(['pdf' => base64_encode($bytes), 'filename' => $filename]);
             $submission->updated_at = now();
-            $submission->score = null;
+            $submission->score = $work->team_size
+                ? $work->participants()->where('student_id', $student)->value('team_score') : null;
             $submission->revision = (string) \Illuminate\Support\Str::uuid();
             $submission->saveOrFail();
 

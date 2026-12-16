@@ -88,7 +88,7 @@ body:has(.ta-board) #main-content { padding:0!important; min-width:0; }
 .ta-tools div button { border-radius:12px; width:44px; justify-content:center; font-size:18px; }
 .ta-tools :is(a,button,label):hover { border-color:var(--action); }
 .ta-board #review-sync:empty { display:none; }
-.ta-board .aw-grid { grid-template-columns:repeat(3,minmax(0,1fr)); align-items:start; gap:1.35cqw; }
+.ta-board .aw-grid { grid-template-columns:repeat(3,minmax(0,1fr)); align-items:stretch; gap:1.35cqw; }
 .ta-board .aw-grid.ta-list { grid-template-columns:1fr; }
 .ta-card {
     position:relative; min-width:0; padding:clamp(12px,1cqw,18px) clamp(14px,1.3cqw,22px) 10px;
@@ -104,6 +104,12 @@ body:has(.ta-board) #main-content { padding:0!important; min-width:0; }
 .ta-menu :is(button,a) { display:block; width:100%; color:inherit; text-align:left; background:none; border:none; padding:9px; font-weight:600; text-decoration:none; }
 .ta-menu :is(button,a):hover { background:var(--wash); border-radius:9px; }
 .ta-info > summary { position:relative; isolation:isolate; font-weight:600; }
+.aw-grid:not(.ta-list) .ta-info:not([open]) { height:100%; }
+.aw-grid:not(.ta-list) .ta-info:not([open]) > summary {
+    display:flex; flex-direction:column; align-items:flex-start; height:100%;
+}
+.aw-grid:not(.ta-list) .ta-info:not([open]) .ta-room { max-width:88%; }
+.aw-grid:not(.ta-list) .ta-info:not([open]) .ta-bottom { margin-top:auto; align-self:stretch; }
 .ta-info > summary img { position:absolute; right:-2%; bottom:58px; width:31%; height:6.5em; object-fit:contain; object-position:right bottom; z-index:-1; filter:drop-shadow(0 6px 5px #2875fd30); }
 .ta-subject { display:inline-flex; gap:7px; max-width:80%; background:var(--shine); color:white; border-radius:20px; padding:3px 14px; font-size:.97em; }
 .ta-room,.ta-info > summary strong { display:block; max-width:72%; }
@@ -216,20 +222,34 @@ body:has(.ta-board) #main-content { padding:0!important; min-width:0; }
 }
 .ta-team-files { container-type:inline-size; }
 .ta-team-files .ta-team {
-    margin-top:12px; border:1px solid var(--edge); border-radius:14px; overflow:hidden;
+    margin-top:7px; border:1px solid var(--edge); border-radius:10px; overflow:hidden;
 }
+.ta-team-files .team-caption { padding:4px 10px; }
 .ta-student-row {
-    display:grid; align-items:center; gap:12px; padding:12px; background:var(--paper);
+    display:grid; align-items:center; gap:6px; padding:6px 10px; background:var(--paper);
     grid-template-columns:minmax(0,1fr); overflow-wrap:anywhere;
 }
 .ta-student-row + .ta-student-row { border-top:1px solid var(--edge); }
 .ta-pupil { display:flex; align-items:center; gap:10px; font-weight:650; }
-.ta-pupil img { border-radius:50%; object-fit:cover; flex:none; }
+.ta-pupil img { width:30px; height:30px; border-radius:50%; object-fit:cover; flex:none; }
 .ta-student-row > div { min-width:0; }
-.ta-student-row .review-row { margin:0; }
+.ta-student-row .review-row {
+    margin:0; padding:0; border:0; background:transparent; box-shadow:none;
+    grid-template-columns:minmax(0,1fr); gap:3px;
+}
+.ta-student-row .review-row [data-review] { grid-row:1; background:transparent; padding:0; gap:5px; }
+.ta-student-row .review-row [data-review] span { min-width:0; }
+.ta-student-row .review-row > div { gap:5px; }
+.ta-student-row .review-row b { padding:3px 7px; }
+.ta-student-row .review-row button[data-grade] { min-height:30px; padding:4px 8px; }
+.ta-student-row .review-row a { width:30px; height:30px; padding:0; }
 .ta-student-row small { opacity:.8; }
 @container(min-width:480px) {
-    .ta-student-row { grid-template-columns:minmax(0,1fr) minmax(285px,1.65fr); }
+    .ta-student-row { grid-template-columns:minmax(135px,1fr) minmax(285px,3fr); }
+}
+@container(min-width:640px) {
+    .ta-student-row .review-row { grid-template-columns:minmax(0,1fr) auto; gap:0 8px; }
+    .ta-student-row .review-row > div:last-child { grid-column:2; grid-row:1/3; }
 }
 .ta-list .ta-info > summary img { max-width:145px; right:8%; }
 @container(min-width:1060px) and (max-width:1250px) {

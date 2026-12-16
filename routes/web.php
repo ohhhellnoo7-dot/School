@@ -317,6 +317,7 @@ Route::middleware(['auth', 'role:administrator,teacher,student,parent', \App\Htt
     Route::get('/student/assignments/status', [\App\Http\Controllers\AssignmentController::class, 'status'])->name('assignments.status');
     Route::patch('/assignments/{id}/publication', [\App\Http\Controllers\AssignmentController::class, 'publication'])
         ->whereNumber('id')->name('assignments.publication');
+    Route::get('/assignments/submissions/pending', [\App\Http\Controllers\AssignmentSubmissionController::class, 'pending'])->name('assignments.pending');
     Route::get('/assignments/submissions/live', [\App\Http\Controllers\AssignmentSubmissionController::class, 'live'])->name('assignments.live');
     Route::patch('/assignments/{id}/submissions/{submission}/score', [\App\Http\Controllers\AssignmentSubmissionController::class, 'score'])
         ->whereNumber(['id', 'submission'])->name('assignments.score');

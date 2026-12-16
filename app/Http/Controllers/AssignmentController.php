@@ -35,7 +35,9 @@ class AssignmentController extends Controller
                 ->get()->map(fn ($row) => [$row->id, $row->getRawOriginal('updated_at'), $row->members]);
             $revisions = \App\Models\AssignmentSubmission::where('student_id', $user->student?->id)
                 ->orderBy('id')->pluck('revision', 'id');
-            $counts['version'] = hash('sha256', json_encode([$rows, $counts, $revisions]));
+            $teamScores = AssignmentStudent::where('student_id', $user->student?->id)
+                ->whereNotNull('team_score')->orderBy('assignment_id')->pluck('team_score', 'assignment_id');
+            $counts['version'] = hash('sha256', json_encode([$rows, $counts, $revisions, $teamScores]));
             if ($request->query('version') !== $counts['version']) {
                 $counts['html'] = $this->inbox($request)->fragment('profiles');
             }

@@ -4,13 +4,15 @@
     $days = (int) today()->diffInDays($deadline->copy()->startOfDay(), false);
     $left = $closed ? 'Closed' : ($days ? $days.' '.Str::plural('day', $days) : 'Today');
     $teams = $work->participants->whereNotNull('team')->groupBy('team')->sortKeys();
-    $mine = $work->participants->firstWhere('student_id', $student?->id)?->team;
+    $membership = $work->participants->firstWhere('student_id', $student?->id);
+    $mine = $membership?->team;
+    $teamScore = $membership?->team_score;
     $canJoin = $student && !$closed && !$mine;
     $file = $work->submissions->first();
     $needsTeam = $work->team_size && !$mine;
     $steps = $work->team_size ? ['View requirements', 'Join team', 'Do assignment', 'Submit'] : ['View requirements', 'Do assignment', 'Submit'];
-    $step = $file ? count($steps) : ($needsTeam ? 2 : count($steps) - 1);
-    $status = $file ? 'Submitted' : ($closed ? 'Closed' : ($mine ? 'In progress' : 'Not started'));
+    $step = ($file || $teamScore !== null) ? count($steps) : ($needsTeam ? 2 : count($steps) - 1);
+    $status = $teamScore !== null ? 'Graded' : ($file ? 'Submitted' : ($closed ? 'Closed' : ($mine ? 'In progress' : 'Not started')));
     $lines = preg_split('/\R/u', $work->description, -1, PREG_SPLIT_NO_EMPTY);
     $icons = ['bullseye', 'chat-left-text', 'question-circle', 'stars'];
 @endphp
@@ -47,7 +49,9 @@
         @include('school.assignments.teams')
         <section class="study-upload" id="submit-{{ $work->id }}">
             <h3><i class="bi bi-file-earmark-arrow-up"></i> Submit your file</h3>
-            @if($file?->score !== null)
+            @if($teamScore !== null)
+                <strong class="study-pill">Team score {{ (float) $teamScore }} / 10</strong>
+            @elseif($file?->score !== null)
                 <strong class="study-pill" data-student-score>Score {{ (float) $file->score }} / 10</strong>
             @endif
             <div class="study-receipt" @if(!$file) hidden @endif>
@@ -76,7 +80,7 @@
                 <form action="{{ route('assignments.submit', $work->id) }}" method="post" enctype="multipart/form-data">
                     @csrf
                     <input type="hidden" name="assignment_id" value="{{ $work->id }}">
-                    <label for="file-{{ $work->id }}">All file types · Up to 2 MB{{ $work->team_size ? ' · Each member submits their own file' : '' }}</label>
+                    <label for="file-{{ $work->id }}">All file types · Up to 2 MB{{ $work->team_size ? ' · One grade applies to everyone on the team at grading time' : '' }}</label>
                     <input class="form-control" type="file" id="file-{{ $work->id }}" name="file" required>
                     <button class="btn btn-primary"><i class="bi bi-cloud-arrow-up"></i> {{ $file ? 'Replace file' : 'Submit file' }}</button>
                 </form>

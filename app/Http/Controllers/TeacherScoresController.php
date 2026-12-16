@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Services\KhmerHomerooms;
 use App\Services\KhmerScoreScale;
 use App\Services\MonthlyAttendanceScores;
+use App\Services\MonthlyHomeworkScores;
 use App\Services\MonthlyStandings;
 use App\Support\AcademicYear;
 use App\Support\SchoolModules;
@@ -136,6 +137,7 @@ class TeacherScoresController extends Controller
         $marks = [];
         if ($languageProgram) {
             foreach (self::LANGUAGE_ACTIVITIES as $key => $name) {
+                if ($key === 'homework') continue;
                 $columns[$key] = [
                     'teacher' => $room->scoreTeacher?->name ?? 'Unassigned', 'name' => $name, 'label' => 'Monthly score',
                     'editable' => true, 'max' => 10, 'exam' => null,
@@ -145,8 +147,17 @@ class TeacherScoresController extends Controller
             $activities = DB::table('english_activity_scores')->where('school_class_id', $room->id)
                 ->where('month', $month.'-01')->whereIn('student_id', $students->keys())->get();
             foreach ($activities as $activity) {
+                if ($activity->activity === 'homework') continue;
                 $marks[$activity->student_id][$activity->activity] = $activity->marks;
             }
+        }
+        $columns['homework'] = [
+            'teacher' => 'Automatic', 'name' => 'Homework', 'max' => 10, 'exam' => null, 'editable' => false,
+            'label' => 'Average by subject for assignments due this month. Overdue missing work counts as zero. Ungraded files are pending.',
+        ];
+        if ($languageProgram) $limits['homework'] = 10;
+        foreach (app(MonthlyHomeworkScores::class)->calculate($room, $students->modelKeys(), $month) as $id => $mark) {
+            $marks[$id]['homework'] = $mark;
         }
         $attendanceData = ['attendance'=>[]];
         if ($room->isHome || $languageProgram || $teacher->role === 'administrator' || $room->program === 'Khmer') {
@@ -258,12 +269,20 @@ class TeacherScoresController extends Controller
                 $months->union(DB::table($table)->where('school_class_id', $room->id)
                     ->where('month', '<', $cutoff)->select('month'));
             }
+            $homework = app(MonthlyHomeworkScores::class);
+            $months->union($homework->assignments($room)->where('due_date', '<', $cutoff)->select('due_date as month'));
             $data['historyMonths'] = $months->pluck('month')->map(fn ($date) => substr($date, 0, 7))
                 ->unique()->sortDesc()->values();
             $historyMonth = $data['historyMonths']->containsStrict($month) ? $month : $data['historyMonths']->first();
             $data['historyMonth'] = $historyMonth;
             $data['historyExtras'] = collect();
             if ($historyMonth) {
+                $historicalHomework = $historyMonth === $month
+                    ? collect($data['marks'])->map(fn ($row) => $row['homework'] ?? null)->filter(fn ($mark) => $mark !== null)
+                    : $homework->calculate($room, $data['students']->modelKeys(), $historyMonth);
+                foreach ($historicalHomework as $id => $mark) {
+                    $data['historyExtras']->push((object) ['student_id'=>$id, 'label'=>'Homework', 'marks'=>$mark]);
+                }
                 foreach (['english_activity_scores', 'attendance_scores'] as $table) {
                     $saved = DB::table($table)->where('school_class_id', $room->id)
                         ->whereIn('student_id', $data['students']->keys())->where('month', $historyMonth.'-01')->get();
@@ -273,6 +292,7 @@ class TeacherScoresController extends Controller
                             : $calculator->calculate($room, $data['students'], $historyMonth, $calculator->rules($historyMonth))['attendance'];
                     }
                     foreach ($saved as $row) {
+                        if (($row->activity ?? null) === 'homework') continue;
                         if ($table === 'attendance_scores') {
                             $row->marks = $historical[$row->student_id];
                         }

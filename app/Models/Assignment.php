@@ -8,6 +8,20 @@ class Assignment extends Model
 {
     protected $guarded = [];
 
+    public static function pendingReviewsFor(User $teacher): int
+    {
+        abort_unless($teacher->role === 'teacher', 403);
+        $published = \App\Support\SchoolModules::query('assignments', $teacher)
+            ->where('publication_state', 'published')->select('id');
+
+        return AssignmentSubmission::whereIn('assignment_id', $published)->whereNull('score')
+            ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('assignment_students as member')
+                ->whereColumn('member.assignment_id', 'assignment_submissions.assignment_id')
+                ->whereColumn('member.student_id', 'assignment_submissions.student_id')
+                ->whereNotNull('member.team_score'))
+            ->count();
+    }
+
     public function courseLabel(): string
     {
         $room = $this->subject->schoolClass;

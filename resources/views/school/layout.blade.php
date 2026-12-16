@@ -136,6 +136,12 @@ a.attendance-status-tile:hover, a.attendance-status-tile:focus-visible { outline
                             @include('school.attendance._teacher-excuse-badge')
                         @endif
                     </span>
+                    @if($key === 'assignments' && auth()->user()->role === 'teacher')
+                        @php($pendingReviews = \App\Models\Assignment::pendingReviewsFor(auth()->user()))
+                        <span class="ms-auto badge rounded-pill bg-danger text-white" data-pending-reviews="{{ route('assignments.pending') }}"
+                              aria-live="polite" title="Submissions awaiting grading" aria-label="{{ $pendingReviews }} submissions awaiting grading"
+                              @if(!$pendingReviews) hidden @endif>{{ $pendingReviews }}</span>
+                    @endif
                 </a>
             @endif
         @endforeach
@@ -253,7 +259,7 @@ a.attendance-status-tile:hover, a.attendance-status-tile:focus-visible { outline
 @endif
 <script src="{{ asset('js/directory-search.js') }}?v={{ filemtime(public_path('js/directory-search.js')) }}" defer></script>
 <script src="{{ asset('js/portal-search.js') }}?v={{ filemtime(public_path('js/portal-search.js')) }}" defer></script>
-@if(auth()->user()->role === 'student')
+@if(in_array(auth()->user()->role, ['student', 'teacher'], true))
 <script src="{{ asset('js/assignment-status.js') }}?v={{ filemtime(public_path('js/assignment-status.js')) }}" defer></script>
 @endif
 <template id="portal-page-scripts-start"></template>

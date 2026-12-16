@@ -27,6 +27,46 @@ class AssignmentTeamsTest extends TestCase
         return $account;
     }
 
+    public function test_team_grade_is_shared_without_sharing_files_or_grading_other_teams(): void
+    {
+        $teacher = User::factory()->create(['role'=>'teacher']);
+        $class = $this->cohort('A');
+        $subject = Subject::create(['school_class_id'=>$class->id, 'teacher_id'=>$teacher->id, 'name'=>'Science', 'code'=>'SCI']);
+        $work = Assignment::create(['subject_id'=>$subject->id, 'author_id'=>$teacher->id, 'title'=>'Project',
+            'description'=>'Research', 'due_date'=>today()->addDay(), 'team_size'=>3]);
+        $students = collect([0, 1, 1, 0])->map(function ($team) use ($work, $class) {
+            $student = $this->pupil($class);
+            $this->actingAs($student)->post(route('assignments.join', $work), ['team'=>$team])->assertSessionHasNoErrors();
+            return $student;
+        });
+        foreach ($students->take(2) as $student) {
+            $this->actingAs($student)->postJson(route('assignments.submit', $work), [
+                'file'=>\Illuminate\Http\UploadedFile::fake()->createWithContent('private.txt', 'test'),
+            ])->assertOk();
+        }
+        [$first, $second] = $work->submissions()->orderBy('id')->get();
+        $pending = route('assignments.pending');
+        $this->getJson($pending)->assertForbidden();
+        $this->actingAs(User::factory()->create(['role'=>'teacher']))->getJson($pending)->assertExactJson(['pending'=>0]);
+        $this->actingAs($teacher)->getJson($pending)->assertExactJson(['pending'=>2]);
+        $this->get('/school/assignments')->assertOk()->assertSee('data-pending-reviews', false)
+            ->assertSee('2 submissions awaiting grading');
+        $url = route('assignments.score', [$work->id, $first->id]);
+        $revision = $this->actingAs($teacher)->patchJson($url, ['revision'=>$first->revision, 'score'=>8])
+            ->assertOk()->json('revision');
+        $this->assertEquals(8, $second->fresh()->score);
+        $this->getJson($pending)->assertExactJson(['pending'=>0]);
+        $this->patchJson(route('assignments.score', [$work->id, $second->id]),
+            ['revision'=>$second->revision, 'score'=>2])->assertStatus(409);
+        $this->actingAs($students[2])->get(route('assignments.inbox'))->assertOk()
+            ->assertSee('Team score 8 / 10')->assertDontSee('private.txt');
+        $this->actingAs($teacher)->patchJson($url, ['revision'=>$revision, 'score'=>0])->assertOk();
+        $ids = $students->map(fn ($user) => $user->student->id)->all();
+        $marks = app(\App\Services\MonthlyHomeworkScores::class)->calculate($class, $ids, $work->due_date->format('Y-m'));
+        $this->assertEquals(array_fill_keys(array_slice($ids, 0, 3), 0), $marks);
+        $this->assertSame(2, $work->submissions()->count());
+    }
+
     public function test_live_status_tracks_publication_reads_and_edits_for_enrolled_students_only(): void
     {
         $teacher = User::factory()->create(['role' => 'teacher']);
