@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 136">
+<defs>
+<linearGradient id="blue" x2=".78" y2="1"><stop stop-color="#b5eeff"/><stop offset=".42" stop-color="#188bff"/><stop offset=".8" stop-color="#0840cd"/><stop offset="1" stop-color="#072580"/></linearGradient>
+<linearGradient id="white" x2=".1" y2="1"><stop stop-color="#9dbefa"/><stop offset=".28" stop-color="#fff"/><stop offset=".72" stop-color="#edf4ff"/><stop offset="1" stop-color="#87affb"/></linearGradient>
+<linearGradient id="gold" x2="0" y2="1"><stop stop-color="#fff47d"/><stop offset=".55" stop-color="#ffbc00"/><stop offset="1" stop-color="#d86a00"/></linearGradient>
+<linearGradient id="dark"><stop stop-color="#163567"/><stop offset=".24" stop-color="#234a8c"/><stop offset=".63" stop-color="#001642"/><stop offset="1" stop-color="#04163e"/></linearGradient>
+<radialGradient id="ball" cx=".31" cy=".24" r=".8"><stop stop-color="#a2efff"/><stop offset=".46" stop-color="#038cff"/><stop offset="1" stop-color="#00199b"/></radialGradient>
+</defs>
+<path fill="#c6dcff" opacity=".42" d="M6 111Q-5 85 28 82Q34 30 87 46Q139 6 150 58Q191 74 162 113Z"/><ellipse cx="98" cy="122" rx="72" ry="6" fill="#456edc" opacity=".22"/>
+<g transform="rotate(-5 92 70)"><rect x="33" y="15" width="103" height="112" rx="12" fill="url(#blue)"/><rect x="39" y="19" width="92" height="101" rx="7" fill="url(#white)"/>
+<path d="M64 28V15H76Q83-4 94 15H105V28Z" fill="url(#blue)"/><circle cx="85" cy="13" r="3" fill="white"/>
+<path d="M52 47l5 5 9-12" fill="none" stroke="#4484ff" stroke-width="5"/><rect x="76" y="43" width="42" height="6" rx="3" fill="#98b9f5"/><path d="M52 71l5 5 9-12" fill="none" stroke="#4484ff" stroke-width="5"/><rect x="76" y="67" width="42" height="6" rx="3" fill="#98b9f5"/><path d="M52 95l5 5 9-12" fill="none" stroke="#4484ff" stroke-width="5"/><rect x="76" y="91" width="42" height="6" rx="3" fill="#98b9f5"/></g>
+<g transform="rotate(34 135 72)"><rect x="126" y="19" width="17" height="91" rx="7" fill="url(#blue)"/><path d="M126 104L135 126L143 104Z" fill="url(#gold)"/><path d="M126 34H143M126 40H143" stroke="white" stroke-width="2"/></g></svg>

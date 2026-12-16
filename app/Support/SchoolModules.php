@@ -116,6 +116,7 @@ class SchoolModules
                 ? $query->where('teacher_id', $user->id)
                 : $query->whereIn('school_class_id', SchoolClass::whereIn('id', SchoolClass::enrolledFor($user)->select('school_classes.id'))->get()->map->timetableOwnerId()->unique()->all()),
             'assignments' => $query->whereIn('subject_id', self::assignmentSubjects($user)->select('id'))
+                ->when($user->role === 'student', fn ($works) => $works->where('publication_state', 'published'))
                 ->when($user->role === 'teacher', fn ($works) => $works->where(fn ($owner) => $owner
                     ->where('author_id', $user->id)->orWhere(fn ($legacy) => $legacy->whereNull('author_id')
                         ->whereHas('subject', fn ($subject) => $subject->where(fn ($assigned) => $assigned

@@ -38,14 +38,15 @@
             const upcoming = document.querySelector('[data-assignment-upcoming]');
             if (upcoming) upcoming.textContent = data.upcoming;
             if (inbox && typeof data.html === 'string') {
-                // Replacing a file input would discard a student's chosen PDF.
+                if (document.getElementById('study-exit-dialog')?.open) return;
+                // Replacing a file input would discard a student's chosen file.
                 if ([...inbox.querySelectorAll('input[type=file]')].some(input => input.files.length)) return;
-                const opened = new Set([...inbox.querySelectorAll('details[open]')].map(item => item.dataset.teacher));
+                const collapsed = new Set([...inbox.querySelectorAll('.aw-profile:not([open])')].map(item => item.dataset.teacher));
                 const focused = document.activeElement?.closest('.aw-profile')?.dataset.teacher;
                 inbox.innerHTML = data.html;
                 inbox.dataset.version = data.version;
                 inbox.querySelectorAll('.aw-profile').forEach(profile => {
-                    if (opened.has(profile.dataset.teacher)) profile.open = true;
+                    if (collapsed.has(profile.dataset.teacher) && !profile.querySelector('summary').hidden) profile.open = false;
                     if (profile.dataset.teacher === focused) profile.querySelector('summary').focus({preventScroll: true});
                 });
                 inbox.dispatchEvent(new Event('assignment-profiles-updated'));

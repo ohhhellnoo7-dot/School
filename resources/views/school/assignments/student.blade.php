@@ -3,8 +3,31 @@
 @include('school.assignments.assets')
 @push('styles')
 <link rel="stylesheet" href="{{ asset('css/student-assignments.css') }}?v={{ filemtime(public_path('css/student-assignments.css')) }}">
+<link rel="stylesheet" href="{{ asset('css/submission.css') }}?v={{ filemtime(public_path('css/submission.css')) }}">
 @endpush
+@push('scripts')
+<script defer src="{{ asset('js/submission.js') }}?v={{ filemtime(public_path('js/submission.js')) }}"></script>
+@endpush
+@section('exam-sidebar-art')
+    <div class="study-campus" aria-hidden="true"></div>
+@endsection
 @section('content')
+@include('school.assignments.submission-dialog')
+<dialog id="study-exit-dialog" aria-labelledby="exit-heading" aria-describedby="exit-description">
+    <form method="dialog">
+        <span class="exit-icon"><i class="bi bi-box-arrow-right" aria-hidden="true"></i></span>
+        <h2 id="exit-heading"></h2>
+        <p id="exit-description">Another student can take your spot. You can join a different group before the deadline.<span hidden> Your submitted file and score will stay with you.</span></p>
+        <div>
+            <button value="stay" autofocus>Stay in group</button>
+            <button value="leave">Yes, leave</button>
+        </div>
+    </form>
+</dialog>
+<dialog id="study-picker" aria-labelledby="study-picker-title">
+    <form method="dialog"><h2 id="study-picker-title">My Assignments</h2><button class="btn" aria-label="Close"><i class="bi bi-x-lg"></i></button></form>
+    <div data-profile-list></div>
+</dialog>
 <div class="aw study-board" data-read-url="{{ route('assignments.read') }}">
     <header class="study-hero">
         <span class="aw-icon"><i class="bi bi-clipboard2-check"></i></span>
@@ -19,8 +42,8 @@
             $teacher = $items->first()->author ?? $subject->teacher ?? $subject->schoolClass->teacher;
             $unread = $items->filter(fn ($item) => !$item->participants->firstWhere('student_id', $student?->id)?->read_at)->modelKeys();
         @endphp
-        <details class="aw-profile panel" data-teacher="{{ $teacherId }}" data-unread="{{ json_encode($unread) }}" @if($profiles->count() === 1 || $items->contains('id', session('joined') ?? old('assignment_id'))) open @endif>
-            <summary @if($profiles->count() === 1) hidden @endif>
+        <details class="aw-profile panel" data-teacher="{{ $teacherId }}" data-unread="{{ json_encode($unread) }}" open>
+            <summary @if($loop->first) hidden @endif>
                 @if($teacher)<img src="{{ $teacher->profile_photo_url }}" alt="" width="54" height="54">@else<i class="bi bi-book fs-2"></i>@endif
                 <span><strong>{{ $teacher?->name ?? 'Class assignments' }}</strong><small>{{ $items->map->courseLabel()->unique()->join(' · ') }}</small></span>
                 @if($unread)<span class="badge rounded-pill text-bg-danger" data-count aria-label="{{ count($unread) }} unread">{{ count($unread) }}</span>@endif

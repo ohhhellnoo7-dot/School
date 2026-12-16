@@ -9,6 +9,37 @@ use Illuminate\Validation\ValidationException;
 
 class AssignmentSubmissionController extends Controller
 {
+    public function live(Request $request)
+    {
+        $user = $request->user();
+        abort_unless($user->role === 'teacher', 403);
+        $ids = $request->validate(['ids' => 'required|array|max:12', 'ids.*' => 'integer'])['ids'];
+        $works = SchoolModules::query('assignments', $user)->whereKey($ids)
+            ->with(['submissions:id,assignment_id,student_id,filename,updated_at,score,revision', 'submissions.student:id,name'])
+            ->get(['id']);
+
+        return response()->json($works->mapWithKeys(fn ($work) => [
+            $work->id => view('school.assignments.submitted-files', compact('work'))->render(),
+        ]))->header('Cache-Control', 'private, no-store');
+    }
+
+    public function score(Request $request, int $id, int $submission)
+    {
+        $user = $request->user();
+        abort_unless($user->role === 'teacher', 403);
+        $data = $request->validate(['score' => 'required|numeric|between:0,10|decimal:0,2', 'revision' => 'required|string|max:36']);
+        $work = SchoolModules::query('assignments', $user)->findOrFail($id);
+        // Grade only the reviewed upload and keep the student's submission time intact.
+        $revision = (string) \Illuminate\Support\Str::uuid();
+        $updated = $work->submissions()->whereKey($submission)
+            ->when($data['revision'] === 'legacy', fn ($q) => $q->whereNull('revision'),
+                fn ($q) => $q->where('revision', $data['revision']))
+            ->toBase()->update(['score' => $data['score'], 'revision' => $revision]);
+
+        abort_unless($updated, 409, 'This submission changed. Review the latest file before scoring.');
+        return response()->json(['score' => (float) $data['score'], 'revision' => $revision]);
+    }
+
     public function store(Request $request, int $id)
     {
         $user = $request->user();
@@ -19,7 +50,7 @@ class AssignmentSubmissionController extends Controller
         $filename = mb_substr(trim($filename ?? ''), -255) ?: 'submission';
         $bytes = $upload->get();
 
-        DB::transaction(function () use ($user, $id, $bytes, $filename) {
+        $submission = DB::transaction(function () use ($user, $id, $bytes, $filename) {
             $work = SchoolModules::query('assignments', $user)->lockForUpdate()->findOrFail($id);
             if ($work->deadline()->isPast()) {
                 throw ValidationException::withMessages(['file' => 'The submission deadline has passed.']);
@@ -29,11 +60,45 @@ class AssignmentSubmissionController extends Controller
                 throw ValidationException::withMessages(['file' => 'Join a team before submitting your file.']);
             }
             // Keep the file and its access record together, including on replacement and deletion.
-            $work->submissions()->updateOrCreate(['student_id' => $student], ['pdf' => base64_encode($bytes), 'filename' => $filename]);
+            $submission = $work->submissions()->firstOrNew(['student_id' => $student]);
+            $submission->fill(['pdf' => base64_encode($bytes), 'filename' => $filename]);
+            $submission->updated_at = now();
+            $submission->score = null;
+            $submission->revision = (string) \Illuminate\Support\Str::uuid();
+            $submission->saveOrFail();
+
+            return $submission;
         });
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'filename' => $submission->filename,
+                'size' => strlen($bytes),
+                'submittedAt' => $submission->updated_at->format('M j, Y, g:i A'),
+                'download' => route('assignments.download', [$id, $submission->id]),
+            ])->header('Cache-Control', 'private, no-store');
+        }
 
         return redirect()->route('assignments.inbox')->withFragment('assignment-'.$id)
             ->with('joined', $id)->with('success', 'Your file was submitted.');
+    }
+
+    public function destroy(Request $request, int $id)
+    {
+        $user = $request->user();
+        abort_unless($user->role === 'student' && $user->student, 403);
+
+        DB::transaction(function () use ($user, $id) {
+            $work = SchoolModules::query('assignments', $user)->lockForUpdate()->findOrFail($id);
+            if ($work->deadline()->isPast()) {
+                throw ValidationException::withMessages(['file' => 'The submission deadline has passed.']);
+            }
+
+            $work->submissions()->where('student_id', $user->student->id)->firstOrFail()->delete();
+        });
+
+        return redirect()->route('assignments.inbox')->withFragment('submit-'.$id)
+            ->with('joined', $id)->with('success', 'Submission removed. You can submit again before the deadline.');
     }
 
     public function download(Request $request, int $id, int $submission)
@@ -49,7 +114,10 @@ class AssignmentSubmissionController extends Controller
         $name = $file->filename ?? $legacy;
         $fallback = preg_replace('/[^a-zA-Z0-9._ -]/', '_', $name);
 
-        return response(base64_decode($file->pdf, true), 200, [
+        $bytes = base64_decode($file->pdf, true);
+        return response($bytes, 200, [
+            'X-Submission-Revision' => $file->revision ?? 'legacy',
+            'X-Preview-Type' => (new \finfo(FILEINFO_MIME_TYPE))->buffer($bytes) ?: 'application/octet-stream',
             'Content-Type' => 'application/octet-stream',
             'Content-Disposition' => \Symfony\Component\HttpFoundation\HeaderUtils::makeDisposition('attachment', $name, $fallback),
             'Cache-Control' => 'private, no-store',

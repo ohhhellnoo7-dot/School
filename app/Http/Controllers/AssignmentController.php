@@ -33,7 +33,9 @@ class AssignmentController extends Controller
             $rows = $visible->select(['id', 'updated_at'])->orderBy('id')
                 ->withCount(['participants as members' => fn ($q) => $q->whereNotNull('team')])
                 ->get()->map(fn ($row) => [$row->id, $row->getRawOriginal('updated_at'), $row->members]);
-            $counts['version'] = hash('sha256', json_encode([$rows, $counts]));
+            $revisions = \App\Models\AssignmentSubmission::where('student_id', $user->student?->id)
+                ->orderBy('id')->pluck('revision', 'id');
+            $counts['version'] = hash('sha256', json_encode([$rows, $counts, $revisions]));
             if ($request->query('version') !== $counts['version']) {
                 $counts['html'] = $this->inbox($request)->fragment('profiles');
             }
@@ -47,7 +49,7 @@ class AssignmentController extends Controller
         abort_unless($request->user()->role === 'student', 403);
         $student = $request->user()->student;
         $profiles = $this->assignments($request)->with(['author', 'subject.teacher', 'subject.schoolClass.teacher',
-            'submissions' => fn ($files) => $files->where('student_id', $student?->id)->select('id', 'assignment_id', 'updated_at'),
+            'submissions' => fn ($files) => $files->where('student_id', $student?->id)->select('id', 'assignment_id', 'filename', 'updated_at', 'score'),
         ])->get()
             ->groupBy(fn ($work) => $work->author_id ?: $work->subject->teacher_id ?: $work->subject->schoolClass->teacher_id ?: 0);
         return view('school.assignments.student', compact('profiles', 'student'));
@@ -57,17 +59,55 @@ class AssignmentController extends Controller
     {
         $user = $request->user();
         $query = $this->assignments($request)->with([
-            'submissions:id,assignment_id,student_id,filename,updated_at', 'submissions.student:id,name',
+            'subject.schoolClass' => fn ($classes) => $classes->withCount('students'),
+            'submissions:id,assignment_id,student_id,filename,updated_at,score,revision', 'submissions.student:id,name',
         ]);
         $subjects = SchoolModules::assignmentSubjects($user)->with('schoolClass.classGroup')
             ->orderBy('name')->get()->groupBy('school_class_id');
-        $search = $request->validate(['search' => 'nullable|string|max:100'])['search'] ?? '';
-        $works = $query->when($search !== '', fn ($q) => $q->where(fn ($match) => $match
+        $filters = $request->validate([
+            'search' => 'nullable|string|max:100', 'state' => 'nullable|in:published,draft,archived',
+            'course' => 'nullable|string|max:255', 'grade' => 'nullable|string|max:100', 'term' => 'nullable|string|max:50',
+        ]);
+        $state = $filters['state'] ?? $editing?->publication_state ?? 'published';
+        $search = $filters['search'] ?? '';
+        $catalog = SchoolModules::query('assignments', $user)->with('subject.schoolClass')
+            ->select(['id', 'subject_id', 'author_id', 'publication_state', 'term', 'due_date', 'due_time'])
+            ->withCount(['participants as teams_count' => fn ($q) => $q->select(DB::raw('count(distinct team)'))])
+            ->get();
+        $counts = $catalog->countBy('publication_state');
+        $published = $catalog->where('publication_state', 'published');
+        $next = $published->map(fn ($item) => $item->deadline())->filter(fn ($date) => $date->isFuture())->min();
+        $options = [
+            'course' => $catalog->map(fn ($item) => $item->courseLabel())->unique()->sort(),
+            'grade' => $catalog->pluck('subject.schoolClass.name')->unique()->sort(SORT_NATURAL),
+            'term' => $catalog->pluck('term')->filter(fn ($value) => filled($value))->unique()->sort(SORT_NATURAL),
+        ];
+        $matching = $catalog->where('publication_state', $state)->filter(fn ($item) =>
+            (!isset($filters['course']) || $item->courseLabel() === $filters['course'])
+            && (!isset($filters['grade']) || $item->subject->schoolClass->name === $filters['grade'])
+            && (!isset($filters['term']) || $item->term === $filters['term']));
+        $works = $query->whereKey($matching->modelKeys())->when($search !== '', fn ($q) => $q->where(fn ($match) => $match
             ->whereLike('title', "%$search%")->orWhereLike('description', "%$search%")
             ->orWhereHas('subject', fn ($subject) => $subject->whereLike('name', "%$search%"))))
             ->paginate(12)->withQueryString();
 
-        return view('school.assignments.teacher', compact('subjects', 'works', 'editing', 'search'));
+        return view('school.assignments.teacher', compact('subjects', 'works', 'editing', 'search', 'filters', 'state', 'counts', 'published', 'next', 'options'));
+    }
+
+    public function publication(Request $request, int $id)
+    {
+        abort_unless($request->user()->role === 'teacher', 403);
+        $state = $request->validate(['state' => 'required|in:archived,published'])['state'];
+        DB::transaction(function () use ($request, $id, $state) {
+            $work = SchoolModules::query('assignments', $request->user())->lockForUpdate()->findOrFail($id);
+            if ($work->publication_state === 'draft' && $state === 'published' && $work->deadline()->isPast()) {
+                throw ValidationException::withMessages(['state' => 'Edit the draft and set a future deadline before publishing.']);
+            }
+            abort_if($state === 'archived' && $work->publication_state !== 'published', 409);
+            $work->update(['publication_state' => $state]);
+        });
+
+        return redirect()->route('modules.index', ['assignments', 'state' => $state]);
     }
 
     public function save(Request $request, Assignment $record)
@@ -87,6 +127,7 @@ class AssignmentController extends Controller
             'subject_id' => $allClasses ? ['in:all'] : ['required', 'integer', Rule::in($eligible->pluck('id'))],
             'subject_name' => $allClasses && $program === 'Khmer' ? ['required', 'string', 'max:255'] : ['exclude'],
             'title' => 'required|string|max:255',
+            'term' => 'nullable|string|max:50',
             'description' => 'required|string|max:10000',
             'due_date' => ['required', 'date_format:Y-m-d'],
             'due_time' => 'sometimes|nullable|date_format:H:i',
@@ -99,6 +140,7 @@ class AssignmentController extends Controller
         unset($data['mode']);
         if ($teacher && !$editing) {
             $data['author_id'] = $request->user()->id;
+            $data['publication_state'] = $request->validate(['publication_state' => 'sometimes|in:draft,published'])['publication_state'] ?? 'published';
         }
 
         $count = DB::transaction(function () use ($request, $record, $data, $teacher, $allClasses, $eligible) {
@@ -129,7 +171,7 @@ class AssignmentController extends Controller
                     throw ValidationException::withMessages(['subject_id' => 'Keep the original program and subject when updating all classes.']);
                 }
                 if ($work->author_id === $request->user()->id) {
-                    $siblings = Assignment::where('author_id', $work->author_id)
+                    $siblings = Assignment::where('author_id', $work->author_id)->where('publication_state', $work->publication_state)
                         ->whereIn('subject_id', $targets->modelKeys());
                     if ($work->publication_id) {
                         $siblings->where('publication_id', $work->publication_id);
@@ -146,6 +188,7 @@ class AssignmentController extends Controller
                 $copies->put($work->subject_id, $work);
             }
             $data['publication_id'] = $work->publication_id ?: (string) \Illuminate\Support\Str::uuid();
+            $data['publication_state'] = $work->publication_state ?? $data['publication_state'] ?? 'published';
             $data['author_id'] = $request->user()->id;
             $classes = $targets->groupBy('school_class_id');
             foreach ($classes as $subjects) {
@@ -157,6 +200,9 @@ class AssignmentController extends Controller
             return $classes->count();
         });
 
+        if (($data['publication_state'] ?? $record->publication_state) === 'draft') {
+            return redirect()->route('modules.index', ['assignments', 'state' => 'draft'])->with('success', 'Draft saved.');
+        }
         return redirect()->route('modules.index', 'assignments')
             ->with('success', $allClasses ? "Assignment saved for $count classes." :
                 ($editing ? 'Assignment updated.' : 'Assignment published.'));
@@ -198,6 +244,26 @@ class AssignmentController extends Controller
         ])->all(), ['assignment_id', 'student_id'], ['read_at']);
 
         return response()->noContent();
+    }
+
+    public function leave(Request $request, int $id)
+    {
+        $student = $this->student($request);
+        $team = $request->validate(['team' => 'required|integer|min:1'])['team'];
+        DB::transaction(function () use ($request, $id, $student, $team) {
+            $work = SchoolModules::query('assignments', $request->user())->lockForUpdate()->findOrFail($id);
+            if (!$work->team_size || $work->deadline()->isPast()) {
+                throw ValidationException::withMessages(['team' => 'Team changes are closed for this assignment.']);
+            }
+            $changed = $work->participants()->where('student_id', $student->id)
+                ->where('team', $team)->update(['team' => null]);
+            if (!$changed) {
+                throw ValidationException::withMessages(['team' => 'You are no longer in that group.']);
+            }
+        }, 3);
+
+        return redirect()->route('assignments.inbox')->withFragment('teams-'.$id)
+            ->with('success', 'You left the group. You can join another group or start a new one.');
     }
 
     public function join(Request $request, int $id)

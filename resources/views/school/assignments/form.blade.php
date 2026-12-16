@@ -69,6 +69,7 @@
             <label>Due date<input type="date" class="form-control" name="due_date" required value="{{ old('due_date', $editing?->due_date?->toDateString()) }}"></label>
             <label>Due time<input type="time" class="form-control" name="due_time" required value="{{ old('due_time', $editing?->due_time ? substr($editing->due_time, 0, 5) : '23:59') }}"></label>
         </div>
+        <label>Term (optional)<input class="form-control" name="term" maxlength="50" value="{{ old('term', $editing?->term) }}"></label>
         <fieldset>
             <legend class="fs-6 fw-bold">Work format</legend>
             <div class="aw-fields">
@@ -81,6 +82,9 @@
         </label>
         <div class="d-flex gap-2 justify-content-end">
             <button type="button" data-close class="btn btn-light">Cancel</button>
+            @unless($edit)
+                <button class="btn btn-outline-primary" name="publication_state" value="draft">Save draft</button>
+            @endunless
             <button id="aw-publish" class="btn btn-primary">{{ $edit ? 'Save changes' : 'Publish assignment' }}</button>
         </div>
     </form>

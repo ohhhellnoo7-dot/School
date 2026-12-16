@@ -15,7 +15,7 @@
     $icons = ['bullseye', 'chat-left-text', 'question-circle', 'stars'];
 @endphp
 <div class="study-stats">
-    <a href="{{ route('assignments.inbox') }}"><i class="bi bi-clipboard-check"></i><span><b>{{ $total }}</b>My Assignments</span></a>
+    <a href="{{ route('assignments.inbox') }}" data-pick-teacher aria-haspopup="dialog"><i class="bi bi-clipboard-check"></i><span><b>{{ $total }}</b>My Assignments</span></a>
     <a href="#{{ $work->team_size ? 'teams' : 'requirements' }}-{{ $work->id }}"><i class="bi bi-people"></i><span><b>{{ $work->team_size ? ($teams->get($mine)?->count() ?? 0) : 'Solo' }}</b>{{ $work->team_size ? 'Team Members' : 'Individual' }}</span></a>
     <a href="#dates-{{ $work->id }}"><i class="bi bi-hourglass-split"></i><span><b>{{ $left }}</b>Time Left</span></a>
     <a href="#{{ $work->team_size ? 'teams' : 'submit' }}-{{ $work->id }}"><i class="bi bi-person-workspace"></i><span><b>{{ $work->team_size ? 'Up to '.$work->team_size : '1' }}</b>{{ $work->team_size ? 'Members per Team' : 'Student' }}</span></a>
@@ -32,7 +32,7 @@
         </div>
         <div class="study-title">
             <h2><i class="bi bi-envelope-paper"></i> {{ $work->title }}</h2>
-            <div><i class="bi bi-calendar-event"></i> Due {{ $deadline->format('M j, Y, g:i A') }}
+            <div><i class="bi bi-calendar2-check"></i> Due: {{ $deadline->format('M j, Y, g:i A') }}
                 <span><i class="bi bi-hourglass-split"></i> {{ $days > 0 && !$closed ? $left.' left' : $left }}</span>
             </div>
         </div>
@@ -47,13 +47,31 @@
         @include('school.assignments.teams')
         <section class="study-upload" id="submit-{{ $work->id }}">
             <h3><i class="bi bi-file-earmark-arrow-up"></i> Submit your file</h3>
-            @if($file)
-                <a href="{{ route('assignments.download', [$work->id, $file->id]) }}" download><i class="bi bi-download"></i> Download your submission</a>
+            @if($file?->score !== null)
+                <strong class="study-pill" data-student-score>Score {{ (float) $file->score }} / 10</strong>
             @endif
+            <div class="study-receipt" @if(!$file) hidden @endif>
+                <a @if($file) href="{{ route('assignments.download', [$work->id, $file->id]) }}" @endif download>
+                    <i class="bi bi-file-earmark-check" aria-hidden="true"></i>
+                    <span><b dir="auto">{{ $file?->filename ?? 'Submitted file' }}</b><small><i class="bi bi-download"></i> Download</small></span>
+                </a>
+                @unless($closed)
+                    <details class="study-withdraw">
+                        <summary><i class="bi bi-arrow-counterclockwise"></i> Unsubmit</summary>
+                        <form action="{{ route('assignments.unsubmit', $work->id) }}" method="post" data-withdraw>
+                            @csrf
+                            @method('DELETE')
+                            <p>Remove this file from the assignment? You can submit again before the deadline.</p>
+                            <button type="button" class="btn btn-light" data-cancel-withdraw>Cancel</button>
+                            <button type="submit" class="btn btn-danger">Yes, unsubmit</button>
+                        </form>
+                    </details>
+                @endunless
+            </div>
             @if($closed)
                 <p>Submissions are closed.</p>
             @elseif($needsTeam)
-                <p>Join or start a team above before submitting your file.</p>
+                <p>Join or start a team above before {{ $file ? 'replacing' : 'submitting' }} your file.</p>
             @else
                 <form action="{{ route('assignments.submit', $work->id) }}" method="post" enctype="multipart/form-data">
                     @csrf
@@ -71,6 +89,7 @@
             <div><strong>{{ $teacher?->name ?? 'Class assignments' }}</strong> <span class="study-pill">Teacher</span>
                 <div>{{ $work->courseLabel() }}</div>
             </div>
+            <button type="button" data-pick-teacher aria-haspopup="dialog" aria-label="Choose a teacher" title="Choose a teacher"><i class="bi bi-people"></i></button>
         </section>
         <section class="study-progress">
             <h3><i class="bi bi-layers"></i> Assignment Status <span class="study-pill">{{ $status }}</span></h3>

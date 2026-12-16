@@ -1,9 +1,11 @@
 @if($work->team_size)
     <div class="aw-teams" id="teams-{{ $work->id }}">
-        <strong>{{ $mine ? 'Your team · '.$mine : 'Teams' }}</strong>
+        <strong><i class="bi bi-people" aria-hidden="true"></i> {{ $mine ? 'Your team · '.$mine : 'Teams' }}</strong>
         @foreach($teams as $number => $members)
             <div class="aw-team {{ $mine == $number ? 'aw-mine' : '' }}">
-                <div><div class="team-caption">Team {{ $number }} · {{ $members->count() }}/{{ $work->team_size }}</div>
+                <div><div class="team-caption">Team {{ $number }}
+                    <span>@isset($student)<i class="bi bi-people" aria-hidden="true"></i> @endisset{{ $members->count() }}/{{ $work->team_size }}{{ isset($student) && $members->count() >= $work->team_size ? ' · Full' : '' }}</span>
+                </div>
                     <ul class="aw-members">
                         @foreach($members as $member)
                             @php
@@ -15,13 +17,25 @@
                             <li>
                                 <img src="{{ $photo }}" data-avatar="{{ $avatar }}" width="36" height="36" alt="" loading="lazy">
                                 <span>{{ $pupil->name }}</span>
-                                @if(isset($student) && $pupil->id === $student->id)<span class="study-pill">You</span>@endif
+                                @if(isset($student) && $pupil->id === $student->id)
+                                    <span class="study-pill">You</span>
+                                    @unless($closed)
+                                        <form class="study-exit" method="post" action="{{ route('assignments.leave', $work->id) }}"
+                                              data-team="{{ $number }}" data-saved="{{ $file ? 'yes' : 'no' }}"
+                                              data-confirm="Leave Team {{ $number }}? Your spot will be available to another student.{{ $file ? ' Your submitted file and score will stay with you.' : '' }}">
+                                            @csrf
+                                            @method('DELETE')
+                                            <input type="hidden" name="team" value="{{ $number }}">
+                                            <button type="submit" class="study-leave" aria-haspopup="dialog"><i class="bi bi-box-arrow-right" aria-hidden="true"></i> Leave group</button>
+                                        </form>
+                                    @endunless
+                                @endif
                             </li>
                         @endforeach
                     </ul>
                 </div>
                 @if($members->count() >= $work->team_size)
-                    <span>Full</span>
+                    @unless(isset($student))<span>Full</span>@endunless
                 @elseif($canJoin)
                     @include('school.assignments.join', ['choice' => $number])
                 @endif

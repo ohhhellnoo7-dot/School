@@ -1,3 +1,37 @@
+.review-row {
+    display:grid; gap:10px; margin-top:12px; padding:14px;
+    border-radius:14px; background:var(--aw-wash); border:1px solid var(--aw-line);
+}
+.review-row > div, #assignment-review header, #assignment-review form, #assignment-review label {
+    display:flex; align-items:center; gap:10px; flex-wrap:wrap;
+}
+.review-row > div { justify-content:space-between; font-size:.92rem; }
+.review-row [data-review] {
+    display:flex; align-items:center; gap:8px; background:transparent; color:var(--aw-accent);
+    padding:0; text-align:left; border:0; font-weight:600; overflow-wrap:anywhere;
+}
+.review-row [data-review]:hover { text-decoration:underline; }
+.review-row [data-review] i { font-size:1.35rem; }
+.review-row a { padding:6px; }
+#assignment-review {
+    width:min(900px,94vw); max-height:94dvh; padding:0; margin:auto; border-radius:20px;
+    background:var(--surface,var(--bs-body-bg)); color:var(--ink,var(--bs-body-color));
+    border:1px solid var(--border,var(--bs-border-color)); box-shadow:0 22px 64px #07174144;
+}
+#assignment-review::backdrop { background:#091b4566; backdrop-filter:blur(4px); }
+#assignment-review header, #assignment-review form { padding:16px 20px; }
+#assignment-review header { flex-wrap:nowrap; justify-content:space-between; overflow-wrap:anywhere; }
+#assignment-review small { display:block; }
+#assignment-review form a { margin-right:auto; }
+#assignment-review input { width:95px; }
+#assignment-review form small:not(:empty) { width:100%; text-align:right; }
+.review-preview {
+    display:grid; place-items:center; height:55dvh; overflow:auto; background:var(--soft,var(--bs-tertiary-bg));
+    padding:12px; text-align:center; grid-template:100% / 100%;
+}
+.review-preview :is(img,video,audio,iframe) { max-width:100%; max-height:100%; object-fit:contain; }
+.review-preview iframe { width:100%; height:100%; border:0; }
+.review-preview pre { width:100%; height:100%; text-align:left; white-space:pre-wrap; overflow-wrap:anywhere; padding:12px; }
 .aw {
     --aw-line: var(--bs-border-color, #d9e6ef);
     --aw-wash: color-mix(in srgb, var(--bs-primary) 7%, var(--bs-body-bg));

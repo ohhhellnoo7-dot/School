@@ -232,6 +232,125 @@ class AssignmentTeamsTest extends TestCase
         $this->assertCount(2, Assignment::with('subject')->get()->pluck('subject.school_class_id')->unique());
     }
 
+    public function test_student_can_leave_a_full_group_and_keep_personal_work_before_deadline(): void
+    {
+        $teacher = User::factory()->create(['role' => 'teacher']);
+        $class = $this->cohort('A');
+        $subject = Subject::create(['school_class_id' => $class->id, 'teacher_id' => $teacher->id, 'name' => 'English', 'code' => 'ENG']);
+        $work = Assignment::create(['subject_id' => $subject->id, 'author_id' => $teacher->id, 'title' => 'Write',
+            'description' => 'Write a poem', 'due_date' => today()->addDay(), 'team_size' => 2]);
+        [$one, $two, $three] = [$this->pupil($class), $this->pupil($class), $this->pupil($class)];
+        $join = route('assignments.join', $work);
+        $leave = route('assignments.leave', $work);
+        $this->actingAs($one)->post($join, ['team' => 0])->assertSessionHasNoErrors();
+        $this->actingAs($two)->post($join, ['team' => 1])->assertSessionHasNoErrors();
+        $this->get(route('assignments.inbox'))->assertSee('Leave group');
+        $this->postJson(route('assignments.submit', $work), ['file' => \Illuminate\Http\UploadedFile::fake()->createWithContent('poem.txt', 'verse')])->assertOk();
+        $this->actingAs($three)->deleteJson($leave, ['team' => 1, 'student_id' => $one->student->id])->assertUnprocessable();
+        $this->actingAs($two)->delete($leave, ['team' => 1])->assertRedirect(route('assignments.inbox').'#teams-'.$work->id);
+        $this->assertNull($work->participants()->where('student_id', $two->student->id)->firstOrFail()->team);
+        $this->get(route('assignments.inbox'))->assertDontSee('Leave group')->assertSee('poem.txt');
+        $this->actingAs($three)->post($join, ['team' => 1])->assertSessionHasNoErrors();
+        $this->actingAs($two)->post($join, ['team' => 0])->assertSessionHasNoErrors();
+        $this->travelTo($work->deadline()->addMinute());
+        $this->deleteJson($leave, ['team' => 2])->assertUnprocessable();
+        $this->get(route('assignments.inbox'))->assertDontSee('Leave group');
+    }
+
+    public function test_assignment_dashboard_filters_and_publication_visibility(): void
+    {
+        $teacher = User::factory()->create(['role' => 'teacher']);
+        $class = $this->cohort('A', 'Khmer', $teacher);
+        $student = $this->pupil($class);
+        $subject = Subject::create(['school_class_id' => $class->id, 'teacher_id' => $teacher->id, 'name' => 'English', 'code' => 'ENG']);
+        $index = '/school/assignments';
+        $inbox = route('assignments.inbox');
+        $this->actingAs($teacher)->post($index, [
+            'subject_id' => $subject->id, 'title' => 'Compose a letter', 'description' => 'Include a greeting',
+            'due_date' => today()->addDay()->toDateString(), 'publication_state' => 'draft', 'term' => 'Spring',
+        ])->assertSessionHasNoErrors();
+        $work = Assignment::sole();
+        $state = route('assignments.publication', $work->id);
+        $this->get($index)->assertOk()->assertDontSee('Compose a letter');
+        $this->get($index.'?state=draft')->assertOk()->assertSee('Compose a letter');
+        $this->actingAs($student)->get($inbox)->assertDontSee('Compose a letter');
+        $this->patch($state, ['state' => 'published'])->assertForbidden();
+        $this->actingAs(User::factory()->create(['role'=>'teacher']))->patch($state, ['state'=>'published'])->assertNotFound();
+        $this->actingAs($teacher)->patch($state, ['state'=>'published'])->assertRedirect();
+        $this->get($index.'?course=English&grade=Grade%207&term=Spring&search=letter')->assertOk()->assertSee('Compose a letter');
+        $this->get($index.'?term=Winter')->assertDontSee('Compose a letter');
+        $this->actingAs($student)->get($inbox)->assertSee('Compose a letter');
+        $this->actingAs($teacher)->patch($state, ['state'=>'archived'])->assertRedirect();
+        $this->get($index.'?state=archived')->assertSee('Compose a letter');
+        $this->actingAs($student)->get($inbox)->assertDontSee('Compose a letter');
+        $this->actingAs($teacher)->patch($state, ['state'=>'published'])->assertRedirect();
+        $this->actingAs($student)->get($inbox)->assertSee('Compose a letter');
+    }
+
+    public function test_teacher_can_review_live_submissions_and_grade_only_the_current_file(): void
+    {
+        $teacher = User::factory()->create(['role' => 'teacher']);
+        $class = $this->cohort('A', 'Japan', $teacher);
+        $subject = Subject::create(['school_class_id' => $class->id, 'name' => 'Reading', 'code' => 'READ']);
+        $this->actingAs($teacher)->post('/school/assignments', ['subject_id' => $subject->id, 'mode' => 'individual',
+            'title' => 'Read', 'description' => 'Read chapter one', 'due_date' => today()->addDay()->toDateString()])->assertSessionHasNoErrors();
+        $work = Assignment::firstOrFail();
+        $student = $this->pupil($class);
+        $live = route('assignments.live', ['ids' => [$work->id]]);
+        $upload = fn () => $this->actingAs($student)->postJson(route('assignments.submit', $work->id),
+            ['file' => \Illuminate\Http\UploadedFile::fake()->createWithContent('draft.txt', 'hello world')])->assertOk();
+        $download = $upload()->json('download');
+        $file = $work->submissions()->sole();
+        $score = route('assignments.score', [$work->id, $file->id]);
+        $payload = ['revision' => $file->revision, 'score' => 9.5];
+        $this->patchJson($score, $payload)->assertForbidden();
+        $this->actingAs(User::factory()->create(['role' => 'teacher']))->getJson($live)->assertDontSee('draft.txt');
+        $this->patchJson($score, $payload)->assertNotFound();
+        $this->actingAs($teacher)->getJson($live)->assertOk()->assertSee('draft.txt')->assertSee('Submitted files (1)');
+        $this->get($download)->assertHeader('X-Preview-Type', 'text/plain')->assertHeader('X-Submission-Revision', $file->revision);
+        foreach ([-1, 10.01, 'abc'] as $invalid) {
+            $this->patchJson($score, ['score' => $invalid] + $payload)->assertJsonValidationErrors('score');
+        }
+        $this->travel(5)->minutes();
+        $revision = $this->patchJson($score, $payload)->assertOk()->json('revision');
+        $this->assertTrue($file->updated_at->equalTo($file->fresh()->updated_at));
+        $this->getJson($live)->assertSee('9.5');
+        $this->actingAs($student)->get(route('assignments.inbox'))->assertSee('Score 9.5 / 10');
+        $upload();
+        $this->assertNull($file->fresh()->score);
+        $this->actingAs($teacher)->patchJson($score, ['revision' => $revision, 'score' => 10])->assertStatus(409);
+        foreach ([0, 10] as $value) {
+            $this->patchJson($score, ['revision' => $file->fresh()->revision, 'score' => $value])->assertOk();
+        }
+        $this->actingAs($student)->delete(route('assignments.unsubmit', $work->id))->assertRedirect();
+        $this->actingAs($teacher)->getJson($live)->assertSee('Submitted files (0)');
+    }
+
+    public function test_only_the_submitting_student_can_unsubmit_before_the_deadline(): void
+    {
+        $teacher = User::factory()->create(['role' => 'teacher']);
+        $class = $this->cohort('A', 'Japan', $teacher);
+        $subject = Subject::create(['school_class_id' => $class->id, 'name' => 'Reading', 'code' => 'READ']);
+        $this->actingAs($teacher)->post('/school/assignments', ['subject_id' => $subject->id, 'mode' => 'individual',
+            'title' => 'Read', 'description' => 'Read chapter one', 'due_date' => today()->addDay()->toDateString()])->assertSessionHasNoErrors();
+        $work = Assignment::firstOrFail();
+        $owner = $this->pupil($class);
+        $url = route('assignments.unsubmit', $work->id);
+        $upload = fn () => $this->actingAs($owner)->postJson(route('assignments.submit', $work->id),
+            ['file' => \Illuminate\Http\UploadedFile::fake()->createWithContent('notes.txt', 'notes')])->assertOk();
+        $download = $upload()->json('download');
+        $this->get(route('assignments.inbox'))->assertSee('Yes, unsubmit')->assertSee('notes.txt');
+        $this->actingAs($teacher)->delete($url)->assertForbidden();
+        $this->actingAs($this->pupil($class))->delete($url)->assertNotFound();
+        $this->actingAs($owner)->delete($url)->assertRedirect(route('assignments.inbox').'#submit-'.$work->id);
+        $this->get(route('assignments.inbox'))->assertDontSee('notes.txt')->assertSee('Not submitted');
+        $this->actingAs($teacher)->get($download)->assertNotFound();
+        $upload();
+        $this->travelTo($work->deadline()->addMinute());
+        $this->deleteJson($url)->assertUnprocessable()->assertJsonValidationErrors('file');
+        $this->get(route('assignments.inbox'))->assertDontSee('Yes, unsubmit')->assertSee('notes.txt');
+    }
+
     public function test_assignment_files_can_be_replaced_and_downloaded(): void
     {
         $teacher = User::factory()->create(['role' => 'teacher']);
@@ -242,6 +361,14 @@ class AssignmentTeamsTest extends TestCase
         $work = Assignment::firstOrFail();
         $student = $this->pupil($class);
         $url = route('assignments.submit', $work->id);
+        $this->actingAs($student)->get(route('assignments.inbox'))->assertOk()->assertSee('id="submission"', false);
+        $this->postJson($url, [])->assertUnprocessable()->assertJsonValidationErrors('file');
+        $this->postJson($url, ['file' => \Illuminate\Http\UploadedFile::fake()->create('large.zip', 2049)])
+            ->assertUnprocessable()->assertJsonValidationErrors('file');
+        $this->postJson($url, ['file' => \Illuminate\Http\UploadedFile::fake()->createWithContent('draft.txt', 'draft')])
+            ->assertOk()->assertJson(['filename' => 'draft.txt', 'size' => 5])
+            ->assertJsonStructure(['submittedAt', 'download']);
+        $this->get(route('assignments.inbox'))->assertSee('draft.txt');
         foreach (['notes.txt' => 'hello', 'data.bin' => "abc\0\xff"] as $name => $data) {
             $this->actingAs($student)->post($url, ['file' => \Illuminate\Http\UploadedFile::fake()->createWithContent($name, $data)])->assertSessionHasNoErrors();
             $file = $work->submissions()->sole();

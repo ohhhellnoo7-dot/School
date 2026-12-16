@@ -21,6 +21,8 @@
                         : '';
                     form.querySelector('#aw-targets').hidden = empty;
                     form.querySelector('#aw-publish').disabled = empty;
+                    const draft = form.querySelector('[name=publication_state]');
+                    if (draft) draft.disabled = empty;
                     subject.disabled = classes.disabled = empty;
                     if (empty) {
                         classes.replaceChildren();
@@ -83,7 +85,68 @@
         if (dialog.dataset.open === '1') dialog.showModal();
     }
 
+    const inbox = document.querySelector('[data-assignment-profiles]');
+    const picker = document.getElementById('study-picker');
+    const exitDialog = document.getElementById('study-exit-dialog');
+    if (inbox && exitDialog?.showModal) {
+        let leaving;
+        inbox.addEventListener('submit', event => {
+            if (!event.target.matches('.study-exit')) return;
+            event.preventDefault();
+            event.stopPropagation();
+            leaving = event.target;
+            exitDialog.returnValue = '';
+            exitDialog.querySelector('h2').textContent = 'Leave Team ' + leaving.dataset.team + '?';
+            exitDialog.querySelector('p span').hidden = leaving.dataset.saved !== 'yes';
+            exitDialog.showModal();
+        });
+        exitDialog.addEventListener('close', () => {
+            if (exitDialog.returnValue === 'leave' && leaving?.isConnected) {
+                leaving.querySelector('button').disabled = true;
+                leaving.submit();
+            }
+            leaving = null;
+        });
+    }
+    function selectProfile(profile) {
+        if (!profile) return;
+        profile.open = true;
+    }
+    function populatePicker() {
+        const list = picker.querySelector('[data-profile-list]');
+        list.replaceChildren();
+        inbox.querySelectorAll('.aw-profile').forEach(profile => {
+            const option = document.createElement('button');
+            option.type = 'button';
+            option.setAttribute('aria-pressed', profile.dataset.teacher === picker.dataset.current);
+            option.innerHTML = profile.querySelector('summary').innerHTML;
+            option.querySelector('[data-count]')?.removeAttribute('data-count');
+            option.onclick = () => {
+                picker.close();
+                selectProfile(profile);
+                history.replaceState(null, '', '#' + profile.querySelector('article').id);
+                const tile = profile.querySelector('[data-pick-teacher]');
+                tile.focus({preventScroll:true});
+                profile.querySelector('article').scrollIntoView({block:'start'});
+            };
+            list.append(option);
+        });
+    }
+    inbox?.addEventListener('click', event => {
+        if (!event.target.closest('[data-pick-teacher]') || !picker?.showModal) return;
+        event.preventDefault();
+        picker.dataset.current = event.target.closest('.aw-profile').dataset.teacher;
+        populatePicker();
+        picker.showModal();
+    });
+    const visibleWork = new IntersectionObserver(entries => {
+        for (const entry of entries) {
+            if (entry.isIntersecting) entry.target.dispatchEvent(new Event('work-visible'));
+        }
+    });
     function initializeProfiles() {
+        visibleWork.disconnect();
+        if (picker?.open) populatePicker();
         document.querySelectorAll('.aw-members img[data-avatar]').forEach(image => {
             const fallback = () => {
                 if (image.getAttribute('src') !== image.dataset.avatar) image.src = image.dataset.avatar;
@@ -92,8 +155,6 @@
             if (image.complete && !image.naturalWidth) fallback();
         });
         document.querySelectorAll('.aw-profile').forEach(profile => {
-            const target = document.getElementById(location.hash.slice(1));
-            if (target && profile.contains(target)) profile.open = true;
             const badge = profile.querySelector('[data-count]');
             if (!badge) return;
             async function markRead() {
@@ -125,12 +186,15 @@
                     delete badge.dataset.pending;
                 }
             }
-            profile.addEventListener('toggle', markRead);
-            if (profile.open) markRead();
+            const list = profile.querySelector('.study-list');
+            list.addEventListener('work-visible', markRead);
+            visibleWork.observe(list);
         });
     }
     initializeProfiles();
-    const inbox = document.querySelector('[data-assignment-profiles]');
+    if (inbox) window.addEventListener('hashchange', () => {
+        selectProfile(document.getElementById(location.hash.slice(1))?.closest('.aw-profile'));
+    });
     inbox?.addEventListener('assignment-profiles-updated', initializeProfiles);
     inbox?.addEventListener('click', async event => {
         const button = event.target.closest('[data-copy-work]');
@@ -144,11 +208,5 @@
         } catch {
             window.prompt('Copy assignment link', url.href);
         }
-    });
-    inbox?.addEventListener('change', event => {
-        const input = event.target;
-        if (!input.matches('input[name=pdf]')) return;
-        input.setCustomValidity(input.files[0]?.size > 2 * 1024 * 1024 ? 'Choose a PDF of 2 MB or less.' : '');
-        input.reportValidity();
     });
 })();

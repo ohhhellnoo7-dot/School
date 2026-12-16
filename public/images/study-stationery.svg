@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 164" preserveAspectRatio="none">
+<defs>
+ <linearGradient id="cup"><stop stop-color="#437ee9"/><stop offset=".32" stop-color="#e9f9ff"/><stop offset=".63" stop-color="#87c8ff"/><stop offset="1" stop-color="#1252bd"/></linearGradient>
+ <linearGradient id="book" x2="0" y2="1"><stop stop-color="#fb86b6"/><stop offset=".6" stop-color="#ef3882"/><stop offset="1" stop-color="#a4185e"/></linearGradient>
+ <linearGradient id="page" x2="0" y2="1"><stop stop-color="#a9bee5"/><stop offset=".4" stop-color="white"/><stop offset=".8" stop-color="#e5f0ff"/><stop offset="1" stop-color="#b2cfed"/></linearGradient>
+ <linearGradient id="pencil"><stop stop-color="#fff" stop-opacity=".7"/><stop offset=".48" stop-color="white" stop-opacity="0"/><stop offset="1" stop-opacity=".45"/></linearGradient>
+ <g id="pen"><rect width="6" height="53" rx="2"/><rect width="6" height="53" rx="2" fill="url(#pencil)"/><path d="M0 2L3-7 6 2Z" fill="#f5d2a9"/><path d="M2-4L3-7 4-4Z" fill="#142f69"/></g>
+ <g id="pot">
+ <ellipse cx="24" cy="49" rx="28" ry="4" fill="#143985" opacity=".19"/>
+ <ellipse cx="24" cy="2" rx="23" ry="5" fill="#204080"/>
+ <use href="#pen" transform="translate(0 -30) rotate(-18)" fill="#277eda"/>
+ <use href="#pen" transform="translate(14 -32) rotate(-5)" fill="#143873"/>
+ <use href="#pen" transform="translate(27 -25) rotate(6)" fill="#65c6fd"/>
+ <use href="#pen" transform="translate(45 -29) rotate(19)" fill="#f34b67"/>
+ <path d="M1 2Q22 9 47 2L42 46Q22 52 6 46Z" fill="url(#cup)"/>
+ <path d="M1 2Q22 9 47 2" fill="none" stroke="#fff" stroke-width="2"/>
+ </g>
+</defs>
+<use href="#pot" transform="translate(121 83) scale(.76)"/>
+<g transform="translate(31 91) scale(1.06 .93)">
+ <path d="M0 6L104 0Q120 0 117 17L112 23H8Q13 15 0 6Z" fill="url(#book)"/>
+ <path d="M4 9L93 11Q98 14 94 22L6 21Z" fill="url(#page)"/>
+ <path d="M0 6L99 9Q105 14 99 23H6" fill="none" stroke="#ea4e93" stroke-width="2"/>
+</g>
+<use href="#pot" transform="translate(383 102) scale(.9)"/>
+</svg>
