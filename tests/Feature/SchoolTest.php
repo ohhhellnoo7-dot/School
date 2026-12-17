@@ -126,6 +126,9 @@ class SchoolTest extends TestCase
         $this->postJson($url, $correction + ['reason'=>'Stale request'])->assertStatus(409);
         $this->getJson($sheet)->assertJsonPath("rows.$id.homework", 8.75);
         $this->assertDatabaseCount('homework_finalizations', 2);
+        $this->post($url, ['policy'=>'deadline'] + $policy)->assertSessionHasNoErrors();
+        $this->assertSame([], app(\App\Services\MonthlyHomeworkScores::class)->calculate($room->fresh(), [$id], '2027-01'));
+        $this->getJson($sheet)->assertJsonPath("rows.$id.homework", 8.75);
     }
 
     public function test_twelve_perfect_khmer_subjects_give_ten_homework_points(): void

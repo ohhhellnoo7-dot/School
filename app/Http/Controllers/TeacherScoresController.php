@@ -156,7 +156,7 @@ class TeacherScoresController extends Controller
             'label' => 'Average by subject for assignments due this month. Overdue missing work counts as zero. Ungraded files are pending.',
         ];
         if ($languageProgram) $limits['homework'] = 10;
-        $homeworkReport = app(MonthlyHomeworkScores::class)->report($room, $students->modelKeys(), $month);
+        $homeworkReport = app(MonthlyHomeworkScores::class)->report($room, $students->modelKeys(), $month, $teacher->role === 'administrator');
         foreach ($homeworkReport['marks'] as $id => $mark) {
             $marks[$id]['homework'] = $mark;
         }

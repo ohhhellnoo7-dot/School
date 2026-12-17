@@ -20,11 +20,11 @@ class MonthlyHomeworkScores
         return $this->report($room, $studentIds, $month)['marks'];
     }
 
-    public function report(SchoolClass $room, array $studentIds, string $month): array
+    public function report(SchoolClass $room, array $studentIds, string $month, bool $allowCorrections = false): array
     {
         $saved = DB::table('homework_finalizations')->where('school_class_id', $room->id)
             ->where('month', $month.'-01')->latest('id')->first();
-        if (!$saved) return $this->live($room, $studentIds, $month);
+        if (!$saved) return $this->live($room, $studentIds, $month, $allowCorrections);
 
         $report = json_decode($saved->report, true, 512, JSON_THROW_ON_ERROR);
         foreach (['students', 'marks'] as $key) {
@@ -34,20 +34,28 @@ class MonthlyHomeworkScores
         return $report;
     }
 
-    public function live(SchoolClass $room, array $studentIds, string $month): array
+    public function live(SchoolClass $room, array $studentIds, string $month, bool $allowCorrections = false): array
     {
         $start = CarbonImmutable::parse($month.'-01', 'Asia/Phnom_Penh');
         $policy = $room->homework_month_policy ?? 'deadline';
         $date = $policy === 'created' ? 'created_at' : 'due_date';
+        // A policy or deadline change must not move a finalized assignment into a second month.
+        $latest = DB::table('homework_finalizations')->where('school_class_id', $room->id)
+            ->where('month', '!=', $month.'-01')->groupBy('month')->selectRaw('max(id)');
+        $locked = DB::table('homework_finalizations')->whereIn('id', $latest)
+            ->select('report->assignment_ids as ids')->get()
+            ->flatMap(fn ($row) => json_decode($row->ids ?? '[]', true, 512, JSON_THROW_ON_ERROR));
         $works = $this->assignments($room)
+            ->whereIntegerNotInRaw('id', $locked->all())
             ->where($date, '>=', $start->toDateString())
             ->where($date, '<', $start->addMonth()->toDateString())
             ->with(['subject:id,name', 'submissions' => fn ($q) => $q
-                ->select('assignment_id', 'student_id', 'score')->orderBy('id')])
+                ->select('id', 'assignment_id', 'student_id', 'score', 'revision')->orderBy('id')])
             ->orderBy('subject_id')->orderBy('due_date')->orderBy('id')
             ->get(['id', 'title', 'subject_id', 'due_date', 'due_time', 'team_size']);
         $works->whereNotNull('team_size')->load('participants:assignment_id,student_id,team,team_score');
 
+        $studentIds = array_unique($studentIds);
         $students = array_fill_keys($studentIds, [
             'subjects'=>[], 'eligible'=>0, 'graded'=>0, 'missing'=>0, 'pending'=>0,
         ]);
@@ -67,10 +75,15 @@ class MonthlyHomeworkScores
                 if ($state !== 'upcoming') $students[$id][$state]++;
                 $subject = &$students[$id]['subjects'][$work->subject_id];
                 $subject['name'] = $work->subject->name;
-                $subject['items'][] = [
+                $item = [
                     'title'=>$work->title, 'due'=>$deadline->format('M j, Y g:i A'), 'team'=>(bool) $work->team_size,
                     'state'=>$state, 'score'=>$score !== null ? min(10, max(0, (float) $score)) : ($state === 'missing' ? 0 : null),
                 ];
+                if ($allowCorrections && $file) {
+                    $item['correction'] = route('assignments.score', [$work->id, $file->id]);
+                    $item['revision'] = $file->revision ?? 'legacy';
+                }
+                $subject['items'][] = $item;
                 unset($subject);
             }
         }
@@ -89,6 +102,6 @@ class MonthlyHomeworkScores
             if ($averages) $marks[$id] = round(array_sum($averages) / count($averages), 2);
         }
         unset($student);
-        return compact('marks', 'students', 'policy', 'month') + ['revision'=>0];
+        return compact('marks', 'students', 'policy', 'month') + ['revision'=>0, 'assignment_ids'=>$works->modelKeys()];
     }
 }

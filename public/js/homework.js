@@ -10,6 +10,36 @@
         element.textContent = text;
         return element;
     };
+    function correction(item) {
+        const form = document.createElement('form');
+        form.className = 'd-flex gap-2 flex-wrap';
+        form.innerHTML = '<input type="number" min="0" max="10" step=".01" required class="form-control form-control-sm w-50"><button class="btn btn-outline-primary btn-sm"></button><small role="status"></small>';
+        const [input, save, message] = form.children;
+        input.value = item.score ?? '';
+        input.setAttribute('aria-label', item.title + ' score out of 10');
+        save.textContent = item.team ? 'Save team score' : 'Save score';
+        form.onsubmit = async event => {
+            event.preventDefault();
+            if (item.team && !window.confirm('Apply this score to all current team members?')) return;
+            save.disabled = true;
+            try {
+                const response = await fetch(item.correction, {
+                    method:'PATCH',
+                    headers:{Accept:'application/json', 'Content-Type':'application/json',
+                        'X-CSRF-TOKEN':document.querySelector('meta[name="csrf-token"]').content},
+                    body:JSON.stringify({score:input.value, revision:item.revision})
+                });
+                if (!response.ok || response.redirected) throw new Error();
+                item.revision = (await response.json()).revision;
+                message.textContent = 'Saved. Updating scores…';
+            } catch {
+                message.textContent = 'Could not save. Check the latest submission and try again.';
+            } finally {
+                save.disabled = false;
+            }
+        };
+        return form;
+    }
     function render(button) {
         const {name, month, revision, hw} = button.dataset;
         const data = JSON.parse(hw);
@@ -29,6 +59,7 @@
                 const status = node('b', label + (item.score === null ? '' : ' · ' + item.score + '/10'));
                 if (item.state === 'missing') status.className = 'text-danger';
                 row.append(node('span', item.title), node('small', (item.team ? 'Team · ' : '') + 'Due ' + item.due), status);
+                if (item.correction) row.append(correction(item));
                 card.append(row);
             }
             list.append(card);
@@ -54,6 +85,7 @@
             && button.querySelector('strong').textContent === display) return;
         button.dataset.hw = serialized;
         button.dataset.revision = report.revision;
+        button.title = data.graded + ' graded · ' + data.missing + ' missing · ' + data.pending + ' pending grades. View details for ' + button.dataset.name;
         button.querySelector('strong').textContent = display;
         button.querySelector('small').textContent = data.eligible + ' subjects';
         const counts = button.querySelectorAll('span');
