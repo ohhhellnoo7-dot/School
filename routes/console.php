@@ -125,6 +125,38 @@ Artisan::command('school:apply-teacher-session-stops', function () {
 
 \Illuminate\Support\Facades\Schedule::command('school:apply-teacher-session-stops')->daily()->timezone(config('app.timezone'));
 
+Artisan::command('school:homework-overdue', function () {
+    // A missed scheduler tick must not delay a student's live result.
+    $now = now('Asia/Phnom_Penh')->toImmutable();
+    $since = \Illuminate\Support\Facades\Cache::get('homework.deadline-scan', $now->subDay());
+    if ($since > $now) $since = $now->subDay();
+    $affected = [];
+    $works = \App\Models\Assignment::whereIn('publication_state', ['published', 'archived'])
+        ->whereBetween('due_date', [$since->toDateString(), $now->toDateString()])
+        ->with('subject.schoolClass')->select('id', 'subject_id', 'due_date', 'due_time', 'created_at');
+    foreach ($works->lazyById() as $work) {
+        $deadline = $work->deadline()->shiftTimezone('Asia/Phnom_Penh');
+        if ($deadline->lt($since) || !$deadline->lt($now)) continue;
+        $room = $work->subject?->schoolClass;
+        if (!$room) continue;
+        $date = $room->homework_month_policy === 'created' ? $work->created_at : $deadline;
+        if ($date) $affected[$room->id][$date->format('Y-m')] = $room;
+    }
+    foreach ($affected as $months) {
+        foreach ($months as $month => $room) {
+            $report = app(\App\Services\MonthlyHomeworkScores::class)->report($room, $room->students()->pluck('students.id')->all(), $month);
+            if ($report['revision']) continue;
+            $missing = array_sum(array_column($report['students'], 'missing'));
+            $this->info("Class {$room->id} / {$month} / {$missing} missing");
+            logger()->info('Homework deadline check', ['class'=>$room->id, 'month'=>$month, 'missing'=>$missing]);
+        }
+    }
+    \Illuminate\Support\Facades\Cache::put('homework.deadline-scan', $now);
+})->purpose('Check newly overdue homework and recalculate affected open months');
+
+\Illuminate\Support\Facades\Schedule::command('school:homework-overdue')->everyMinute()
+    ->timezone('Asia/Phnom_Penh')->withoutOverlapping(10);
+
 Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
