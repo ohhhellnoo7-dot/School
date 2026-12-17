@@ -1,0 +1,14 @@
+#scorebook td button.hw-score,button.hw-score{display:grid;gap:3px;padding:5px 1px;min-width:0;width:100%;line-height:1.2;text-align:center;white-space:normal;color:inherit;background:var(--surface);border:1px solid var(--sb-line,var(--bs-border-color));border-radius:10px;font-size:12px}
+button.hw-score strong{color:var(--sb-brand,var(--bs-link-color));font-size:12px}
+button.hw-score small{font-size:10px;font-weight:500}
+button.hw-score:hover{outline:1px solid var(--bs-primary)}
+.hw-detail{width:min(1050px,94vw);max-height:90vh;border:1px solid var(--bs-border-color);border-radius:20px;padding:clamp(14px,3vw,28px);background:var(--surface,var(--bs-body-bg));color:inherit}
+.hw-detail::backdrop{background:#132e5866}
+.hw-detail header{display:flex;justify-content:space-between;align-items:start;gap:12px}
+.hw-detail h2{font-size:1.3rem;font-weight:700}
+.hw-detail h3{font-size:1rem;font-weight:700}
+.hw-detail .hw-subjects{display:flex;align-items:flex-start;overflow:auto;gap:14px;max-height:48vh;padding-bottom:12px;margin-bottom:12px;overscroll-behavior:contain}
+.hw-subjects section{flex:0 0 min(270px,86%);padding:16px;border:1px solid var(--bs-border-color);border-radius:14px;overflow-wrap:anywhere}
+.hw-subjects section>strong{color:var(--bs-link-color);font-size:1.25rem}
+.hw-subjects section>div{display:grid;gap:4px;margin-top:12px;padding-top:12px;border-top:1px solid var(--bs-border-color);font-size:.9rem}
+.hw-subjects small,.hw-detail>small{opacity:.8}

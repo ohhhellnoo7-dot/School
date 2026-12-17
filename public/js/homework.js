@@ -1,0 +1,65 @@
+(() => {
+    const dialog = document.createElement('dialog');
+    dialog.className = 'hw-detail';
+    dialog.setAttribute('aria-labelledby', 'hw-heading');
+    dialog.innerHTML = '<header><div><h2 id="hw-heading"></h2><p></p></div><form method="dialog"><button class="btn btn-outline-secondary" aria-label="Close">×</button></form></header><p class="hw-counts"></p><div class="hw-subjects" tabindex="0" aria-label="Subjects"></div><small>Each eligible subject has equal weight. Missing work counts as zero after the deadline. Pending and upcoming work are excluded.</small>';
+    document.body.append(dialog);
+    let active;
+    const node = (tag, text) => {
+        const element = document.createElement(tag);
+        element.textContent = text;
+        return element;
+    };
+    function render(button) {
+        const {name, month, revision, hw} = button.dataset;
+        const data = JSON.parse(hw);
+        dialog.querySelector('h2').textContent = name + ' · ' + button.querySelector('strong').textContent;
+        dialog.querySelector('header p').textContent = 'Homework · ' + month + (Number(revision) ? ' · Finalized' : '');
+        dialog.querySelector('.hw-counts').textContent = data.eligible + ' eligible subjects · ' + data.graded +
+            ' graded · ' + data.missing + ' missing · ' + data.pending + ' pending grades';
+        const list = dialog.querySelector('.hw-subjects');
+        const offset = list.scrollLeft;
+        list.replaceChildren();
+        for (const subject of Object.values(data.subjects)) {
+            const card = document.createElement('section');
+            card.append(node('h3', subject.name), node('strong', subject.average === null ? 'Not graded' : subject.average + '/10'));
+            for (const item of subject.items) {
+                const row = document.createElement('div');
+                const label = {graded:'Graded', missing:'Missing', pending:'Pending grading', upcoming:'Not due yet'}[item.state];
+                const status = node('b', label + (item.score === null ? '' : ' · ' + item.score + '/10'));
+                if (item.state === 'missing') status.className = 'text-danger';
+                row.append(node('span', item.title), node('small', (item.team ? 'Team · ' : '') + 'Due ' + item.due), status);
+                card.append(row);
+            }
+            list.append(card);
+        }
+        if (!list.childElementCount) list.append(node('p', 'No homework recorded for this month.'));
+        list.scrollLeft = offset;
+    }
+    document.addEventListener('click', event => {
+        const button = event.target.closest('.hw-score');
+        if (!button) return;
+        active = button;
+        render(button);
+        dialog.showModal();
+        dialog.querySelector('.hw-subjects').scrollLeft = 0;
+    });
+    dialog.onclose = () => { active = null; };
+    window.updateHomeworkScore = (button, report, id) => {
+        const data = report.students[id] ?? {eligible:0, graded:0, missing:0, pending:0, subjects:[]};
+        const score = report.marks[id];
+        const serialized = JSON.stringify(data);
+        const display = score == null ? 'Not graded' : score.toFixed(2) + '/10';
+        if (button.dataset.hw === serialized && button.dataset.revision === String(report.revision)
+            && button.querySelector('strong').textContent === display) return;
+        button.dataset.hw = serialized;
+        button.dataset.revision = report.revision;
+        button.querySelector('strong').textContent = display;
+        button.querySelector('small').textContent = data.eligible + ' subjects';
+        const counts = button.querySelectorAll('span');
+        counts[0].textContent = '✓ ' + data.graded;
+        counts[1].textContent = '! ' + data.missing;
+        counts[2].textContent = '◷ ' + data.pending;
+        if (button === active) render(button);
+    };
+})();
