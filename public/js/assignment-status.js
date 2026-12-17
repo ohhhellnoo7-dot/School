@@ -49,11 +49,18 @@
             if (upcoming) upcoming.textContent = data.upcoming;
             if (inbox && typeof data.html === 'string') {
                 if (document.getElementById('study-exit-dialog')?.open) return;
-                // Replacing a file input would discard a student's chosen file.
-                if ([...inbox.querySelectorAll('input[type=file]')].some(input => input.files.length)) return;
+                if (inbox.querySelector('.study-upload form button:disabled')) return;
+                const next = document.createElement('template');
+                next.innerHTML = data.html;
+                // Keep the original inputs so a live team update preserves selected files.
+                for (const input of inbox.querySelectorAll('input[type=file]')) {
+                    if (!input.files.length) continue;
+                    const replacement = next.content.getElementById(input.id);
+                    if (replacement?.type === 'file') replacement.replaceWith(input);
+                }
                 const collapsed = new Set([...inbox.querySelectorAll('.aw-profile:not([open])')].map(item => item.dataset.teacher));
                 const focused = document.activeElement?.closest('.aw-profile')?.dataset.teacher;
-                inbox.innerHTML = data.html;
+                inbox.replaceChildren(next.content);
                 inbox.dataset.version = data.version;
                 inbox.querySelectorAll('.aw-profile').forEach(profile => {
                     if (collapsed.has(profile.dataset.teacher) && !profile.querySelector('summary').hidden) profile.open = false;

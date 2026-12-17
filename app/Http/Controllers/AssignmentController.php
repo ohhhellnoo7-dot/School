@@ -30,14 +30,18 @@ class AssignmentController extends Controller
             'upcoming' => (clone $visible)->byDeadline()->count(),
         ];
         if ($request->has('version')) {
-            $rows = $visible->select(['id', 'updated_at'])->orderBy('id')
-                ->withCount(['participants as members' => fn ($q) => $q->whereNotNull('team')])
-                ->get()->map(fn ($row) => [$row->id, $row->getRawOriginal('updated_at'), $row->members]);
+            $rows = $visible->select(['id', 'updated_at'])->orderBy('id')->get();
+            // A team switch or grade can change the available teams without changing headcount.
+            $teams = AssignmentStudent::whereIn('assignment_id', $rows->modelKeys())
+                ->whereNotNull('team')->orderBy('assignment_id')->orderBy('student_id')
+                ->get(['assignment_id', 'student_id', 'team', 'team_score'])
+                ->map(fn ($member) => [$member->assignment_id, $member->student_id, $member->team, $member->team_score !== null]);
+            $rows = $rows->map(fn ($row) => [$row->id, $row->getRawOriginal('updated_at')]);
             $revisions = \App\Models\AssignmentSubmission::where('student_id', $user->student?->id)
                 ->orderBy('id')->pluck('revision', 'id');
             $teamScores = AssignmentStudent::where('student_id', $user->student?->id)
                 ->whereNotNull('team_score')->orderBy('assignment_id')->pluck('team_score', 'assignment_id');
-            $counts['version'] = hash('sha256', json_encode([$rows, $counts, $revisions, $teamScores]));
+            $counts['version'] = hash('sha256', json_encode([$rows, $teams, $counts, $revisions, $teamScores]));
             if ($request->query('version') !== $counts['version']) {
                 $counts['html'] = $this->inbox($request)->fragment('profiles');
             }

@@ -282,12 +282,21 @@ class AssignmentTeamsTest extends TestCase
         $join = route('assignments.join', $work);
         $this->actingAs($this->pupil($class))->post($join, ['team' => 0])->assertSessionHasNoErrors();
         $this->actingAs($this->pupil($class))->post($join, ['team' => 1])->assertSessionHasNoErrors();
+        $this->actingAs($this->pupil($class));
+        $status = route('assignments.status').'?version=';
+        $version = $this->getJson($status.'initial')->assertOk()->json('version');
         $work->participants()->where('team', 1)->update(['team_score' => 0]);
-        $this->actingAs($this->pupil($class))->get(route('assignments.inbox'))
+        $graded = $this->getJson($status.$version)->assertOk()->json();
+        $this->assertStringContainsString('Graded · Closed', $graded['html']);
+        $this->getJson($status.$graded['version'])->assertJsonMissingPath('html');
+        $this->get(route('assignments.inbox'))
             ->assertSee('Graded · Closed')->assertDontSee('name="team" value="1">Join', false);
         $this->postJson($join, ['team' => 1])->assertJsonValidationErrors('team');
         $this->assertSame(2, $work->participants()->where('team', 1)->count());
         $this->post($join, ['team' => 0])->assertSessionHasNoErrors();
+        $version = $this->getJson($status.$graded['version'])->assertOk()->json('version');
+        $work->participants()->where('team', 2)->update(['team' => 3]);
+        $this->getJson($status.$version)->assertOk()->assertSee('Team 3');
     }
 
     public function test_student_can_leave_a_full_group_and_keep_personal_work_before_deadline(): void
