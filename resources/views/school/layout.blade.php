@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="{{ app()->getLocale() }}">
+<html lang="{{ app()->getLocale() }}" data-hover-menus="off" data-hover-session="{{ hash('sha256', csrf_token()) }}">
 <head>
     <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
@@ -190,7 +190,7 @@ a.attendance-status-tile:hover, a.attendance-status-tile:focus-visible { outline
         @else
             @include('school.partials.portal-search')
         @endif<span class="breadcrumb-label">{{ __('Workspace') }} <i class="bi bi-chevron-right"></i> <strong>@yield('title', 'Overview')</strong></span></div>
-        <div class="d-flex align-items-center gap-3"><button type="button" id="hover-menus-toggle" class="btn btn-outline-secondary" aria-pressed="true" title="Turn automatic menu opening on or off"><i class="bi bi-mouse me-1" aria-hidden="true"></i><span>Hover menus: On</span></button>@include('school.partials.language-picker')@include('school.partials.theme-picker')
+        <div class="d-flex align-items-center gap-3"><button type="button" id="hover-menus-toggle" class="btn btn-outline-secondary" aria-pressed="false" title="Turn automatic menu opening on or off"><i class="bi bi-mouse me-1" aria-hidden="true"></i><span>Hover menus: Off</span></button>@include('school.partials.language-picker')@include('school.partials.theme-picker')
 @if(isset($studentSessions))
     @if($studentSessions->isNotEmpty())
         <details class="sd-session">

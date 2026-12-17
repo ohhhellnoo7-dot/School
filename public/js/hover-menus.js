@@ -1,6 +1,11 @@
 (() => {
     const root = document.documentElement;
-    try { root.dataset.hoverMenus = localStorage.getItem('scholar-hover-menus') || 'on'; } catch { root.dataset.hoverMenus = 'on'; }
+    const key = 'scholar-hover-menus';
+    const session = root.dataset.hoverSession;
+    root.dataset.hoverMenus = 'off';
+    try {
+        if (session && sessionStorage.getItem(key) === session) root.dataset.hoverMenus = 'on';
+    } catch {}
     // Capture hover events before individual menu handlers run. Clicks and keyboard input stay available.
     ['pointerover', 'mouseover', 'mouseenter', 'pointerenter'].forEach(type => {
         document.addEventListener(type, event => {
@@ -17,7 +22,10 @@
         update();
         button?.addEventListener('click', () => {
             root.dataset.hoverMenus = root.dataset.hoverMenus === 'off' ? 'on' : 'off';
-            try { localStorage.setItem('scholar-hover-menus', root.dataset.hoverMenus); } catch {}
+            try {
+                if (root.dataset.hoverMenus === 'on') sessionStorage.setItem(key, session);
+                else sessionStorage.removeItem(key);
+            } catch {}
             document.querySelectorAll('details[open]').forEach(menu => menu.open = false);
             document.querySelectorAll('.dropdown-menu.show').forEach(menu => {
                 const trigger = menu.parentElement.querySelector('[data-bs-toggle="dropdown"]');
