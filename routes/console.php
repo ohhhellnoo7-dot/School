@@ -132,7 +132,8 @@ Artisan::command('school:homework-overdue', function () {
     if ($since > $now) $since = $now->subDay();
     $affected = [];
     $works = \App\Models\Assignment::whereIn('publication_state', ['published', 'archived'])
-        ->whereBetween('due_date', [$since->toDateString(), $now->toDateString()])
+        ->where('due_date', '>=', $since->toDateString())
+        ->where('due_date', '<', $now->addDay()->toDateString())
         ->with('subject.schoolClass')->select('id', 'subject_id', 'due_date', 'due_time', 'created_at');
     foreach ($works->lazyById() as $work) {
         $deadline = $work->deadline()->shiftTimezone('Asia/Phnom_Penh');

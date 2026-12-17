@@ -60,6 +60,74 @@ class SchoolTest extends TestCase
         $this->getJson($url)->assertJsonPath("rows.$id.homework", 5.5);
     }
 
+    public function test_homework_is_separate_by_enrollment_and_deadline_month(): void
+    {
+        $this->travelTo(now()->setDate(2026, 12, 17));
+        $scores = app(\App\Services\MonthlyHomeworkScores::class);
+        $room = SchoolClass::create(['name'=>'Grade 7', 'section'=>'B', 'program'=>'English']);
+        $other = SchoolClass::create(['name'=>'Grade 7', 'section'=>'B', 'program'=>'Chinese']);
+        $student = $this->student(['school_class_id'=>$room->id]);
+        $student->studyClasses()->attach($other);
+        $id = $student->id;
+        $a = Subject::create(['name'=>'Reading', 'code'=>'ENG1', 'school_class_id'=>$room->id]);
+        $b = Subject::create(['name'=>'Reading', 'code'=>'CH1', 'school_class_id'=>$other->id]);
+        $this->homework($a, [$id=>8.75]);
+        $this->homework($a, [$id=>2], '2025-12-10');
+        $this->homework($b, [$id=>6.5]);
+        $this->assertEquals(8.75, $scores->calculate($room, [$id], '2026-12')[$id]);
+        $this->assertEquals(2, $scores->calculate($room, [$id], '2025-12')[$id]);
+        $this->assertEquals(6.5, $scores->calculate($other, [$id], '2026-12')[$id]);
+        $this->assertSame([], $scores->calculate($other, [$id], '2026-11'));
+    }
+
+    public function test_homework_scheduler_pending_grades_late_scores_and_cancellation(): void
+    {
+        $this->travelTo(now('Asia/Phnom_Penh')->setDate(2026, 12, 17)->setTime(11, 59));
+        $room = SchoolClass::create(['name'=>'Grade 7', 'section'=>'B', 'program'=>'English']);
+        $id = $this->student(['school_class_id'=>$room->id])->id;
+        $subject = Subject::create(['name'=>'Writing', 'code'=>'WR', 'school_class_id'=>$room->id]);
+        $work = $this->homework($subject, [], '2026-12-17', 'archived');
+        $work->update(['due_time'=>'12:00:00']);
+        $report = fn () => app(\App\Services\MonthlyHomeworkScores::class)->report($room, [$id], '2026-12');
+        $this->assertSame([], $report()['marks']);
+        $this->travel(2)->minutes();
+        $this->artisan('school:homework-overdue')->expectsOutput("Class {$room->id} / 2026-12 / 1 missing")->assertSuccessful();
+        $this->assertEquals(0, $report()['marks'][$id]);
+        $file = $work->submissions()->create(['student_id'=>$id, 'pdf'=>'test']);
+        $this->assertSame(1, $report()['students'][$id]['pending']);
+        $this->assertSame([], $report()['marks']);
+        $file->forceFill(['score'=>7.5])->save();
+        $this->assertEquals(7.5, $report()['marks'][$id]);
+        $work->update(['publication_state'=>'draft']);
+        $this->assertSame([], $report()['marks']);
+    }
+
+    public function test_homework_finalization_policy_and_audited_correction_are_admin_only(): void
+    {
+        $this->travelTo(now()->setDate(2026, 12, 17));
+        $admin = $this->account('administrator');
+        $room = SchoolClass::create(['name'=>'Grade 7', 'section'=>'B', 'program'=>'English']);
+        $id = $this->student(['school_class_id'=>$room->id])->id;
+        $subject = Subject::create(['name'=>'Writing', 'code'=>'WR', 'school_class_id'=>$room->id]);
+        $work = $this->homework($subject, [$id=>9], '2027-01-01');
+        $url = route('scores.homework', $room);
+        $sheet = "/school/examinations?class=$room->id&month=2026-12";
+        $policy = ['action'=>'policy', 'month'=>'2026-12', 'policy'=>'created'];
+        $this->actingAs($this->account('teacher'))->postJson($url, $policy)->assertForbidden();
+        $this->actingAs($admin)->get($sheet)->assertOk()->assertSee('Not graded');
+        $this->post($url, $policy)->assertSessionHasNoErrors();
+        $this->post($url, ['month'=>'2026-12', 'action'=>'finalize', 'revision'=>0])->assertSessionHasNoErrors();
+        $file = $work->submissions()->sole();
+        $this->patchJson(route('assignments.score', [$work, $file]), ['revision'=>'legacy','score'=>8.75])->assertOk();
+        $revision = $this->getJson($sheet)->assertJsonPath("rows.$id.homework", 9)->json('homeworkReport.revision');
+        $correction = ['action'=>'correct', 'revision'=>$revision, 'month'=>'2026-12'];
+        $this->postJson($url, $correction)->assertJsonValidationErrors('reason');
+        $this->post($url, $correction + ['reason'=>'Reviewed corrected score'])->assertSessionHasNoErrors();
+        $this->postJson($url, $correction + ['reason'=>'Stale request'])->assertStatus(409);
+        $this->getJson($sheet)->assertJsonPath("rows.$id.homework", 8.75);
+        $this->assertDatabaseCount('homework_finalizations', 2);
+    }
+
     public function test_twelve_perfect_khmer_subjects_give_ten_homework_points(): void
     {
         $teacher = $this->account('teacher');
@@ -70,6 +138,11 @@ class SchoolTest extends TestCase
             $subject = Subject::create(['name'=>"Course $n", 'code'=>"C$n", 'school_class_id'=>$room->id,
                 'teacher_id'=>$teacher->id]);
             $this->homework($subject, [$id=>10]);
+            if ($n === 10 || $n === 11) {
+                $report = app(\App\Services\MonthlyHomeworkScores::class)->report($room, [$id], '2026-12');
+                $this->assertEquals(10, $report['marks'][$id]);
+                $this->assertSame($n, $report['students'][$id]['eligible']);
+            }
         }
         $this->actingAs($teacher)->get("/school/examinations?class=$room->id&month=2026-12")
             ->assertOk()->assertViewHas('marks', fn ($marks) => $marks[$id]['homework'] == 10)
