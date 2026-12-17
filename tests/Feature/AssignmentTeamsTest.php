@@ -272,6 +272,24 @@ class AssignmentTeamsTest extends TestCase
         $this->assertCount(2, Assignment::with('subject')->get()->pluck('subject.school_class_id')->unique());
     }
 
+    public function test_grading_closes_a_team_with_space_even_for_a_zero_score(): void
+    {
+        $teacher = User::factory()->create(['role' => 'teacher']);
+        $class = $this->cohort('A');
+        $subject = Subject::create(['school_class_id' => $class->id, 'teacher_id' => $teacher->id, 'name' => 'English', 'code' => 'ENG']);
+        $work = Assignment::create(['subject_id' => $subject->id, 'author_id' => $teacher->id, 'title' => 'Write',
+            'description' => 'Write a poem', 'due_date' => today()->addDay(), 'team_size' => 3]);
+        $join = route('assignments.join', $work);
+        $this->actingAs($this->pupil($class))->post($join, ['team' => 0])->assertSessionHasNoErrors();
+        $this->actingAs($this->pupil($class))->post($join, ['team' => 1])->assertSessionHasNoErrors();
+        $work->participants()->where('team', 1)->update(['team_score' => 0]);
+        $this->actingAs($this->pupil($class))->get(route('assignments.inbox'))
+            ->assertSee('Graded · Closed')->assertDontSee('name="team" value="1">Join', false);
+        $this->postJson($join, ['team' => 1])->assertJsonValidationErrors('team');
+        $this->assertSame(2, $work->participants()->where('team', 1)->count());
+        $this->post($join, ['team' => 0])->assertSessionHasNoErrors();
+    }
+
     public function test_student_can_leave_a_full_group_and_keep_personal_work_before_deadline(): void
     {
         $teacher = User::factory()->create(['role' => 'teacher']);

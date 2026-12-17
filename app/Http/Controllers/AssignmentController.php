@@ -286,6 +286,8 @@ class AssignmentController extends Controller
                 $team = $members->max('team') + 1;
             } elseif (!$members->contains('team', $team) || $members->where('team', $team)->count() >= $work->team_size) {
                 throw ValidationException::withMessages(['team' => 'That team is unavailable. Choose another team.']);
+            } elseif ($members->where('team', $team)->whereNotNull('team_score')->isNotEmpty()) {
+                throw ValidationException::withMessages(['team' => 'That team has already been graded. Choose another team.']);
             }
             AssignmentStudent::upsert([[
                 'assignment_id' => $id, 'student_id' => $student->id, 'team' => $team, 'read_at' => now(),

@@ -2,6 +2,9 @@
     <div class="aw-teams" id="teams-{{ $work->id }}">
         <strong><i class="bi bi-people" aria-hidden="true"></i> {{ $mine ? 'Your team · '.$mine : 'Teams' }}</strong>
         @foreach($teams as $number => $members)
+            @php
+                $graded = $members->whereNotNull('team_score')->isNotEmpty();
+            @endphp
             <div class="aw-team {{ $mine == $number ? 'aw-mine' : '' }}">
                 <div><div class="team-caption">Team {{ $number }}
                     <span>@isset($student)<i class="bi bi-people" aria-hidden="true"></i> @endisset{{ $members->count() }}/{{ $work->team_size }}{{ isset($student) && $members->count() >= $work->team_size ? ' · Full' : '' }}</span>
@@ -22,7 +25,7 @@
                                     @unless($closed)
                                         <form class="study-exit" method="post" action="{{ route('assignments.leave', $work->id) }}"
                                               data-team="{{ $number }}" data-saved="{{ $file ? 'yes' : 'no' }}"
-                                              data-confirm="Leave Team {{ $number }}? Your spot will be available to another student.{{ $file ? ' Your submitted file and score will stay with you.' : '' }}">
+                                              data-confirm="Leave Team {{ $number }}?{{ $graded ? '' : ' Your spot will be available to another student.' }}{{ $file ? ' Your submitted file and score will stay with you.' : '' }}">
                                             @csrf
                                             @method('DELETE')
                                             <input type="hidden" name="team" value="{{ $number }}">
@@ -34,7 +37,9 @@
                         @endforeach
                     </ul>
                 </div>
-                @if($members->count() >= $work->team_size)
+                @if($graded)
+                    <span>Graded · Closed</span>
+                @elseif($members->count() >= $work->team_size)
                     @unless(isset($student))<span>Full</span>@endunless
                 @elseif($canJoin)
                     @include('school.assignments.join', ['choice' => $number])
