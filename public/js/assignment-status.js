@@ -48,6 +48,7 @@
             const upcoming = document.querySelector('[data-assignment-upcoming]');
             if (upcoming) upcoming.textContent = data.upcoming;
             if (inbox && typeof data.html === 'string') {
+                if (inbox.dataset.changingTeam) return;
                 if (document.getElementById('study-exit-dialog')?.open) return;
                 if (inbox.querySelector('.study-upload form button:disabled')) return;
                 const next = document.createElement('template');
@@ -72,18 +73,20 @@
             // Keep the last successful counts during a temporary connection failure.
         } finally {
             clearTimeout(timeout);
-            pending = null;
+            if (pending === controller) pending = null;
         }
     }
 
     document.addEventListener('assignments-read', () => pending?.abort());
-    document.addEventListener('assignment-graded', () => {
+    function refresh() {
         if (pending) {
             pending.abort();
             pending = null;
         }
         sync();
-    });
+    }
+    document.addEventListener('assignment-graded', refresh);
+    document.addEventListener('assignment-team-changed', refresh);
     document.addEventListener('visibilitychange', sync);
     document.addEventListener('portal-page-changed', sync);
     window.addEventListener('pageshow', event => { if (event.persisted) sync(); });

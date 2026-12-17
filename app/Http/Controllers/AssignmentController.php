@@ -271,6 +271,8 @@ class AssignmentController extends Controller
             }
         }, 3);
 
+        if ($request->expectsJson()) return response()->noContent();
+
         return redirect()->route('assignments.inbox')->withFragment('teams-'.$id)
             ->with('success', 'You left the group. You can join another group or start a new one.');
     }
@@ -300,6 +302,8 @@ class AssignmentController extends Controller
                 'assignment_id' => $id, 'student_id' => $student->id, 'team' => $team, 'read_at' => now(),
             ]], ['assignment_id', 'student_id'], ['team', 'read_at']);
         }, 3);
+
+        if ($request->expectsJson()) return response()->noContent();
 
         return back()->with('joined', $id)->with('success', 'You joined a team.');
     }

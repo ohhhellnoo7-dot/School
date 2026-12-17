@@ -299,6 +299,26 @@ class AssignmentTeamsTest extends TestCase
         $this->getJson($status.$version)->assertOk()->assertSee('Team 3');
     }
 
+    public function test_team_actions_update_the_live_inbox_without_redirects(): void
+    {
+        $teacher = User::factory()->create(['role' => 'teacher']);
+        $class = $this->cohort('A');
+        $subject = Subject::create(['school_class_id' => $class->id, 'teacher_id' => $teacher->id, 'name' => 'English', 'code' => 'ENG']);
+        $work = Assignment::create(['subject_id' => $subject->id, 'author_id' => $teacher->id, 'title' => 'Write',
+            'description' => 'Write a poem', 'due_date' => today()->addDay(), 'team_size' => 3]);
+        $join = route('assignments.join', $work);
+        $status = route('assignments.status').'?version=';
+        $student = $this->pupil($class);
+        $this->actingAs($student)->postJson($join, ['team' => 0])->assertNoContent();
+        $version = $this->getJson($status.'initial')->assertSee('Leave group')->json('version');
+        $this->actingAs($this->pupil($class))->postJson($join, ['team' => 1])->assertNoContent();
+        $this->actingAs($student)->post(route('assignments.leave', $work),
+            ['_method' => 'DELETE', 'team' => 1], ['Accept' => 'application/json'])->assertNoContent();
+        $version = $this->getJson($status.$version)->assertSee('Start a team')->assertDontSee('Leave group')->json('version');
+        $this->postJson($join, ['team' => 1])->assertNoContent();
+        $this->getJson($status.$version)->assertSee('Leave group');
+    }
+
     public function test_student_must_unsubmit_before_leaving_a_team_before_deadline(): void
     {
         $teacher = User::factory()->create(['role' => 'teacher']);

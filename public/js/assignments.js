@@ -88,6 +88,41 @@
     const inbox = document.querySelector('[data-assignment-profiles]');
     const picker = document.getElementById('study-picker');
     const exitDialog = document.getElementById('study-exit-dialog');
+    async function changeTeam(form, submitter) {
+        if (inbox.dataset.changingTeam) return;
+        const body = new FormData(form);
+        if (submitter) body.set('team', submitter.value);
+        const teams = form.closest('.aw-teams');
+        teams.querySelector('[role="alert"]')?.remove();
+        inbox.dataset.changingTeam = 'true';
+        const buttons = teams.querySelectorAll('button:enabled');
+        buttons.forEach(button => button.disabled = true);
+        try {
+            const response = await fetch(form.action, {
+                method: 'POST', body, headers: {Accept: 'application/json'},
+                signal: AbortSignal.timeout(15000)
+            });
+            if (response.status !== 204) {
+                const data = await response.json().catch(() => null);
+                throw new Error(data?.errors?.team?.[0] || 'Could not update your team. Please try again.');
+            }
+        } catch (error) {
+            const notice = document.createElement('p');
+            notice.setAttribute('role', 'alert');
+            notice.className = 'text-danger';
+            notice.textContent = error.message;
+            teams.prepend(notice);
+        } finally {
+            delete inbox.dataset.changingTeam;
+            buttons.forEach(button => button.disabled = false);
+            document.dispatchEvent(new Event('assignment-team-changed'));
+        }
+    }
+    inbox?.addEventListener('submit', event => {
+        if (!event.target.matches('.study-join')) return;
+        event.preventDefault();
+        changeTeam(event.target, event.submitter || event.target.querySelector('button'));
+    });
     if (inbox && exitDialog?.showModal) {
         let leaving;
         inbox.addEventListener('submit', event => {
@@ -101,8 +136,7 @@
         });
         exitDialog.addEventListener('close', () => {
             if (exitDialog.returnValue === 'leave' && leaving?.isConnected) {
-                leaving.querySelector('button').disabled = true;
-                leaving.submit();
+                changeTeam(leaving);
             }
             leaving = null;
         });
