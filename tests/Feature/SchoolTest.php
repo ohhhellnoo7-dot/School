@@ -41,7 +41,7 @@ class SchoolTest extends TestCase
             'capacity'=>30, 'teacher_id'=>$teacher->id]);
         $first = $this->student(['school_class_id'=>$room->id])->id;
         $second = $this->student(['school_class_id'=>$room->id])->id;
-        $subject = Subject::create(['name'=>'English', 'code'=>'ENG', 'school_class_id'=>$room->id]);
+        $subject = Subject::create(['name'=>'English', 'code'=>'ENG', 'school_class_id'=>$room->id, 'teacher_id'=>$teacher->id]);
         $this->homework($subject, [$first=>10, $second=>10]);
         $work = $this->homework($subject, [$first=>8], '2026-12-11');
         $url = "/school/examinations?class=$room->id&month=2026-12";
