@@ -194,7 +194,52 @@
     });
     form.addEventListener('invalid',reveal,true);
 
-    const dialog = find('dialog');
+    const dialog = find('#sb-dialog');
+    const detail = find('#sb-homework-detail');
+    let report = JSON.parse(detail.dataset.report);
+    function showHomework(tr) {
+        const id = tr.dataset.student;
+        const student = report.students[id];
+        const score = report.marks[id];
+        detail.dataset.student = id;
+        detail.querySelector('h2').textContent = tr.dataset.name + ' · Homework';
+        detail.querySelector('[data-progress]').textContent = report.assignments.length
+            ? (score == null ? 'No grade yet' : score.toFixed(2) + ' / 10') + ' · ' + student.completed + '/' + report.assignments.length + ' submitted'
+            : 'No homework due this month.';
+        const list = detail.querySelector('[data-items]');
+        list.replaceChildren();
+        report.assignments.forEach((work, index) => {
+            const item = student.items[index];
+            const row = document.createElement('div');
+            const title = document.createElement('strong');
+            title.textContent = work.subject + ' · ' + work.title;
+            const due = document.createElement('small');
+            due.textContent = 'Due ' + work.due + (work.team ? ' · Team' : '') + (work.archived ? ' · Archived' : '');
+            const status = document.createElement('b');
+            status.textContent = typeof item === 'number' ? 'Graded · ' + item + '/10'
+                : item === 'Missing' ? 'Missing · 0/10' : item;
+            if (item === 'Missing') status.className = 'text-danger';
+            row.append(title, due, status);
+            list.append(row);
+        });
+    }
+    function updateHomework() {
+        for (const {tr} of rows) {
+            const button = tr.querySelector('.sb-homework');
+            const id = tr.dataset.student;
+            const count = report.students[id]?.completed ?? 0;
+            const total = report.assignments.length;
+            button.querySelector('small').textContent = count + '/' + total;
+            button.dataset.progress = !total ? '' : count === total ? 'complete' : count ? 'partial' : 'none';
+            button.setAttribute('aria-label', tr.dataset.name + ' homework details, ' + (report.marks[id] ?? 'ungraded') + ', ' + count + ' of ' + total + ' submitted');
+            button.onclick = () => {
+                showHomework(tr);
+                detail.showModal();
+            };
+            if (detail.open && detail.dataset.student === id) showHomework(tr);
+        }
+    }
+    updateHomework();
     const select = dialog.querySelector('select');
     const score = dialog.querySelector('input');
     select.onchange = () => score.max = headers.find(th => th.dataset.col === select.value).dataset.max;
@@ -286,11 +331,15 @@
     let syncing = false;
     const sameScore = (a,b) => a === b || (a !== '' && b !== '' && Number(a) === Number(b));
 
-    function mergeScores({rows: snapshot, columns}) {
+    function mergeScores({rows: snapshot, columns, homeworkReport}) {
         if (Object.keys(snapshot).length !== rows.length || rows.some(({tr}) => !snapshot[tr.dataset.student])
             || columns.length !== headers.length || headers.some(th => !columns.includes(th.dataset.col))) {
             syncStatus.textContent = 'The roster or subjects changed. Save your edits and reopen this class.';
             return;
+        }
+        if (homeworkReport && JSON.stringify(report) !== JSON.stringify(homeworkReport)) {
+            report = homeworkReport;
+            updateHomework();
         }
         let conflict = false;
         for (const {tr,cells} of rows) {
@@ -306,7 +355,8 @@
                 if (sameScore(value, td.dataset.mark)) continue;
                 td.dataset.mark = value;
                 if (input) input.value = input.defaultValue = value;
-                else td.querySelector('.sb-locked').textContent = value === '' ? '–' : value;
+                else td.querySelector('.sb-locked').textContent = value === '' ? '–'
+                    : td.dataset.col === 'homework' ? Number(value).toFixed(2) : value;
             }
         }
         update();
@@ -350,7 +400,7 @@
             }
             const dirty = rows.some(({cells}) => cells.some(({td,input}) =>
                 input && (!input.validity.valid || !sameScore(input.value, td.dataset.mark))));
-            if (dirty || dialog.open || file?.files.length) {
+            if (dirty || dialog.open || detail.open || file?.files.length) {
                 if (data.rollover) {
                     syncStatus.textContent = 'A new month has started. Save or cancel your previous month’s edits first.';
                     return;

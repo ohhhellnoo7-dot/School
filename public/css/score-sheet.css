@@ -101,6 +101,15 @@ html[data-theme="light"] #scorebook{
 #scorebook input::-webkit-inner-spin-button{appearance:none}
 #scorebook input:focus{outline:2px solid var(--sb-brand);outline-offset:1px}
 #scorebook .sb-locked{opacity:.82;cursor:default}
+#scorebook td button.sb-homework{display:flex;flex-direction:column;gap:2px;width:100%;padding:3px 0;line-height:1.15;border-radius:10px}
+#scorebook td .sb-homework .sb-locked{padding:0;background:none;border:none;opacity:1;cursor:pointer}
+#scorebook .sb-homework small{font-size:11px;color:var(--sb-brand)}
+#scorebook .sb-homework[data-progress=complete] small{color:var(--bs-success-text-emphasis,#146c43)}
+#scorebook .sb-homework[data-progress=partial] small{color:var(--bs-warning-text-emphasis,#995100)}
+#scorebook .sb-homework[data-progress=none] small{color:var(--bs-danger-text-emphasis,#bb2438)}
+#scorebook #sb-homework-detail{width:540px;max-width:94vw;max-height:85vh;font-size:15px;text-align:left}
+#sb-homework-detail [data-items]>div{display:grid;gap:4px;padding:12px 0;border-top:1px solid var(--sb-line);overflow-wrap:anywhere}
+#sb-homework-detail [data-items] b{color:var(--sb-brand);font-size:14px}
 #scorebook footer{border-top:1px solid var(--sb-soft);padding:1.55cqw .4cqw .5cqw;margin-top:1cqw}
 #scorebook footer span{margin-right:auto}
 #scorebook footer button{padding-inline:2.5cqw}

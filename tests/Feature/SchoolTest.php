@@ -33,6 +33,27 @@ class SchoolTest extends TestCase
         return $work;
     }
 
+    public function test_archiving_overdue_homework_preserves_missing_zeros_and_completion_counts(): void
+    {
+        $this->travelTo(now()->setDate(2026, 12, 17));
+        $teacher = $this->account('teacher');
+        $room = SchoolClass::create(['name'=>'Grade 8', 'program'=>'Khmer', 'section'=>'A',
+            'capacity'=>30, 'teacher_id'=>$teacher->id]);
+        $first = $this->student(['school_class_id'=>$room->id])->id;
+        $second = $this->student(['school_class_id'=>$room->id])->id;
+        $subject = Subject::create(['name'=>'English', 'code'=>'ENG', 'school_class_id'=>$room->id]);
+        $this->homework($subject, [$first=>10, $second=>10]);
+        $work = $this->homework($subject, [$first=>8], '2026-12-11');
+        $url = "/school/examinations?class=$room->id&month=2026-12";
+        $this->actingAs($teacher)->get($url)->assertOk()->assertSee('sb-homework-detail')
+            ->assertSee('<small>2/2</small>', false)->assertSee('<small>1/2</small>', false);
+        $work->update(['publication_state'=>'archived']);
+        $this->getJson($url)->assertOk()->assertJsonPath("rows.$first.homework", 9)
+            ->assertJsonPath("rows.$second.homework", 5)
+            ->assertJsonPath('homeworkReport.assignments.1.archived', true)
+            ->assertJsonPath("homeworkReport.students.$second.items.1", 'Missing');
+    }
+
     public function test_homework_is_automatic_and_equally_weighted_by_subject(): void
     {
         $this->travelTo(now()->setDate(2026, 12, 17));
@@ -57,7 +78,10 @@ class SchoolTest extends TestCase
         ])->assertForbidden();
         $work->submissions()->update(['score'=>8]);
         $this->homework($b, []);
-        $this->getJson($url)->assertJsonPath("rows.$id.homework", 5.5);
+        $this->getJson($url)->assertJsonPath("rows.$id.homework", 5.5)
+            ->assertJsonPath("homeworkReport.students.$id.completed", 4)
+            ->assertJsonPath("homeworkReport.students.$id.items.3", 'Pending grading')
+            ->assertJsonPath("homeworkReport.students.$id.items.5", 'Not due yet');
     }
 
     public function test_twelve_perfect_khmer_subjects_give_ten_homework_points(): void
