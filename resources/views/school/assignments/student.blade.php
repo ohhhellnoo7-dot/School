@@ -17,7 +17,7 @@
     <form method="dialog">
         <span class="exit-icon"><i class="bi bi-box-arrow-right" aria-hidden="true"></i></span>
         <h2 id="exit-heading"></h2>
-        <p id="exit-description">Another student can take your spot. You can join a different group before the deadline.<span hidden> Your submitted file and score will stay with you.</span></p>
+        <p id="exit-description">You can join a different group before the deadline.</p>
         <div>
             <button value="stay" autofocus>Stay in group</button>
             <button value="leave">Yes, leave</button>

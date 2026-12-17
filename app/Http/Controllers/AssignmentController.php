@@ -261,6 +261,9 @@ class AssignmentController extends Controller
             if (!$work->team_size || $work->deadline()->isPast()) {
                 throw ValidationException::withMessages(['team' => 'Team changes are closed for this assignment.']);
             }
+            if ($work->submissions()->where('student_id', $student->id)->exists()) {
+                throw ValidationException::withMessages(['team' => 'Unsubmit your file before leaving the team.']);
+            }
             $changed = $work->participants()->where('student_id', $student->id)
                 ->where('team', $team)->update(['team' => null]);
             if (!$changed) {

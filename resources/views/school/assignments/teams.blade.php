@@ -22,10 +22,9 @@
                                 <span>{{ $pupil->name }}</span>
                                 @if(isset($student) && $pupil->id === $student->id)
                                     <span class="study-pill">You</span>
-                                    @unless($closed)
+                                    @unless($closed || $file)
                                         <form class="study-exit" method="post" action="{{ route('assignments.leave', $work->id) }}"
-                                              data-team="{{ $number }}" data-saved="{{ $file ? 'yes' : 'no' }}"
-                                              data-confirm="Leave Team {{ $number }}?{{ $graded ? '' : ' Your spot will be available to another student.' }}{{ $file ? ' Your submitted file and score will stay with you.' : '' }}">
+                                              data-team="{{ $number }}" data-confirm="Leave Team {{ $number }}?">
                                             @csrf
                                             @method('DELETE')
                                             <input type="hidden" name="team" value="{{ $number }}">

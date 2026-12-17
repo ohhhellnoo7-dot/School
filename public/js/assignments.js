@@ -97,7 +97,6 @@
             leaving = event.target;
             exitDialog.returnValue = '';
             exitDialog.querySelector('h2').textContent = 'Leave Team ' + leaving.dataset.team + '?';
-            exitDialog.querySelector('p span').hidden = leaving.dataset.saved !== 'yes';
             exitDialog.showModal();
         });
         exitDialog.addEventListener('close', () => {

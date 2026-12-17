@@ -299,7 +299,7 @@ class AssignmentTeamsTest extends TestCase
         $this->getJson($status.$version)->assertOk()->assertSee('Team 3');
     }
 
-    public function test_student_can_leave_a_full_group_and_keep_personal_work_before_deadline(): void
+    public function test_student_must_unsubmit_before_leaving_a_team_before_deadline(): void
     {
         $teacher = User::factory()->create(['role' => 'teacher']);
         $class = $this->cohort('A');
@@ -313,10 +313,16 @@ class AssignmentTeamsTest extends TestCase
         $this->actingAs($two)->post($join, ['team' => 1])->assertSessionHasNoErrors();
         $this->get(route('assignments.inbox'))->assertSee('Leave group');
         $this->postJson(route('assignments.submit', $work), ['file' => \Illuminate\Http\UploadedFile::fake()->createWithContent('poem.txt', 'verse')])->assertOk();
+        $this->get(route('assignments.inbox'))->assertDontSee('Leave group')->assertSee('poem.txt');
+        $this->deleteJson($leave, ['team' => 1])->assertUnprocessable()->assertJsonValidationErrors('team');
+        $this->assertEquals(1, $work->participants()->where('student_id', $two->student->id)->value('team'));
+        $this->actingAs($one)->get(route('assignments.inbox'))->assertSee('Leave group');
         $this->actingAs($three)->deleteJson($leave, ['team' => 1, 'student_id' => $one->student->id])->assertUnprocessable();
+        $this->actingAs($two)->delete(route('assignments.unsubmit', $work))->assertRedirect();
+        $this->get(route('assignments.inbox'))->assertSee('Leave group');
         $this->actingAs($two)->delete($leave, ['team' => 1])->assertRedirect(route('assignments.inbox').'#teams-'.$work->id);
         $this->assertNull($work->participants()->where('student_id', $two->student->id)->firstOrFail()->team);
-        $this->get(route('assignments.inbox'))->assertDontSee('Leave group')->assertSee('poem.txt');
+        $this->get(route('assignments.inbox'))->assertDontSee('Leave group')->assertDontSee('poem.txt');
         $this->actingAs($three)->post($join, ['team' => 1])->assertSessionHasNoErrors();
         $this->actingAs($two)->post($join, ['team' => 0])->assertSessionHasNoErrors();
         $this->travelTo($work->deadline()->addMinute());

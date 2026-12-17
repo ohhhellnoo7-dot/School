@@ -100,6 +100,7 @@
 
     function updateWork() {
         const work = form.closest('.study-work');
+        work.querySelector('.study-exit')?.remove();
         work.querySelector('.study-progress .study-pill').textContent = 'Submitted';
         work.querySelectorAll('.study-progress li').forEach(step => {
             step.classList.add('passed');
