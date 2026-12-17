@@ -64,9 +64,6 @@ class AssignmentTeamsTest extends TestCase
         $ids = $students->map(fn ($user) => $user->student->id)->all();
         $marks = app(\App\Services\MonthlyHomeworkScores::class)->calculate($class, $ids, $work->due_date->format('Y-m'));
         $this->assertEquals(array_fill_keys(array_slice($ids, 0, 3), 0), $marks);
-        $report = app(\App\Services\MonthlyHomeworkScores::class)->report($class, $ids, $work->due_date->format('Y-m'));
-        $this->assertSame(1, $report['students'][$ids[2]]['completed']);
-        $this->assertSame(0, $report['students'][$ids[3]]['completed']);
         $this->assertSame(2, $work->submissions()->count());
     }
 

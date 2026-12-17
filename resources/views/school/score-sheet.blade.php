@@ -140,14 +140,7 @@
                                     aria-label="{{ $student->name }} · {{ $col['name'] }} · {{ $col['label'] }}"
                                     name="scores[{{ $key }}][{{ $student->id }}]" value="{{ old('month') === $month ? old('scores.'.$key.'.'.$student->id, $mark) : $mark }}">
                             @else
-                                @if($key === 'homework')
-                                    <button type="button" class="sb-homework" title="View homework details for {{ $student->name }}">
-                                        <span class="sb-locked">{{ $mark === null ? '–' : number_format($mark, 2) }}</span>
-                                        <small>{{ $homeworkReport['students'][$student->id]['completed'] ?? 0 }}/{{ count($homeworkReport['assignments']) }}</small>
-                                    </button>
-                                @else
-                                    <span class="sb-locked" title="Read only · {{ $col['teacher'] }}">{{ $mark ?? '–' }}</span>
-                                @endif
+                                <span class="sb-locked" title="Read only · {{ $col['teacher'] }}">{{ $mark ?? '–' }}</span>
                             @endif
                         </td>
                     @endforeach
@@ -177,14 +170,5 @@
         <label>Score<input required type="number" min="0" step=".01"></label>
         <button formnovalidate value="cancel">Cancel</button> <button value="fill" class="sb-primary">Apply</button>
     </form>
-</dialog>
-<dialog id="sb-homework-detail" aria-labelledby="sb-homework-title" data-report="{{ json_encode($homeworkReport) }}">
-    <form method="dialog" class="d-flex justify-content-between align-items-center gap-2">
-        <h2 id="sb-homework-title" class="h5 mb-0">Homework</h2>
-        <button aria-label="Close homework details"><i class="bi bi-x-lg"></i></button>
-    </form>
-    <p class="my-2" data-progress></p>
-    <p class="small">Each subject counts equally. Missing work counts as zero after the deadline, even when archived. Pending grades and work not yet due are excluded until scored.</p>
-    <div data-items></div>
 </dialog>
 </section>

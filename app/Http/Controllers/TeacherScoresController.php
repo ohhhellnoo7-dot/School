@@ -156,8 +156,7 @@ class TeacherScoresController extends Controller
             'label' => 'Average by subject for assignments due this month. Overdue missing work counts as zero. Ungraded files are pending.',
         ];
         if ($languageProgram) $limits['homework'] = 10;
-        $homeworkReport = app(MonthlyHomeworkScores::class)->report($room, $students->modelKeys(), $month);
-        foreach ($homeworkReport['marks'] as $id => $mark) {
+        foreach (app(MonthlyHomeworkScores::class)->calculate($room, $students->modelKeys(), $month) as $id => $mark) {
             $marks[$id]['homework'] = $mark;
         }
         $attendanceData = ['attendance'=>[]];
@@ -183,7 +182,7 @@ class TeacherScoresController extends Controller
                 $marks[$id][$key] = $grades->get($column['exam'].'.'.$id)?->marks;
             }
         }
-        return compact('students', 'columns', 'limits', 'grades', 'marks', 'version', 'homeworkReport') + $attendanceData;
+        return compact('students', 'columns', 'limits', 'grades', 'marks', 'version') + $attendanceData;
     }
 
     private function canHold(SchoolClass $room, User $teacher): bool
@@ -257,7 +256,6 @@ class TeacherScoresController extends Controller
                     }
                 }
                 $snapshot = ['rows'=>$rows, 'columns'=>array_keys($data['columns']), 'version'=>$data['version'], 'holds'=>$data['holds']];
-                $snapshot['homeworkReport'] = $data['homeworkReport'];
                 if (!$request->boolean('history')) {
                     return response()->json($snapshot)->header('Cache-Control', 'private, no-store');
                 }
