@@ -286,7 +286,7 @@
     let syncing = false;
     const sameScore = (a,b) => a === b || (a !== '' && b !== '' && Number(a) === Number(b));
 
-    function mergeScores({rows: snapshot, columns}) {
+    function mergeScores({rows: snapshot, columns, homeworkReport}) {
         if (Object.keys(snapshot).length !== rows.length || rows.some(({tr}) => !snapshot[tr.dataset.student])
             || columns.length !== headers.length || headers.some(th => !columns.includes(th.dataset.col))) {
             syncStatus.textContent = 'The roster or subjects changed. Save your edits and reopen this class.';
@@ -299,6 +299,11 @@
             for (const {td,input} of cells) {
                 const key = td.dataset.col;
                 const value = String(scores[key] ?? '');
+                if (key === 'homework' && homeworkReport) {
+                    td.dataset.mark = value;
+                    window.updateHomeworkScore(td.querySelector('.hw-score'), homeworkReport, id);
+                    continue;
+                }
                 if (input && (input === document.activeElement || !input.validity.valid || !sameScore(input.value, td.dataset.mark))) {
                     if (!sameScore(value, td.dataset.mark) && !sameScore(value, input.value)) conflict = true;
                     continue;

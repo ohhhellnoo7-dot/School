@@ -451,6 +451,18 @@ class SchoolModuleController extends Controller
             ]);
         }
 
+        $records = $query->orderBy($sort, $request->input('direction', 'desc'))->orderBy('id')->paginate(15)->withQueryString();
+        $homeworkReports = [];
+        if ($module === 'grades') {
+            $records->getCollection()->loadMissing('examination');
+            foreach ($records->groupBy(fn ($grade) => $grade->result_room.'-'.$grade->examination?->date?->format('Y-m')) as $group) {
+                $room = $gradeFilters['rooms']->get($group->first()->result_room);
+                $month = $group->first()->examination?->date?->format('Y-m');
+                if (!$room || !$month) continue;
+                $homeworkReports[$room->id][$month] = app(\App\Services\MonthlyHomeworkScores::class)
+                    ->report($room, $group->pluck('student_id')->unique()->values()->all(), $month);
+            }
+        }
         return view('school.modules.index', ['module' => $module, 'meta' => $meta,
             'attendanceClasses' => $attendanceClasses,
             'attendanceSummary' => $attendanceSummary,
@@ -463,7 +475,7 @@ class SchoolModuleController extends Controller
             'teacherSummary' => $teacherSummary,
             'teacherFilterClasses' => $teacherFilterClasses,
             'gradeFilters' => $gradeFilters,
-            'records' => $query->orderBy($sort, $request->input('direction', 'desc'))->orderBy('id')->paginate(15)->withQueryString(),
+            'records' => $records, 'homeworkReports' => $homeworkReports,
             'options' => SchoolModules::options($request->user(), $module)]);
     }
 

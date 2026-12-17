@@ -260,6 +260,10 @@ a.attendance-status-tile:hover, a.attendance-status-tile:focus-visible { outline
 <script src="{{ asset('js/directory-search.js') }}?v={{ filemtime(public_path('js/directory-search.js')) }}" defer></script>
 <script src="{{ asset('js/portal-search.js') }}?v={{ filemtime(public_path('js/portal-search.js')) }}" defer></script>
 @if(in_array(auth()->user()->role, ['student', 'teacher'], true))
+@if(request()->route('module') === 'grades' || request()->route('module') === 'examinations')
+<link rel="stylesheet" href="{{ asset('css/homework.css') }}?v={{ filemtime(public_path('css/homework.css')) }}">
+<script src="{{ asset('js/homework.js') }}?v={{ filemtime(public_path('js/homework.js')) }}" defer></script>
+@endif
 <script src="{{ asset('js/assignment-status.js') }}?v={{ filemtime(public_path('js/assignment-status.js')) }}" defer></script>
 @endif
 <template id="portal-page-scripts-start"></template>

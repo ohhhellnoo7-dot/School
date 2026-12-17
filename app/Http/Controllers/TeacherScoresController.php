@@ -156,7 +156,8 @@ class TeacherScoresController extends Controller
             'label' => 'Average by subject for assignments due this month. Overdue missing work counts as zero. Ungraded files are pending.',
         ];
         if ($languageProgram) $limits['homework'] = 10;
-        foreach (app(MonthlyHomeworkScores::class)->calculate($room, $students->modelKeys(), $month) as $id => $mark) {
+        $homeworkReport = app(MonthlyHomeworkScores::class)->report($room, $students->modelKeys(), $month);
+        foreach ($homeworkReport['marks'] as $id => $mark) {
             $marks[$id]['homework'] = $mark;
         }
         $attendanceData = ['attendance'=>[]];
@@ -182,7 +183,7 @@ class TeacherScoresController extends Controller
                 $marks[$id][$key] = $grades->get($column['exam'].'.'.$id)?->marks;
             }
         }
-        return compact('students', 'columns', 'limits', 'grades', 'marks', 'version') + $attendanceData;
+        return compact('students', 'columns', 'limits', 'grades', 'marks', 'version', 'homeworkReport') + $attendanceData;
     }
 
     private function canHold(SchoolClass $room, User $teacher): bool
@@ -256,6 +257,7 @@ class TeacherScoresController extends Controller
                     }
                 }
                 $snapshot = ['rows'=>$rows, 'columns'=>array_keys($data['columns']), 'version'=>$data['version'], 'holds'=>$data['holds']];
+                $snapshot['homeworkReport'] = $data['homeworkReport'];
                 if (!$request->boolean('history')) {
                     return response()->json($snapshot)->header('Cache-Control', 'private, no-store');
                 }
@@ -270,7 +272,10 @@ class TeacherScoresController extends Controller
                     ->where('month', '<', $cutoff)->select('month'));
             }
             $homework = app(MonthlyHomeworkScores::class);
-            $months->union($homework->assignments($room)->where('due_date', '<', $cutoff)->select('due_date as month'));
+            $monthColumn = $room->homework_month_policy === 'created' ? 'created_at' : 'due_date';
+            $months->union($homework->assignments($room)->where($monthColumn, '<', $cutoff)->select($monthColumn.' as month'));
+            $months->union(DB::table('homework_finalizations')->where('school_class_id', $room->id)
+                ->where('month', '<', $cutoff)->select('month'));
             $data['historyMonths'] = $months->pluck('month')->map(fn ($date) => substr($date, 0, 7))
                 ->unique()->sortDesc()->values();
             $historyMonth = $data['historyMonths']->containsStrict($month) ? $month : $data['historyMonths']->first();
@@ -344,6 +349,36 @@ class TeacherScoresController extends Controller
             $data += compact('years', 'year', 'current');
         }
         return view('school.teacher-scores', $data);
+    }
+
+    public function homework(Request $request, int $class, MonthlyHomeworkScores $scores)
+    {
+        $input = $request->validate([
+            'action'=>'required|in:policy,finalize,correct',
+            'month'=>'required|date_format:Y-m',
+            'policy'=>'required_if:action,policy|in:deadline,created',
+            'revision'=>'required_unless:action,policy|integer|min:0',
+            'reason'=>'required_if:action,correct|nullable|string|max:500',
+        ]);
+        DB::transaction(function () use ($class, $scores, $input, $request) {
+            $room = SchoolClass::lockForUpdate()->findOrFail($class);
+            if ($input['action'] === 'policy') {
+                $room->update(['homework_month_policy'=>$input['policy']]);
+                return;
+            }
+            $month = $input['month'];
+            $latest = DB::table('homework_finalizations')->where('school_class_id', $class)
+                ->where('month', $month.'-01')->max('id');
+            abort_if((int) $latest !== (int) $input['revision'] || (bool) $latest !== ($input['action'] === 'correct'),
+                409, 'The homework result changed. Review it again.');
+            $report = $scores->live($room, $room->students()->pluck('students.id')->all(), $month);
+            DB::table('homework_finalizations')->insert([
+                'school_class_id'=>$class, 'month'=>$month.'-01', 'created_at'=>now(),
+                'administrator_id'=>$request->user()->id, 'reason'=>$input['reason'] ?? 'Finalized',
+                'report'=>json_encode($report, JSON_THROW_ON_ERROR),
+            ]);
+        });
+        return back()->with('success', 'Homework settings and results updated.');
     }
 
     public function attendanceRules(Request $request)

@@ -36,7 +36,7 @@ class AssignmentSubmissionController extends Controller
     public function score(Request $request, int $id, int $submission)
     {
         $user = $request->user();
-        abort_unless($user->role === 'teacher', 403);
+        abort_unless(in_array($user->role, ['teacher', 'administrator'], true), 403);
         $data = $request->validate(['score' => 'required|numeric|between:0,10|decimal:0,2', 'revision' => 'required|string|max:36']);
         $revision = DB::transaction(function () use ($user, $id, $submission, $data) {
             $work = SchoolModules::query('assignments', $user)->lockForUpdate()->findOrFail($id);

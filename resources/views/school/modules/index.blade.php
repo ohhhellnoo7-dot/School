@@ -220,7 +220,7 @@
 @if($module === 'classes')<th>{{ __('Students') }}</th>@endif
 @if($module === 'teachers')<th>{{ __('Subjects') }}</th>@endif
 @if($module === 'fees')<th>Balance &middot; USD</th><th>Payment status</th>@endif
-@if($module === 'grades')<th>Class / Session</th><th>Exam rank</th><th>Percentage</th><th>{{ __('Grade') }}</th>@endif
+@if($module === 'grades')<th>Class / Session</th><th>Homework Score</th><th>Exam rank</th><th>Percentage</th><th>{{ __('Grade') }}</th>@endif
 <th>{{ __('Actions') }}</th></tr></thead><tbody>
 @forelse($records as $record)<tr>@if($recordIsPerson)<td>@include('school.partials.avatar', ['person' => $record])</td>@endif<td>{{ $record->id }}</td>
 @foreach($columns as $field => $type)<td class="field-{{ $field }}" style="min-width:100px;max-width:350px">@if($module === 'grades')
@@ -262,6 +262,13 @@
                 <small>{{ collect([$resultRoom?->program, $resultRoom?->session])->filter()->join(' · ') }}</small>
             </div>
         </div>
+    </td>
+    <td>
+        @isset($homeworkReports[$record->result_room][$record->examination->date->format('Y-m')])
+            @include('school.partials.homework-score', ['report'=>$homeworkReports[$record->result_room][$record->examination->date->format('Y-m')], 'studentId'=>$record->student_id, 'studentName'=>$record->student->name])
+        @else
+            Not graded
+        @endisset
     </td>
     <td><span @class(['grade-pill', 'top-rank' => in_array($record->exam_rank, [1, 2, 3])])><i class="bi bi-award" aria-hidden="true"></i> No. {{ $record->exam_rank }}</span></td>
     <td><span class="grade-pill grade-percent">{{ round($record->percentage, 1) }}%</span></td>

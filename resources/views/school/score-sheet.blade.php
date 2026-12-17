@@ -35,6 +35,33 @@
         <button class="sb-primary">Show</button>
     </form>
 </div>
+@if(auth()->user()->role === 'administrator')
+<details class="panel p-3 my-2">
+    <summary>Homework settings · {{ $month }} · {{ $homeworkReport['revision'] ? 'Finalized' : 'Live' }}</summary>
+    <form class="d-flex flex-wrap align-items-center gap-2 my-3" method="post" action="{{ route('scores.homework', $room) }}">
+        @csrf
+        <input type="hidden" name="month" value="{{ $month }}">
+        <label>Scoring month for all open results
+            <select name="policy">
+                <option value="deadline">Assignment deadline</option>
+                <option value="created" @selected($room->homework_month_policy === 'created')>Assignment creation</option>
+            </select>
+        </label>
+        <button name="action" value="policy">Save policy</button>
+    </form>
+    <form method="post" action="{{ route('scores.homework', $room) }}" data-confirm="Save the current homework results for {{ $month }}? Future grade changes will require an administrator correction.">
+        @csrf
+        <input type="hidden" name="month" value="{{ $month }}">
+        <input type="hidden" name="revision" value="{{ $homeworkReport['revision'] }}">
+        @if($homeworkReport['revision'])
+            <label>Reason for recalculating from current assignments and class policy<input required maxlength="500" name="reason"></label>
+            <button name="action" value="correct">Recalculate finalized homework</button>
+        @else
+            <button name="action" value="finalize">Finalize homework for {{ $month }}</button>
+        @endif
+    </form>
+</details>
+@endif
 <div class="sb-panel">
     <div class="sb-bar">
         <div class="sb-tabs">
@@ -135,7 +162,9 @@
                     @foreach($columns as $key=>$col)
                         @php($mark = $key === 'attendance' ? ($attendance[$student->id] ?? null) : ($marks[$student->id][$key] ?? null))
                         <td data-col="{{ $key }}" data-mark="{{ $mark }}" data-caption="{{ $col['name'] }}" data-teacher="{{ $col['teacher'] }}" data-scale=" / {{ $col['max'] }}{{ isset($col['type']) ? ' · '.$col['label'] : '' }}" title="{{ $col['label'] }} / {{ $col['max'] }}">
-                            @if($col['editable'])
+                            @if($key === 'homework')
+                                @include('school.partials.homework-score', ['report'=>$homeworkReport, 'studentId'=>$student->id, 'studentName'=>$student->name])
+                            @elseif($col['editable'])
                                 <input type="number" min="0" max="{{ $col['max'] }}" step=".01" placeholder="–"
                                     aria-label="{{ $student->name }} · {{ $col['name'] }} · {{ $col['label'] }}"
                                     name="scores[{{ $key }}][{{ $student->id }}]" value="{{ old('month') === $month ? old('scores.'.$key.'.'.$student->id, $mark) : $mark }}">
