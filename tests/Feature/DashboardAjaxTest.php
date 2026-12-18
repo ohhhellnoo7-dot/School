@@ -33,6 +33,22 @@ class DashboardAjaxTest extends TestCase
         $this->getJson('/dashboard/data')->assertOk();
     }
 
+    public function test_teacher_dashboard_counts_each_assigned_program_once(): void
+    {
+        $teacher = User::factory()->create([
+            'role' => 'teacher',
+            'program' => 'Khmer',
+            'teacher_session_programs' => [
+                'Morning' => ['program' => 'Khmer'],
+                'Afternoon' => ['program' => 'English'],
+            ],
+        ]);
+        $this->actingAs($teacher);
+        foreach ([$this->get('/dashboard')->assertOk()->getContent(), $this->getJson('/dashboard/data')->assertOk()->json('html')] as $html) {
+            $this->assertMatchesRegularExpression('~number-family.*?number-programs.*?My programs</span>\s*<strong>2</strong>\s*<small>Khmer, English</small>.*?number-book~s', $html);
+        }
+    }
+
     public function test_teacher_dashboard_shows_my_children_shortcut_only_for_linked_children(): void
     {
         $teacher = User::factory()->create(['role' => 'teacher']);

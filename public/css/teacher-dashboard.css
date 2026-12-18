@@ -172,15 +172,6 @@
 }
 
 @media (min-width: 1440px) {
-    :root[data-theme="light"]:not([data-sidebar="collapsed"]) .teacher-workspace-design.dashboard-page { --shell-width: 17rem; }
-    :root[data-theme="light"]:not([data-sidebar="collapsed"]):root:root:root:root:root:root:root:root:root .teacher-workspace-design.dashboard-page {
-        & .brand { margin: 2.1rem 1.35rem 2.15rem; padding-bottom: 1.85rem; border-bottom: 1px solid #31cbef; font-size: 2rem; }
-        & .brand-mark { width: 2.9rem; height: 2.9rem; margin-right: .75rem; }
-        & .school-nav { gap: .75rem; padding-inline: 1.15rem; }
-        & .school-nav a { min-height: 3.35rem; padding-inline: 1rem; border-radius: 1.15rem; font-size: 1rem; }
-        & .school-nav a i { font-size: 1.35rem; }
-        & .school-switch { margin-inline: 1.15rem; }
-    }
     :root[data-theme="light"]:root:root:root:root:root:root:root:root:root .teacher-workspace-design.dashboard-page {
         & .main-content { padding-inline: clamp(1.3rem, 1.4vw, 1.75rem); }
         & .topbar { height: 5.25rem; }

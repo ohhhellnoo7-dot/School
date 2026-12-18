@@ -47,7 +47,7 @@
     & .teacher-request-link { position:relative }
     & .teacher-request-link .badge { position:absolute; right:0; top:-5px }
     & .dashboard-metrics {
-        display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:1cqw;
+        display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:1cqw;
         margin:0; padding:0;
     }
     & .teacher-number {
@@ -71,6 +71,8 @@
     & .number-building .overview-art { background-position:50% 0 }
     & .number-family { --tint:#60aaff }
     & .number-family .overview-art { background-position:100% 0 }
+    & .number-programs { --tint:#42d6a1 }
+    & .number-programs .overview-art { background: url('../images/task-globe.svg') center / contain no-repeat }
     & .number-book { --tint:#45bde6 }
     & .number-book .overview-art { background-position:0 100% }
     & .teacher-number > div { min-width:0; font-size:clamp(13px,1.1cqw,18px); font-weight:750 }
@@ -128,6 +130,14 @@
     & .teacher-schedule-panel .table tbody td { padding-block:2px }
     & .teacher-schedule-panel .table tbody th[scope=row] { padding-block:2px }
     & .teacher-schedule-panel .table tbody td::before { top:50%; transform:translateY(-50%) }
+    /* Share the calendar's extra height between lessons, keeping session labels compact. */
+    @media (min-width: 1200px) {
+        & .teacher-schedule-panel .table-responsive { flex:1 0 auto }
+        & .teacher-schedule-panel table { height:100% }
+        & .teacher-schedule-panel .lesson-band { height:1px }
+        & .teacher-schedule-panel tbody tr:not(.lesson-band) > * { line-height:1.5 }
+        & .teacher-schedule-panel th[scope=row]::before { top:50%; transform:translateY(-50%) }
+    }
     & .teacher-schedule-panel .teaching-schedule-note[aria-live] { background:transparent; padding:0; border:none }
     & .teaching-schedule-note[aria-live] :is(strong,span) { display:inline-block; padding:3px 9px; border-radius:20px; background:var(--paper); box-shadow:var(--lift); font-weight:650 }
     & #student-attendance-report, & #student-attendance-updates { height:100%; margin:0; padding:0 }
@@ -152,7 +162,15 @@
     & .student-attendance-message strong { font-size:12px }
     & .student-attendance-message small { font-size:11px }
     & .student-attendance-message[data-status=absent] { background:color-mix(in srgb,#ff4780 17%,var(--surface)) }
+    @container (min-width: 921px) and (max-width: 1150px) {
+        & .dashboard-metrics { grid-template-columns:repeat(6,minmax(0,1fr)) }
+        & .teacher-number { grid-column:span 2 }
+        & .teacher-number:nth-last-child(-n+2) { grid-column:span 3 }
+        & .overview-art { max-width:85px }
+    }
     @container (max-width: 920px) {
+        & .number-people { grid-column:1/-1 }
+        & .number-people .overview-art { max-width:72px }
         & .dashboard-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px }
         & .teacher-number { border-radius:14px; padding:6px }
         & .dashboard-feature-row > div { width:100% }

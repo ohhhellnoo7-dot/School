@@ -151,7 +151,15 @@
 
 @if(!$isParent || $studentCount > 0)
 <div class="row g-3 dashboard-metrics">
-    @foreach([[$studentLabel, $studentCount, 'people', '🎓'], [$teacherLabel, $teacherCount, 'person-workspace', '👨‍🏫'], [$classLabel, $classCount, 'building', '🏫'], ['My children', $staffChildCount, 'family', "\u{1F46A}"], [$subjectLabel, $subjectCount, 'book', '📚']] as [$label, $value, $icon, $illustration])
+    @php($teacherPrograms = $isTeacher ? auth()->user()->teachingPrograms() : [])
+    @foreach([
+        [$studentLabel, $studentCount, 'people', '🎓'],
+        [$teacherLabel, $teacherCount, 'person-workspace', '👨‍🏫'],
+        [$classLabel, $classCount, 'building', '🏫'],
+        ['My children', $staffChildCount, 'family', "\u{1F46A}"],
+        ...($isTeacher ? [['My programs', count($teacherPrograms), 'programs', '🌐']] : []),
+        [$subjectLabel, $subjectCount, 'book', '📚'],
+    ] as [$label, $value, $icon, $illustration])
     @continue(($isTeacher && $icon === 'person-workspace') || (!$isTeacher && $icon === 'family' && !$staffChildCount))
     @if($isTeacher)
         <div class="teacher-number number-{{ $icon }}">
@@ -163,7 +171,9 @@
                     <span>{{ __($label) }}</span>
                 @endif
                 <strong>{{ number_format($value) }}</strong>
-                @if($icon === 'book' && $teacherSubjectNames->isNotEmpty())
+                @if($icon === 'programs' && $teacherPrograms)
+                    <small>{{ implode(', ', array_map(fn ($program) => __($program), $teacherPrograms)) }}</small>
+                @elseif($icon === 'book' && $teacherSubjectNames->isNotEmpty())
                     <small>{{ $teacherSubjectNames->join(', ') }}</small>
                 @endif
             </div>
