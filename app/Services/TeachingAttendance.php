@@ -54,7 +54,7 @@ class TeachingAttendance
             ->where(fn ($classes) => $classes->where('teacher_id', $teacher->id)
                 ->orWhereHas('classGroup', fn ($groups) => $groups->where('teacher_id', $teacher->id)))
             ->get()->map(fn (SchoolClass $class) => $class->timetableOwnerId())->unique();
-        $classLessons = $classIds->isEmpty() ? collect() : Schedule::with(['schoolClass.classGroup', 'subject', 'classroom.buildingRecord'])
+        $classLessons = $classIds->isEmpty() ? collect() : Schedule::with(['schoolClass.classGroup', 'subject', 'classroom.buildingRecord', 'teacher:id,name'])
             ->whereIn('school_class_id', $classIds)->whereNotNull('subject_id')
             ->where(fn ($lessons) => $lessons->whereNull('teacher_id')->orWhere('teacher_id', '!=', $teacher->id))
             ->when($date, fn ($lessons) => $lessons->where('day', $date->format('l')))->forAcademicYear($academicYear)

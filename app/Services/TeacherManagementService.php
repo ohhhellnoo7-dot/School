@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Models\EveningStudyPeriod;
+
 use App\Models\{ClassSession, Schedule, SchoolClass, Subject, User};
 use App\Support\{TeacherTimetable, TimetableConflicts};
 use Illuminate\Support\Facades\DB;
@@ -244,7 +246,12 @@ class TeacherManagementService
             if ($room->status !== 'active') $this->fail('This physical classroom is out of service.');
             if (! in_array(RoomLessonService::roomKey($slot->room), [RoomLessonService::roomKey($room->room_number), RoomLessonService::roomKey($room->name)], true)) $this->fail('The lesson room label must match its physical classroom. Review the room reservation before moving the lesson.');
             if ($room->capacity < $subject->schoolClass->students()->where('status', 'active')->count()) $this->fail('This classroom does not have enough capacity for the enrolled cohort.');
-            if (! in_array(self::duration($slot->starts_at, $slot->ends_at), [60, 120], true) || self::minute($slot->starts_at) % 60 !== 0) $this->fail('Choose a one-hour or two-hour lesson starting on the hour.');
+            $periodStart = $class->session === 'Evening' ? EveningStudyPeriod::where('program', $class->program)
+                ->where('starts_at', '<=', $slot->starts_at)->where('ends_at', '>=', $slot->ends_at)->value('starts_at') : null;
+            if (! in_array(self::duration($slot->starts_at, $slot->ends_at), [60, 120], true)
+                || (self::minute($slot->starts_at) - self::minute($periodStart ?? '00:00')) % 60 !== 0) {
+                $this->fail('Choose a one-hour or two-hour lesson aligned with the study period.');
+            }
             if (\App\Models\ClassroomBooking::where('classroom_id', $room->id)->where('day_of_week', $slot->day)->where('class_group_id', '!=', $subject->schoolClass->class_group_id)->where('starts_at', '<', $slot->ends_at)->where('ends_at', '>', $slot->starts_at)->exists()) $this->fail('This classroom is reserved for another class. Choose Another Time.');
             $roomLessons = app(RoomLessonService::class)->lessons($room->load('bookings.classSession'), Schedule::with('schoolClass')->where('day', $slot->day)->get());
             if ($roomLessons->contains(fn ($s) => $s->id !== $slot->id && self::overlaps($s->starts_at, $s->ends_at, $slot->starts_at, $slot->ends_at))) $this->fail('This physical classroom already has a lesson. Choose Another Time.');

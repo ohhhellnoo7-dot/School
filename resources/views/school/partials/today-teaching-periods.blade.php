@@ -129,6 +129,9 @@
                             </th>
                             <td>
                                 <strong>{{ $class ? trim($class->name.' '.$class->section) : __('Class not assigned') }}</strong>
+                                @if(!$isPersonalPeriod)
+                                    <small class="d-block text-secondary">{{ __('Teacher') }}: {{ $period->teacher?->name ?? __('Unassigned') }}</small>
+                                @endif
                                 @if($class?->program && $sessionPrograms[$session]->count() > 1)
                                     <span class="teacher-schedule-program ms-1">{{ __($class->program) }}</span>
                                 @endif

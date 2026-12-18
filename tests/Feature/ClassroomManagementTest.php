@@ -68,7 +68,7 @@ class ClassroomManagementTest extends TestCase
         $otherTeacher = User::factory()->create(['role' => 'teacher']);
         $lesson->update(['teacher_id' => $otherTeacher->id]);
         $class->update(['teacher_id' => $teacher->id]);
-        $this->get('/dashboard/teaching-schedule?date=2026-11-02')->assertOk()->assertSee(['Class timetable', 'E01']);
+        $this->get('/dashboard/teaching-schedule?date=2026-11-02')->assertOk()->assertSeeInOrder(['Class timetable', $otherTeacher->name, 'E01']);
         $this->travelTo(\Illuminate\Support\Carbon::parse('2026-11-02 18:30'));
         $this->get('/dashboard')->assertOk()->assertSeeInOrder(['Class timetable', '17:30–18:30', 'Finished', 'English Grammar', 'E01']);
         $this->travelBack();
