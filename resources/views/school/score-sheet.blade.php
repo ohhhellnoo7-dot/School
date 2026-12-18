@@ -5,7 +5,9 @@
 <script src="{{ asset('js/score-sheet.js') }}?v={{ filemtime(public_path('js/score-sheet.js')) }}"></script>
 @endpush
 @php
-    $columns = collect($columns)->sortByDesc('editable');
+    $columns = collect($columns);
+    $columns = $columns->except(['homework', 'attendance'])->sortByDesc('editable')
+        ->union($columns->only(['homework', 'attendance']));
     $rawMaximum = array_sum($limits);
     $totalMaximum = $rawMaximum;
     $monthly = $columns->only(array_keys($limits));

@@ -46,7 +46,14 @@ class SchoolTest extends TestCase
         $url = "/school/examinations?class=$room->id&month=2026-12";
         $save = route('teacher.scores.store', $room->id);
         $payload = fn ($score) => ['month'=>'2026-12', 'scores'=>['homework'=>[$id=>$score]]];
-        $this->actingAs($teacher)->get($url)->assertOk()->assertSee("scores[homework][$id]", false);
+        $physics = Subject::create(['name'=>'Physics', 'code'=>'PHYS', 'school_class_id'=>$room->id]);
+        $this->actingAs($teacher)->get($url)->assertOk()->assertSee("scores[homework][$id]", false)
+            ->assertSeeInOrder([
+                'scope="col" data-col="subject'.$physics->id.'"',
+                'scope="col" data-col="homework"',
+                'scope="col" data-col="attendance"',
+                '<th>Total',
+            ], false);
         $this->postJson($save, $payload(11))->assertUnprocessable();
         $this->post($save, $payload(8.5))->assertSessionHasNoErrors()->assertRedirect();
         $this->getJson($url)->assertJsonPath("rows.$id.homework", 8.5);
