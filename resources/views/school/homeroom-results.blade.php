@@ -11,6 +11,9 @@
 .hr-results section {background:var(--surface);border:1px solid var(--border-color);border-radius:20px;overflow:hidden}
 .hr-results .roster-heading {padding:22px;background:var(--wash)}
 .hr-results form {padding:18px 22px;align-items:end;justify-content:start}
+.hr-results .program-picker {display:grid;gap:6px;font-size:13px;font-weight:600;flex:1 1 145px}
+.hr-results .program-picker summary {cursor:pointer;list-style:none}
+.hr-results .program-picker nav {display:grid;padding:5px;gap:3px}
 .hr-results label {font-size:13px;font-weight:600;display:grid;gap:6px;flex:1 1 155px}
 .hr-results label:last-of-type {flex-grow:2}
 .hr-results table {margin:0;min-width:680px}
@@ -53,9 +56,26 @@
                 <strong>{{ $results->whereNull('average')->count() }}</strong> pending</div>
         </div>
         <form method="get">
-            @if($classes->count() > 1)
+            @php($programRooms = $classes->where('program', $room->program))
+            <div class="program-picker">
+                <span id="program-label">Program</span>
+                <details>
+                    <summary class="form-select" aria-labelledby="program-label program-value"><span id="program-value">{{ $room->program ?: 'Unspecified' }}</span></summary>
+                    <nav aria-label="Homeroom programs">
+                        @foreach($classes->unique('program') as $choice)
+                            @php($active = $choice->program === $room->program)
+                            <a class="btn btn-sm {{ $active ? 'btn-primary' : 'btn-light' }}"
+                               @if($active) aria-current="true" @endif
+                               href="{{ route('modules.index', ['grades','class'=>$active ? $room->id : $choice->id,'month'=>$month,'search'=>$search]) }}">
+                                {{ $choice->program ?: 'Unspecified' }}
+                            </a>
+                        @endforeach
+                    </nav>
+                </details>
+            </div>
+            @if($programRooms->count() > 1)
                 <label>Homeroom<select name="class" class="form-select">
-                    @foreach($classes as $class)
+                    @foreach($programRooms as $class)
                         <option value="{{ $class->id }}" @selected($room->is($class))>{{ $class->name }}{{ $class->section }} · {{ $class->program }} {{ $class->session }}</option>
                     @endforeach
                 </select></label>

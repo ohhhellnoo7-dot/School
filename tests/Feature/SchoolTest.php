@@ -670,6 +670,7 @@ class SchoolTest extends TestCase
         $outside = $this->student(['school_class_id'=>$other->id, 'name'=>'Other Student']);
         $url = '/school/grades?month=2026-12';
         $this->actingAs($teacher)->get($url)->assertOk()->assertSee('December 2026')
+            ->assertSee('Homeroom programs')->assertSee('id="program-value">Khmer', false)
             ->assertSee($inside->name)->assertSee('Pending')->assertDontSee($outside->name)
             ->assertDontSee('Homework Score')->assertDontSee('class="hw-score"', false);
         $this->get($url.'&search=Other')->assertOk()->assertSee('No matching students');
