@@ -61,6 +61,7 @@
 @endif
 @if($teacherWorkspaceDesign && request()->routeIs('dashboard'))
     <link href="{{ asset('css/teacher-dashboard.css') }}?v={{ filemtime(public_path('css/teacher-dashboard.css')) }}" rel="stylesheet">
+    <link href="{{ asset('css/teacher-overview.css') }}?v={{ filemtime(public_path('css/teacher-overview.css')) }}" rel="stylesheet">
 @endif
 <script src="{{ asset('js/hover-menus.js') }}?v={{ filemtime(public_path('js/hover-menus.js')) }}" defer></script>
 <style>

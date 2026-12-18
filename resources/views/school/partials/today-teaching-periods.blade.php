@@ -72,7 +72,7 @@
                     <span>· {{ substr($featured->starts_at, 0, 5) }}–{{ substr($featured->ends_at, 0, 5) }}</span>
                     @if($featuredClass)<span>· {{ trim($featuredClass->name.' '.$featuredClass->section) }}</span>@endif
                     @if($featured->subject)<span>· {{ $featured->subject->name }}</span>@endif
-                    @if($featuredRoom)<span>· {{ __('Room :room', ['room' => $featuredRoom]) }}</span>@endif
+                    @if($featuredRoom)<span>· {{ preg_match('/^room\s/i', $featuredRoom) ? $featuredRoom : __('Room :room', ['room' => $featuredRoom]) }}</span>@endif
                 </div>
             @empty
                 <strong>{{ __('No more teaching periods today.') }}</strong>
@@ -100,7 +100,7 @@
                             $isPersonalPeriod = $todayTeachingPeriods->contains('id', $period->id);
                         @endphp
                         @if($session !== $previousSession)
-                            <tr>
+                            <tr class="lesson-band lesson-{{ strtolower($session) }}">
                                 <th colspan="3" class="bg-body-tertiary fw-semibold">
                                     <span class="me-1" aria-hidden="true">{{ match ($session) { 'Morning' => '🌅', 'Afternoon' => '☀️', 'Evening' => '🌙' } }}</span>{{ __($session) }}
                                     @foreach($sessionPrograms[$session] as $program)
@@ -117,7 +117,7 @@
                             'teaching-period-next' => $nextPeriod?->id === $period->id,
                         ])>
                             <th scope="row">
-                                {{ $isPersonalPeriod ? __('Period :number', ['number' => $loop->iteration]) : __('Class timetable') }}
+                                <span @class(['visually-hidden' => $isPersonalPeriod])>{{ $isPersonalPeriod ? __('Period :number', ['number' => $loop->iteration]) : __('Class timetable') }}</span>
                                 <small class="d-block fw-normal text-secondary text-nowrap">{{ $start }}–{{ substr($period->ends_at, 0, 5) }}</small>
                                 @if($currentPeriods->contains($period))
                                     <span class="badge text-bg-primary mt-1">{{ __('Now') }}</span>

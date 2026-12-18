@@ -24,40 +24,15 @@
 <div class="alert alert-info" role="status">No student records are linked to your account{{ $role === 'teacher' ? ' through a class or teaching assignment' : '' }}. Ask the school administrator to link your {{ $role === 'parent' ? 'children' : ($role === 'teacher' ? 'teaching assignments' : 'student profile') }}. These zero counts do not mean the school database is empty.</div>
 @endif
 @if($isTeacher)
-<x-scholar-hero tag="div" class="page-heading dashboard-heading school-hero windy-original">
-    <div>
-        <h1>@include('school.partials.greeting') {{ auth()->user()->name }} @include('school.partials.greeting-emoji')</h1>
-        <a class="btn btn-outline-secondary mt-2" href="{{ route('modules.index', 'assignments') }}">{{ __('View assignments') }}</a>
-        @if($staffChildCount > 0)
-            <a class="btn btn-outline-secondary mt-2" href="{{ route('students.index', ['my_children' => 1]) }}"><i class="bi bi-person-heart me-2" aria-hidden="true"></i>{{ __('My children') }}</a>
-        @endif
-        @include('school.partials.teacher-requests-button', ['buttonClass' => 'btn-outline-secondary mt-2'])
-        @include('school.partials.dashboard-student-payment', ['buttonClass' => 'btn-outline-secondary', 'wrapperClass' => 'mt-2'])
-        <a class="btn btn-outline-secondary mt-2" data-open-announcement aria-haspopup="dialog" href="{{ route('class-announcements.create') }}"><i class="bi bi-megaphone me-2" aria-hidden="true"></i>{{ __('Class announcement') }}</a>
-    </div>
-</x-scholar-hero>
-<section class="student-attendance-hero teacher-dashboard-hero windy-only" aria-labelledby="teacher-dashboard-heading">
-    <div class="student-attendance-breadcrumb">{{ __('School workspace') }} <i class="bi bi-chevron-right" aria-hidden="true"></i> {{ __('Overview') }}</div>
-    <div class="student-attendance-heading">
-        <i class="bi bi-grid-1x2" aria-hidden="true"></i>
-        <div>
-            <h1 id="teacher-dashboard-heading">
-                @include('school.partials.greeting') {{ auth()->user()->name }} @include('school.partials.greeting-emoji')
-            </h1>
-            <p>{{ __('Manage your teaching schedule and attendance.') }}</p>
-        </div>
-    </div>
-    <div class="teacher-dashboard-actions d-flex flex-wrap gap-2">
-        <a class="btn btn-light" href="{{ route('modules.index', 'assignments') }}"><i class="bi bi-journal-bookmark me-2" aria-hidden="true"></i>{{ __('View assignments') }}</a>
-        <a class="btn btn-light" href="{{ route('teachers.schedule', auth()->id()) }}"><i class="bi bi-calendar-week me-2" aria-hidden="true"></i>{{ __('My teaching schedule') }}</a>
-        @if($staffChildCount > 0)
-            <a class="btn btn-light" href="{{ route('students.index', ['my_children' => 1]) }}"><i class="bi bi-person-heart me-2" aria-hidden="true"></i>{{ __('My children') }}</a>
-        @endif
-        @include('school.partials.teacher-requests-button', ['buttonClass' => 'btn-light'])
-        @include('school.partials.dashboard-student-payment', ['buttonClass' => 'btn-light'])
-        <a class="btn btn-light" data-open-announcement aria-haspopup="dialog" href="{{ route('class-announcements.create') }}"><i class="bi bi-megaphone me-2" aria-hidden="true"></i>{{ __('Class announcement') }}</a>
-    </div>
-</section>
+<nav class="teacher-shortcuts" aria-label="{{ __('Teacher actions') }}">
+    <h1 class="visually-hidden">@include('school.partials.greeting') {{ auth()->user()->name }}</h1>
+    <a class="btn" href="{{ route('modules.index', 'assignments') }}"><i class="bi bi-clipboard-check"></i>{{ __('View assignments') }}</a>
+    <a class="btn" href="{{ route('teachers.schedule', auth()->id()) }}"><i class="bi bi-calendar-check"></i>{{ __('My teaching schedule') }}</a>
+    <a class="btn" href="{{ route('class-groups.index') }}"><i class="bi bi-people"></i>{{ __('My classes') }}</a>
+    @include('school.partials.teacher-requests-button', ['buttonClass' => 'teacher-request-link'])
+    @include('school.partials.dashboard-student-payment', ['buttonClass' => 'teacher-payment-link'])
+    <a class="btn" data-open-announcement aria-haspopup="dialog" href="{{ route('class-announcements.create') }}"><i class="bi bi-megaphone"></i>{{ __('Class announcement') }}</a>
+</nav>
 @else
 <x-scholar-hero tag="div" class="page-heading dashboard-heading school-hero">
     <div class="dashboard-welcome"><h1><span class="windy-original">@include('school.partials.greeting') {{ auth()->user()->name }} @include('school.partials.greeting-emoji')</span><span class="windy-only">@include('school.partials.greeting') {{ auth()->user()->name }} @include('school.partials.greeting-emoji')</span></h1>
@@ -163,11 +138,26 @@
 @if(!$isParent || $studentCount > 0)
 <div class="row g-3 dashboard-metrics">
     @foreach([[$studentLabel, $studentCount, 'people', '🎓'], [$teacherLabel, $teacherCount, 'person-workspace', '👨‍🏫'], [$classLabel, $classCount, 'building', '🏫'], ['My children', $staffChildCount, 'family', "\u{1F46A}"], [$subjectLabel, $subjectCount, 'book', '📚']] as [$label, $value, $icon, $illustration])
-    @continue(($isTeacher && $icon === 'person-workspace') || ($icon === 'family' && !$staffChildCount))
-    <div class="{{ $staffChildCount ? ($isTeacher ? 'col-12 col-md-6 col-xl-3' : 'col-6 col-md-4 col-xl') : ($isTeacher ? 'col-12 col-md-4' : 'col-6 col-md-3') }}"><div class="dashboard-metric {{ $isTeacher ? 'teacher-dashboard-metric' : '' }}">
-        @if($isTeacher)
-            <span class="dashboard-metric-icon"><span aria-hidden="true">{{ $illustration }}</span></span>
-        @elseif(isset($programBreakdowns[$icon]))
+    @continue(($isTeacher && $icon === 'person-workspace') || (!$isTeacher && $icon === 'family' && !$staffChildCount))
+    @if($isTeacher)
+        <div class="teacher-number number-{{ $icon }}">
+            <span class="overview-art" aria-hidden="true"></span>
+            <div>
+                @if($icon === 'family' && $staffChildCount)
+                    <a class="stretched-link" href="{{ route('students.index', ['my_children' => 1]) }}">{{ __($label) }}</a>
+                @else
+                    <span>{{ __($label) }}</span>
+                @endif
+                <strong>{{ number_format($value) }}</strong>
+                @if($icon === 'book' && $teacherSubjectNames->isNotEmpty())
+                    <small>{{ $teacherSubjectNames->join(', ') }}</small>
+                @endif
+            </div>
+        </div>
+        @continue
+    @endif
+    <div class="{{ $staffChildCount ? 'col-6 col-md-4 col-xl' : 'col-6 col-md-3' }}"><div class="dashboard-metric">
+        @if(isset($programBreakdowns[$icon]))
             <div class="stat-breakdown">
                 <button type="button" class="dashboard-metric-icon stat-breakdown-trigger" aria-label="{{ __($label) }} by program" aria-describedby="breakdown-{{ $icon }}"><span aria-hidden="true">{{ $illustration }}</span></button>
                 <div class="stat-breakdown-menu" id="breakdown-{{ $icon }}">
@@ -258,7 +248,23 @@
         </div>
         <div class="col-xl-6">
             <div class="panel h-100 teacher-calendar-panel">
-                @include('school.partials.khmer-calendar', ['calendarLocale' => 'km', 'calendarClass' => 'khmer-calendar-stacked'])
+                @include('school.partials.khmer-calendar', ['teacherCalendar' => true, 'compactCalendar' => true, 'calendarClass' => 'khmer-calendar-stacked'])
+                <a class="teacher-notice" href="{{ route('modules.index', 'assignments') }}">
+                    <i class="bi bi-megaphone-fill"></i>
+                    <span><strong>{{ __('Upcoming Events') }}</strong>
+                        @if($nextTeacherAssignment)
+                            {{ $nextTeacherAssignment->due_date->translatedFormat('l, F j, Y') }} · {{ $nextTeacherAssignment->title }}
+                        @else
+                            {{ __('No upcoming assignments.') }}
+                        @endif
+                    </span>
+                    <i class="bi bi-chevron-right"></i>
+                </a>
+                <button class="teacher-notice" type="button" data-bs-toggle="modal" data-bs-target="#teacher-requests-modal">
+                    <i class="bi bi-envelope-check-fill"></i>
+                    <span><strong>{{ __('Pending Requests') }}</strong>{{ $teacherPendingCount }} {{ __('awaiting review') }}</span>
+                    <i class="bi bi-chevron-right"></i>
+                </button>
             </div>
         </div>
     </div>

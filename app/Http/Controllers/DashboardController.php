@@ -356,6 +356,16 @@ class DashboardController extends Controller
             'teacherRecordedCount' => $teacherAttendanceCounts->sum(),
             'parentChildNames' => $user->role === 'parent' ? (clone $students)->limit(2)->pluck('name') : collect(),
             'staffChildCount' => $staffChildCount,
+            'teacherPendingCount' => $user->role === 'teacher'
+                ? \App\Models\TeacherExcuse::pending()->where('teacher_id', $user->id)->count()
+                    + \App\Models\TeacherAdvanceRequest::pending()->where('teacher_id', $user->id)->count()
+                : 0,
+            'teacherSubjectNames' => $user->role === 'teacher'
+                ? (clone $dashboardSubjects)->distinct()->orderBy('name')->limit(2)->pluck('name')
+                : collect(),
+            'nextTeacherAssignment' => $user->role === 'teacher'
+                ? SchoolModules::query('assignments', $user)->whereDate('due_date', '>=', today())->orderBy('due_date')->first()
+                : null,
             'paymentChildren' => $paymentChildren,
             'reportDate' => $reportDate,
             'programBreakdowns' => $programBreakdowns,
