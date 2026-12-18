@@ -99,6 +99,9 @@ class SchoolModuleController extends Controller
 
     public function index(Request $request, string $module)
     {
+        if ($module === 'grades' && $request->user()->role === 'teacher') {
+            return app(TeacherScoresController::class)->homeroomResults($request);
+        }
         if ($module === 'assignments' && $request->user()->role === 'teacher') {
             return app(AssignmentController::class)->index($request);
         }
@@ -452,7 +455,6 @@ class SchoolModuleController extends Controller
         }
 
         $records = $query->orderBy($sort, $request->input('direction', 'desc'))->orderBy('id')->paginate(15)->withQueryString();
-        $homeworkReports = [];
         $monthlyResults = [];
         if ($module === 'grades') {
             $records->getCollection()->loadMissing('examination');
@@ -462,11 +464,8 @@ class SchoolModuleController extends Controller
                 if (!$room || !$month) continue;
                 $ids = $group->pluck('student_id')->unique()->values()->all();
                 if ($group->contains(fn ($grade) => $grade->examination->name === 'Monthly score')) {
-                    [$monthlyResults[$room->id][$month], $homeworkReports[$room->id][$month]] =
+                    $monthlyResults[$room->id][$month] =
                         app(TeacherScoresController::class)->directoryResults($room, $request->user(), $month, $ids);
-                } else {
-                    $homeworkReports[$room->id][$month] = app(\App\Services\MonthlyHomeworkScores::class)
-                        ->report($room, $ids, $month);
                 }
             }
         }
@@ -482,7 +481,7 @@ class SchoolModuleController extends Controller
             'teacherSummary' => $teacherSummary,
             'teacherFilterClasses' => $teacherFilterClasses,
             'gradeFilters' => $gradeFilters,
-            'records' => $records, 'homeworkReports' => $homeworkReports, 'monthlyResults' => $monthlyResults,
+            'records' => $records, 'monthlyResults' => $monthlyResults,
             'options' => SchoolModules::options($request->user(), $module)]);
     }
 

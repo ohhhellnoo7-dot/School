@@ -221,7 +221,7 @@
 @if($module === 'teachers')<th>{{ __('Subjects') }}</th>@endif
 @if($module === 'fees')<th>Balance &middot; USD</th><th>Payment status</th>@endif
 @if($module === 'grades')
-    <th>Class / Session</th><th>Homework Score</th>
+    <th>Class / Session</th>
     @if($monthlyResults)<th>Monthly total<br>Average</th><th>Monthly rank<br>Grade</th>@endif
     <th>Exam rank</th><th>Percentage<br>{{ __('Grade') }}</th>
 @endif
@@ -266,22 +266,6 @@
                 <small>{{ collect([$resultRoom?->program, $resultRoom?->session])->filter()->join(' · ') }}</small>
             </div>
         </div>
-    </td>
-    <td>
-        @isset($homeworkReports[$record->result_room][$record->examination->date->format('Y-m')])
-            @php($report = $homeworkReports[$record->result_room][$record->examination->date->format('Y-m')])
-            @if($report['students'][$record->student_id]['manual'] ?? false)
-                <strong>{{ number_format($report['marks'][$record->student_id], 2) }}/10</strong>
-                <small class="d-block">Homeroom</small>
-            @else
-                @include('school.partials.homework-score', ['report'=>$report, 'studentId'=>$record->student_id, 'studentName'=>$record->student->name])
-                @isset($report['marks'][$record->student_id])
-                    <small class="d-block text-center">Automatic</small>
-                @endisset
-            @endif
-        @else
-            Not graded
-        @endisset
     </td>
     @if($monthlyResults)
         @php($standing = $monthlyResults[$record->result_room][$record->examination->date->format('Y-m')][$record->student_id] ?? null)

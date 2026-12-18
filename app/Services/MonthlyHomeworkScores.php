@@ -39,7 +39,6 @@ class MonthlyHomeworkScores
             ->whereIn('student_id', array_keys($report['students']))->pluck('marks', 'student_id');
         foreach ($manual as $id => $score) {
             $report['marks'][$id] = (float) $score;
-            $report['students'][$id]['manual'] = true;
         }
         return $report;
     }

@@ -66,16 +66,32 @@ class TeacherScoresController extends Controller
             })->keyBy('id');
     }
 
-    public function directoryResults(SchoolClass $room, User $viewer, string $month, array $visibleIds): array
+    public function homeroomResults(Request $request)
+    {
+        $request->validate(['class'=>'sometimes|integer', 'month'=>'sometimes|date_format:Y-m', 'search'=>'nullable|string|max:120']);
+        $teacher = $request->user();
+        $classes = $this->classes($teacher)->where('isHome', true);
+        $room = $request->has('class') ? $classes->get($request->integer('class')) : $classes->first();
+        abort_if($request->has('class') && !$room, 403);
+        $month = $request->input('month', today(config('classrooms.timezone'))->format('Y-m'));
+        $search = trim((string) $request->input('search'));
+        $students = $results = collect();
+        if ($room) {
+            $sheet = $this->sheet($room, $teacher, $month, true);
+            $results = MonthlyStandings::forSheet($sheet)['results'];
+            $students = $sheet['students']->filter(fn ($student) => $search === ''
+                || mb_stripos($student->name.' '.$student->student_number, $search) !== false);
+        }
+
+        return view('school.homeroom-results', compact('classes', 'room', 'month', 'search', 'students', 'results'));
+    }
+
+    public function directoryResults(SchoolClass $room, User $viewer, string $month, array $visibleIds): \Illuminate\Support\Collection
     {
         // Rank against the full class but only return students on the authorized grades page.
         $sheet = $this->sheet($room, $viewer, $month, true);
         $standings = MonthlyStandings::forSheet($sheet);
-        $report = $sheet['homeworkReport'];
-        foreach (['students', 'marks'] as $key) {
-            $report[$key] = array_intersect_key($report[$key], array_flip($visibleIds));
-        }
-        return [$standings['results']->only($visibleIds), $report];
+        return $standings['results']->only($visibleIds);
     }
 
     private function sheet(SchoolClass $room, User $teacher, string $month, bool $readOnly = false)

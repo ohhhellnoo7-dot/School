@@ -655,6 +655,29 @@ class SchoolTest extends TestCase
             ->assertViewHas('records', fn ($rows) => $rows->total() === 1 && $rows->first()->student->name === 'Student B');
     }
 
+    public function test_teacher_results_only_show_current_homeroom_enrollments(): void
+    {
+        $teacher = $this->account('teacher');
+        $group = \App\Models\ClassGroup::create([
+            'name'=>'Grade 9', 'grade'=>9, 'program'=>'Khmer', 'section'=>'E',
+            'status'=>'active', 'homeroom_teacher_id'=>$teacher->id,
+        ]);
+        $room = SchoolClass::create(['name'=>'Grade 9', 'program'=>'Khmer', 'section'=>'E',
+            'capacity'=>30, 'class_group_id'=>$group->id]);
+        $other = SchoolClass::create(['name'=>'Grade 8', 'program'=>'Khmer', 'section'=>'C', 'capacity'=>30]);
+        Subject::create(['name'=>'Math', 'code'=>'M8C', 'teacher_id'=>$teacher->id, 'school_class_id'=>$other->id]);
+        $inside = $this->student(['school_class_id'=>$room->id, 'name'=>'Roster Student']);
+        $outside = $this->student(['school_class_id'=>$other->id, 'name'=>'Other Student']);
+        $url = '/school/grades?month=2026-12';
+        $this->actingAs($teacher)->get($url)->assertOk()->assertSee('December 2026')
+            ->assertSee($inside->name)->assertSee('Pending')->assertDontSee($outside->name)
+            ->assertDontSee('Homework Score')->assertDontSee('class="hw-score"', false);
+        $this->get($url.'&search=Other')->assertOk()->assertSee('No matching students');
+        $this->get($url.'&class='.$other->id)->assertForbidden();
+        $group->update(['status'=>'inactive']);
+        $this->get($url)->assertOk()->assertSee('no active homeroom')->assertDontSee($inside->name);
+    }
+
     public function test_grade_directory_filters_rank_and_sorts_by_percentage(): void
     {
         $this->actingAs($this->account('administrator'));
@@ -671,7 +694,7 @@ class SchoolTest extends TestCase
         Grade::create(['student_id'=>$student->id, 'examination_id'=>$small->id, 'marks'=>10]);
         $url = '/school/grades';
         $this->get($url)->assertOk()->assertSee('Exam rank')->assertSee('Lowest first')
-            ->assertSee('Homework Score')->assertSee('class="hw-score"', false)->assertSee('Not graded')
+            ->assertDontSee('Homework Score')->assertDontSee('class="hw-score"', false)
             ->assertViewHas('records', fn ($rows) => $rows->pluck('marks')->map(fn ($v) => (int)$v)->all() === [10,90,90,50]);
         $this->get($url.'?program=English&grade=4&session=Morning&rank=1,3&direction=asc')->assertOk()
             ->assertViewHas('records', fn ($rows) => $rows->pluck('exam_rank')->all() === [3,1,1]);
