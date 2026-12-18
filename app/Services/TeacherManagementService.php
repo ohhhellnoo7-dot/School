@@ -226,9 +226,14 @@ class TeacherManagementService
         if ($this->exceedsSubjectLimit($teacher, $subject)) $this->fail('A Khmer teacher cannot teach more than two distinct subjects. Review existing assignments.');
         if (! $this->qualifications($teacher)->contains($subject->name)) $this->fail('Confirm this subject qualification in the teacher profile first.');
         $slots = Schedule::where('subject_id', $subject->id ?: 0)->get();
-        $minutes = $this->lessons($teacher)->where('subject_id', '!=', $subject->id)->sum(fn ($s) => self::duration($s->starts_at, $s->ends_at));
-        if ($minutes + $slots->sum(fn ($s) => self::duration($s->starts_at, $s->ends_at)) > $this->limit($teacher)) $this->fail('This assignment exceeds the teacher’s weekly teaching limit.');
-        foreach ($slots as $slot) $this->validateLesson($subject, $slot, false);
+        $assigned = $this->lessons($teacher)->where('subject_id', '!=', $subject->id);
+        foreach ($slots as $slot) {
+            if ($this->exceedsTeachingLimit($teacher, $assigned, $slot->day, $slot->starts_at, $slot->ends_at)) {
+                $this->fail('This assignment exceeds the teacher’s weekly teaching limit.');
+            }
+            $this->validateLesson($subject, $slot, false);
+            $assigned->push($slot);
+        }
     }
 
     public function validateLesson(Subject $subject, Schedule $slot, bool $workload = true): void

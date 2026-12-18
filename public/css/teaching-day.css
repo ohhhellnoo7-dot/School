@@ -1,0 +1,166 @@
+/* The teacher's agenda and its linked date picker. */
+.scholar-workspace.dashboard-page #dashboard-content .teacher-dashboard-features {
+    --day-line: color-mix(in srgb, var(--ink) 12%, var(--surface));
+    --day-wash: color-mix(in srgb, var(--action) 6%, var(--surface));
+    & :is(.teacher-schedule-panel,.teacher-calendar-panel) {
+        container-type: inline-size;
+        border: 1px solid var(--day-line);
+        border-radius: 22px;
+        box-shadow: 0 12px 32px #073c6110;
+        overflow: hidden;
+    }
+    & .teacher-calendar-panel .khmer-calendar { padding: 0 }
+    & :is(.teacher-schedule-panel .panel-header,.teacher-calendar-panel .khmer-calendar-header) {
+        margin: 0;
+        padding: 12px 4% !important;
+        border: 0;
+        border-bottom: 1px solid var(--day-line);
+        border-radius: 0;
+        gap: 12px;
+        flex-wrap: wrap;
+        background: transparent;
+        color: var(--ink);
+    }
+    & :is(.teacher-schedule-heading,.khmer-calendar-heading) :is(h2,h3,p) {
+        color: inherit !important;
+        margin: 0;
+        line-height: 1.55;
+    }
+    & :is(.teacher-schedule-heading,.khmer-calendar-heading) :is(h2,h3) { font-size: clamp(16px,3.2cqi,21px); font-weight: 750 }
+    & :is(.teacher-schedule-heading,.khmer-calendar-heading) p { font-size: 13px; opacity: .9 }
+    & :is(.teacher-schedule-icon,.khmer-calendar-icon) {
+        display: grid;
+        place-items: center;
+        flex: 0 0 46px;
+        height: 46px;
+        border-radius: 15px;
+        border: 0;
+        color: var(--action) !important;
+        background: var(--day-wash) !important;
+        box-shadow: none;
+    }
+    & .teacher-schedule-icon i { color: inherit }
+    & .teacher-schedule-heading .teacher-schedule-program {
+        background: transparent;
+        color: var(--action);
+        padding: 0;
+        box-shadow: none;
+    }
+    & :is(.teacher-schedule-panel .panel-header a,.khmer-calendar-controls .btn) {
+        background: var(--surface) !important;
+        color: var(--action) !important;
+        border: 1px solid var(--day-line);
+        border-radius: 12px;
+        padding: 8px 11px;
+        font-size: 13px;
+        font-weight: 700;
+        box-shadow: none;
+    }
+    & :is(.panel-header a,.khmer-calendar-controls .btn):hover { background: var(--day-wash) !important }
+    & .teacher-schedule-panel .teaching-schedule-note[aria-live] {
+        margin: 16px 4% 6px;
+        padding: 10px 14px;
+        background: var(--day-wash);
+        border-radius: 12px;
+        font-size: 13px;
+    }
+    & .teacher-schedule-panel .teaching-schedule-note[aria-live] :is(strong,span) {
+        background: none; box-shadow: none; padding: 0;
+    }
+    & .teacher-schedule-panel .table-responsive { padding: 0 4% 12px }
+    & .teacher-schedule-panel table { border-spacing: 0 8px }
+    & .teacher-schedule-panel .lesson-band th {
+        background: linear-gradient(90deg,color-mix(in srgb,var(--band) 21%,var(--surface)),var(--surface)) !important;
+        border-radius: 9px;
+        padding: 7px 12px;
+        box-shadow: inset 4px 0 var(--band);
+        font-size: 14px;
+    }
+    & .teacher-schedule-panel .table tbody tr:not(.lesson-band) > * {
+        background: var(--surface);
+        border: 0;
+        border-block: 1px solid var(--day-line);
+        padding-block: 12px;
+        vertical-align: middle;
+    }
+    & .teacher-schedule-panel .table tbody th[scope=row] {
+        border-left: 1px solid var(--day-line);
+        border-radius: 14px 0 0 14px;
+        padding-left: 15px;
+    }
+    & .teacher-schedule-panel th[scope=row]::before { display: none }
+    & .teacher-schedule-panel th[scope=row] small { font-variant-numeric: tabular-nums }
+    & .teacher-schedule-panel .table tbody td:last-child {
+        border-right: 1px solid var(--day-line);
+        border-radius: 0 14px 14px 0;
+    }
+    & .teacher-schedule-panel .table tbody tr:is(:hover,.teaching-period-current,:focus-within):not(.lesson-band) > * {
+        background: var(--day-wash);
+    }
+    & .teacher-schedule-panel .table tbody .teaching-period-current th { box-shadow: inset 4px 0 var(--action) }
+    & .teacher-schedule-panel .badge { font-size: 11px; padding: 3px 7px; margin-top: 5px !important }
+    & .teacher-schedule-panel td a.text-link {
+        display: block;
+        width: fit-content;
+        font-size: 12px;
+        margin-top: 4px;
+        text-decoration: underline;
+        text-underline-offset: 3px;
+    }
+    & .teacher-calendar-panel .khmer-calendar-layout { margin: 14px 4% 18px; gap: 14px }
+    & .teacher-calendar-panel .khmer-calendar-month {
+        padding: 0; border: 0; background: transparent; box-shadow: none;
+    }
+    & .teacher-calendar-panel .khmer-calendar-grid caption { font-size: 19px; font-weight: 750; padding: 2px 4px 8px }
+    & .teacher-calendar-panel .khmer-calendar-grid button {
+        border-radius: 13px;
+        min-height: clamp(36px,7cqi,52px);
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+    }
+    & .teacher-calendar-panel .khmer-calendar-grid button:not(.is-holiday,.is-weekend,[aria-pressed=true]) {
+        background: var(--day-wash);
+    }
+    & .teacher-calendar-panel .khmer-calendar-grid button.is-weekend:not(.is-holiday,[aria-pressed=true]) {
+        background: color-mix(in srgb,#8d80eb 15%,var(--surface));
+        color: inherit;
+    }
+    & .teacher-calendar-panel .khmer-calendar-grid button[aria-pressed=true] {
+        background: linear-gradient(135deg,#007b80,#06546d);
+        color: white;
+        box-shadow: 0 4px 9px #00777638;
+    }
+    & .khmer-calendar-grid button:is(:hover,:focus-visible) { outline: 2px solid var(--action); outline-offset: 1px }
+    & .teacher-calendar-panel .khmer-calendar-legend { justify-content: center; padding-top: 8px }
+    & .teacher-calendar-panel :is(.khmer-calendar-selection,.khmer-calendar-holidays) {
+        padding: 14px 16px;
+        border-radius: 14px;
+        background: var(--day-wash);
+        box-shadow: none;
+        border: 0;
+        border-inline-start: 4px solid var(--action);
+    }
+    & .teacher-calendar-panel .khmer-calendar-holidays {
+        border-color: #ed7084;
+        background: color-mix(in srgb,#ed7084 8%,var(--surface));
+    }
+}
+
+@container (max-width: 510px) {
+    .scholar-workspace.dashboard-page #dashboard-content .teacher-dashboard-features {
+        & :is(.teacher-schedule-panel .panel-header,.teacher-calendar-panel .khmer-calendar-header) {
+            align-items: flex-start;
+            flex-direction: column;
+        }
+        & .teacher-schedule-panel table { min-width: 0; width: 100%; table-layout: fixed }
+        & .teacher-schedule-panel tbody tr:not(.lesson-band) { display: grid; grid-template-columns: 32% 41% 27%; align-items: stretch }
+        & .teacher-schedule-panel tbody tr.lesson-band { display: grid }
+        & .teacher-schedule-panel .table tbody tr:not(.lesson-band) > :is(td,th[scope=row]) {
+            width: auto; padding: 10px 3px; font-size: 12px; overflow-wrap: anywhere;
+        }
+        & .teacher-schedule-panel th[scope=row] small { font-size: 11px }
+        & .teacher-schedule-panel tbody td::before { display: none }
+        & .teacher-calendar-panel .khmer-calendar-grid th { font-size: 10px; padding-inline: 0 }
+        & .teacher-calendar-panel .khmer-calendar-grid button { padding: 0; border-radius: 9px }
+    }
+}
