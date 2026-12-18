@@ -24,8 +24,11 @@
 <div class="alert alert-info" role="status">No student records are linked to your account{{ $role === 'teacher' ? ' through a class or teaching assignment' : '' }}. Ask the school administrator to link your {{ $role === 'parent' ? 'children' : ($role === 'teacher' ? 'teaching assignments' : 'student profile') }}. These zero counts do not mean the school database is empty.</div>
 @endif
 @if($isTeacher)
+<header class="teacher-dashboard-hero windy-only">
+    <h1>@include('school.partials.greeting') {{ auth()->user()->name }} <span class="teacher-greeting-emoji">@include('school.partials.greeting-emoji')</span></h1>
+</header>
 <nav class="teacher-shortcuts" aria-label="{{ __('Teacher actions') }}">
-    <h1 class="visually-hidden">@include('school.partials.greeting') {{ auth()->user()->name }}</h1>
+    <h1 class="visually-hidden windy-original">@include('school.partials.greeting') {{ auth()->user()->name }}</h1>
     <a class="btn" href="{{ route('modules.index', 'assignments') }}"><i class="bi bi-clipboard-check"></i>{{ __('View assignments') }}</a>
     <a class="btn" href="{{ route('teachers.schedule', auth()->id()) }}"><i class="bi bi-calendar-check"></i>{{ __('My teaching schedule') }}</a>
     <a class="btn" href="{{ route('class-groups.index') }}"><i class="bi bi-people"></i>{{ __('My classes') }}</a>
@@ -366,7 +369,7 @@
                         data-error="{{ __('Could not load attendance. Change the class selection to try again.') }}"></span>
                 </form>
             @endif
-            <div class="attendance-report-overview">
+            <div class="attendance-report-overview" role="group" aria-label="{{ __('Student attendance summary') }}">
             <div class="attendance-report-ring">
                 <div class="donut-label">
                     <i class="bi bi-people-fill" aria-hidden="true"></i>

@@ -20,6 +20,9 @@
     }
     & > #class-attendance-roster { order:3; margin:0!important; scroll-margin-top:100px }
     & > .attendance-toolbar { order:2; margin:0 }
+    & .teacher-dashboard-hero { display:flex; align-items:center; padding:1rem; border-radius:18px; min-height:6rem!important }
+    & .teacher-dashboard-hero h1 { font-size:1.25rem; margin:0 }
+    & .teacher-schedule-panel .panel-header a { color:var(--action) }
     & .teacher-shortcuts {
         display:flex; justify-content:center; flex-wrap:wrap; gap:1cqw;
         padding:12px 1%; border-radius:18px;
@@ -66,7 +69,7 @@
     & .teacher-number > div { min-width:0; font-size:clamp(13px,1.1cqw,18px); font-weight:750 }
     & .teacher-number :is(span:not(.overview-art),a) { display:block; color:inherit; text-decoration:none }
     & .teacher-number strong { font-size:2.3em; font-weight:800; line-height:1.1; vertical-align:middle }
-    & .teacher-number small { display:inline-block; max-width:75%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:.8em; padding:.15em .4em; background:var(--paper); border-radius:10px; vertical-align:middle }
+    & .teacher-number small { display:inline-block; max-width:75%; overflow-wrap:anywhere; font-size:.8em; line-height:1.25; padding:.15em .4em; background:var(--paper); border-radius:10px; vertical-align:middle }
     & .dashboard-feature-row :is(.panel,.attendance-report-card) {
         border:1px solid var(--stroke)!important; border-radius:18px;
         background:linear-gradient(150deg,var(--surface),var(--paper))!important;
@@ -172,6 +175,17 @@
         & .dashboard-feature-row > div { width:100% }
     }
     @container (max-width: 530px) {
+        & .teacher-schedule-panel table { min-width:0; table-layout:fixed; width:100% }
+        & .teacher-schedule-panel .table-responsive { padding-inline:6px }
+        & .teacher-schedule-panel tbody tr:not(.lesson-band) { display:grid; grid-template-columns:27% 44% 29%; align-items:center }
+        & .teacher-schedule-panel tbody tr.lesson-band { display:grid }
+        & .teacher-schedule-panel tbody :is(td:last-child,td,th[scope=row]) {
+            width:auto; padding:4px; font-size:12px; overflow-wrap:anywhere;
+        }
+        & .teacher-schedule-panel tbody :is(td,th)::before { display:none }
+        & .teacher-schedule-panel th[scope=row] small { font-size:11px }
+        & .teacher-schedule-panel td .text-link { display:block }
+        & .attendance-toolbar .attendance-filters { flex-wrap:wrap; min-width:0 }
         & .teacher-number small, & .khmer-calendar-month::after, & #student-attendance-updates .panel-body::before { display:none }
         & .khmer-calendar-month { padding:0 }
         & .teacher-shortcuts .btn { font-size:12px; padding:7px }
