@@ -7,8 +7,7 @@
 @php
     $columns = collect($columns)->sortByDesc('editable');
     $rawMaximum = array_sum($limits);
-    $scaleTotal = $room->program === 'Chinese' && $rawMaximum > 0;
-    $totalMaximum = $scaleTotal ? 100 : $rawMaximum;
+    $totalMaximum = $rawMaximum;
     $monthly = $columns->only(array_keys($limits));
     $editable = $columns->where('editable',true);
     $canSave = $students->isNotEmpty() && $editable->isNotEmpty();
@@ -25,9 +24,9 @@
 </header>
 <div class="sb-stats">
     <div><i class="bi bi-people-fill"></i><span><b>{{ $students->count() }}</b>Students</span></div>
-    <div><i class="bi bi-file-earmark-text"></i><span><b>{{ $monthly->count() }}</b>Subjects</span></div>
-    <div title="Students with marks in every monthly subject"><i class="bi bi-award-fill"></i><span><b id="sb-done">–</b>Completed</span></div>
-    <aside><b id="sb-average">–</b>Class Average</aside>
+    <div><i class="bi bi-file-earmark-text"></i><span><b>{{ $monthly->except(['attendance','homework'])->count() }}</b>Subjects</span></div>
+    <div title="Students with all required marks"><i class="bi bi-award-fill"></i><span><b id="sb-done">{{ $summary['completed'] }}</b>Completed</span></div>
+    <aside><b id="sb-average" style="--progress:{{ $summary['average'] ?? 0 }}%">{{ $summary['average'] === null ? '–' : $summary['average'].'%' }}</b>Class Average</aside>
     <form>
         <input type="hidden" name="class" value="{{ $room->id }}">
         <i class="bi bi-calendar-event"></i>
@@ -81,6 +80,7 @@
         </div>
     </div>
     <div id="sb-status" role="status"></div>
+    <div id="sb-unsaved" class="small" role="status" hidden>Totals and ranks reflect saved marks. Save scores to recalculate.</div>
     <div id="sb-sync" role="status" class="small text-secondary"></div>
     <details class="mb-3" id="sb-history" data-follow="{{ (int) ($month === $currentMonth) }}" @if(request()->boolean('archive')) open @endif>
         <summary class="fw-semibold">Monthly score history</summary>
@@ -95,17 +95,17 @@
     </div>
     <div id="sb-summary" hidden>
         <strong>Monthly subject averages</strong>
-        <p>Final averages require all listed monthly scores. Attendance, additional subjects and dated exams are excluded.</p>
+        <p>Monthly totals include required academic marks, homework out of 10 and attendance out of 10. Additional subjects and dated exams are excluded.</p>
         <strong>Minimum average for each grade</strong>
         <p>@foreach(\App\Services\MonthlyStandings::MINIMUMS as $letter=>$minimum)
             {{ $letter }} ≥ {{ $minimum }}% @unless($loop->last) · @endunless
         @endforeach</p>
-        <p>Equal totals share a rank. Ranks are provisional until every student has a complete average.</p>
+        <p>Students with missing marks are pending and unranked. Equal totals share a rank. Standings remain provisional while homework is open or results are incomplete.</p>
         @foreach($monthly as $key=>$col)
-            <div>{{ $col['name'] }} <b data-average="{{ $key }}"></b></div>
+            <div>{{ $col['name'] }} <b data-average="{{ $key }}">{{ $summary['averages'][$key] }}</b></div>
         @endforeach
     </div>
-    <form id="sb-form" data-grades='@json(\App\Services\MonthlyStandings::MINIMUMS)' method="post" action="{{ route('teacher.scores.store',$room->id) }}">
+    <form id="sb-form" data-preview="{{ route('teacher.scores.preview',$room->id) }}" method="post" action="{{ route('teacher.scores.store',$room->id) }}">
         @csrf
         <input type="hidden" name="version" value="{{ $version }}">
         <input type="hidden" name="follow_month" value="{{ (int) ($month === $currentMonth) }}">
@@ -138,7 +138,7 @@
                 </th>
             @endforeach
             <th>Total<small>/ {{ $totalMaximum }}</small></th><th>Average<small>/ 100</small></th>
-            <th>Rank<small id="sb-provisional" @if(!$results->contains('average',null)) hidden @endif>Live</small></th>
+            <th>Rank<small id="sb-provisional" style="overflow-wrap:anywhere" @if(!$summary['provisional']) hidden @endif>Provisional</small></th>
             <th>Grade</th>
             </tr></thead>
             <tbody>
@@ -174,7 +174,7 @@
                         </td>
                     @endforeach
                 @php($total = $results[$student->id]['total'] ?? null)
-                <td data-caption="Total / {{ $totalMaximum }}" class="sb-total">{{ ($scaleTotal && $total !== null ? round($total * 100 / $rawMaximum, 2) : $total) ?? '–' }}</td>
+                <td data-caption="Total / {{ $totalMaximum }}" class="sb-total">{{ $total ?? '–' }}</td>
                     <td data-caption="Average / 100" class="sb-mean">{{ $results[$student->id]['average'] ?? 'Pending' }}</td>
                     <td data-caption="Rank" @class(['sb-rank', 'text-danger' => in_array($results[$student->id]['rank'] ?? null, [1, 2, 3])])>{{ $results[$student->id]['rank'] ?? '–' }}</td>
                     <td data-caption="Grade" class="sb-grade">{{ $results[$student->id]['grade'] ?? '–' }}</td>

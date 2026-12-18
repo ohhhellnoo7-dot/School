@@ -55,7 +55,8 @@ class MonthlyHomeworkScores
             ->get(['id', 'title', 'subject_id', 'due_date', 'due_time', 'team_size']);
         $works->whereNotNull('team_size')->load('participants:assignment_id,student_id,team,team_score');
 
-        $studentIds = array_unique($studentIds);
+        // A historical exam row alone does not establish enrollment in this class.
+        $studentIds = $room->students()->whereIn('students.id', $studentIds)->distinct()->pluck('students.id')->all();
         $students = array_fill_keys($studentIds, [
             'subjects'=>[], 'eligible'=>0, 'graded'=>0, 'missing'=>0, 'pending'=>0,
         ]);

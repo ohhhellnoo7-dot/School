@@ -453,14 +453,21 @@ class SchoolModuleController extends Controller
 
         $records = $query->orderBy($sort, $request->input('direction', 'desc'))->orderBy('id')->paginate(15)->withQueryString();
         $homeworkReports = [];
+        $monthlyResults = [];
         if ($module === 'grades') {
             $records->getCollection()->loadMissing('examination');
             foreach ($records->groupBy(fn ($grade) => $grade->result_room.'-'.$grade->examination?->date?->format('Y-m')) as $group) {
                 $room = $gradeFilters['rooms']->get($group->first()->result_room);
                 $month = $group->first()->examination?->date?->format('Y-m');
                 if (!$room || !$month) continue;
-                $homeworkReports[$room->id][$month] = app(\App\Services\MonthlyHomeworkScores::class)
-                    ->report($room, $group->pluck('student_id')->unique()->values()->all(), $month);
+                $ids = $group->pluck('student_id')->unique()->values()->all();
+                if ($group->contains(fn ($grade) => $grade->examination->name === 'Monthly score')) {
+                    [$monthlyResults[$room->id][$month], $homeworkReports[$room->id][$month]] =
+                        app(TeacherScoresController::class)->directoryResults($room, $request->user(), $month, $ids);
+                } else {
+                    $homeworkReports[$room->id][$month] = app(\App\Services\MonthlyHomeworkScores::class)
+                        ->report($room, $ids, $month);
+                }
             }
         }
         return view('school.modules.index', ['module' => $module, 'meta' => $meta,
@@ -475,7 +482,7 @@ class SchoolModuleController extends Controller
             'teacherSummary' => $teacherSummary,
             'teacherFilterClasses' => $teacherFilterClasses,
             'gradeFilters' => $gradeFilters,
-            'records' => $records, 'homeworkReports' => $homeworkReports,
+            'records' => $records, 'homeworkReports' => $homeworkReports, 'monthlyResults' => $monthlyResults,
             'options' => SchoolModules::options($request->user(), $module)]);
     }
 

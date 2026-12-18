@@ -220,7 +220,11 @@
 @if($module === 'classes')<th>{{ __('Students') }}</th>@endif
 @if($module === 'teachers')<th>{{ __('Subjects') }}</th>@endif
 @if($module === 'fees')<th>Balance &middot; USD</th><th>Payment status</th>@endif
-@if($module === 'grades')<th>Class / Session</th><th>Homework Score</th><th>Exam rank</th><th>Percentage</th><th>{{ __('Grade') }}</th>@endif
+@if($module === 'grades')
+    <th>Class / Session</th><th>Homework Score</th>
+    @if($monthlyResults)<th>Monthly total</th><th>Monthly average</th><th>Monthly rank / grade</th>@endif
+    <th>Exam rank</th><th>Percentage</th><th>{{ __('Grade') }}</th>
+@endif
 <th>{{ __('Actions') }}</th></tr></thead><tbody>
 @forelse($records as $record)<tr>@if($recordIsPerson)<td>@include('school.partials.avatar', ['person' => $record])</td>@endif<td>{{ $record->id }}</td>
 @foreach($columns as $field => $type)<td class="field-{{ $field }}" style="min-width:100px;max-width:350px">@if($module === 'grades')
@@ -270,6 +274,18 @@
             Not graded
         @endisset
     </td>
+    @if($monthlyResults)
+        @php($standing = $monthlyResults[$record->result_room][$record->examination->date->format('Y-m')][$record->student_id] ?? null)
+        @if($record->examination->name === 'Monthly score' && $standing)
+            <td>{{ $standing['total'] ?? '–' }} / {{ $standing['maximum'] }}</td>
+            <td>{{ $standing['average'] === null ? 'Pending' : $standing['average'].'%' }}
+                @if($standing['average'] !== null && $standing['provisional'])<small class="d-block">Provisional</small>@endif
+            </td>
+            <td>{{ $standing['rank'] === null ? '–' : '#'.$standing['rank'].' · '.$standing['grade'] }}</td>
+        @else
+            <td colspan="3">–</td>
+        @endif
+    @endif
     <td><span @class(['grade-pill', 'top-rank' => in_array($record->exam_rank, [1, 2, 3])])><i class="bi bi-award" aria-hidden="true"></i> No. {{ $record->exam_rank }}</span></td>
     <td><span class="grade-pill grade-percent">{{ round($record->percentage, 1) }}%</span></td>
     <td>@include('school.partials.status', ['status' => $record->letter_grade, 'prefix' => 'grade-'])</td>

@@ -36,82 +36,63 @@
         tr,
         cells: [...tr.querySelectorAll('td[data-col]')].map(td => ({td, input:td.querySelector('input')}))
     }));
-    const monthly = headers.flatMap((th,i) => th.dataset.required === '1' ? [i] : []);
-    const required = Number(book.dataset.required);
-    const maximum = Number(book.dataset.maximum);
-    const grades = Object.entries(JSON.parse(form.dataset.grades));
-    // Amounts are in hundredths of a mark, so dividing by the maximum gives percent.
-    const percentage = (points, max) => (Math.round(points * 100 / max) / 100).toFixed(2);
     const mark = ({td,input}) => input && input.value !== '' && input.validity.valid ? input.value : td.dataset.mark;
-    const edited = new Set();
-    let frame = 0;
-    function update(partial = false) {
-        if (frame) cancelAnimationFrame(frame);
-        frame = 0;
-        let done = 0, points = 0;
-        const standings = [];
-        const totals = headers.map(() => ({sum:0,count:0}));
-        for (const row of rows) {
-            const {tr,cells} = row;
-            if (partial && !edited.has(tr) && row.summary) {
-                const {sum, count, complete, rankCell, scores} = row.summary;
-                if (complete) { done++; points += sum; }
-                if (count) standings.push({sum, rankCell});
-                for (const [i, value] of scores) {
-                    totals[i].sum += value;
-                    totals[i].count++;
-                }
-                continue;
-            }
-            const scores = [];
-            let sum = 0, count = 0;
-            for (const i of monthly) {
-                if (cells[i].input && !cells[i].input.validity.valid) continue;
-                const value = mark(cells[i]);
-                if (value === '') continue;
-                const hundredths = Math.round(Number(value) * 100);
-                scores.push([i, hundredths]);
-                sum += hundredths;
-                count++;
-                totals[i].sum += hundredths;
-                totals[i].count++;
-            }
-            const complete = maximum > 0 && count === required;
-            if (complete) {
-                done++;
-                points += sum;
-            }
-            const total = maximum && Number(book.dataset.totalMaximum) === 100 ? Number(percentage(sum, maximum)) : sum / 100;
-            tr.querySelector('.sb-total').textContent = count ? total : '–';
+    function applyStandings(results, summary) {
+        for (const {tr} of rows) {
+            const result = results[tr.dataset.student];
+            tr.querySelector('.sb-total').textContent = result.total ?? '–';
             const mean = tr.querySelector('.sb-mean');
-            mean.textContent = complete ? percentage(sum, maximum) : 'Pending';
-            mean.toggleAttribute('data-pending', !complete);
-            tr.querySelector('.sb-grade').textContent = complete
-                ? grades.find(([,minimum]) => Number(mean.textContent) >= minimum)[0] : '–';
-            const rankCell = tr.querySelector('.sb-rank');
-            row.summary = {sum, count, complete, rankCell, scores};
-            if (count) standings.push({sum, rankCell});
-            else {
-                rankCell.textContent = '–';
-                rankCell.classList.remove('text-danger');
+            mean.textContent = result.average ?? 'Pending';
+            mean.toggleAttribute('data-pending', result.average == null);
+            tr.querySelector('.sb-grade').textContent = result.grade ?? '–';
+            const rank = tr.querySelector('.sb-rank');
+            rank.textContent = result.rank ?? '–';
+            rank.classList.toggle('text-danger', result.rank != null && result.rank <= 3);
+        }
+        find('#sb-provisional').hidden = !summary.provisional;
+        for (const element of all('[data-average]')) {
+            element.textContent = summary.averages[element.dataset.average];
+        }
+        find('#sb-average').textContent = summary.average == null ? '–' : summary.average + '%';
+        find('#sb-average').style.setProperty('--progress', (summary.average ?? 0) + '%');
+        find('#sb-done').textContent = summary.completed;
+    }
+    let savedStandings, previewTimer, previewRequest;
+    function update() {
+        clearTimeout(previewTimer);
+        previewRequest?.abort();
+        const notice = find('#sb-unsaved');
+        const changes = inputs.filter(input => input.value !== '' &&
+            !sameScore(input.value, input.closest('td').dataset.mark));
+        notice.hidden = !changes.length;
+        if (!changes.length || changes.some(input => !input.validity.valid)) {
+            if (savedStandings) applyStandings(savedStandings.results, savedStandings.summary);
+            else if (!notice.hidden || notice.dataset.preview) syncScores();
+            delete notice.dataset.preview;
+            return;
+        }
+        notice.textContent = 'Updating preview…';
+        previewTimer = setTimeout(async () => {
+            const body = new FormData();
+            for (const key of ['_token','month','version']) body.set(key, form.elements.namedItem(key).value);
+            for (const input of changes) body.set(input.name, input.value);
+            const controller = previewRequest = new AbortController();
+            try {
+                const response = await fetch(form.dataset.preview, {
+                    method:'POST', body, headers:{Accept:'application/json'}, signal:controller.signal
+                });
+                if (!response.ok) throw new Error();
+                const data = await response.json();
+                if (controller.signal.aborted || !book.isConnected) return;
+                applyStandings(data.results, {...data.summary, provisional:true});
+                notice.dataset.preview = 'true';
+                notice.textContent = 'Preview of unsaved scores. Save to apply these results.';
+            } catch {
+                if (controller.signal.aborted) return;
+                if (savedStandings) applyStandings(savedStandings.results, savedStandings.summary);
+                notice.textContent = 'Preview unavailable. Check your marks and save to update results.';
             }
-        }
-        edited.clear();
-        let rank = 0;
-        standings.sort((a,b) => b.sum - a.sum).forEach(({sum,rankCell}, i) => {
-            if (!i || sum !== standings[i-1].sum) rank = i + 1;
-            if (rankCell.textContent !== String(rank)) rankCell.textContent = rank;
-            rankCell.classList.toggle('text-danger', rank <= 3);
-        });
-        find('#sb-provisional').hidden = done === rows.length;
-        for (const i of monthly) {
-            const {sum,count} = totals[i];
-            find('[data-average="'+headers[i].dataset.col+'"]').textContent = count ? (sum/100/count).toFixed(2)+' / '+headers[i].dataset.max : '–';
-        }
-        const average = done ? percentage(points, maximum * done)+'%' : '0%';
-        find('#sb-average').textContent = done ? average : '–';
-        find('#sb-average').style.setProperty('--progress',average);
-        find('#sb-done').textContent = done;
+        }, 300);
     }
     const scroll = form.querySelector('.sb-scroll');
     function fit() {
@@ -182,8 +163,7 @@
             event.inputType === 'insertText' && input.validity.valid && input.value === input.max) {
             advance(input);
         }
-        edited.add(input.closest('tr'));
-        if (!frame) frame = requestAnimationFrame(() => update(true));
+        update();
         const invalid = form.querySelector('td input:invalid');
         message(invalid ? invalid.getAttribute('aria-label')+' — enter 0 to '+invalid.max+' with up to two decimal places.' : '');
     };
@@ -286,7 +266,7 @@
     let syncing = false;
     const sameScore = (a,b) => a === b || (a !== '' && b !== '' && Number(a) === Number(b));
 
-    function mergeScores({rows: snapshot, columns, homeworkReport}) {
+    function mergeScores({rows: snapshot, columns, homeworkReport, results, summary}) {
         if (Object.keys(snapshot).length !== rows.length || rows.some(({tr}) => !snapshot[tr.dataset.student])
             || columns.length !== headers.length || headers.some(th => !columns.includes(th.dataset.col))) {
             syncStatus.textContent = 'The roster or subjects changed. Save your edits and reopen this class.';
@@ -314,6 +294,7 @@
                 else td.querySelector('.sb-locked').textContent = value === '' ? '–' : value;
             }
         }
+        savedStandings = {results, summary};
         update();
         syncStatus.textContent = conflict ? 'A score you are editing changed elsewhere. Review before saving.' : '';
     }

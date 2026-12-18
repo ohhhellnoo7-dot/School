@@ -51,6 +51,7 @@ class SchoolTest extends TestCase
         $this->homework($a, [], '2026-11-01');
         $url = "/school/examinations?class=$room->id&month=2026-12";
         $this->actingAs($teacher)->get($url)->assertOk()->assertDontSee('name="scores[homework]', false)
+            ->assertSee('Marks<br>10 · 8 · 6', false)->assertSee('1 pending')
             ->assertViewHas('marks', fn ($marks) => $marks[$id]['homework'] == 7.5);
         $this->postJson(route('teacher.scores.store', $room->id), [
             'month'=>'2026-12', 'scores'=>['homework'=>[$id=>10]],
@@ -149,7 +150,7 @@ class SchoolTest extends TestCase
         }
         $this->actingAs($teacher)->get("/school/examinations?class=$room->id&month=2026-12")
             ->assertOk()->assertViewHas('marks', fn ($marks) => $marks[$id]['homework'] == 10)
-            ->assertViewHas('limits', fn ($limits) => !isset($limits['homework']));
+            ->assertViewHas('limits', fn ($limits) => $limits['homework'] === 10);
     }
 
     private function account(string $role): User
@@ -369,7 +370,7 @@ class SchoolTest extends TestCase
             }
             Subject::create(['name'=>'Earth Science','code'=>"ES$level", 'school_class_id'=>$room->id]);
             $this->actingAs($teacher)->get("/school/examinations?class=$room->id&month=2026-11")
-                ->assertOk()->assertSee('/ 725')->assertSee('data-col="'.$key.'" data-max="'.$math.'"', false);
+                ->assertOk()->assertSee('/ 745')->assertSee('data-col="'.$key.'" data-max="'.$math.'"', false);
             $url = "/school/examinations/classes/$room->id/scores";
             $this->post($url, ['month'=>'2026-11','scores'=>[$key=>[$student->id=>$math+1]]])->assertSessionHasErrors('score');
             $this->post($url, ['month'=>'2026-11','scores'=>[$key=>[$student->id=>$math]]])->assertSessionHasNoErrors();
@@ -409,8 +410,11 @@ class SchoolTest extends TestCase
         }
         $url = "/school/examinations/classes/$room->id/scores";
         $page = "/school/examinations?class=$room->id&month=2026-12";
-        $this->actingAs($teacher)->get($page)->assertOk()->assertSee('/ 650')->assertSee('Pending');
+        $this->actingAs($teacher)->get($page)->assertOk()->assertSee('/ 670')->assertSee('Pending');
         $this->post($url, $payload)->assertForbidden();
+        $preview = route('teacher.scores.preview', $room);
+        $version = $this->get($page)->viewData('version');
+        $this->postJson($preview, $payload + ['version'=>$version])->assertForbidden();
         $settings = ['profile'=>7, 'maximums'=>array_replace($limits, ['Biology'=>75])];
         $this->put('/school/examinations/maximums', $settings)->assertForbidden();
         $this->actingAs($admin)->get('/school/examinations?scores=1')->assertOk()->assertSee('Save Grade 7');
@@ -424,13 +428,33 @@ class SchoolTest extends TestCase
         $partial['scores'][$keys['Biology']][$student->id] = '';
         $partial['scores'][$keys['Mathematics']][$student->id] = '80.25';
         $this->post($url, $partial)->assertSessionHasNoErrors();
-        $this->get($page)->assertOk()->assertSee('480.25')->assertSee('Pending');
+        $this->get($page)->assertOk()->assertSee('490.25')->assertSee('Pending');
         $this->post($url, $payload)->assertSessionHasNoErrors();
         $this->assertDatabaseCount('grades', 11);
-        $this->get($page)->assertOk()->assertSee('class="sb-total">520<', false)->assertSee('class="sb-mean">80.00<', false);
+        $work = $this->homework($subject, [$student->id=>null]);
+        $this->getJson($page)->assertJsonPath("results.$student->id.average", null)
+            ->assertJsonPath("results.$student->id.rank", null)->assertJsonPath("results.$student->id.grade", null);
+        $work->submissions()->update(['score'=>8]);
+        $version = $this->get($page)->assertOk()->assertSee('class="sb-total">538<', false)->assertSee('class="sb-mean">80.30<', false)->viewData('version');
+        $this->postJson($preview, ['version'=>$version, 'month'=>'2026-12',
+            'scores'=>[$keys['Mathematics']=>[$student->id=>52]]])->assertOk()
+            ->assertJsonPath("results.$student->id.total", 510);
+        $this->getJson($page)->assertJsonPath("results.$student->id.total", 538);
+        $this->post($url, ['month'=>'2026-12', 'scores'=>[$keys['Mathematics']=>[$student->id=>52]]])->assertSessionHasNoErrors();
+        foreach (['01'=>'absent','02'=>'excused','03'=>'late'] as $day=>$status) {
+            \App\Models\ClassAttendance::create(['school_class_id'=>$room->id, 'student_id'=>$student->id,
+                'date'=>"2026-12-$day", 'status'=>$status]);
+        }
+        $this->getJson($page)->assertJsonPath("results.$student->id.total", 507.75)
+            ->assertJsonPath("results.$student->id.maximum", 670)
+            ->assertJsonPath("results.$student->id.average", '75.78')
+            ->assertJsonPath("results.$student->id.provisional", true)
+            ->assertJsonPath("results.$student->id.grade", 'C+')->assertJsonPath("results.$student->id.rank", 1);
+        $this->get('/school/grades')->assertOk()->assertSee('507.75 / 670')->assertSee('75.78%')->assertSee('Provisional');
+        $this->post($url, $payload)->assertSessionHasNoErrors();
         $this->put('/school/examinations/maximums', $settings)->assertSessionHasNoErrors()->assertRedirect();
-        $this->get($page)->assertSee('/ 650')->assertSee('80.00');
-        $this->get("/school/examinations?class=$room->id&month=2027-01")->assertOk()->assertSee('/ 675')->assertSee('Pending');
+        $this->get($page)->assertSee('/ 670')->assertSee('79.96');
+        $this->get("/school/examinations?class=$room->id&month=2027-01")->assertOk()->assertSee('/ 695')->assertSee('Pending');
         $this->actingAs($teacher)->post($url, [
             'month'=>'2026-12', 'scores'=>[$keys['Mathematics']=>[$student->id=>'']],
         ])->assertSessionHasNoErrors();
@@ -545,7 +569,7 @@ class SchoolTest extends TestCase
         $url = "/school/examinations?class=$room->id&month=2026-12";
         $this->actingAs($teacher)->get($url)->assertOk()->assertSee('data-caption="Attendance"', false)
             ->assertViewHas('columns', fn ($cols) => $cols['attendance']['max'] == 10 && !$cols['attendance']['editable'])
-            ->assertViewHas('limits', fn ($limits) => !isset($limits['attendance']));
+            ->assertViewHas('limits', fn ($limits) => $limits['attendance'] === 10);
         Attendance::create(['student_id'=>$student->id, 'date'=>'2026-12-01', 'status'=>'late']);
         $this->getJson($url)->assertOk()->assertJsonPath("rows.$student->id.attendance", 9.25);
         $this->post("/school/examinations/classes/$room->id/scores", [
@@ -620,6 +644,7 @@ class SchoolTest extends TestCase
         Grade::create(['student_id'=>$student->id, 'examination_id'=>$small->id, 'marks'=>10]);
         $url = '/school/grades';
         $this->get($url)->assertOk()->assertSee('Exam rank')->assertSee('Lowest first')
+            ->assertSee('Homework Score')->assertSee('class="hw-score"', false)->assertSee('Not graded')
             ->assertViewHas('records', fn ($rows) => $rows->pluck('marks')->map(fn ($v) => (int)$v)->all() === [10,90,90,50]);
         $this->get($url.'?program=English&grade=4&session=Morning&rank=1,3&direction=asc')->assertOk()
             ->assertViewHas('records', fn ($rows) => $rows->pluck('exam_rank')->all() === [3,1,1]);
@@ -717,7 +742,7 @@ class SchoolTest extends TestCase
                 ->assertViewHas('columns', fn ($cols) => array_column($cols, 'max') === array_fill(0, 6, 10))
                 ->assertViewHas('results', fn ($results) => $results[$student->id]['rank'] == 1)
                 ->assertSee('class="sb-grade">B</td>', false)
-                ->assertViewHas('results', fn ($results) => $results[$student->id]['average'] === '80.00')
+                ->assertViewHas('results', fn ($results) => $results[$student->id]['average'] === '83.33' && $results[$student->id]['maximum'] === 60)
                 ->assertDontSee('name="scores[attendance]', false)
                 ->assertViewHas('attendance', fn ($marks) => $marks[$student->id] == 10);
         }
@@ -763,7 +788,7 @@ class SchoolTest extends TestCase
         $this->get("/school/examinations?class=$room->id&month=2026-12")->assertOk()
             ->assertSee('Homework')->assertSee('Spelling Bee (In Class)')->assertSee('Spelling Bee (At Home)')
             ->assertSee('Hygiene')->assertDontSee('class="sb-teachers"', false)
-            ->assertViewHas('results', fn ($results) => $results[$first->id]['average'] === '85.00')
+            ->assertViewHas('results', fn ($results) => $results[$first->id]['average'] === '87.14')
             ->assertSee('data-caption="Attendance"', false)
             ->assertViewHas('attendance', fn ($marks) => $marks[$first->id] == 10 && $marks[$second->id] == 10);
         $this->get("/school/examinations?class=$room->id&month=2027-01")->assertOk()
@@ -992,7 +1017,7 @@ class SchoolTest extends TestCase
             $standings->pluck('grade')->all());
         $this->assertSame([2, 1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, null], $standings->pluck('rank')->all());
         $partial = \App\Services\MonthlyStandings::calculate(collect([['total'=>120, 'average'=>null]]));
-        $this->assertSame(1, $partial[0]['rank']);
+        $this->assertNull($partial[0]['rank']);
         $this->assertNull($partial[0]['grade']);
     }
 }

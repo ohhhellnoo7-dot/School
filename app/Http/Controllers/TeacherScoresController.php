@@ -66,7 +66,19 @@ class TeacherScoresController extends Controller
             })->keyBy('id');
     }
 
-    private function sheet(SchoolClass $room, User $teacher, string $month)
+    public function directoryResults(SchoolClass $room, User $viewer, string $month, array $visibleIds): array
+    {
+        // Rank against the full class but only return students on the authorized grades page.
+        $sheet = $this->sheet($room, $viewer, $month, true);
+        $standings = MonthlyStandings::forSheet($sheet);
+        $report = $sheet['homeworkReport'];
+        foreach (['students', 'marks'] as $key) {
+            $report[$key] = array_intersect_key($report[$key], array_flip($visibleIds));
+        }
+        return [$standings['results']->only($visibleIds), $report];
+    }
+
+    private function sheet(SchoolClass $room, User $teacher, string $month, bool $readOnly = false)
     {
         $students = $room->students()->orderBy('students.name')->get()->keyBy('id');
         $subjects = $room->subjects()->forTeaching()->orderBy('name')->get();
@@ -156,21 +168,24 @@ class TeacherScoresController extends Controller
             'label' => 'Average by subject for assignments due this month. Overdue missing work counts as zero. Ungraded files are pending.',
         ];
         if ($languageProgram) $limits['homework'] = 10;
-        $homeworkReport = app(MonthlyHomeworkScores::class)->report($room, $students->modelKeys(), $month, $teacher->role === 'administrator');
+        // Preserve the stored subject scheme. Apply the automatic components exactly once.
+        $scheme = $limits;
+        $limits['homework'] = $limits['attendance'] = 10;
+        $homeworkReport = app(MonthlyHomeworkScores::class)->report($room, $students->modelKeys(), $month, !$readOnly && $teacher->role === 'administrator');
         foreach ($homeworkReport['marks'] as $id => $mark) {
             $marks[$id]['homework'] = $mark;
         }
-        $attendanceData = ['attendance'=>[]];
-        if ($room->isHome || $languageProgram || $teacher->role === 'administrator' || $room->program === 'Khmer') {
-            $calculator = app(MonthlyAttendanceScores::class);
-            $rules = $calculator->rules($month);
-            $attendanceData = $calculator->calculate($room, $students, $month, $rules);
-            $columns['attendance'] = [
-                'teacher' => 'Automatic',
-                'name' => 'Attendance', 'label' => 'Automatic attendance score', 'editable' => false,
-                'max' => $rules['start'], 'exam' => null,
-            ];
-        }
+        $calculator = app(MonthlyAttendanceScores::class);
+        $rules = $calculator->rules($month);
+        $attendanceData = $calculator->calculate($room, $students, $month, $rules);
+        // Older attendance policies may have a different starting balance.
+        $attendanceData['attendance'] = $attendanceData['attendance']->map(
+            fn ($score) => round($score * 10 / $rules['start'], 2)
+        );
+        $columns['attendance'] = [
+            'teacher'=>'Automatic', 'name'=>'Attendance', 'label'=>'Automatic attendance score',
+            'editable'=>false, 'max'=>10, 'exam'=>null,
+        ];
 
         $layout = collect($columns)->map(fn ($col) => [
             $col['name'], $col['teacher'], $col['teachers'] ?? [], $col['editable'], $col['max'],
@@ -183,7 +198,7 @@ class TeacherScoresController extends Controller
                 $marks[$id][$key] = $grades->get($column['exam'].'.'.$id)?->marks;
             }
         }
-        return compact('students', 'columns', 'limits', 'grades', 'marks', 'version', 'homeworkReport') + $attendanceData;
+        return compact('students', 'columns', 'limits', 'scheme', 'grades', 'marks', 'version', 'homeworkReport') + $attendanceData;
     }
 
     private function canHold(SchoolClass $room, User $teacher): bool
@@ -238,6 +253,7 @@ class TeacherScoresController extends Controller
         $data = compact('classes', 'room', 'month', 'currentMonth');
         if ($room) {
             $data += $this->sheet($room, $request->user(), $month);
+            $data += MonthlyStandings::forSheet($data);
             $data['promotionYear'] = AcademicYear::current();
             $data['holds'] = null;
             if ($this->canHold($room, $request->user())) {
@@ -258,6 +274,8 @@ class TeacherScoresController extends Controller
                 }
                 $snapshot = ['rows'=>$rows, 'columns'=>array_keys($data['columns']), 'version'=>$data['version'], 'holds'=>$data['holds']];
                 $snapshot['homeworkReport'] = $data['homeworkReport'];
+                $snapshot['results'] = $data['results'];
+                $snapshot['summary'] = $data['summary'];
                 if (!$request->boolean('history')) {
                     return response()->json($snapshot)->header('Cache-Control', 'private, no-store');
                 }
@@ -317,9 +335,6 @@ class TeacherScoresController extends Controller
                 $snapshot['history'] = view('school.score-history', $data)->render();
                 return response()->json($snapshot)->header('Cache-Control', 'private, no-store');
             }
-            $data['results'] = MonthlyStandings::calculate($data['students']->mapWithKeys(fn ($student) => [
-                $student->id => KhmerScoreScale::result($data['limits'], $data['marks'][$student->id] ?? []),
-            ]));
             if ($request->expectsJson()) {
                 return response()->json(['sheet'=>view('school.score-sheet', $data)->render(), 'rollover'=>$rollover])
                     ->header('Cache-Control', 'private, no-store');
@@ -484,6 +499,40 @@ class TeacherScoresController extends Controller
         return true;
     }
 
+    public function preview(Request $request, int $class)
+    {
+        $data = $request->validate([
+            'month'=>'required|date_format:Y-m', 'version'=>'required|string',
+            'scores'=>'required|array', 'scores.*'=>'array',
+        ]);
+        $room = $this->classes($request->user(), $class)->get($class);
+        abort_unless($room, 403);
+        $sheet = $this->sheet($room, $request->user(), $data['month']);
+        abort_unless($sheet['version'] === $data['version'], 409);
+        [$sheet['marks']] = $this->validatedMarks($sheet, $data['scores']);
+        return response()->json(MonthlyStandings::forSheet($sheet))->header('Cache-Control', 'private, no-store');
+    }
+
+    private function validatedMarks(array $sheet, array $scores): array
+    {
+        $changes = [];
+        $marks = $sheet['marks'];
+        foreach ($scores as $key => $rows) {
+            $column = $sheet['columns'][$key] ?? null;
+            abort_unless($column && $column['editable'], 403);
+            foreach ($rows as $id => $value) {
+                abort_unless($sheet['students']->has($id), 403);
+                if ($value === null) continue;
+                Validator::make(['score' => $value], [
+                    'score' => ['bail', 'numeric', 'decimal:0,2', 'min:0', 'max:'.$column['max']],
+                ], [], ['score' => $column['name'].' score for '.$sheet['students'][$id]->name])->validate();
+                if (isset($marks[$id][$key]) && (float) $marks[$id][$key] === (float) $value) continue;
+                $changes[$key][$id] = $marks[$id][$key] = $value;
+            }
+        }
+        return [$marks, $changes];
+    }
+
     private function saveScores(Request $request, int $class, array $input, bool $sample = false): ?array
     {
         $date = $input['month'].'-01';
@@ -503,25 +552,11 @@ class TeacherScoresController extends Controller
             } elseif ($request->has('version') && $request->input('version') !== $sheet['version']) {
                 return null;
             }
-            $changes = [];
-            $marks = $sheet['marks'];
-            foreach ($input['scores'] as $key => $rows) {
-                $column = $sheet['columns'][$key] ?? null;
-                abort_unless($column && $column['editable'], 403);
-                foreach ($rows as $id => $value) {
-                    abort_unless($sheet['students']->has($id), 403);
-                    if ($value === null) continue;
-                    Validator::make(['score' => $value], [
-                        'score' => ['bail', 'numeric', 'decimal:0,2', 'min:0', 'max:'.$column['max']],
-                    ], [], ['score' => $column['name'].' score for '.$sheet['students'][$id]->name])->validate();
-                    if (isset($marks[$id][$key]) && (float) $marks[$id][$key] === (float) $value) continue;
-                    $changes[$key][$id] = $marks[$id][$key] = $value;
-                }
-            }
+            [$marks, $changes] = $this->validatedMarks($sheet, $input['scores']);
             $results = [];
             foreach ($changes as $rows) {
                 foreach ($rows as $id => $value) {
-                    $results[$id] ??= KhmerScoreScale::result($sheet['limits'], $marks[$id]);
+                    $results[$id] ??= KhmerScoreScale::result($sheet['limits'], $marks[$id] + ['attendance'=>$sheet['attendance'][$id]]);
                 }
             }
             foreach ($changes as $key => $rows) {
@@ -538,7 +573,7 @@ class TeacherScoresController extends Controller
                     $exam ??= Examination::create([
                         'subject_id' => $column['subject'], 'date' => $date,
                         'name' => 'Monthly score', 'total_marks' => $column['max'],
-                        'score_class_id' => $room->id, 'score_scheme' => $sheet['limits'],
+                        'score_class_id' => $room->id, 'score_scheme' => $sheet['scheme'],
                     ])->id;
                     $grade = $sheet['grades']->get($exam.'.'.$id) ?? new Grade([
                         'student_id' => $id, 'examination_id' => $exam,

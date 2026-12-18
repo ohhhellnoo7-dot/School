@@ -87,11 +87,17 @@
         button.dataset.revision = report.revision;
         button.title = data.graded + ' graded · ' + data.missing + ' missing · ' + data.pending + ' pending grades. View details for ' + button.dataset.name;
         button.querySelector('strong').textContent = display;
-        button.querySelector('small').textContent = data.eligible + ' subjects';
-        const counts = button.querySelectorAll('span');
-        counts[0].textContent = '✓ ' + data.graded;
-        counts[1].textContent = '! ' + data.missing;
-        counts[2].textContent = '◷ ' + data.pending;
+        const marks = Object.values(data.subjects).flatMap(subject => subject.items)
+            .filter(item => item.state === 'graded').map(item => item.score);
+        const line = button.querySelector('.hw-marks');
+        line.hidden = !marks.length;
+        line.replaceChildren('Marks', document.createElement('br'),
+            marks.slice(0, 3).join(' · ') + (marks.length > 3 ? ' +' + (marks.length - 3) : ''));
+        for (const key of ['missing', 'pending']) {
+            const label = button.querySelector('.hw-' + key);
+            label.hidden = !data[key];
+            label.textContent = data[key] + ' ' + key;
+        }
         if (button === active) render(button);
     };
 })();

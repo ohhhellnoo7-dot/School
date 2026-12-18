@@ -1,6 +1,8 @@
 #scorebook td button.hw-score,button.hw-score{display:grid;gap:3px;padding:5px 1px;min-width:0;width:100%;line-height:1.2;text-align:center;white-space:normal;color:inherit;background:var(--surface);border:1px solid var(--sb-line,var(--bs-border-color));border-radius:10px;font-size:12px}
 button.hw-score strong{color:var(--sb-brand,var(--bs-link-color));font-size:12px}
-button.hw-score small{font-size:10px;font-weight:500}
+button.hw-score small{font-size:11px;font-weight:500;line-height:1.3}
+button.hw-score .hw-marks{font-variant-numeric:tabular-nums}
+button.hw-score .hw-pending{color:var(--bs-warning-text-emphasis,#895400)}
 button.hw-score:hover{outline:1px solid var(--bs-primary)}
 .hw-detail{width:min(1050px,94vw);max-height:90vh;border:1px solid var(--bs-border-color);border-radius:20px;padding:clamp(14px,3vw,28px);background:var(--surface,var(--bs-body-bg));color:inherit}
 .hw-detail::backdrop{background:#132e5866}
