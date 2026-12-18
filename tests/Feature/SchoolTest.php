@@ -33,6 +33,26 @@ class SchoolTest extends TestCase
         return $work;
     }
 
+    public function test_only_current_homeroom_teachers_can_enter_monthly_homework(): void
+    {
+        $teacher = $this->account('teacher');
+        $group = \App\Models\ClassGroup::create([
+            'name'=>'Grade 1', 'grade'=>1, 'program'=>'Khmer', 'section'=>'A',
+            'status'=>'active', 'homeroom_teacher_id'=>$teacher->id,
+        ]);
+        $room = SchoolClass::create(['name'=>'Grade 1', 'program'=>'Khmer', 'section'=>'A',
+            'capacity'=>30, 'class_group_id'=>$group->id]);
+        $id = $this->student(['school_class_id'=>$room->id])->id;
+        $url = "/school/examinations?class=$room->id&month=2026-12";
+        $save = route('teacher.scores.store', $room->id);
+        $payload = fn ($score) => ['month'=>'2026-12', 'scores'=>['homework'=>[$id=>$score]]];
+        $this->actingAs($teacher)->get($url)->assertOk()->assertSee("scores[homework][$id]", false);
+        $this->postJson($save, $payload(11))->assertUnprocessable();
+        $this->post($save, $payload(8.5))->assertSessionHasNoErrors()->assertRedirect();
+        $this->getJson($url)->assertJsonPath("rows.$id.homework", 8.5);
+        $this->actingAs($this->account('administrator'))->postJson($save, $payload(9))->assertForbidden();
+    }
+
     public function test_homework_is_automatic_and_equally_weighted_by_subject(): void
     {
         $this->travelTo(now()->setDate(2026, 12, 17));

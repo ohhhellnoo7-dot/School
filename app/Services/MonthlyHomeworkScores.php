@@ -24,13 +24,22 @@ class MonthlyHomeworkScores
     {
         $saved = DB::table('homework_finalizations')->where('school_class_id', $room->id)
             ->where('month', $month.'-01')->latest('id')->first();
-        if (!$saved) return $this->live($room, $studentIds, $month, $allowCorrections);
-
-        $report = json_decode($saved->report, true, 512, JSON_THROW_ON_ERROR);
-        foreach (['students', 'marks'] as $key) {
-            $report[$key] = array_intersect_key($report[$key], array_flip($studentIds));
+        if ($saved) {
+            $report = json_decode($saved->report, true, 512, JSON_THROW_ON_ERROR);
+            foreach (['students', 'marks'] as $key) {
+                $report[$key] = array_intersect_key($report[$key], array_flip($studentIds));
+            }
+            $report['revision'] = $saved->id;
+        } else {
+            $report = $this->live($room, $studentIds, $month, $allowCorrections);
         }
-        $report['revision'] = $saved->id;
+
+        $manual = DB::table('english_activity_scores')->where('school_class_id', $room->id)
+            ->where('month', $month.'-01')->where('activity', 'homework')
+            ->whereIn('student_id', $studentIds)->pluck('marks', 'student_id');
+        foreach ($manual as $id => $score) {
+            $report['marks'][$id] = (float) $score;
+        }
         return $report;
     }
 

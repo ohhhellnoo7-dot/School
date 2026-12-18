@@ -279,7 +279,7 @@
             for (const {td,input} of cells) {
                 const key = td.dataset.col;
                 const value = String(scores[key] ?? '');
-                if (key === 'homework' && homeworkReport) {
+                if (key === 'homework' && !input && homeworkReport) {
                     td.dataset.mark = value;
                     window.updateHomeworkScore(td.querySelector('.hw-score'), homeworkReport, id);
                     continue;

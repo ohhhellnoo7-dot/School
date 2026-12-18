@@ -164,8 +164,9 @@ class TeacherScoresController extends Controller
             }
         }
         $columns['homework'] = [
-            'teacher' => 'Automatic', 'name' => 'Homework', 'max' => 10, 'exam' => null, 'editable' => false,
-            'label' => 'Average by subject for assignments due this month. Overdue missing work counts as zero. Ungraded files are pending.',
+            'teacher' => 'Homeroom', 'name' => 'Homework', 'max' => 10, 'exam' => null,
+            'editable' => !$readOnly && $teacher->role === 'teacher' && $room->isHome,
+            'label' => 'Monthly homework score set by the homeroom teacher. Defaults to the assignment average.',
         ];
         if ($languageProgram) $limits['homework'] = 10;
         // Preserve the stored subject scheme. Apply the automatic components exactly once.

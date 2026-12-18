@@ -162,7 +162,7 @@
                     @foreach($columns as $key=>$col)
                         @php($mark = $key === 'attendance' ? ($attendance[$student->id] ?? null) : ($marks[$student->id][$key] ?? null))
                         <td data-col="{{ $key }}" data-mark="{{ $mark }}" data-caption="{{ $col['name'] }}" data-teacher="{{ $col['teacher'] }}" data-scale=" / {{ $col['max'] }}{{ isset($col['type']) ? ' · '.$col['label'] : '' }}" title="{{ $col['label'] }} / {{ $col['max'] }}">
-                            @if($key === 'homework')
+                            @if($key === 'homework' && !$col['editable'])
                                 @include('school.partials.homework-score', ['report'=>$homeworkReport, 'studentId'=>$student->id, 'studentName'=>$student->name])
                             @elseif($col['editable'])
                                 <input type="number" min="0" max="{{ $col['max'] }}" step=".01" placeholder="–"
