@@ -1,4 +1,4 @@
-﻿(() => {
+(() => {
     const plan = document.querySelector('#teacher-plan');
     if (!plan) return;
     const week = plan.querySelector('#plan-week');
@@ -46,5 +46,5 @@
         } else move(step * 7);
         render();
     });
-    plan.querySelector('a[href="#plan-hours"]').onclick = () => plan.querySelector('#plan-hours').open = true;
+
 })();

@@ -9,6 +9,8 @@
             const response = await fetch(panel.dataset.endpoint, {headers: {Accept: 'application/json'}, cache: 'no-store'});
             if (!response.ok) throw new Error('Refresh failed');
             const data = await response.json();
+            const summary = document.querySelector('[data-live-summary]');
+            if (summary) summary.textContent = data.status;
             ['status', 'current', 'next', 'time'].forEach(key => {
                 panel.querySelector(`[data-teacher-${key}]`).textContent = data[key];
             });

@@ -39,18 +39,18 @@
 <td @if($showPlanDates ?? false) data-weekday="{{ $loop->index }}" @endif rowspan="{{ $span }}" class="{{ $conflict ? 'teacher-cell-conflict' : '' }}">@if($conflict)<strong class="text-danger d-block">{{ __('Review conflict') }}</strong>@endif
 @foreach($dailyLessons as $slot)
 @if($showPlanDates ?? false)
-<article class="plan-lesson tone-{{ min(2, (int)$subjects->search($slot->subject?->name)) }}">
+<article title="{{ $slot->subject?->schoolClass?->label }} · {{ substr($slot->starts_at, 0, 5) }}–{{ substr($slot->ends_at, 0, 5) }}" class="plan-lesson tone-{{ min(2, (int)$subjects->search($slot->subject?->name)) }}">
     <i class="bi bi-book"></i>
-    <div><strong>{{ $slot->subject?->name }}</strong><br>{{ $slot->subject?->schoolClass?->label }}
+    <div><strong>{{ $slot->subject?->name }}</strong><br>{{ $slot->subject?->schoolClass?->name }} · {{ $slot->subject?->schoolClass?->section }}
     <small class="d-block"><i class="bi bi-geo-alt"></i> {{ __('Room') }} {{ $slot->room ?: __('Not assigned') }}</small>
-    <small class="plan-time">{{ substr($slot->starts_at, 0, 5) }}–{{ substr($slot->ends_at, 0, 5) }}</small></div>
+    <small class="{{ $span > 1 || substr($slot->starts_at, 0, 5) !== $start || substr($slot->ends_at, 0, 5) !== $end ? 'd-block' : 'visually-hidden' }}">{{ substr($slot->starts_at, 0, 5) }}–{{ substr($slot->ends_at, 0, 5) }}</small></div>
 </article>
 @else
 <article class="teacher-lesson-card"><span class="teacher-lesson-session teacher-session-{{ strtolower($session) }}">{{ __($session) }}</span><strong>{{ $slot->subject?->name }}</strong><span>{{ $slot->subject?->schoolClass?->label }} · {{ __('Room') }} {{ $slot->room ?: __('Not assigned') }}</span><small>{{ substr($slot->starts_at, 0, 5) }}–{{ substr($slot->ends_at, 0, 5) }}</small></article>
 @endif
 @endforeach
 @foreach($dailyBreaks as $b)<article class="teacher-break-card"><strong>{{ __('FREE PERIOD') }}</strong><span>{{ __('1 HOUR') }}</span><small>{{ substr($b->start_time, 0, 5) }}–{{ substr($b->end_time, 0, 5) }}</small></article>@endforeach
-@if($dailyLessons->isEmpty() && $dailyBreaks->isEmpty())<span class="small text-secondary">{{ __($service->onDuty($teacher, $day, $start, $end) ? 'Available' : 'Off duty') }}</span>@endif</td>@endforeach</tr>
+@if($dailyLessons->isEmpty() && $dailyBreaks->isEmpty())<span @if($showPlanDates ?? false) class="plan-empty" title="{{ __($service->onDuty($teacher, $day, $start, $end) ? 'Available' : 'Off duty') }}" @else class="small text-secondary" @endif>{{ __($service->onDuty($teacher, $day, $start, $end) ? 'Available' : 'Off duty') }}</span>@endif</td>@endforeach</tr>
 @endfor @endforeach
 </tbody></table></div>
 @if($showPlanDates ?? false)

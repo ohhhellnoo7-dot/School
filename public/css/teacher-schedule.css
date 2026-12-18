@@ -1,29 +1,29 @@
-﻿#teacher-plan {
+#teacher-plan {
     --brand: var(--primary, var(--green));
     --line: color-mix(in srgb, var(--brand) 19%, var(--surface));
     --wash: color-mix(in srgb, var(--brand) 6%, var(--surface));
     --lift: 0 5px 16px color-mix(in srgb, var(--brand) 11%, transparent);
     color: var(--text-primary,var(--ink));
-    font-size: 14px;
+    font-size: 15px;
 }
 #teacher-plan :is(section,details) { scroll-margin-top: 100px }
 #teacher-plan .plan-hero {
-    padding: 14px 2% 18px;
-    background: url('../images/student-timetable-calendar.png') right 5% center / auto 87% no-repeat,
+    padding: 12px 0 20px;
+    background: url('../images/teacher-desk.svg') right 1% center / 42% auto no-repeat,
         radial-gradient(ellipse 60% 58% at 83% 100%, var(--line), transparent 99%),
         radial-gradient(ellipse 50% 55% at 65% 90%, color-mix(in srgb,var(--brand) 24%, transparent), transparent);
 }
-#teacher-plan h1 { font-size: clamp(24px,2.3vw,34px); margin: 0 0 4px; font-weight: 800 }
+#teacher-plan h1 { font-size: clamp(26px,2.7vw,36px); margin: 0 0 4px; font-weight: 800 }
 #teacher-plan .plan-box {
     background: linear-gradient(165deg,var(--surface) 36%,var(--wash));
     border: 1px solid var(--line);
     box-shadow: var(--lift);
-    padding: 18px;
+    padding: 16px 20px;
     margin-bottom: 18px;
     border-radius: 17px;
 }
 #teacher-plan .plan-box h2 {
-    font-size: 18px;
+    font-size: 20px;
     font-weight: 800;
     margin: 0 0 12px;
     display: flex;
@@ -33,14 +33,10 @@
 #teacher-plan h2 i { color: var(--brand); font-size: 22px }
 #teacher-plan .btn { border-radius: 24px; padding: 8px 20px; font-weight: 700; box-shadow: var(--lift) }
 #teacher-plan .btn-outline-secondary:not(:hover) { background: var(--surface); color: var(--brand); border-color: var(--line) }
-#teacher-plan .form-label { display: block; font-size: 13px; margin-bottom: 5px; font-weight: 650 }
+#teacher-plan .form-label { display: block; font-size: 14px; margin-bottom: 2px; font-weight: 650 }
 #teacher-plan .field-icon { position: absolute; margin: 8px 14px; pointer-events: none; color: var(--brand); font-size: 17px }
 #teacher-plan .form-select { padding-left: 44px!important; min-height: 40px; border-radius: 10px; font-size: 14px }
 #teacher-plan .plan-facts { display: grid; grid-template-columns: 44% 56% }
-#teacher-plan .plan-facts > div { padding-inline: 12px; min-width: 0; overflow-wrap: anywhere }
-#teacher-plan .plan-facts > div + div { border-left: 1px solid var(--line); padding-left: 6% }
-#teacher-plan .plan-facts p { margin: 0 0 8px; padding-left: 30px }
-#teacher-plan .plan-facts i { color: var(--brand); margin-left: -30px; width: 30px; display: inline-block }
 #teacher-plan summary { font-weight: 600; color: var(--brand); margin: 8px 0 }
 #teacher-plan .plan-toolbar, #teacher-plan .plan-key {
     display: flex;
@@ -54,7 +50,7 @@
 #teacher-plan .teacher-weekly-grid { margin-bottom: 10px; font-size: 13px }
 #teacher-plan .single-day table { min-width: 0 }
 #teacher-plan .teacher-weekly-grid :is(td,th) {
-    padding: 7px;
+    padding: 6px 10px;
     vertical-align: middle;
     text-align: center;
     border: 1px solid var(--line);
@@ -80,7 +76,7 @@
 #teacher-plan .plan-lesson, #teacher-plan .plan-key span {
     background: color-mix(in srgb,var(--tone) 13%,var(--surface));
     border-radius: 9px;
-    padding: 7px 12px;
+    padding: 6px 12px;
 }
 #teacher-plan .plan-lesson {
     display: flex;
@@ -89,11 +85,11 @@
     text-align: left;
     border-left: 4px solid var(--tone);
     overflow-wrap: anywhere;
-    line-height: 1.35;
+    line-height: 1.2;
 }
 #teacher-plan .plan-lesson + .plan-lesson { margin-top: 5px }
 #teacher-plan .plan-lesson > i { color: var(--tone); font-size: 18px }
-#teacher-plan .plan-time { font-size: 11px }
+
 #teacher-plan .plan-key { border-top: 1px solid var(--line); padding-top: 14px; font-size: 13px }
 #teacher-plan .plan-key span::before { content: ''; display: inline-block; width: 10px; height: 10px; background: var(--tone); margin-right: 7px; border-radius: 3px }
 @media (max-width: 1100px) {
@@ -104,7 +100,7 @@
     #teacher-plan .plan-hero { background: none }
     #teacher-plan .plan-hero > div { max-width: 100% }
     #teacher-plan .plan-facts { display: block }
-    #teacher-plan .plan-facts > div + div { border: none; padding-left: 12px }
+
     #teacher-plan .btn { padding: 7px 11px }
     #teacher-plan .plan-box { padding: 12px }
 }
@@ -115,4 +111,61 @@
     #teacher-plan .plan-lesson { padding: 3px; print-color-adjust: exact }
     #teacher-plan .plan-lesson > i { display: none }
     #teacher-plan:has(.table-responsive[hidden]) > details { display: block!important }
+}
+#teacher-plan { max-width: 1320px; margin: 0 auto; padding-inline: 1%; }
+#teacher-plan .plan-hero { position: relative; isolation: isolate }
+#teacher-plan .plan-hero::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 0 -2%;
+    background: linear-gradient(170deg, color-mix(in srgb,var(--brand) 38%,transparent),transparent 87%);
+    clip-path: url(#plan-wave);
+    mask-image: linear-gradient(black 38%,transparent 99%);
+}
+#teacher-plan .plan-facts dl {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    align-content: start;
+    gap: 6px 18px;
+    margin: 0;
+    padding: 0 14px;
+    font-weight: 600;
+    font-size: 15px;
+}
+#teacher-plan .plan-facts dl + dl { padding-left: 9%; border-left: 1px solid var(--line) }
+#teacher-plan .plan-facts dd { margin: 0; overflow-wrap: anywhere }
+#teacher-plan dt::after { content: ":" }
+#teacher-plan dt i { color: var(--brand); display: inline-block; width: 42px; font-size: 18px; line-height: 1 }
+#teacher-plan #plan-load { position: relative }
+#teacher-plan #plan-hours summary { font-size: 13px }
+#teacher-plan #plan-hours:not([open]) summary { position: absolute; right: 20px; top: 13px }
+#teacher-plan .plan-box h2 { font-weight: 750 }
+#teacher-plan .plan-box .row { --bs-gutter-y: 11px; --bs-gutter-x: 22px }
+#teacher-plan .plan-session { width: 27% }
+#teacher-plan .plan-session + div { width: 73% }
+#teacher-plan .plan-toolbar .btn-group { background: var(--surface); border-radius: 18px }
+#teacher-plan .plan-toolbar .btn { border-radius: 14px }
+#teacher-plan .plan-empty { font-size: 0 }
+#teacher-plan .plan-empty::after { content: '—'; font-size: 16px; color: var(--muted) }
+#teacher-plan .teacher-weekly-grid th:first-child { width: 11% }
+#teacher-plan .teacher-weekly-grid td { background-color: transparent }
+#teacher-plan .teacher-weekly-grid :is(td,th) { border-color: color-mix(in srgb,var(--brand) 14%,transparent) }
+#teacher-plan .teacher-weekly-grid .teacher-session-divider th { border: 0; text-transform: capitalize }
+#teacher-plan .teacher-weekly-grid thead th { padding: 11px 0; line-height: 1.15; font-size: 15px }
+#teacher-plan thead small { font-size: 14px }
+#teacher-plan .plan-lesson strong { font-weight: 750; font-size: 15px }
+#teacher-plan .plan-lesson > i { width: 18%; text-align: center }
+#teacher-plan .plan-key { padding-block: 20px 12px; gap: 20px }
+#teacher-plan .plan-key div:first-of-type { border-left: 1px solid var(--line); padding-left: 32px }
+@media (max-width: 1040px) {
+    #teacher-plan .plan-facts dl { font-size: 14px; gap: 6px 8px; padding: 0 }
+    #teacher-plan .plan-facts dl + dl { padding-left: 4% }
+    #teacher-plan dt i { width: 26px }
+    #teacher-plan .plan-session, #teacher-plan .plan-session + div { width: 100% }
+}
+@media (max-width: 760px) {
+    #teacher-plan .plan-facts dl + dl { border: 0; padding: 6px 0 0 }
+    #teacher-plan #plan-hours:not([open]) summary { position: static }
+    #teacher-plan .teacher-weekly-grid th:first-child { width: 100px }
 }

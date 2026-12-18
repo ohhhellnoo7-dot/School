@@ -6,15 +6,20 @@
 @endpush
 <div id="teacher-plan">
 <header class="plan-hero">
+    <svg aria-hidden="true" width="0" height="0" class="position-absolute">
+        <clipPath id="plan-wave" clipPathUnits="objectBoundingBox">
+            <path d="M0 .75 Q.2 .48 .36 .62 T.56 .48 Q.65 .24 .78 .45 T1 .31 V1 H0Z"/>
+        </clipPath>
+    </svg>
     <small><a href="{{ route('dashboard') }}">{{ __('Home') }}</a> › {{ __('My Timetable') }}</small>
     <div class="d-flex align-items-center gap-3 my-3">
-        @include('school.partials.avatar', ['person' => $teacher, 'teacherIcon' => true, 'size' => 64])
+        @include('school.partials.avatar', ['person' => $teacher, 'teacherIcon' => true, 'size' => 72])
         <div><h1>{{ $teacher->name }}</h1>{{ __('Teacher') }} · {{ __($teacher->program ?: 'Khmer') }}</div>
     </div>
     <nav class="d-flex flex-wrap gap-2 d-print-none">
         <a class="btn btn-primary" href="#plan-week">{{ __('My Timetable') }}</a>
         <a class="btn btn-outline-secondary" href="#plan-load">{{ __('Teaching Load') }}</a>
-        <a class="btn btn-outline-secondary" href="#plan-hours">{{ __('Working sessions') }}</a>
+        <a class="btn btn-outline-secondary" href="{{ route('teacher-attendance.index') }}">{{ __('Attendance Schedule') }}</a>
     </nav>
 </header>
 @if(auth()->user()->role === 'administrator')
@@ -32,7 +37,7 @@
 <div class="col-sm-6 col-lg-3"><label for="schedule-grade" class="form-label">{{ __('Grade') }}</label><i class="field-icon bi bi-mortarboard"></i><select id="schedule-grade" name="grade" class="form-select"><option value="">{{ __('All grades') }}</option>@foreach($filterClasses->pluck('name')->unique() as $grade)<option @selected(request('grade') === $grade)>{{ $grade }}</option>@endforeach</select></div>
 <div class="col-sm-6 col-lg-3"><label for="schedule-class" class="form-label">{{ __('Class') }}</label><i class="field-icon bi bi-people"></i><select id="schedule-class" name="class" class="form-select"><option value="">{{ __('All classes') }}</option>@foreach($filterClasses as $c)<option value="{{ $c->id }}" @selected((int)request('class') === $c->id)>{{ $c->label }}</option>@endforeach</select></div>
 <div class="col-sm-6 col-lg-3"><label for="schedule-subject" class="form-label">{{ __('Subject') }}</label><i class="field-icon bi bi-book"></i><select id="schedule-subject" name="subject" class="form-select"><option value="">{{ __('All subjects') }}</option>@foreach($filterSubjects as $s)<option value="{{ $s->id }}" @selected((int)request('subject') === $s->id)>{{ $s->name }} · {{ $s->schoolClass?->label }}</option>@endforeach</select></div>
-<div class="col-sm-6 col-lg-3"><label for="schedule-session" class="form-label">{{ __('Session') }}</label><i class="field-icon bi bi-calendar3"></i><select id="schedule-session" name="session" class="form-select"><option value="">{{ __('All sessions') }}</option>@foreach($scheduleSessions->keys() as $session)<option @selected(request('session') === $session)>{{ __($session) }}</option>@endforeach</select></div>
+<div class="col-sm-6 col-lg-3 plan-session"><label for="schedule-session" class="form-label">{{ __('Session') }}</label><i class="field-icon bi bi-calendar3"></i><select id="schedule-session" name="session" class="form-select"><option value="">{{ __('All sessions') }}</option>@foreach($scheduleSessions->keys() as $session)<option @selected(request('session') === $session)>{{ __($session) }}</option>@endforeach</select></div>
 <div class="col-lg-9 d-flex flex-wrap gap-2">
     <button class="btn btn-primary"><i class="bi bi-search"></i> {{ __('Search') }}</button>
     <a href="{{ route('teachers.schedule', $teacher) }}" class="btn btn-outline-secondary"><i class="bi bi-arrow-clockwise"></i> {{ __('Reset') }}</a>
@@ -42,18 +47,37 @@
 <section class="plan-box" id="plan-load" aria-label="{{ __('Teacher workload') }}">
 <h2><i class="bi bi-calendar-check"></i>{{ __('Current Availability') }}</h2>
 <?php $activity = $service->availability($teacher); ?>
+<?php
+    $assigned = $workload['classes'];
+    $workingDays = $periods->where('unavailable', false)->pluck('weekday')->merge($lessons->pluck('day'))->unique();
+    $facts = [
+        [
+            ['person', 'Teacher', $teacher->name],
+            ['book', 'Subjects', $workload['subjects']->join(', ')],
+            ['calendar3', 'Total Classes', $assigned->count().' '.__('classes')],
+            ['clock', 'Teaching Hours', intdiv(round($workload['weekly'] * 60), 60).'h '.sprintf('%02d', round($workload['weekly'] * 60) % 60).'m'],
+        ], [
+            ['calendar2-week', 'Working Days', collect($service::ALL_DAYS)->intersect($workingDays)->map(fn ($day) => mb_substr(__($day), 0, 3))->join(', ')],
+            ['clock', 'Daily Schedule', $workingSessions->map(fn ($hours) => implode('–', $hours))->join(' · ')],
+            ['layers', 'Programs', $assigned->pluck('program')->filter()->unique()->join(', ') ?: $teacher->program],
+            ['mortarboard', 'Grades', $assigned->pluck('name')->unique()->join(', ')],
+            ['people', 'Classes', $assigned->count().' '.__('classes')],
+        ],
+    ];
+?>
 <div class="plan-facts">
-<div>
-<p><i class="bi bi-person"></i>{{ __('Teacher') }} <b>{{ $teacher->name }}</b></p>
-<p><i class="bi bi-book"></i>{{ __('Subjects:') }} {{ $workload['subjects']->join(', ') ?: __('Not assigned') }}</p>
-<p><i class="bi bi-people"></i>{{ __('Total Classes') }} <b>{{ $workload['classes']->count() }}</b></p>
-<p><i class="bi bi-clock"></i>{{ __('Teaching Hours:') }} <strong>{{ $workload['weekly'] }} / {{ $workload['limit'] }}</strong> · {{ __('Designated Free Periods:') }} <strong>{{ $breaks->count() }} / {{ app(\App\Services\TeacherManagementService::class)->requiredBreaks($teacher) }}</strong> · {{ __($workload['status']) }}</p>
-
+    @foreach($facts as $group)
+        <dl>
+            @foreach($group as [$icon, $label, $value])
+                <dt><i class="bi bi-{{ $icon }}"></i>{{ __($label) }}</dt>
+                <dd>{{ $value ?: __('Not assigned') }}</dd>
+            @endforeach
+        </dl>
+    @endforeach
 </div>
-<div data-teacher-live data-refresh-error="{{ __('Refresh unavailable') }}" data-endpoint="{{ route('teachers.schedule.status', $teacher) }}"><p><i class="bi bi-calendar3"></i><strong>{{ __('Current availability:') }}</strong> <span data-teacher-status>{{ __($activity['status']) }}</span> · <span data-teacher-time>{{ $activity['time'] }}</span></p><p><i class="bi bi-clock"></i>{{ __('Current:') }} <span data-teacher-current>{{ $activity['current'] }}</span></p><p><i class="bi bi-arrow-right-circle"></i>{{ __('Next:') }} <span data-teacher-next>{{ $activity['next'] }}</span></p><p><i class="bi bi-layers"></i>{{ __('Programs') }} {{ $workload['classes']->pluck('program')->filter()->unique()->join(', ') ?: $teacher->program }}</p></div>
-
-</div>
-<details id="plan-hours"><summary>{{ __('Working sessions') }} · {{ __('Assigned Classes:') }} {{ $workload['classes']->count() }}</summary>
+<details id="plan-hours"><summary>{{ __('Current availability:') }} <span data-live-summary>{{ __($activity['status']) }}</span></summary>
+<div data-teacher-live data-refresh-error="{{ __('Refresh unavailable') }}" data-endpoint="{{ route('teachers.schedule.status', $teacher) }}"><p><i class="bi bi-calendar3"></i><strong>{{ __('Current availability:') }}</strong> <span data-teacher-status>{{ __($activity['status']) }}</span> · <span data-teacher-time>{{ $activity['time'] }}</span></p><p><i class="bi bi-clock"></i>{{ __('Current:') }} <span data-teacher-current>{{ $activity['current'] }}</span></p><p><i class="bi bi-arrow-right-circle"></i>{{ __('Next:') }} <span data-teacher-next>{{ $activity['next'] }}</span></p></div>
+<p>{{ __('Teaching Hours:') }} {{ $workload['weekly'] }} / {{ $workload['limit'] }} · {{ __('Designated Free Periods:') }} <strong>{{ $breaks->count() }} / {{ app(\App\Services\TeacherManagementService::class)->requiredBreaks($teacher) }}</strong> · {{ __($workload['status']) }}</p>
 <section class="teacher-working-sessions mb-3" aria-label="{{ __('Working sessions') }}">
     <strong>{{ __('Works in:') }}</strong>
     @forelse($workingSessions as $workingSession => [$workingStart, $workingEnd])
