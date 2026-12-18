@@ -1,12 +1,59 @@
 @extends('school.layout')
 @section('title', $teacher->name.' · '.__('Teacher schedule'))
 @section('content')
-<div class="page-heading">
-    <div><div class="eyebrow">{{ __('Teacher schedule') }}</div><h1>@include('school.partials.avatar', ['person' => $teacher, 'teacherIcon' => true]){{ $teacher->name }}</h1><p>{{ __($teacher->program ?: 'Khmer') }} · {{ __('View teaching lessons and weekly free periods.') }}</p></div>
-    @if(auth()->user()->role === 'administrator')
-        <a class="btn btn-outline-secondary" href="{{ route('modules.index', 'teachers') }}">{{ __('Back to teachers') }}</a>
-    @endif
+@push('styles')
+<link rel="stylesheet" href="{{ asset('css/teacher-schedule.css') }}?v={{ filemtime(public_path('css/teacher-schedule.css')) }}">
+@endpush
+<div id="teacher-plan">
+<header class="plan-hero">
+    <small><a href="{{ route('dashboard') }}">{{ __('Home') }}</a> › {{ __('My Timetable') }}</small>
+    <div class="d-flex align-items-center gap-3 my-3">
+        @include('school.partials.avatar', ['person' => $teacher, 'teacherIcon' => true, 'size' => 64])
+        <div><h1>{{ $teacher->name }}</h1>{{ __('Teacher') }} · {{ __($teacher->program ?: 'Khmer') }}</div>
+    </div>
+    <nav class="d-flex flex-wrap gap-2 d-print-none">
+        <a class="btn btn-primary" href="#plan-week">{{ __('My Timetable') }}</a>
+        <a class="btn btn-outline-secondary" href="#plan-load">{{ __('Teaching Load') }}</a>
+        <a class="btn btn-outline-secondary" href="#plan-hours">{{ __('Working sessions') }}</a>
+    </nav>
+</header>
+@if(auth()->user()->role === 'administrator')
+<div class="d-flex flex-wrap gap-2 mb-3 d-print-none">
+    <a class="btn btn-outline-secondary" href="{{ route('modules.index', 'teachers') }}">{{ __('Back to teachers') }}</a>
+<form method="post" action="{{ route('teacher-management.schedules.preview', $teacher) }}">@csrf<button class="btn btn-primary">{{ __($breaks->isEmpty() ? 'Generate Schedule' : 'Regenerate Schedule') }}</button></form>
+<a class="btn btn-outline-secondary" href="{{ route('teacher-management.show', $teacher) }}">{{ __('Edit Schedule') }}</a>
 </div>
+@endif
+<section class="plan-box d-print-none">
+<h2><i class="bi bi-calendar2-range"></i>{{ __('Filter Timetable') }}</h2>
+<label for="schedule-teacher" class="form-label">{{ __('Teacher') }}</label><i class="field-icon bi bi-person"></i><select id="schedule-teacher" class="form-select mb-3" onchange="window.location.assign(this.value)">@foreach($scheduleTeachers as $t)<option value="{{ route('teachers.schedule', $t) }}" @selected($t->id === $teacher->id)>{{ $t->name }}</option>@endforeach</select>
+<form method="get" class="row g-3 align-items-end">
+<div class="col-sm-6 col-lg-3"><label for="schedule-program" class="form-label">{{ __('Program') }}</label><i class="field-icon bi bi-layers"></i><select id="schedule-program" name="program" class="form-select" onchange="this.form.submit()"><option value="">{{ __('All programs') }}</option>@foreach($programs as $program)<option value="{{ $program }}" @selected(request('program') === $program)>{{ __($program) }}</option>@endforeach</select></div>
+<div class="col-sm-6 col-lg-3"><label for="schedule-grade" class="form-label">{{ __('Grade') }}</label><i class="field-icon bi bi-mortarboard"></i><select id="schedule-grade" name="grade" class="form-select"><option value="">{{ __('All grades') }}</option>@foreach($filterClasses->pluck('name')->unique() as $grade)<option @selected(request('grade') === $grade)>{{ $grade }}</option>@endforeach</select></div>
+<div class="col-sm-6 col-lg-3"><label for="schedule-class" class="form-label">{{ __('Class') }}</label><i class="field-icon bi bi-people"></i><select id="schedule-class" name="class" class="form-select"><option value="">{{ __('All classes') }}</option>@foreach($filterClasses as $c)<option value="{{ $c->id }}" @selected((int)request('class') === $c->id)>{{ $c->label }}</option>@endforeach</select></div>
+<div class="col-sm-6 col-lg-3"><label for="schedule-subject" class="form-label">{{ __('Subject') }}</label><i class="field-icon bi bi-book"></i><select id="schedule-subject" name="subject" class="form-select"><option value="">{{ __('All subjects') }}</option>@foreach($filterSubjects as $s)<option value="{{ $s->id }}" @selected((int)request('subject') === $s->id)>{{ $s->name }} · {{ $s->schoolClass?->label }}</option>@endforeach</select></div>
+<div class="col-sm-6 col-lg-3"><label for="schedule-session" class="form-label">{{ __('Session') }}</label><i class="field-icon bi bi-calendar3"></i><select id="schedule-session" name="session" class="form-select"><option value="">{{ __('All sessions') }}</option>@foreach($scheduleSessions->keys() as $session)<option @selected(request('session') === $session)>{{ __($session) }}</option>@endforeach</select></div>
+<div class="col-lg-9 d-flex flex-wrap gap-2">
+    <button class="btn btn-primary"><i class="bi bi-search"></i> {{ __('Search') }}</button>
+    <a href="{{ route('teachers.schedule', $teacher) }}" class="btn btn-outline-secondary"><i class="bi bi-arrow-clockwise"></i> {{ __('Reset') }}</a>
+    <button type="button" class="btn btn-outline-secondary ms-auto" aria-label="{{ __('Print Schedule') }}" onclick="window.print()"><i class="bi bi-printer"></i> {{ __('Print') }}</button>
+</div>
+</form></section>
+<section class="plan-box" id="plan-load" aria-label="{{ __('Teacher workload') }}">
+<h2><i class="bi bi-calendar-check"></i>{{ __('Current Availability') }}</h2>
+<?php $activity = $service->availability($teacher); ?>
+<div class="plan-facts">
+<div>
+<p><i class="bi bi-person"></i>{{ __('Teacher') }} <b>{{ $teacher->name }}</b></p>
+<p><i class="bi bi-book"></i>{{ __('Subjects:') }} {{ $workload['subjects']->join(', ') ?: __('Not assigned') }}</p>
+<p><i class="bi bi-people"></i>{{ __('Total Classes') }} <b>{{ $workload['classes']->count() }}</b></p>
+<p><i class="bi bi-clock"></i>{{ __('Teaching Hours:') }} <strong>{{ $workload['weekly'] }} / {{ $workload['limit'] }}</strong> · {{ __('Designated Free Periods:') }} <strong>{{ $breaks->count() }} / {{ app(\App\Services\TeacherManagementService::class)->requiredBreaks($teacher) }}</strong> · {{ __($workload['status']) }}</p>
+
+</div>
+<div data-teacher-live data-refresh-error="{{ __('Refresh unavailable') }}" data-endpoint="{{ route('teachers.schedule.status', $teacher) }}"><p><i class="bi bi-calendar3"></i><strong>{{ __('Current availability:') }}</strong> <span data-teacher-status>{{ __($activity['status']) }}</span> · <span data-teacher-time>{{ $activity['time'] }}</span></p><p><i class="bi bi-clock"></i>{{ __('Current:') }} <span data-teacher-current>{{ $activity['current'] }}</span></p><p><i class="bi bi-arrow-right-circle"></i>{{ __('Next:') }} <span data-teacher-next>{{ $activity['next'] }}</span></p><p><i class="bi bi-layers"></i>{{ __('Programs') }} {{ $workload['classes']->pluck('program')->filter()->unique()->join(', ') ?: $teacher->program }}</p></div>
+
+</div>
+<details id="plan-hours"><summary>{{ __('Working sessions') }} · {{ __('Assigned Classes:') }} {{ $workload['classes']->count() }}</summary>
 <section class="teacher-working-sessions mb-3" aria-label="{{ __('Working sessions') }}">
     <strong>{{ __('Works in:') }}</strong>
     @forelse($workingSessions as $workingSession => [$workingStart, $workingEnd])
@@ -15,31 +62,27 @@
         <span class="text-secondary">{{ __('No working sessions assigned yet.') }}</span>
     @endforelse
 </section>
-<div class="d-flex flex-wrap gap-2 mb-3 d-print-none">
-@if(auth()->user()->role === 'administrator')
-<form method="post" action="{{ route('teacher-management.schedules.preview', $teacher) }}">@csrf<button class="btn btn-primary">{{ __($breaks->isEmpty() ? 'Generate Schedule' : 'Regenerate Schedule') }}</button></form>
-<a class="btn btn-outline-secondary" href="{{ route('teacher-management.show', $teacher) }}">{{ __('Edit Schedule') }}</a>
-@endif
-<button type="button" class="btn btn-outline-secondary" onclick="window.print()">{{ __('Print Schedule') }}</button>
-</div>
-<section class="panel p-3 mb-4 d-print-none">
-<label for="schedule-teacher" class="form-label">{{ __('Teacher') }}</label><select id="schedule-teacher" class="form-select mb-3" onchange="window.location.assign(this.value)">@foreach($scheduleTeachers as $t)<option value="{{ route('teachers.schedule', $t) }}" @selected($t->id === $teacher->id)>{{ $t->name }}</option>@endforeach</select>
-<form method="get" class="row g-3">
-<div class="col-md-3"><label for="schedule-program" class="form-label">{{ __('Program') }}</label><select id="schedule-program" name="program" class="form-select" onchange="this.form.submit()"><option value="">{{ __('All programs') }}</option>@foreach($programs as $program)<option value="{{ $program }}" @selected(request('program') === $program)>{{ __($program) }}</option>@endforeach</select></div>
-<div class="col-md-3"><label for="schedule-grade" class="form-label">{{ __('Grade') }}</label><select id="schedule-grade" name="grade" class="form-select"><option value="">{{ __('All grades') }}</option>@foreach($filterClasses->pluck('name')->unique() as $grade)<option @selected(request('grade') === $grade)>{{ $grade }}</option>@endforeach</select></div>
-<div class="col-md-3"><label for="schedule-class" class="form-label">{{ __('Class') }}</label><select id="schedule-class" name="class" class="form-select"><option value="">{{ __('All classes') }}</option>@foreach($filterClasses as $c)<option value="{{ $c->id }}" @selected((int)request('class') === $c->id)>{{ $c->label }}</option>@endforeach</select></div>
-<div class="col-md-3"><label for="schedule-subject" class="form-label">{{ __('Subject') }}</label><select id="schedule-subject" name="subject" class="form-select"><option value="">{{ __('All subjects') }}</option>@foreach($filterSubjects as $s)<option value="{{ $s->id }}" @selected((int)request('subject') === $s->id)>{{ $s->name }} · {{ $s->schoolClass?->label }}</option>@endforeach</select></div>
-<div class="col-md-3"><label for="schedule-session" class="form-label">{{ __('Session') }}</label><select id="schedule-session" name="session" class="form-select"><option value="">{{ __('All sessions') }}</option>@foreach($scheduleSessions->keys() as $session)<option @selected(request('session') === $session)>{{ __($session) }}</option>@endforeach</select></div>
-<div><button class="btn btn-primary">{{ __('Filter') }}</button> <a href="{{ route('teachers.schedule', $teacher) }}" class="btn btn-outline-secondary">{{ __('Reset') }}</a></div>
-</form></section>
-<section class="panel p-3 mb-3" aria-label="{{ __('Teacher workload') }}">
-<?php $activity = $service->availability($teacher); ?>
-<div data-teacher-live data-refresh-error="{{ __('Refresh unavailable') }}" data-endpoint="{{ route('teachers.schedule.status', $teacher) }}"><p><strong>{{ __('Current availability:') }}</strong> <span data-teacher-status>{{ __($activity['status']) }}</span> · <span data-teacher-time>{{ $activity['time'] }}</span></p><p>{{ __('Current:') }} <span data-teacher-current>{{ $activity['current'] }}</span></p><p>{{ __('Next:') }} <span data-teacher-next>{{ $activity['next'] }}</span></p></div>
-<p>{{ __('Teaching Hours:') }} <strong>{{ $workload['weekly'] }} / {{ $workload['limit'] }}</strong> · {{ __('Designated Free Periods:') }} <strong>{{ $breaks->count() }} / {{ app(\App\Services\TeacherManagementService::class)->requiredBreaks($teacher) }}</strong> · {{ __($workload['status']) }}</p>
-<p>{{ __('Subjects:') }} {{ $workload['subjects']->join(', ') ?: __('Not assigned') }}</p>
+
 <p class="mb-0">{{ __('Assigned Classes:') }} {{ $workload['classes']->map(fn ($c) => $c->label)->join(', ') ?: __('Not assigned') }}</p>
+</details></section>
+
+<section class="plan-box" id="plan-week">
+<div class="plan-toolbar">
+<h2><i class="bi bi-calendar-week"></i>{{ __('Weekly Timetable') }}</h2>
+<?php $monday = now()->startOfWeek(1); ?>
+<div data-monday="{{ $monday->toDateString() }}">
+<button class="btn btn-outline-secondary d-print-none" data-step="-1" aria-label="{{ __('Previous') }}">‹</button>
+<i class="bi bi-calendar3"></i> <span data-range>{{ $monday->format('M j') }} – {{ $monday->copy()->addDays(4)->format('M j, Y') }}</span>
+<button class="btn btn-outline-secondary d-print-none" data-step="1" aria-label="{{ __('Next') }}">›</button>
+</div>
+<div class="btn-group d-print-none">
+@foreach(['Week','Day','List'] as $mode)
+<button class="btn {{ $mode === 'Week' ? 'btn-primary' : 'btn-outline-secondary' }}" data-mode="{{ $mode }}" aria-pressed="{{ $mode === 'Week' ? 'true' : 'false' }}">{{ __($mode) }}</button>
+@endforeach
+</div>
+</div>
+@include('school.teachers.weekly-grid', ['showPlanDates' => true])
 </section>
-@include('school.teachers.weekly-grid')
 <details class="mt-4"><summary>{{ __('Session lesson details') }}</summary>
 @php
     // Teacher breaks are independent of the class relaxation entries.
@@ -100,5 +143,7 @@
     </section>
 @endforeach
 </details>
+</div>
 @endsection
+@push('scripts')<script src="{{ asset('js/teacher-plan.js') }}" defer></script>@endpush
 @push('scripts')<script src="{{ asset('js/teacher-lesson-status.js') }}" defer></script>@endpush

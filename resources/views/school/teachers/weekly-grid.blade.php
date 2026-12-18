@@ -1,5 +1,9 @@
+@if($showPlanDates ?? false)
+@php($subjects = $lessons->pluck('subject.name')->filter()->unique()->values())
+@else
 <section class="panel p-3"><div class="d-flex flex-wrap gap-3 mb-3"><span class="teacher-legend lesson">{{ __('Teaching') }}</span>@if(app(\App\Services\TeacherManagementService::class)->requiredBreaks($teacher))<span class="teacher-legend break">{{ __('Free Period') }}</span>@endif<span class="teacher-legend">{{ __('Available / Off duty') }}</span><span class="teacher-legend conflict">{{ __('Conflict') }}</span></div>
-<div class="table-responsive"><table class="table teacher-weekly-grid"><thead><tr><th>{{ __('Time') }}</th>@foreach(\App\Services\TeacherManagementService::DAYS as $day)<th>{{ __($day) }}</th>@endforeach</tr></thead><tbody>
+@endif
+<div class="table-responsive"><table class="table teacher-weekly-grid"><thead><tr><th>{{ __('Time') }}</th>@foreach(\App\Services\TeacherManagementService::DAYS as $day)<th @if($showPlanDates ?? false) data-weekday="{{ $loop->index }}" @endif>{{ __($day) }}@if($showPlanDates ?? false)<small class="d-block">{{ $monday->copy()->addDays($loop->index)->format('M j') }}</small>@endif</th>@endforeach</tr></thead><tbody>
 @php($windows = collect(\App\Services\TeacherManagementService::SESSIONS)->filter(fn ($hours, $session) => $session !== 'Evening' || $periods->contains(fn ($p) => substr($p->end_time, 0, 5) > '17:00') || $lessons->contains(fn ($s) => substr($s->ends_at, 0, 5) > '17:00')))
 @php($windows = $scheduleSessions ?? $windows)
 @foreach($windows as $session => [$from, $to])
@@ -32,9 +36,31 @@
     $span = $canSpan ? max(1, (int) ceil((min(\App\Services\TeacherManagementService::minute($single->ends_at), \App\Services\TeacherManagementService::minute($to)) - $minute) / 60)) : 1;
 ?>
 @if($canSpan && \App\Services\TeacherManagementService::minute($single->starts_at) < $minute) @continue @endif
-<td rowspan="{{ $span }}" class="{{ $conflict ? 'teacher-cell-conflict' : '' }}">@if($conflict)<strong class="text-danger d-block">{{ __('Review conflict') }}</strong>@endif
-@foreach($dailyLessons as $slot)<article class="teacher-lesson-card"><span class="teacher-lesson-session teacher-session-{{ strtolower($session) }}">{{ __($session) }}</span><strong>{{ $slot->subject?->name }}</strong><span>{{ $slot->subject?->schoolClass?->label }} · {{ __('Room') }} {{ $slot->room ?: __('Not assigned') }}</span><small>{{ substr($slot->starts_at, 0, 5) }}–{{ substr($slot->ends_at, 0, 5) }}</small></article>@endforeach
+<td @if($showPlanDates ?? false) data-weekday="{{ $loop->index }}" @endif rowspan="{{ $span }}" class="{{ $conflict ? 'teacher-cell-conflict' : '' }}">@if($conflict)<strong class="text-danger d-block">{{ __('Review conflict') }}</strong>@endif
+@foreach($dailyLessons as $slot)
+@if($showPlanDates ?? false)
+<article class="plan-lesson tone-{{ min(2, (int)$subjects->search($slot->subject?->name)) }}">
+    <i class="bi bi-book"></i>
+    <div><strong>{{ $slot->subject?->name }}</strong><br>{{ $slot->subject?->schoolClass?->label }}
+    <small class="d-block"><i class="bi bi-geo-alt"></i> {{ __('Room') }} {{ $slot->room ?: __('Not assigned') }}</small>
+    <small class="plan-time">{{ substr($slot->starts_at, 0, 5) }}–{{ substr($slot->ends_at, 0, 5) }}</small></div>
+</article>
+@else
+<article class="teacher-lesson-card"><span class="teacher-lesson-session teacher-session-{{ strtolower($session) }}">{{ __($session) }}</span><strong>{{ $slot->subject?->name }}</strong><span>{{ $slot->subject?->schoolClass?->label }} · {{ __('Room') }} {{ $slot->room ?: __('Not assigned') }}</span><small>{{ substr($slot->starts_at, 0, 5) }}–{{ substr($slot->ends_at, 0, 5) }}</small></article>
+@endif
+@endforeach
 @foreach($dailyBreaks as $b)<article class="teacher-break-card"><strong>{{ __('FREE PERIOD') }}</strong><span>{{ __('1 HOUR') }}</span><small>{{ substr($b->start_time, 0, 5) }}–{{ substr($b->end_time, 0, 5) }}</small></article>@endforeach
 @if($dailyLessons->isEmpty() && $dailyBreaks->isEmpty())<span class="small text-secondary">{{ __($service->onDuty($teacher, $day, $start, $end) ? 'Available' : 'Off duty') }}</span>@endif</td>@endforeach</tr>
 @endfor @endforeach
-</tbody></table></div></section>
+</tbody></table></div>
+@if($showPlanDates ?? false)
+<footer class="plan-key">
+    <strong>{{ __('Legend') }}</strong>
+    @foreach($subjects->take(2) as $name)<span class="tone-{{ $loop->index }}">{{ $name }}</span>@endforeach
+    @if($subjects->count() > 2)<span class="tone-2">{{ __('Other subjects') }}</span>@endif
+    <div><i class="bi bi-geo-alt"></i> {{ __('Room') }}</div>
+    <div><i class="bi bi-people"></i> {{ __('Grade') }} · {{ __('Class') }}</div>
+</footer>
+@else
+</section>
+@endif
