@@ -168,7 +168,7 @@ class DashboardAjaxTest extends TestCase
 
         $this->travelTo(\Illuminate\Support\Carbon::parse('2026-11-16 18:00'));
         $html = $this->getJson('/dashboard/data')->assertOk()->json('html');
-        $this->assertStringContainsString('No more teaching periods today.', $html);
+        $this->assertStringNotContainsString('No more teaching periods today.', $html);
         $this->assertStringNotContainsString('class="teaching-period-current"', $html);
     }
 

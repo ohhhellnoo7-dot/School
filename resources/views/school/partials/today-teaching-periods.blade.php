@@ -60,9 +60,9 @@
             $nextPeriod = $isSchedulePreview || $todayTeacherExcuse ? null : $todayTeachingPeriods->first(fn ($period) => $withSeconds($period->starts_at) > $schoolTime);
             $featuredPeriods = $currentPeriods->isNotEmpty() ? $currentPeriods : collect([$nextPeriod])->filter();
         @endphp
-        @unless($isSchedulePreview || $todayTeacherExcuse)
+        @if($featuredPeriods->isNotEmpty())
         <div class="teaching-schedule-note" aria-live="polite">
-            @forelse($featuredPeriods as $featured)
+            @foreach($featuredPeriods as $featured)
                 @php
                     $featuredClass = $featured->schoolClass ?? $featured->subject?->schoolClass;
                     $featuredRoom = $featured->classroom?->room_number ?: $featured->room;
@@ -74,11 +74,9 @@
                     @if($featured->subject)<span>· {{ $featured->subject->name }}</span>@endif
                     @if($featuredRoom)<span>· {{ preg_match('/^room\s/i', $featuredRoom) ? $featuredRoom : __('Room :room', ['room' => $featuredRoom]) }}</span>@endif
                 </div>
-            @empty
-                <strong>{{ __('No more teaching periods today.') }}</strong>
-            @endforelse
+            @endforeach
         </div>
-        @endunless
+        @endif
         <div class="table-responsive" role="region" aria-labelledby="today-teaching-periods-title" tabindex="0">
             <table class="table mb-0">
                 <thead><tr>
