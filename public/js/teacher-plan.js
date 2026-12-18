@@ -1,6 +1,15 @@
 (() => {
     const plan = document.querySelector('#teacher-plan');
     if (!plan) return;
+    document.addEventListener('keydown', event => {
+        if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+            const search = document.querySelector('[data-portal-search] input[type="search"]');
+            if (search?.offsetWidth) {
+                event.preventDefault();
+                search.focus();
+            }
+        }
+    });
     const week = plan.querySelector('#plan-week');
     const details = plan.querySelector(':scope > details');
     const date = new Date(week.querySelector('[data-monday]').dataset.monday + 'T12:00:00');
