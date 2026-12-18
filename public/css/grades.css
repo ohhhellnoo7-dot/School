@@ -157,7 +157,7 @@
 #grade-filters ~ .table-responsive { margin:0 5px; border-radius:13px; }
 #grade-filters ~ div table { min-width:1050px; width:100%; margin:0; }
 #grade-filters ~ div :is(th,td) {
-    padding:6px clamp(5px,.8cqi,15px);
+    padding:7px clamp(4px,.45cqi,8px);
     vertical-align:middle;
     font-size:clamp(11.5px,1cqi,14px);
     line-height:1.35;
@@ -171,8 +171,13 @@
     font-size:clamp(10px,.85cqi,12px);
     color:var(--ink);
     text-transform:uppercase;
-    white-space:nowrap;
+    white-space:normal;
+    text-wrap:balance;
 }
+#grade-filters ~ div td.field-student_id { min-width:155px !important; }
+#grade-filters ~ div td.field-examination_id { min-width:125px !important; }
+#grade-filters ~ div .grade-note { overflow-wrap:normal; hyphens:auto; }
+#grade-filters ~ div .grade-pill { padding:4px 7px; }
 #grade-filters ~ div td.field-marks { min-width:70px !important; }
 .grade-detail,.grade-note { display:flex; align-items:center; gap:9px; font-weight:550; }
 .grade-detail small { display:block; font-size:.94em; color:var(--text-secondary); margin-top:3px; font-weight:450; }

@@ -7,7 +7,8 @@
     <div class="grade-detail">
         <i class="bi bi-clipboard-check" aria-hidden="true"></i>
         @php($examParts = explode(' · ', $options['exam'][$record->examination_id] ?? '–', 2))
-        <span>{{ $examParts[0] }}<small>{{ $examParts[1] ?? '' }}</small></span>
+        <span>{{ $examParts[0] }}<small>{{ $examParts[1] ?? '' }}</small>
+            <small>{{ $record->examination->date->format('M Y') }}</small></span>
     </div>
 @elseif($field === 'marks')
     <span class="grade-pill">{{ $record->marks === null ? '–' : number_format($record->marks, 2) }}</span>
