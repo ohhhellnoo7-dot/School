@@ -1,4 +1,12 @@
 
+/* Override the shared content-sized banner only on the Light teacher dashboard. */
+@media screen {
+    :root[data-theme="light"] .teacher-workspace-design.dashboard-page #dashboard-content > .school-hero.dashboard-heading {
+        min-height: clamp(130px, 12cqw, 180px) !important;
+        align-items: center;
+    }
+}
+
 /* Teacher overview. Keep the roster and detailed filters below the summary. */
 .teacher-workspace-design.dashboard-page #dashboard-content {
     --art: url('../images/teacher-overview-art.png');
@@ -20,22 +28,21 @@
     }
     & > #class-attendance-roster { order:3; margin:0!important; scroll-margin-top:100px }
     & > .attendance-toolbar { order:2; margin:0 }
-    & .teacher-dashboard-hero { display:flex; align-items:center; padding:1rem; border-radius:18px; min-height:6rem!important }
-    & .teacher-dashboard-hero h1 { font-size:1.25rem; margin:0 }
+    & > :is(.dashboard-heading,.teacher-dashboard-hero) { margin-bottom:0 }
     & .teacher-schedule-panel .panel-header a { color:var(--action) }
     & .teacher-shortcuts {
         display:flex; justify-content:center; flex-wrap:wrap; gap:1cqw;
         padding:12px 1%; border-radius:18px;
         background:linear-gradient(105deg,var(--paper),transparent 36%,var(--paper));
     }
-    & .teacher-shortcuts .btn, & .khmer-calendar-controls .btn, & .sd-calendar-month-label {
+    & .teacher-shortcuts .btn {
         display:inline-flex; align-items:center; justify-content:center; gap:.6em;
         min-height:36px; padding:.55em 1.2em; border:1px solid var(--surface);
         background:linear-gradient(var(--surface),var(--paper)); color:var(--copy);
         box-shadow:var(--lift); font-size:clamp(12px,1.03cqw,16px); font-weight:700;
         border-radius:30px;
     }
-    & .teacher-shortcuts .btn:hover, & .teacher-notice:hover { background:var(--stroke) }
+    & .teacher-shortcuts .btn:hover { background:var(--stroke) }
     & .teacher-shortcuts i { color:var(--primary); font-size:1.42em; line-height:1; margin:0!important }
     & .teacher-request-link { position:relative }
     & .teacher-request-link .badge { position:absolute; right:0; top:-5px }
@@ -56,7 +63,7 @@
         background:color-mix(in srgb,var(--tint) 22%,transparent);
         box-shadow:0 -12px color-mix(in srgb,var(--surface) 32%,transparent);
     }
-    & .overview-art, & .khmer-calendar-month::after, & #student-attendance-updates .panel-body::before {
+    & .overview-art, & #student-attendance-updates .panel-body::before {
         content:""; display:block; aspect-ratio:1; background-image:var(--art); background-size:300% 200%; background-repeat:no-repeat;
     }
     & .overview-art { flex:0 0 31% }
@@ -76,13 +83,13 @@
         box-shadow:var(--lift),inset 0 2px 4px var(--surface);
         color:var(--copy);
     }
-    & .dashboard-feature-row :is(.panel-header,.khmer-calendar-header,.attendance-report-header) {
+    & .dashboard-feature-row :is(.panel-header,.attendance-report-header) {
         display:flex; align-items:center; justify-content:space-between; gap:8px;
         border:0; background:transparent; padding:12px 16px;
     }
     & .dashboard-feature-row :is(h2,h3) { font-size:clamp(16px,1.4cqw,22px); margin:0; font-weight:800; letter-spacing:-.03em }
-    & .dashboard-feature-row :is(.panel-header,.khmer-calendar-header,.attendance-report-header) p { font-size:12px; margin:0; color:inherit }
-    & :is(.teacher-schedule-icon,.khmer-calendar-icon,.dashboard-panel-title>span,.attendance-report-emblem) {
+    & .dashboard-feature-row :is(.panel-header,.attendance-report-header) p { font-size:12px; margin:0; color:inherit }
+    & :is(.teacher-schedule-icon,.dashboard-panel-title>span,.attendance-report-emblem) {
         display:grid; place-items:center; width:38px; height:38px; flex:0 0 38px;
         font-size:25px; color:#e97718!important; background:var(--surface)!important; border-radius:10px; box-shadow:var(--lift);
     }
@@ -123,30 +130,6 @@
     & .teacher-schedule-panel .table tbody td::before { top:50%; transform:translateY(-50%) }
     & .teacher-schedule-panel .teaching-schedule-note[aria-live] { background:transparent; padding:0; border:none }
     & .teaching-schedule-note[aria-live] :is(strong,span) { display:inline-block; padding:3px 9px; border-radius:20px; background:var(--paper); box-shadow:var(--lift); font-weight:650 }
-    & .teacher-calendar-panel { display:flex; flex-direction:column; gap:7px; padding:0 0 6px }
-    & #dashboard-khmer-calendar { padding:0; flex:1; background:none; border:0 }
-    & .khmer-calendar-controls { gap:6px }
-    & .khmer-calendar-controls .btn { min-height:30px; width:30px; padding:0 }
-    & .sd-calendar-month-label { padding:4px 14px; min-height:30px }
-    & .khmer-calendar-layout:not([hidden]) { display:block; margin:0 14px }
-    & .khmer-calendar-month { position:relative; padding:0 25% 0 0; border:0; box-shadow:none; background:none }
-    & .khmer-calendar-month::after { position:absolute; bottom:0; right:-1%; width:26%; background-position:50% 100%; pointer-events:none }
-    & .khmer-calendar-grid { border-spacing:3px; table-layout:fixed; width:100% }
-    & .khmer-calendar-grid :is(th,td) { font-size:12px; padding:0; text-align:center }
-    & .khmer-calendar-grid button { min-height:24px; height:clamp(24px,2.2cqw,36px); font-size:13px; padding:0; border-radius:7px }
-    & .khmer-calendar-grid button:not([aria-pressed=true],.is-holiday) { background:var(--paper); color:var(--copy) }
-    & .khmer-calendar-grid button[aria-pressed=true] { background:var(--violet); color:var(--surface); box-shadow:var(--lift) }
-    & .khmer-calendar-legend, & .teacher-date-details { font-size:11px; margin:4px 0 }
-    & .khmer-calendar-legend button { border:0; background:transparent; color:var(--primary) }
-    & .teacher-notice {
-        display:flex; align-items:center; gap:18px; color:inherit; text-align:left; font-size:12px;
-        width:100%; border:1px solid var(--stroke); border-radius:15px; padding:8px 20px;
-        background:linear-gradient(120deg,var(--surface),var(--paper)); text-decoration:none; box-shadow:var(--lift);
-    }
-    & .teacher-notice strong { display:block; font-size:14px }
-    & .teacher-notice i:first-child { font-size:27px; color:#ff9418 }
-    & .teacher-notice i:last-child { margin-left:auto }
-
     & #student-attendance-report, & #student-attendance-updates { height:100%; margin:0; padding:0 }
     & .attendance-report-illustration { display:none }
     & .attendance-report-body { padding:0 14px 12px; display:flex; flex-direction:column; gap:8px }
@@ -186,10 +169,9 @@
         & .teacher-schedule-panel th[scope=row] small { font-size:11px }
         & .teacher-schedule-panel td .text-link { display:block }
         & .attendance-toolbar .attendance-filters { flex-wrap:wrap; min-width:0 }
-        & .teacher-number small, & .khmer-calendar-month::after, & #student-attendance-updates .panel-body::before { display:none }
-        & .khmer-calendar-month { padding:0 }
+        & .teacher-number small, & #student-attendance-updates .panel-body::before { display:none }
         & .teacher-shortcuts .btn { font-size:12px; padding:7px }
-        & .khmer-calendar-header, & .dashboard-feature-row .panel-header { flex-wrap:wrap }
+        & .dashboard-feature-row .panel-header { flex-wrap:wrap }
         & #student-attendance-updates .panel-body { padding:0 10px 12px }
         & .attendance-report-overview { grid-template-columns:1fr }
         & .attendance-report-ring { max-width:148px }

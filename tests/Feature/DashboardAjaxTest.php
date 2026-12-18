@@ -122,6 +122,9 @@ class DashboardAjaxTest extends TestCase
 
         foreach ($pages as $html) {
             $this->assertStringContainsString('aria-current="true" >Weekday</a>', $html);
+            $this->assertStringContainsString('id="khmer-calendar-title">ប្រតិទិនខ្មែរ', $html);
+            $this->assertStringContainsString('lang="km" data-holiday-labels', $html);
+            $this->assertStringContainsString('កាលបរិច្ឆេទចន្ទគតិខ្មែរ', $html);
             $this->assertStringContainsString('Up next', $html);
             $this->assertStringContainsString('class="teaching-period-next"', $html);
             $this->assertStringNotContainsString('class="teaching-period-current"', $html);

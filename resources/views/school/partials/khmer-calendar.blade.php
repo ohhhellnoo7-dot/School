@@ -4,8 +4,8 @@
         <div class="khmer-calendar-heading">
             <span class="khmer-calendar-icon"><i class="bi bi-calendar3" aria-hidden="true"></i></span>
             <div>
-                <h3 id="khmer-calendar-title">{{ ($teacherCalendar ?? false) ? __('Calendar') : __('khmer-calendar.title', [], $calendarLocale) }}</h3>
-                <p>{{ ($teacherCalendar ?? false) ? __('View your teaching events.') : __('khmer-calendar.subtitle', [], $calendarLocale) }}</p>
+                <h3 id="khmer-calendar-title">{{ __('khmer-calendar.title', [], $calendarLocale) }}</h3>
+                <p>{{ __('khmer-calendar.subtitle', [], $calendarLocale) }}</p>
             </div>
         </div>
         <div class="khmer-calendar-controls" data-calendar-controls hidden>
@@ -42,9 +42,6 @@
         @if($compactCalendar ?? false)
             <div class="sd-calendar-details">
         @endif
-        @if($teacherCalendar ?? false)
-            <details class="teacher-date-details"><summary>{{ __('Date details and holidays') }}</summary>
-        @endif
         <div class="khmer-calendar-sidebar">
             <div class="khmer-calendar-selection" aria-live="polite" aria-atomic="true">
                     <h4><i class="bi bi-calendar-check" aria-hidden="true"></i> {{ __('khmer-calendar.selected', [], $calendarLocale) }}</h4>
@@ -68,7 +65,6 @@
                     <p class="mb-0" data-holiday-coverage hidden>{{ __('khmer-calendar.coverage', [], $calendarLocale) }}</p>
             </div>
         </div>
-        @if($teacherCalendar ?? false)</details>@endif
         @if($compactCalendar ?? false)</div>@endif
     </div>
     <p class="small mb-0" data-calendar-fallback>{{ __('khmer-calendar.fallback', [], $calendarLocale) }}</p>

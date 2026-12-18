@@ -24,11 +24,22 @@
 <div class="alert alert-info" role="status">No student records are linked to your account{{ $role === 'teacher' ? ' through a class or teaching assignment' : '' }}. Ask the school administrator to link your {{ $role === 'parent' ? 'children' : ($role === 'teacher' ? 'teaching assignments' : 'student profile') }}. These zero counts do not mean the school database is empty.</div>
 @endif
 @if($isTeacher)
-<header class="teacher-dashboard-hero windy-only">
-    <h1>@include('school.partials.greeting') {{ auth()->user()->name }} <span class="teacher-greeting-emoji">@include('school.partials.greeting-emoji')</span></h1>
-</header>
+<x-scholar-hero tag="div" class="page-heading dashboard-heading school-hero windy-original">
+    <div class="dashboard-welcome">
+        <h1>@include('school.partials.greeting') {{ auth()->user()->name }} @include('school.partials.greeting-emoji')</h1>
+    </div>
+</x-scholar-hero>
+<section class="student-attendance-hero teacher-dashboard-hero windy-only" aria-labelledby="teacher-dashboard-heading">
+    <div class="student-attendance-breadcrumb">{{ __('School workspace') }} <i class="bi bi-chevron-right" aria-hidden="true"></i> {{ __('Overview') }}</div>
+    <div class="student-attendance-heading">
+        <i class="bi bi-grid-1x2" aria-hidden="true"></i>
+        <div>
+            <h1 id="teacher-dashboard-heading">@include('school.partials.greeting') {{ auth()->user()->name }} <span class="teacher-greeting-emoji">@include('school.partials.greeting-emoji')</span></h1>
+            <p>{{ __('Manage your teaching schedule and attendance.') }}</p>
+        </div>
+    </div>
+</section>
 <nav class="teacher-shortcuts" aria-label="{{ __('Teacher actions') }}">
-    <h1 class="visually-hidden windy-original">@include('school.partials.greeting') {{ auth()->user()->name }}</h1>
     <a class="btn" href="{{ route('modules.index', 'assignments') }}"><i class="bi bi-clipboard-check"></i>{{ __('View assignments') }}</a>
     <a class="btn" href="{{ route('teachers.schedule', auth()->id()) }}"><i class="bi bi-calendar-check"></i>{{ __('My teaching schedule') }}</a>
     <a class="btn" href="{{ route('class-groups.index') }}"><i class="bi bi-people"></i>{{ __('My classes') }}</a>
@@ -251,23 +262,7 @@
         </div>
         <div class="col-xl-6">
             <div class="panel h-100 teacher-calendar-panel">
-                @include('school.partials.khmer-calendar', ['teacherCalendar' => true, 'compactCalendar' => true, 'calendarClass' => 'khmer-calendar-stacked'])
-                <a class="teacher-notice" href="{{ route('modules.index', 'assignments') }}">
-                    <i class="bi bi-megaphone-fill"></i>
-                    <span><strong>{{ __('Upcoming Events') }}</strong>
-                        @if($nextTeacherAssignment)
-                            {{ $nextTeacherAssignment->due_date->translatedFormat('l, F j, Y') }} · {{ $nextTeacherAssignment->title }}
-                        @else
-                            {{ __('No upcoming assignments.') }}
-                        @endif
-                    </span>
-                    <i class="bi bi-chevron-right"></i>
-                </a>
-                <button class="teacher-notice" type="button" data-bs-toggle="modal" data-bs-target="#teacher-requests-modal">
-                    <i class="bi bi-envelope-check-fill"></i>
-                    <span><strong>{{ __('Pending Requests') }}</strong>{{ $teacherPendingCount }} {{ __('awaiting review') }}</span>
-                    <i class="bi bi-chevron-right"></i>
-                </button>
+                @include('school.partials.khmer-calendar', ['calendarLocale' => 'km', 'calendarClass' => 'khmer-calendar-stacked'])
             </div>
         </div>
     </div>

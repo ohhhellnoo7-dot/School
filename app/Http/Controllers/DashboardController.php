@@ -363,9 +363,6 @@ class DashboardController extends Controller
             'teacherSubjectNames' => $user->role === 'teacher'
                 ? (clone $dashboardSubjects)->distinct()->orderBy('name')->limit(2)->pluck('name')
                 : collect(),
-            'nextTeacherAssignment' => $user->role === 'teacher'
-                ? SchoolModules::query('assignments', $user)->whereDate('due_date', '>=', today())->orderBy('due_date')->first()
-                : null,
             'paymentChildren' => $paymentChildren,
             'reportDate' => $reportDate,
             'programBreakdowns' => $programBreakdowns,
