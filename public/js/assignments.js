@@ -221,7 +221,7 @@
     });
     const visibleWork = new IntersectionObserver(entries => {
         for (const entry of entries) {
-            if (entry.isIntersecting) entry.target.dispatchEvent(new Event('work-visible'));
+            if (entry.isIntersecting && !document.hidden) entry.target.dispatchEvent(new Event('work-visible'));
         }
     });
     function initializeProfiles() {
@@ -255,8 +255,11 @@
                     });
                     if (response.status === 204 && badge.isConnected) {
                         unread.delete(id);
-                        if (unread.size) badge.textContent = unread.size;
-                        else badge.remove();
+                        profile.dataset.unread = JSON.stringify([...unread]);
+                        if (unread.size) {
+                            badge.textContent = unread.size;
+                            badge.setAttribute('aria-label', unread.size + ' unread');
+                        } else badge.remove();
                         visibleWork.unobserve(article);
                         updatePeriods();
                         document.dispatchEvent(new Event('assignments-read'));
@@ -291,6 +294,13 @@
         target.scrollIntoView({block:'start'});
     }
     if (inbox) {
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden || !inbox.isConnected) return;
+            for (const article of inbox.querySelectorAll('[data-study-month]:not([hidden]) .study-work')) {
+                visibleWork.unobserve(article);
+                visibleWork.observe(article);
+            }
+        });
         window.addEventListener('hashchange', openLinkedWork);
         if (document.readyState === 'complete') openLinkedWork();
         else window.addEventListener('load', openLinkedWork, {once:true});
