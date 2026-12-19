@@ -45,6 +45,11 @@
                 return;
             }
             showUnread(data.unread);
+            if (inbox && data.currentMonth && inbox.dataset.current !== data.currentMonth) {
+                const previous = inbox.dataset.current;
+                inbox.dataset.current = data.currentMonth;
+                inbox.dispatchEvent(new CustomEvent('assignment-month-changed', {detail: previous}));
+            }
             const upcoming = document.querySelector('[data-assignment-upcoming]');
             if (upcoming) upcoming.textContent = data.upcoming;
             if (inbox && typeof data.html === 'string') {

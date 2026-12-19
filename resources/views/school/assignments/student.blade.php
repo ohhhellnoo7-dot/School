@@ -34,15 +34,22 @@
         <div><h1>Assignments</h1><p>Open a teacher’s profile to read requirements and join a team.</p></div>
         <div class="study-art" aria-hidden="true"><img src="{{ asset('images/homeroom-desk-art.png') }}" alt=""><img src="{{ asset('images/assignment-laptop.svg') }}" alt=""></div>
     </header>
-    <div data-assignment-profiles>
+    <div class="study-periods">
+        @include('school.score-calendar', ['periodValue'=>$currentPeriod, 'periodYears'=>$calendarYears, 'optional'=>false])
+        <div data-month-notices aria-live="polite"></div>
+    </div>
+    <p class="panel p-4 mx-3" data-month-empty hidden>No assignments for this month.</p>
+    <div data-assignment-profiles data-current="{{ $currentPeriod }}">
     @fragment('profiles')
-    @forelse($profiles as $teacherId => $items)
+    @foreach($periods as $period => $works)
+    <div data-study-month="{{ $period }}" @if($period !== $currentPeriod) hidden @endif>
+    @foreach($works->groupBy(fn ($work) => $work->author_id ?: $work->subject->teacher_id ?: $work->subject->schoolClass->teacher_id ?: 0) as $teacherId => $items)
         @php
             $subject = $items->first()->subject;
             $teacher = $items->first()->author ?? $subject->teacher ?? $subject->schoolClass->teacher;
             $unread = $items->filter(fn ($item) => !$item->participants->firstWhere('student_id', $student?->id)?->read_at)->modelKeys();
         @endphp
-        <details class="aw-profile panel" data-teacher="{{ $teacherId }}" data-unread="{{ json_encode($unread) }}" open>
+        <details class="aw-profile panel" data-teacher="{{ $period }}-{{ $teacherId }}" data-unread="{{ json_encode($unread) }}" open>
             <summary @if($loop->first) hidden @endif>
                 @if($teacher)<img src="{{ $teacher->profile_photo_url }}" alt="" width="54" height="54">@else<i class="bi bi-book fs-2"></i>@endif
                 <span><strong>{{ $teacher?->name ?? 'Class assignments' }}</strong><small>{{ $items->map->courseLabel()->unique()->join(' · ') }}</small></span>
@@ -53,14 +60,14 @@
             <div class="study-list">
                 @foreach($items as $work)
                     <article class="study-work" id="assignment-{{ $work->id }}">
-                        @include('school.assignments.student-work', ['total' => $profiles->sum(fn ($group) => $group->count())])
+                        @include('school.assignments.student-work', ['total' => $works->count()])
                     </article>
                 @endforeach
             </div>
         </details>
-    @empty
-        <p class="panel p-4">No assignments have been posted for your classes yet.</p>
-    @endforelse
+    @endforeach
+    </div>
+    @endforeach
     @endfragment
     </div>
 </div>

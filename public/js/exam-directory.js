@@ -9,16 +9,37 @@
     const setup = page.querySelector('#ex-setup');
     const tabs = [...page.querySelectorAll('[data-mode-button]')];
     const empty = page.querySelector('#ex-empty');
-    const year = page.querySelector('#ex-year');
-    const scoreMonth = page.querySelector('#ex-month');
+    const scoreMonth = page.querySelector('.ex-year');
+    const past = page.querySelector('#ex-past');
+    const pastClasses = JSON.parse(past.dataset.classes);
     function selectMonth() {
+        const selectedYear = scoreMonth.value.slice(0, 4);
+        const rooms = pastClasses[selectedYear] && new Set(pastClasses[selectedYear]);
+        past.hidden = !rooms;
+        past.querySelector('strong').textContent = selectedYear;
         for (const card of cards) {
+            card.toggleAttribute('data-outside-year', Boolean(rooms && !rooms.has(Number(card.dataset.room))));
             const url = new URL(card.href);
             url.searchParams.set('month', scoreMonth.value);
             card.href = url.href;
         }
+        if (dialog) {
+            const sampleMonth = dialog.querySelector('select[name=month]');
+            for (const option of sampleMonth.options) {
+                option.value = selectedYear + option.value.slice(4);
+                option.textContent = option.textContent.trim().replace(/\d{4}$/, selectedYear);
+            }
+            sampleMonth.value = scoreMonth.value;
+        }
+        filter();
     }
-    scoreMonth.addEventListener('change', selectMonth);
+    scoreMonth.addEventListener('change', () => {
+        selectMonth();
+        const url = new URL(location.href);
+        url.searchParams.set('year', scoreMonth.value.slice(0, 4));
+        url.searchParams.set('month', scoreMonth.value);
+        history.replaceState(history.state, '', url);
+    });
     window.addEventListener('pageshow', selectMonth);
     const dialog = page.querySelector('#ex-samples');
     if (dialog) {
@@ -65,7 +86,8 @@
                 : stop ? 'Stopping after this class…' : 'Saving class ' + (done + 1) + ' of ' + total;
             progress.querySelector('span').textContent = filled.toLocaleString() + ' marks added (50% – 100%)';
         }
-        const targets = () => cards.filter(card => program.value === '*' || card.dataset.program === program.value);
+        const targets = () => cards.filter(card => !card.hasAttribute('data-outside-year')
+            && (program.value === '*' || card.dataset.program === program.value));
         let running = false;
         let stop = false;
         function preview() {
@@ -174,7 +196,8 @@
             const remaining = words.filter(word => !text.includes(word));
             const matches = names.filter(name => (!subject.value || name === subject.value)
                 && remaining.every(word => name.toLowerCase().includes(word)));
-            card.hidden = filters.some(field => field.value && card.dataset[field.dataset.filter] !== field.value)
+            card.hidden = card.hasAttribute('data-outside-year')
+                || filters.some(field => field.value && card.dataset[field.dataset.filter] !== field.value)
                 || Boolean((subject.value || remaining.length) && !matches.length);
             const label = card.querySelector('.ex-subject');
             label.hidden = !subject.value && !remaining.length;
@@ -210,12 +233,11 @@
     search.addEventListener('input', filter);
     subject.addEventListener('change', filter);
     empty.querySelector('button')?.addEventListener('click', reset);
-    year.addEventListener('change', () => year.form.requestSubmit());
     const nav = document.querySelector('[data-school-nav-scroll]');
     const active = nav?.querySelector('a.active');
     if (active && page.dataset.admin === '0') {
         const first = active.previousElementSibling || active;
         nav.scrollTop += first.getBoundingClientRect().top - nav.getBoundingClientRect().top;
     }
-    filter();
+    selectMonth();
 })();

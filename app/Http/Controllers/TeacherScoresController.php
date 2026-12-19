@@ -317,9 +317,8 @@ class TeacherScoresController extends Controller
             krsort($years);
             $year = $request->integer('year', $current);
             abort_unless(isset($years[$year]), 404);
-            if ($year < $current && $years[$year]) {
-                $data['classes'] = $classes->only(array_keys($years[$year]));
-            }
+            $data['pastClasses'] = collect($years)->filter(fn ($dates, $start) => $start < $current && $dates)
+                ->map(fn ($dates) => array_keys($dates));
             $data['directoryMonth'] = sprintf('%04d-%s', $year, substr($month, 5, 2));
             $data['classSubjects'] = $this->directorySubjects($data['classes'], $request->user());
             $data += compact('years', 'year', 'current');

@@ -1,5 +1,13 @@
 body.student-portal:has(.study-board) #main-content { padding:0!important; min-width:0; }
-[data-assignment-profiles] > .aw-profile.panel { border:0!important; background:transparent!important; box-shadow:none!important; }
+[data-study-month] > .aw-profile.panel { border:0!important; background:transparent!important; box-shadow:none!important; }
+.study-periods, [data-month-notices] { display:flex; flex-wrap:wrap; align-items:center; gap:10px; }
+.study-periods { margin:12px 2.7% 28px; position:relative; z-index:6; }
+.study-periods .ex-period { position:relative; --edge:var(--rule); --surface:var(--bs-body-bg); --mist:var(--soft); --action:var(--blue); --on-action:white; }
+.study-periods #ex-calendar { left:0; right:auto; }
+.study-periods .ex-year, [data-month-notices] button { display:flex; align-items:center; gap:10px; border:1px solid var(--rule); background:var(--paper); color:inherit; padding:11px 16px; border-radius:14px; font-weight:700; box-shadow:var(--lift); }
+.study-periods .ex-year i { color:var(--blue); }
+.study-periods [data-new]::after { content:attr(data-new); display:inline-block; background:#cb2445; color:white; font-size:12px; padding:2px 6px; margin-left:4px; border-radius:20px; }
+.study-periods .ex-months button[data-work]:not([data-new]) { text-decoration:underline; text-underline-offset:5px; }
 .study-board .aw-profile + .aw-profile { margin-top:26px; }
 .study-board .aw-profile > summary:not([hidden]) { margin-inline:clamp(10px,1.7cqw,28px); border:1px solid var(--rule); }
 #study-picker {

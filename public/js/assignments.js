@@ -86,6 +86,53 @@
     }
 
     const inbox = document.querySelector('[data-assignment-profiles]');
+    const periodPicker = document.querySelector('.study-periods .ex-period');
+    const periodButton = periodPicker?.querySelector('.ex-year');
+    const notices = document.querySelector('[data-month-notices]');
+    const choosePeriod = period => periodPicker.dispatchEvent(new CustomEvent('choose-period', {detail: period}));
+    function updatePeriods() {
+        if (!periodPicker) return;
+        const year = periodPicker.querySelector('select');
+        const counts = new Map();
+        for (const group of inbox.querySelectorAll('[data-study-month]')) {
+            const period = group.dataset.studyMonth;
+            group.hidden = period !== periodButton.value;
+            const unread = [...group.querySelectorAll('[data-count]')]
+                .reduce((sum, badge) => sum + Number(badge.textContent), 0);
+            counts.set(period, unread);
+            const start = period.slice(0, 4);
+            if (![...year.options].some(option => option.value === start)) {
+                const before = [...year.options].find(option => option.value < start);
+                year.add(new Option(start, start), before || null);
+            }
+        }
+        document.querySelector('[data-month-empty]').hidden = counts.has(periodButton.value);
+        for (const button of periodPicker.querySelectorAll('.ex-months button')) {
+            const count = counts.get(year.value + '-' + button.value);
+            button.toggleAttribute('data-work', count !== undefined);
+            if (count) button.dataset.new = count;
+            else delete button.dataset.new;
+            button.setAttribute('aria-description', count ? count + ' unread assignments' : count === 0 ? 'Assignments available' : 'No assignments');
+        }
+        const signature = JSON.stringify([...counts]);
+        if (notices.dataset.signature === signature) return;
+        notices.dataset.signature = signature;
+        notices.replaceChildren();
+        for (const [period, count] of counts) {
+            if (!count) continue;
+            const button = document.createElement('button');
+            button.type = 'button';
+            const label = new Date(period + '-01T12:00:00').toLocaleDateString('en', {month:'long', year:'numeric'});
+            button.textContent = label + ' · ' + count + ' new';
+            button.onclick = () => choosePeriod(period);
+            notices.append(button);
+        }
+    }
+    periodPicker?.addEventListener('calendar-painted', updatePeriods);
+    periodButton?.addEventListener('change', updatePeriods);
+    inbox?.addEventListener('assignment-month-changed', event => {
+        if (periodButton?.value === event.detail) choosePeriod(inbox.dataset.current);
+    });
     const picker = document.getElementById('study-picker');
     const exitDialog = document.getElementById('study-exit-dialog');
     async function changeTeam(form, submitter) {
@@ -148,7 +195,7 @@
     function populatePicker() {
         const list = picker.querySelector('[data-profile-list]');
         list.replaceChildren();
-        inbox.querySelectorAll('.aw-profile').forEach(profile => {
+        inbox.querySelectorAll('[data-study-month]:not([hidden]) .aw-profile').forEach(profile => {
             const option = document.createElement('button');
             option.type = 'button';
             option.setAttribute('aria-pressed', profile.dataset.teacher === picker.dataset.current);
@@ -179,6 +226,7 @@
     });
     function initializeProfiles() {
         visibleWork.disconnect();
+        updatePeriods();
         if (picker?.open) populatePicker();
         document.querySelectorAll('.aw-members img[data-avatar]').forEach(image => {
             const fallback = () => {
@@ -190,9 +238,12 @@
         document.querySelectorAll('.aw-profile').forEach(profile => {
             const badge = profile.querySelector('[data-count]');
             if (!badge) return;
-            async function markRead() {
-                if (!profile.open || !badge.isConnected || badge.dataset.pending) return;
-                badge.dataset.pending = 'true';
+            const unread = new Set(JSON.parse(profile.dataset.unread));
+            async function markRead(event) {
+                const article = event.currentTarget;
+                const id = Number(article.id.slice('assignment-'.length));
+                if (!profile.open || !badge.isConnected || article.dataset.pending || article.closest('[hidden]') || !unread.has(id)) return;
+                article.dataset.pending = 'true';
                 try {
                     const response = await fetch(profile.closest('[data-read-url]').dataset.readUrl, {
                         method: 'POST',
@@ -200,10 +251,14 @@
                             'Content-Type': 'application/json', Accept: 'application/json',
                             'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content
                         },
-                        body: JSON.stringify({ids: JSON.parse(profile.dataset.unread)})
+                        body: JSON.stringify({ids: [id]})
                     });
                     if (response.status === 204 && badge.isConnected) {
-                        badge.remove();
+                        unread.delete(id);
+                        if (unread.size) badge.textContent = unread.size;
+                        else badge.remove();
+                        visibleWork.unobserve(article);
+                        updatePeriods();
                         document.dispatchEvent(new Event('assignments-read'));
                         const sidebar = document.querySelector('[data-assignment-count]');
                         if (!sidebar) return;
@@ -216,18 +271,30 @@
                 } catch {
                     // Keep the badge so reopening the profile retries the acknowledgement.
                 } finally {
-                    delete badge.dataset.pending;
+                    delete article.dataset.pending;
                 }
             }
-            const list = profile.querySelector('.study-list');
-            list.addEventListener('work-visible', markRead);
-            visibleWork.observe(list);
+            for (const article of profile.querySelectorAll('article.study-work')) {
+                if (!unread.has(Number(article.id.slice('assignment-'.length)))) continue;
+                article.addEventListener('work-visible', markRead);
+                visibleWork.observe(article);
+            }
         });
     }
     initializeProfiles();
-    if (inbox) window.addEventListener('hashchange', () => {
-        selectProfile(document.getElementById(location.hash.slice(1))?.closest('.aw-profile'));
-    });
+    function openLinkedWork() {
+        const target = document.getElementById(location.hash.slice(1));
+        const group = target?.closest('[data-study-month]');
+        if (!group) return;
+        if (group.hidden) choosePeriod(group.dataset.studyMonth);
+        selectProfile(target.closest('.aw-profile'));
+        target.scrollIntoView({block:'start'});
+    }
+    if (inbox) {
+        window.addEventListener('hashchange', openLinkedWork);
+        if (document.readyState === 'complete') openLinkedWork();
+        else window.addEventListener('load', openLinkedWork, {once:true});
+    }
     inbox?.addEventListener('assignment-profiles-updated', initializeProfiles);
     inbox?.addEventListener('click', async event => {
         const button = event.target.closest('[data-copy-work]');

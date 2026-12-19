@@ -30,13 +30,14 @@ class AssignmentController extends Controller
             'upcoming' => (clone $visible)->byDeadline()->count(),
         ];
         if ($request->has('version')) {
-            $rows = $visible->select(['id', 'updated_at'])->orderBy('id')->get();
+            $rows = $visible->select(['id', 'updated_at', 'score_month', 'due_date'])->orderBy('id')->get();
             // A team switch or grade can change the available teams without changing headcount.
             $teams = AssignmentStudent::whereIn('assignment_id', $rows->modelKeys())
                 ->whereNotNull('team')->orderBy('assignment_id')->orderBy('student_id')
                 ->get(['assignment_id', 'student_id', 'team', 'team_score'])
                 ->map(fn ($member) => [$member->assignment_id, $member->student_id, $member->team, $member->team_score !== null]);
-            $rows = $rows->map(fn ($row) => [$row->id, $row->getRawOriginal('updated_at')]);
+            $rows = $rows->map(fn ($row) => $row->getAttributes());
+            $counts['currentMonth'] = now(config('classrooms.timezone'))->format('Y-m');
             $revisions = \App\Models\AssignmentSubmission::where('student_id', $user->student?->id)
                 ->orderBy('id')->pluck('revision', 'id');
             $teamScores = AssignmentStudent::where('student_id', $user->student?->id)
@@ -54,11 +55,18 @@ class AssignmentController extends Controller
     {
         abort_unless($request->user()->role === 'student', 403);
         $student = $request->user()->student;
-        $profiles = $this->assignments($request)->with(['author', 'subject.teacher', 'subject.schoolClass.teacher',
+        $periods = $this->assignments($request)->with(['author', 'subject.teacher', 'subject.schoolClass.teacher',
             'submissions' => fn ($files) => $files->where('student_id', $student?->id)->select('id', 'assignment_id', 'filename', 'updated_at', 'score'),
         ])->get()
-            ->groupBy(fn ($work) => $work->author_id ?: $work->subject->teacher_id ?: $work->subject->schoolClass->teacher_id ?: 0);
-        return view('school.assignments.student', compact('profiles', 'student'));
+            ->groupBy(function ($work) {
+                $room = $work->subject->schoolClass;
+                $created = $room->program !== 'Khmer' && $room->homework_month_policy === 'created';
+                return ($work->score_month ?? ($created ? $work->created_at : null) ?? $work->due_date)->format('Y-m');
+            })->sortKeysDesc();
+        $currentPeriod = now(config('classrooms.timezone'))->format('Y-m');
+        $calendarYears = collect(\App\Support\AcademicYear::scoreYears())
+            ->merge($periods->keys()->map(fn ($period) => (int) substr($period, 0, 4)))->unique()->sortDesc();
+        return view('school.assignments.student', compact('periods', 'student', 'currentPeriod', 'calendarYears'));
     }
 
     public function index(Request $request, ?Assignment $editing = null)
@@ -141,14 +149,6 @@ class AssignmentController extends Controller
             $request->validate(['program' => [$programs->count() > 1 ? 'required' : 'sometimes', 'string', Rule::in($programs)]]);
             $program = $request->input('program', $programs->first());
             $eligible->whereHas('schoolClass', fn ($class) => $class->where('program', $program));
-        }
-        if ($request->has('score_number')) {
-            $period = $request->validate([
-                'score_number' => 'nullable|date_format:m',
-                'score_year' => 'required_with:score_number|nullable|date_format:Y',
-            ]);
-            $request->merge(['score_month' => isset($period['score_number'])
-                ? $period['score_year'].'-'.$period['score_number'] : null]);
         }
         $data = $request->validate([
             'subject_id' => $allClasses ? ['in:all'] : ['required', 'integer', Rule::in($eligible->pluck('id'))],

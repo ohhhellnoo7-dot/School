@@ -65,16 +65,11 @@ html[data-theme=light] #exam-directory{
 #exam-directory[data-admin="1"] .ex-modes :is(button,a){padding-inline:1.15cqw;gap:.6cqw}
 #exam-directory .ex-modes button[aria-pressed=true]{color:var(--on-action);background:linear-gradient(115deg,var(--start),var(--action));box-shadow:var(--shadow);border-color:transparent}
 #exam-directory #ex-count{padding:2px 9px;border-radius:10px;background:color-mix(in srgb,currentColor 16%,transparent)}
-#exam-directory form.ex-year{padding-inline:1.35cqw;gap:.55cqw;font-weight:500}
+#exam-directory .ex-period{position:relative;margin-left:auto;z-index:5}
+#exam-directory .ex-period button{cursor:pointer}
 #exam-directory .ex-year i{color:var(--sb-brand)}
-#exam-directory #ex-month{color:var(--sb-brand);border-right:1px solid var(--edge);padding-right:.5em}
-#exam-directory .ex-year option{background:var(--surface);color:var(--ink)}
+#exam-directory .ex-year i:last-child{font-size:.85em}
 #exam-directory[data-admin="0"] .ex-modes button{padding-inline:1.25cqw}
-@container(max-width:480px){
-    #exam-directory .ex-year label{display:none}
-    #exam-directory form.ex-year{justify-content:space-evenly}
-}
-#exam-directory .ex-year select{background:transparent;color:inherit;border:0;font-weight:750;cursor:pointer;padding:6px 0}
 #exam-directory option{color:var(--text-primary);background:var(--surface)}
 #exam-directory .ex-filters{
     display:grid;grid-template-columns:1.15fr .9fr .95fr 1.15fr 1fr;align-items:center;gap:1.3cqw;
@@ -162,6 +157,6 @@ html[data-theme=light] #exam-directory .ex-home .ex-title h2{color:#b91c1c}
     #exam-directory .ex-filters{margin-block:8px 16px;border-radius:16px}
     #exam-directory[data-mode=list][data-admin="0"] .ex-class{grid-template-columns:1fr 1fr;padding:14px}
     #exam-directory[data-mode=list][data-admin="0"] .ex-title{grid-column:1/-1}
-    #exam-directory .ex-year{width:100%;margin-top:6px}
+    #exam-directory .ex-period,#exam-directory .ex-year{width:100%;margin-top:6px}
     #exam-directory .ex-class .ex-picture{width:min(26%,92px)}
 }

@@ -1,12 +1,10 @@
 @php
     $edit = $editing?->exists;
     $scoreYears = \App\Support\AcademicYear::scoreYears();
-    $scoreYear = old('score_year', $editing?->score_month?->year ?? now(config('classrooms.timezone'))->year);
-    $scoreNumber = old('score_number', $editing?->score_month?->format('m'));
-    if ($editing?->score_month && !in_array($editing->score_month->year, $scoreYears)) {
-        $scoreYears[] = $editing->score_month->year;
-        sort($scoreYears);
-    }
+    $scorePeriod = old('score_month', $editing?->score_month?->format('Y-m'));
+    if (!is_string($scorePeriod) || !preg_match('/^\d{4}-(0[1-9]|1[0-2])$/D', $scorePeriod)) $scorePeriod = null;
+    if ($scorePeriod) $scoreYears[] = (int) substr($scorePeriod, 0, 4);
+    rsort($scoreYears);
     $options = $subjects->flatten(1)->sortBy('name');
     $programs = $options->pluck('schoolClass.program')->concat(auth()->user()->teachingPrograms())->unique()->sort();
     $selected = $options->firstWhere('id', old('subject_id', $editing?->subject_id)) ?? $options->first();
@@ -76,23 +74,7 @@
             <label>Due date<input type="date" class="form-control" name="due_date" required value="{{ old('due_date', $editing?->due_date?->toDateString()) }}"></label>
             <label>Due time<input type="time" class="form-control" name="due_time" required value="{{ old('due_time', $editing?->due_time ? substr($editing->due_time, 0, 5) : '23:59') }}"></label>
         </div>
-        <div class="aw-fields">
-            <label>Score month (optional)
-                <select class="form-select" name="score_number">
-                    <option value="">Use class rules</option>
-                    @foreach(range(1, 12) as $number)
-                        <option value="{{ sprintf('%02d', $number) }}" @selected($scoreNumber == $number)>{{ date('F', mktime(0, 0, 0, $number, 1)) }}</option>
-                    @endforeach
-                </select>
-            </label>
-            <label>Score year
-                <select class="form-select" name="score_year">
-                    @foreach($scoreYears as $choice)
-                        <option value="{{ $choice }}" @selected($scoreYear == $choice)>{{ $choice }}</option>
-                    @endforeach
-                </select>
-            </label>
-        </div>
+        @include('school.score-calendar', ['periodValue'=>$scorePeriod, 'periodYears'=>array_unique($scoreYears), 'optional'=>true])
         <label>Term (optional)<input class="form-control" name="term" maxlength="50" value="{{ old('term', $editing?->term) }}"></label>
         <fieldset>
             <legend class="fs-6 fw-bold">Work format</legend>

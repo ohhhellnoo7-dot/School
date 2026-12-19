@@ -66,24 +66,7 @@
                 <button type="button" id="ex-fill" aria-haspopup="dialog"><i class="bi bi-magic"></i>Auto Fill</button>
             @endif
         </div>
-        <form class="ex-year">
-            <input type="hidden" name="scores" value="1">
-            <i class="bi bi-calendar2-week"></i>
-            <select id="ex-month" name="month" aria-label="Score month">
-                @foreach(range(1, 12) as $number)
-                    @php
-                        $period = sprintf('%04d-%02d', $year, $number);
-                    @endphp
-                    <option value="{{ $period }}" @selected($directoryMonth === $period)>{{ date('F', strtotime($period.'-01')) }}</option>
-                @endforeach
-            </select>
-            <label for="ex-year">Score year</label>
-            <select id="ex-year" name="year" aria-label="Score year">
-                @foreach($years as $start=>$dates)
-                    <option value="{{ $start }}" @selected($year === $start)>{{ $start }}</option>
-                @endforeach
-            </select>
-        </form>
+        @include('school.score-calendar', ['periodValue'=>$directoryMonth, 'periodYears'=>array_keys($years), 'optional'=>false])
     </div>
     @if($admin)
         @include('school.sample-scores')
@@ -123,7 +106,7 @@
             </span></label>
             <label class="ex-search"><i class="bi bi-search"></i><input type="search" placeholder="Class or subject..." aria-label="Search classes or subjects"></label>
         </div>
-        @if($year < $current && $years[$year])<p>Showing classes with scores saved in {{ $year }}. Each opens in the selected month with the current roster.</p>@endif
+        <p id="ex-past" data-classes="{{ $pastClasses->toJson() }}" hidden>Showing classes with saved scores in <strong></strong> with the current roster.</p>
         <div class="ex-grid">
         @foreach($classes as $item)
             @php
@@ -134,6 +117,7 @@
                 $params['month'] = $directoryMonth;
             @endphp
             <a href="{{ route('modules.index',$params) }}" @class(['ex-class', 'ex-home'=>$item->isHome])
+               data-room="{{ $item->id }}"
                data-subjects="{{ $classSubjects[$item->id]->toJson() }}"
                @if($admin) data-fill-url="{{ route('scores.samples', $item->id) }}" @endif
                data-grade="{{ $level }}" data-session="{{ $item->session }}" data-program="{{ $item->program }}"
