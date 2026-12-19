@@ -4,6 +4,13 @@ namespace App\Support;
 
 class AcademicYear
 {
+    public static function scoreYears(): array
+    {
+        $year = now(config('classrooms.timezone'))->year;
+
+        return range($year - 5, $year + 5);
+    }
+
     public static function current(): string
     {
         $year = now(config('classrooms.timezone'))->year;

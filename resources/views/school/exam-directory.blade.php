@@ -77,10 +77,10 @@
                     <option value="{{ $period }}" @selected($directoryMonth === $period)>{{ date('F', strtotime($period.'-01')) }}</option>
                 @endforeach
             </select>
-            <label for="ex-year">Academic Year</label>
-            <select id="ex-year" name="year">
+            <label for="ex-year">Score year</label>
+            <select id="ex-year" name="year" aria-label="Score year">
                 @foreach($years as $start=>$dates)
-                    <option value="{{ $start }}" @selected($year === $start)>{{ $start }} – {{ $start+1 }}</option>
+                    <option value="{{ $start }}" @selected($year === $start)>{{ $start }}</option>
                 @endforeach
             </select>
         </form>
@@ -123,7 +123,7 @@
             </span></label>
             <label class="ex-search"><i class="bi bi-search"></i><input type="search" placeholder="Class or subject..." aria-label="Search classes or subjects"></label>
         </div>
-        @if($year < $current)<p>Showing classes with scores saved in {{ $year }}. Each opens in the selected month with the current roster.</p>@endif
+        @if($year < $current && $years[$year])<p>Showing classes with scores saved in {{ $year }}. Each opens in the selected month with the current roster.</p>@endif
         <div class="ex-grid">
         @foreach($classes as $item)
             @php

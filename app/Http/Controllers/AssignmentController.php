@@ -142,6 +142,14 @@ class AssignmentController extends Controller
             $program = $request->input('program', $programs->first());
             $eligible->whereHas('schoolClass', fn ($class) => $class->where('program', $program));
         }
+        if ($request->has('score_number')) {
+            $period = $request->validate([
+                'score_number' => 'nullable|date_format:m',
+                'score_year' => 'required_with:score_number|nullable|date_format:Y',
+            ]);
+            $request->merge(['score_month' => isset($period['score_number'])
+                ? $period['score_year'].'-'.$period['score_number'] : null]);
+        }
         $data = $request->validate([
             'subject_id' => $allClasses ? ['in:all'] : ['required', 'integer', Rule::in($eligible->pluck('id'))],
             'subject_name' => $allClasses && $program === 'Khmer' ? ['required', 'string', 'max:255'] : ['exclude'],

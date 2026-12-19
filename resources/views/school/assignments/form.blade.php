@@ -1,5 +1,12 @@
 @php
     $edit = $editing?->exists;
+    $scoreYears = \App\Support\AcademicYear::scoreYears();
+    $scoreYear = old('score_year', $editing?->score_month?->year ?? now(config('classrooms.timezone'))->year);
+    $scoreNumber = old('score_number', $editing?->score_month?->format('m'));
+    if ($editing?->score_month && !in_array($editing->score_month->year, $scoreYears)) {
+        $scoreYears[] = $editing->score_month->year;
+        sort($scoreYears);
+    }
     $options = $subjects->flatten(1)->sortBy('name');
     $programs = $options->pluck('schoolClass.program')->concat(auth()->user()->teachingPrograms())->unique()->sort();
     $selected = $options->firstWhere('id', old('subject_id', $editing?->subject_id)) ?? $options->first();
@@ -71,11 +78,22 @@
         </div>
         <div class="aw-fields">
             <label>Score month (optional)
-                <input type="month" class="form-control" name="score_month" value="{{ old('score_month', $editing?->score_month?->format('Y-m')) }}">
-                <small>Leave blank to use the class scoring rules.</small>
+                <select class="form-select" name="score_number">
+                    <option value="">Use class rules</option>
+                    @foreach(range(1, 12) as $number)
+                        <option value="{{ sprintf('%02d', $number) }}" @selected($scoreNumber == $number)>{{ date('F', mktime(0, 0, 0, $number, 1)) }}</option>
+                    @endforeach
+                </select>
             </label>
-            <label>Term (optional)<input class="form-control" name="term" maxlength="50" value="{{ old('term', $editing?->term) }}"></label>
+            <label>Score year
+                <select class="form-select" name="score_year">
+                    @foreach($scoreYears as $choice)
+                        <option value="{{ $choice }}" @selected($scoreYear == $choice)>{{ $choice }}</option>
+                    @endforeach
+                </select>
+            </label>
         </div>
+        <label>Term (optional)<input class="form-control" name="term" maxlength="50" value="{{ old('term', $editing?->term) }}"></label>
         <fieldset>
             <legend class="fs-6 fw-bold">Work format</legend>
             <div class="aw-fields">

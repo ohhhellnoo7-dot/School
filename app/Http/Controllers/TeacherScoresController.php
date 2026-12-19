@@ -308,7 +308,7 @@ class TeacherScoresController extends Controller
             $data['recentNotices'] = SchoolModules::query('announcements', $request->user())
                 ->whereBetween('published_at', [today()->startOfWeek(), today()->endOfDay()])->count();
             $current = (int) substr(AcademicYear::current(), 0, 4);
-            $years = [$current => [], $current + 1 => []];
+            $years = array_fill_keys(AcademicYear::scoreYears(), []);
             $dates = Examination::whereIn('score_class_id', $classes->keys())
                 ->where('name', 'Monthly score')->orderBy('date')->get(['score_class_id', 'date']);
             foreach ($dates as $exam) {
@@ -317,7 +317,7 @@ class TeacherScoresController extends Controller
             krsort($years);
             $year = $request->integer('year', $current);
             abort_unless(isset($years[$year]), 404);
-            if ($year < $current) {
+            if ($year < $current && $years[$year]) {
                 $data['classes'] = $classes->only(array_keys($years[$year]));
             }
             $data['directoryMonth'] = sprintf('%04d-%s', $year, substr($month, 5, 2));
