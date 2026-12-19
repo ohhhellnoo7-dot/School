@@ -48,7 +48,7 @@ class SchoolTest extends TestCase
         $payload = fn ($score) => ['month'=>'2026-12', 'scores'=>['homework'=>[$id=>$score]]];
         $physics = Subject::create(['name'=>'Physics', 'code'=>'PHYS', 'school_class_id'=>$room->id]);
         $this->actingAs($teacher)->get($url)->assertOk()->assertSee("scores[homework][$id]", false)
-            ->assertSee('max="10" step=".01" placeholder="0"', false)
+            ->assertSee('max="10" step=".01" placeholder=""', false)
             ->assertSeeInOrder([
                 'scope="col" data-col="subject'.$physics->id.'"',
                 'scope="col" data-col="homework"',
@@ -143,7 +143,7 @@ class SchoolTest extends TestCase
         $sheet = "/school/examinations?class=$room->id&month=2026-12";
         $policy = ['action'=>'policy', 'month'=>'2026-12', 'policy'=>'created'];
         $this->actingAs($this->account('teacher'))->postJson($url, $policy)->assertForbidden();
-        $this->actingAs($admin)->get($sheet)->assertOk()->assertSee('<strong>0/10</strong>', false);
+        $this->actingAs($admin)->get($sheet)->assertOk()->assertSee('<strong></strong>', false);
         $this->post($url, $policy)->assertSessionHasNoErrors();
         $this->post($url, ['month'=>'2026-12', 'action'=>'finalize', 'revision'=>0])->assertSessionHasNoErrors();
         $file = $work->submissions()->sole();
@@ -750,7 +750,7 @@ class SchoolTest extends TestCase
         $this->assertDatabaseHas('english_activity_scores', ['student_id'=>$ids[1], 'activity'=>'hygiene', 'marks'=>3]);
         $homework = \Illuminate\Support\Facades\DB::table('english_activity_scores')->where('activity', 'homework')->pluck('marks', 'student_id');
         $this->assertCount(8, $homework);
-        $this->assertTrue($homework->every(fn ($score) => $score >= 5 && $score <= 10));
+        $this->assertTrue($homework->every(fn ($score) => $score >= 1 && $score <= 10 && (int) $score == $score));
         $this->assertEquals($homework->all(), app(\App\Services\MonthlyHomeworkScores::class)->calculate($room, $ids->all(), '2026-12'));
         $marks = \App\Models\Grade::whereIn('student_id', $ids)->pluck('marks', 'student_id');
         $this->assertEquals(0, $marks[$ids[0]]);

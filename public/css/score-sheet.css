@@ -150,4 +150,3 @@ html[data-theme="light"] #scorebook{
 #scorebook td.sb-hold:has(:checked){background:color-mix(in srgb,#ef634d 14%,transparent)}
 #scorebook .compact tr>td.sb-hold:first-child{display:flex;width:auto;grid-column:1/-1;flex-direction:row;align-items:center;justify-content:start}
 #scorebook .compact td.sb-hold input[type=checkbox]{margin:0}
-td[data-col="homework"] input:focus::placeholder { opacity: 0; }

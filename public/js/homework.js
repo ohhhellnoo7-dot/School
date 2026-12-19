@@ -80,7 +80,7 @@
         const data = report.students[id] ?? {eligible:0, graded:0, missing:0, pending:0, subjects:[]};
         const score = report.marks[id];
         const serialized = JSON.stringify(data);
-        const display = score == null ? '0/10' : score.toFixed(2) + '/10';
+        const display = score > 0 ? score.toFixed(2) + '/10' : '';
         if (button.dataset.hw === serialized && button.dataset.revision === String(report.revision)
             && button.querySelector('strong').textContent === display) return;
         button.dataset.hw = serialized;
@@ -90,7 +90,7 @@
         const marks = Object.values(data.subjects).flatMap(subject => subject.items)
             .filter(item => item.state === 'graded').map(item => item.score);
         const line = button.querySelector('.hw-marks');
-        line.hidden = !marks.length;
+        line.hidden = !score || !marks.length;
         line.replaceChildren('Marks', document.createElement('br'),
             marks.slice(0, 3).join(' · ') + (marks.length > 3 ? ' +' + (marks.length - 3) : ''));
         for (const key of ['missing', 'pending']) {

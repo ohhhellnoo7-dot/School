@@ -36,6 +36,7 @@
         tr,
         cells: [...tr.querySelectorAll('td[data-col]')].map(td => ({td, input:td.querySelector('input')}))
     }));
+    const displayMark = td => td.dataset.col === 'homework' && Number(td.dataset.mark) === 0 ? '' : td.dataset.mark;
     const mark = ({td,input}) => input && input.value !== '' && input.validity.valid ? input.value : td.dataset.mark;
     function applyStandings(results, summary) {
         for (const {tr} of rows) {
@@ -168,7 +169,7 @@
         message(invalid ? invalid.getAttribute('aria-label')+' — enter 0 to '+invalid.max+' with up to two decimal places.' : '');
     };
     form.onreset = () => setTimeout(() => {
-        all('td[data-col] input').forEach(input => input.value = input.closest('td').dataset.mark);
+        all('td[data-col] input').forEach(input => input.value = displayMark(input.closest('td')));
         message('');
         update();
     });
@@ -284,13 +285,13 @@
                     window.updateHomeworkScore(td.querySelector('.hw-score'), homeworkReport, id);
                     continue;
                 }
-                if (input && (input === document.activeElement || !input.validity.valid || !sameScore(input.value, td.dataset.mark))) {
+                if (input && (input === document.activeElement || !input.validity.valid || !sameScore(input.value, displayMark(td)))) {
                     if (!sameScore(value, td.dataset.mark) && !sameScore(value, input.value)) conflict = true;
                     continue;
                 }
                 if (sameScore(value, td.dataset.mark)) continue;
                 td.dataset.mark = value;
-                if (input) input.value = input.defaultValue = value;
+                if (input) input.value = input.defaultValue = displayMark(td);
                 else td.querySelector('.sb-locked').textContent = value === '' ? '–' : value;
             }
         }
@@ -335,7 +336,7 @@
                 return mergeScores(data);
             }
             const dirty = rows.some(({cells}) => cells.some(({td,input}) =>
-                input && (!input.validity.valid || !sameScore(input.value, td.dataset.mark))));
+                input && (!input.validity.valid || !sameScore(input.value, displayMark(td)))));
             if (dirty || dialog.open || file?.files.length) {
                 if (data.rollover) {
                     syncStatus.textContent = 'A new month has started. Save or cancel your previous month’s edits first.';

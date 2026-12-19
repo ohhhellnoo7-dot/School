@@ -464,6 +464,12 @@ class TeacherScoresController extends Controller
                 else $used[(int) round($mark * 100)] = true;
             }
             if (!$missing) continue;
+            if ($key === 'homework') {
+                foreach ($missing as $id) {
+                    $scores[$key][$id] = random_int(1, $max);
+                }
+                continue;
+            }
             // Prefer whole marks, then tenths or hundredths for larger classes.
             foreach ([100, 10, 1] as $step) {
                 $pool = [];
