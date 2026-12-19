@@ -33,11 +33,11 @@
         <span class="aw-icon"><i class="bi bi-clipboard2-check"></i></span>
         <div><h1>Assignments</h1><p>Open a teacher’s profile to read requirements and join a team.</p></div>
         <div class="study-art" aria-hidden="true"><img src="{{ asset('images/homeroom-desk-art.png') }}" alt=""><img src="{{ asset('images/assignment-laptop.svg') }}" alt=""></div>
+        <div class="study-periods">
+            @include('school.score-calendar', ['periodValue'=>$currentPeriod, 'periodYears'=>$calendarYears, 'optional'=>false])
+            <div data-month-notices aria-live="polite"></div>
+        </div>
     </header>
-    <div class="study-periods">
-        @include('school.score-calendar', ['periodValue'=>$currentPeriod, 'periodYears'=>$calendarYears, 'optional'=>false])
-        <div data-month-notices aria-live="polite"></div>
-    </div>
     <p class="panel p-4 mx-3" data-month-empty hidden>No assignments for this month.</p>
     <div data-assignment-profiles data-current="{{ $currentPeriod }}">
     @fragment('profiles')

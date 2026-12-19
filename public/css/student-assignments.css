@@ -1,7 +1,9 @@
 body.student-portal:has(.study-board) #main-content { padding:0!important; min-width:0; }
 [data-study-month] > .aw-profile.panel { border:0!important; background:transparent!important; box-shadow:none!important; }
 .study-periods, [data-month-notices] { display:flex; flex-wrap:wrap; align-items:center; gap:10px; }
-.study-periods { margin:12px 2.7% 28px; position:relative; z-index:6; }
+.study-periods { grid-column:2; padding-left:2%; position:relative; }
+[data-month-notices] { flex:1 1 180px; }
+[data-month-notices]:empty { display:none; }
 .study-periods .ex-period { position:relative; --edge:var(--rule); --surface:var(--bs-body-bg); --mist:var(--soft); --action:var(--blue); --on-action:white; }
 .study-periods #ex-calendar { left:0; right:auto; }
 .study-periods .ex-year, [data-month-notices] button { display:flex; align-items:center; gap:10px; border:1px solid var(--rule); background:var(--paper); color:inherit; padding:11px 16px; border-radius:14px; font-weight:700; box-shadow:var(--lift); }
@@ -66,17 +68,17 @@ body.student-portal:has(.study-board) #main-content { padding:0!important; min-w
 .study-board :is(h1,h2,h3,strong,b) { color: inherit; letter-spacing: -.025em; font-weight: 800; }
 .study-board :is(article,section) { scroll-margin-top: 100px; }
 .study-hero {
-    display: flex; align-items: center; position: relative; isolation: isolate;
+    display:grid; grid-template-columns:auto minmax(0,1fr); align-items:center; position:relative; z-index:6;
     min-height:clamp(130px,11.6cqw,194px);
     background:url('../images/study-waves.svg') center/100% 100% no-repeat, radial-gradient(ellipse at center bottom,#fff,transparent 80%),linear-gradient(110deg,#e7f2ff,#cde3ff);
-    padding: 12px 37% 32px 2.7%; gap: 2%; overflow: hidden;
+    padding:20px 40% 24px 2.7%; gap:14px 2%;
     border-radius:0;
 }
 .study-hero .aw-icon { width:clamp(58px,6cqw,90px); height:clamp(58px,6cqw,90px); font-size:clamp(32px,3.3cqw,50px); background: linear-gradient(145deg,#59cfff,#0061ff 80%); box-shadow:0 8px 15px #0876ff42,inset 0 0 3px white; border-radius:16px; flex:none; }
 .study-hero h1 { font-size:clamp(26px,3.1cqw,44px); }
 .study-hero p { margin:4px 0 0; font-weight:500; }
 .study-hero > div:first-of-type { border-left:1px solid #6291ff; padding-left:2%; }
-.study-art { position:absolute; inset:0 4% 0 auto; width:37%; z-index:-1; }
+.study-art { position:absolute; inset:0 4% 0 auto; width:37%; max-height:200px; margin-top:auto; overflow:hidden; z-index:-1; }
 .study-art img { position:absolute; width:100%; height:98%; bottom:0; object-fit:fill; }
 .study-art::before { content:""; position:absolute; inset:0; z-index:1; background:url('../images/study-stationery.svg') center/100% 100% no-repeat; }
 .study-art img:first-child { filter:hue-rotate(-8deg); }
@@ -236,6 +238,8 @@ body.student-portal:has(.study-board) #main-content { padding:0!important; min-w
     .study-teacher button[data-pick-teacher] { width:38px; height:38px; }
     .study-teacher .study-pill { display:none; }
     .study-hero { padding:18px 10px; gap:12px; }
+    .study-periods { grid-column:1/-1; padding-left:0; }
+    .study-periods #ex-calendar { width:min(310px, calc(100cqw - 20px)); }
     .study-hero .aw-icon { width:44px; height:44px; font-size:24px; }
     .study-art,.study-stats a::after { display:none; }
     .study-title { background:none; padding-right:0; }
