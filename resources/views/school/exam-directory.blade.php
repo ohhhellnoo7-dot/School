@@ -105,7 +105,15 @@
                     @foreach($sessions as $session)<option>{{ $session }}</option>@endforeach
                 </select>
             </span></label>
-            <label class="ex-search"><i class="bi bi-search"></i><input type="search" placeholder="Search class..." aria-label="Search classes"></label>
+            <label><i class="bi bi-book"></i><span>Subject
+                <select id="ex-subject">
+                    <option value="">All Subjects</option>
+                    @foreach($classSubjects->flatten()->unique()->sort() as $subject)
+                        <option value="{{ $subject }}">{{ $subject }}</option>
+                    @endforeach
+                </select>
+            </span></label>
+            <label class="ex-search"><i class="bi bi-search"></i><input type="search" placeholder="Class or subject..." aria-label="Search classes or subjects"></label>
         </div>
         @if($year !== $current)<p>Showing accessible classes with saved monthly scores. Each opens at its last scored month of {{ $year }} with the current roster.</p>@endif
         <div class="ex-grid">
@@ -118,6 +126,7 @@
                 if ($year !== $current) $params['month'] = $years[$year][$item->id];
             @endphp
             <a href="{{ route('modules.index',$params) }}" @class(['ex-class', 'ex-home'=>$item->isHome])
+               data-subjects="{{ $classSubjects[$item->id]->toJson() }}"
                @if($admin) data-fill-url="{{ route('scores.samples', $item->id) }}" @endif
                data-grade="{{ $level }}" data-session="{{ $item->session }}" data-program="{{ $item->program }}"
                data-name="{{ $item->label }} {{ $item->grade_section }} {{ $level ? 'Grade '.$level : '' }} {{ $item->program === 'Japan' ? 'Japanese' : '' }} {{ $item->isHome ? 'Homeroom' : '' }}">
@@ -130,6 +139,7 @@
                     </div>
                 </div>
                 <div class="ex-details">
+                    <span class="ex-subject" hidden><i class="bi bi-book"></i><strong></strong></span>
                     <span><i class="bi bi-person"></i>{{ $item->students_count }} {{ $item->students_count === 1 ? 'Student' : 'Students' }}</span>
                     <span><i class="bi bi-person-fill"></i>{{ $item->isHome ? 'Homeroom teacher' : ($admin ? 'Administrator' : 'Me (Teacher)') }}</span>
                 </div>

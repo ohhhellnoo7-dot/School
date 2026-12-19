@@ -6,6 +6,8 @@ use App\Models\ClassGroup;
 use App\Models\CurriculumProfile;
 use App\Models\Examination;
 use App\Models\Grade;
+use App\Models\Schedule;
+use App\Models\Subject;
 use App\Services\MonthlySubjectScores;
 use App\Models\SchoolClass;
 use App\Models\User;
@@ -317,9 +319,32 @@ class TeacherScoresController extends Controller
             if ($year !== $current) {
                 $data['classes'] = $classes->only(array_keys($years[$year]));
             }
+            $data['classSubjects'] = $this->directorySubjects($data['classes'], $request->user());
             $data += compact('years', 'year', 'current');
         }
         return view('school.teacher-scores', $data);
+    }
+
+    private function directorySubjects(\Illuminate\Support\Collection $classes, User $teacher): \Illuminate\Support\Collection
+    {
+        $owners = $classes->map(fn ($room) => $room->timetableOwnerId());
+        $subjects = Subject::forTeaching()->whereIn('school_class_id', $owners->merge($classes->keys())->unique())
+            ->get(['id', 'school_class_id', 'teacher_id', 'name'])->groupBy('school_class_id');
+        $admin = $teacher->role === 'administrator';
+        $scheduled = $admin ? collect() : Schedule::forTeachingTimetable($teacher)
+            ->forAcademicYear(AcademicYear::current())->whereIn('school_class_id', $owners)
+            ->get(['school_class_id', 'subject_id'])->groupBy('school_class_id');
+
+        return $classes->map(function ($room) use ($subjects, $scheduled, $admin, $teacher) {
+            $owner = $room->timetableOwnerId();
+            $lessons = $scheduled->get($owner, collect())->pluck('subject_id');
+            // Prefer the class's own subjects, as in MonthlySubjectScores::sheet.
+            return ($subjects->get($room->id) ?? $subjects->get($owner, collect()))
+                ->filter(fn ($subject) => $admin || $room->singleTeacher
+                    || (int) $subject->teacher_id === $teacher->id
+                    || (!$subject->teacher_id && $lessons->contains($subject->id)))
+                ->pluck('name')->unique()->values();
+        });
     }
 
     public function homework(Request $request, int $class, MonthlyHomeworkScores $scores)

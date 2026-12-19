@@ -70,7 +70,7 @@ html[data-theme=light] #exam-directory{
 #exam-directory .ex-year select{background:transparent;color:inherit;border:0;font-weight:750;cursor:pointer;padding:6px 0}
 #exam-directory option{color:var(--text-primary);background:var(--surface)}
 #exam-directory .ex-filters{
-    display:grid;grid-template-columns:1.1fr 1.03fr 1.03fr 1fr;align-items:center;gap:2.7cqw;
+    display:grid;grid-template-columns:1.15fr .9fr .95fr 1.15fr 1fr;align-items:center;gap:1.3cqw;
     padding:1.1cqw 1.35cqw;margin-bottom:1.95cqw;border-radius:1.7cqw;border:1px solid var(--surface);
     background:linear-gradient(145deg,var(--surface),var(--mist));box-shadow:var(--shadow)
 }
@@ -130,6 +130,11 @@ html[data-theme=light] #exam-directory .ex-home .ex-title h2{color:#b91c1c}
     #exam-directory .ex-open{padding:7px 12px}
     #exam-directory .ex-filters{gap:14px;padding:14px}
 }
+@container(max-width:1100px){
+    #exam-directory .ex-filters{grid-template-columns:repeat(4,minmax(0,1fr))}
+    #exam-directory .ex-search{grid-column:1/-1}
+}
+#exam-directory .ex-subject strong{overflow-wrap:anywhere}
 @container(max-width:850px){
     #exam-directory .ex-grid,#exam-directory .ex-filters{grid-template-columns:repeat(2,minmax(0,1fr))}
     #exam-directory .ex-hero{padding:20px}

@@ -4,6 +4,8 @@
     const cards = [...page.querySelectorAll('.ex-class')];
     const filters = [...page.querySelectorAll('[data-filter]')];
     const search = page.querySelector('[type=search]');
+    const subject = page.querySelector('#ex-subject');
+    const subjects = new Map(cards.map(card => [card, JSON.parse(card.dataset.subjects)]));
     const setup = page.querySelector('#ex-setup');
     const tabs = [...page.querySelectorAll('[data-mode-button]')];
     const empty = page.querySelector('#ex-empty');
@@ -158,8 +160,15 @@
         let count = 0;
         for (const card of cards) {
             const text = card.dataset.name.toLowerCase();
+            const names = subjects.get(card);
+            const remaining = words.filter(word => !text.includes(word));
+            const matches = names.filter(name => (!subject.value || name === subject.value)
+                && remaining.every(word => name.toLowerCase().includes(word)));
             card.hidden = filters.some(field => field.value && card.dataset[field.dataset.filter] !== field.value)
-                || !words.every(word => text.includes(word));
+                || Boolean((subject.value || remaining.length) && !matches.length);
+            const label = card.querySelector('.ex-subject');
+            label.hidden = !subject.value && !remaining.length;
+            label.querySelector('strong').textContent = label.hidden ? '' : matches.join(', ');
             if (!card.hidden) count++;
         }
         empty.hidden = count > 0;
@@ -168,6 +177,7 @@
     function reset() {
         filters.forEach(field => field.selectedIndex = Math.max(0, [...field.options].findIndex(option => option.defaultSelected)));
         search.value = '';
+        subject.value = '';
         filter();
     }
     function mode(name) {
@@ -188,6 +198,7 @@
     tabs.forEach(button => button.addEventListener('click', () => mode(button.dataset.modeButton)));
     filters.forEach(field => field.addEventListener('change', filter));
     search.addEventListener('input', filter);
+    subject.addEventListener('change', filter);
     empty.querySelector('button')?.addEventListener('click', reset);
     year.addEventListener('change', () => year.form.requestSubmit());
     const nav = document.querySelector('[data-school-nav-scroll]');
