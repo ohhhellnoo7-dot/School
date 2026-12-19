@@ -1,4 +1,5 @@
-document.querySelectorAll('.ex-period').forEach(picker => {
+(() => {
+function initializeCalendar(picker) {
     const scoreMonth = picker.querySelector('.ex-year');
     const calendar = picker.querySelector('#ex-calendar');
     const year = calendar.querySelector('select');
@@ -29,9 +30,7 @@ document.querySelectorAll('.ex-period').forEach(picker => {
         year.selectedIndex += Number(step.dataset.step);
         paintCalendar();
     };
-    document.addEventListener('click', event => {
-        if (!picker.contains(event.target)) toggleCalendar(false);
-    });
+    picker.addEventListener('close-calendar', () => toggleCalendar(false));
     picker.addEventListener('keydown', event => {
         if (event.key === 'Escape' && !calendar.hidden) {
             event.preventDefault();
@@ -61,4 +60,12 @@ document.querySelectorAll('.ex-period').forEach(picker => {
     });
     if (clear) clear.onclick = () => choose('', clear.textContent);
     picker.closest('dialog')?.addEventListener('close', () => toggleCalendar(false));
+}
+document.querySelectorAll('.ex-period').forEach(initializeCalendar);
+document.addEventListener('score-sheet-loaded', event => initializeCalendar(event.target.querySelector('.ex-period')));
+document.addEventListener('click', event => {
+    for (const picker of document.querySelectorAll('.ex-period')) {
+        if (!picker.contains(event.target)) picker.dispatchEvent(new Event('close-calendar'));
+    }
 });
+})();

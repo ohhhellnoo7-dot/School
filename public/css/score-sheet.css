@@ -31,27 +31,30 @@ html[data-theme="light"] #scorebook{
 #scorebook [hidden]{display:none!important}
 #scorebook> *{font-size:clamp(11px,1.09cqw,15px)}
 #scorebook .sb-hero{
-    display:flex;align-items:center;gap:1.6cqw;position:relative;isolation:isolate;
+    display:flex;align-items:center;gap:1.6cqw;position:relative;isolation:isolate;flex-wrap:wrap;
     padding:1cqw 2cqw 3cqw;min-height:9cqw;margin:0 -.65vw -1.6cqw;
     background:linear-gradient(105deg,var(--sb-panel),var(--sb-soft) 44%,color-mix(in srgb,var(--sb-sky) 52%,var(--surface)));
 }
 #scorebook .sb-hero svg{position:absolute;right:0;bottom:0;width:43%;height:100%;z-index:-1}
 #scorebook .sb-hero>div{max-width:53%}
+#scorebook .sb-hero:has(#ex-calendar:not([hidden])){z-index:8}
+#scorebook .sb-hero .sb-period{margin-left:auto;max-width:100%;position:relative;--edge:var(--sb-line);--mist:var(--sb-soft)}
+#scorebook .sb-period small:not(:empty){display:block;max-width:250px;background:var(--surface);padding:6px;border-radius:8px}
+#scorebook .sb-period .ex-year{box-shadow:var(--sb-shadow);font-size:clamp(14px,1.2cqw,18px)}
+#scorebook #ex-calendar button{padding:4px;min-height:42px;border-radius:10px}
+#scorebook #ex-calendar button[aria-pressed=true]{background:var(--action);color:var(--on-action)}
 #scorebook .sb-hero>i{font-size:3.45cqw;color:var(--sb-brand);filter:drop-shadow(0 4px 4px var(--sb-line))}
 #scorebook h1{font-size:clamp(20px,2.14cqw,32px);font-weight:850;letter-spacing:-.035em;margin:0 0 .5cqw}
 #scorebook .sb-hero a{color:inherit;text-decoration:none}
 #scorebook .sb-hero a:hover{text-decoration:underline}
 #scorebook :is(.sb-stats,.sb-panel){background:linear-gradient(125deg,var(--surface),var(--sb-panel));border-radius:1.9cqw;box-shadow:var(--sb-shadow)}
-#scorebook .sb-stats{position:relative;margin:0 1.1% .9cqw;padding:.75cqw;display:grid;grid-template-columns:repeat(3,1fr) .75fr 2.1fr;gap:1.2%;align-items:center}
+#scorebook .sb-stats{position:relative;margin:0 1.1% .9cqw;padding:.75cqw;display:grid;grid-template-columns:repeat(4,1fr);gap:1.2%;align-items:center}
 #scorebook .sb-stats>div{display:flex;gap:1cqw;align-items:center;padding:.7cqw .95cqw;box-shadow:var(--sb-shadow);border:1px solid var(--sb-soft);border-radius:1.45cqw;background:linear-gradient(115deg,var(--surface),var(--sb-stripe))}
 #scorebook .sb-stats i{display:grid;place-items:center;width:4.55cqw;aspect-ratio:1;border-radius:50%;background:var(--sb-soft);color:var(--sb-brand);font-size:2.18cqw}
 #scorebook .sb-stats>div:nth-child(3) i{color:#efa416;background:color-mix(in srgb,#ffb21c 14%,var(--surface))}
 #scorebook .sb-stats b{display:block;font-size:1.8cqw;line-height:1.2}
 #scorebook .sb-stats aside{text-align:center;font-size:.92em}
 #scorebook #sb-average{width:4.9cqw;aspect-ratio:1;border-radius:50%;margin:auto;display:grid;place-items:center;font-size:1.35cqw;background:radial-gradient(closest-side,var(--surface) 76%,transparent 78%),conic-gradient(var(--sb-brand) var(--progress,0%),var(--sb-line) 0)}
-#scorebook .sb-stats form{display:flex;align-items:center;gap:1cqw;border-left:1px solid var(--sb-line);padding:0 2% 0 4%}
-#scorebook .sb-stats form i{font-size:1.9cqw;background:var(--sb-stripe)}
-#scorebook .sb-stats label{flex:1;min-width:0}
 #scorebook :is(button,input,select,.sb-locked){border:1px solid var(--sb-line);border-radius:clamp(9px,1.15cqw,17px);background:var(--surface);color:inherit;font:inherit;padding:.65cqw 1cqw}
 #scorebook :is(input,select){display:block;width:100%;min-width:0}
 #scorebook button{font-weight:700;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;gap:1cqw;min-height:clamp(33px,3.4cqw,48px);padding:.42cqw 1.6cqw}
@@ -59,7 +62,6 @@ html[data-theme="light"] #scorebook{
 #scorebook button:hover{border-color:var(--sb-brand);filter:brightness(.97)}
 #scorebook .sb-primary{background:linear-gradient(115deg,var(--sb-start),var(--action));color:var(--on-action);box-shadow:var(--sb-shadow);border-color:transparent}
 #scorebook .sb-primary i{color:inherit}
-#scorebook .sb-stats button{align-self:end;min-width:7.5cqw}
 #scorebook .sb-panel{padding:1.35cqw 1.15cqw}
 #scorebook :is(.sb-bar,.sb-bar>div,footer){display:flex;align-items:center;gap:1cqw;flex-wrap:wrap}
 #scorebook .sb-bar{justify-content:space-between}
@@ -113,16 +115,13 @@ html[data-theme="light"] #scorebook{
 @container (max-width:865px){
     #scorebook>*{font-size:13px}
     #scorebook .sb-stats{grid-template-columns:repeat(4,1fr);gap:7px;padding:9px}
-    #scorebook .sb-stats form{grid-column:1/-1;border:0;padding:2px}
-    #scorebook .sb-stats form i{display:none}
     #scorebook .sb-stats i{width:36px;font-size:20px}
     #scorebook .sb-stats b{font-size:17px}
     #scorebook #sb-average{width:45px;font-size:12px}
     #scorebook .sb-hero{padding-block:14px}
     #scorebook .sb-panel{padding:10px}
     #scorebook tbody img{width:32px;height:32px}
-    #scorebook .compact td :is(input,.sb-locked),#scorebook .sb-stats input[type=month]{padding:8px;min-height:38px;border-radius:9px}
-    #scorebook .sb-stats button{min-width:58px;min-height:38px}
+    #scorebook .compact td :is(input,.sb-locked){padding:8px;min-height:38px;border-radius:9px}
 }
 @container (max-width:640px){
     #scorebook .sb-stats{grid-template-columns:repeat(2,1fr)}

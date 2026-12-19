@@ -13,6 +13,8 @@
     $monthly = $columns->only(array_keys($limits));
     $editable = $columns->where('editable',true);
     $canSave = $students->isNotEmpty() && $editable->isNotEmpty();
+    $calendarYears = collect(\App\Support\AcademicYear::scoreYears())->push((int) substr($month, 0, 4))
+        ->merge($historyMonths->map(fn ($date) => (int) substr($date, 0, 4)))->unique()->sortDesc();
 @endphp
 <section id="scorebook" data-month="{{ $month }}" data-room="{{ $room->id }}" data-maximum="{{ $rawMaximum }}" data-total-maximum="{{ $totalMaximum }}" data-required="{{ count($limits) }}"
     @if(in_array($room->program, ['English', 'Chinese', 'Japan'], true)) data-quick-entry @endif>
@@ -20,8 +22,12 @@
     @include('school.score-campus')
     <i class="bi bi-clipboard2-check-fill"></i>
     <div><h1>{{ $room->label }}</h1>
-        <a href="{{ route('modules.index',['examinations','scores'=>1]) }}"><i class="bi bi-house-door"></i> Examinations</a>
+        <a href="{{ route('modules.index',['examinations','scores'=>1,'month'=>$month,'year'=>substr($month,0,4)]) }}"><i class="bi bi-house-door"></i> Examinations</a>
         <i class="bi bi-chevron-right mx-2"></i>{{ $room->label }}
+    </div>
+    <div class="sb-period">
+        @include('school.score-calendar', ['periodValue'=>$month, 'periodYears'=>$calendarYears, 'optional'=>false])
+        <small role="status"></small>
     </div>
 </header>
 <div class="sb-stats">
@@ -29,12 +35,6 @@
     <div><i class="bi bi-file-earmark-text"></i><span><b>{{ $monthly->except(['attendance','homework'])->count() }}</b>Subjects</span></div>
     <div title="Students with all required marks"><i class="bi bi-award-fill"></i><span><b id="sb-done">{{ $summary['completed'] }}</b>Completed</span></div>
     <aside><b id="sb-average" style="--progress:{{ $summary['average'] ?? 0 }}%">{{ $summary['average'] === null ? '–' : $summary['average'].'%' }}</b>Class Average</aside>
-    <form>
-        <input type="hidden" name="class" value="{{ $room->id }}">
-        <i class="bi bi-calendar-event"></i>
-        <label>Score Month<input type="month" name="month" value="{{ $month }}" required></label>
-        <button class="sb-primary">Show</button>
-    </form>
 </div>
 @if($homeworkReport !== null && auth()->user()->role === 'administrator')
 <details class="panel p-3 my-2">

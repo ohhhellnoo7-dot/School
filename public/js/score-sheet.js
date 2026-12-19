@@ -264,8 +264,28 @@
     endpoint.searchParams.set('month', book.dataset.month);
     endpoint.searchParams.set('follow_month', historyPanel.dataset.follow);
     endpoint.searchParams.set('version', form.elements.namedItem('version').value);
-    let syncing = false;
+    let syncing;
     const sameScore = (a,b) => a === b || (a !== '' && b !== '' && Number(a) === Number(b));
+    const period = find('.sb-period .ex-year');
+    const periodStatus = find('.sb-period small');
+    const originalLabel = period.querySelector('span').textContent;
+    const unsaved = () => rows.some(({cells}) => cells.some(({td,input}) =>
+        input && (!input.validity.valid || !sameScore(input.value, displayMark(td)))))
+        || dialog.open || file?.files.length || find('[data-hold]:disabled:not([data-processed])');
+    period.addEventListener('change', () => {
+        const month = period.value;
+        period.value = book.dataset.month;
+        period.querySelector('span').textContent = originalLabel;
+        periodStatus.textContent = '';
+        if (month === book.dataset.month) return;
+        if (unsaved()) {
+            periodStatus.textContent = 'Save or cancel your edits before switching months.';
+            return;
+        }
+        syncing?.abort();
+        periodStatus.textContent = 'Loading scores…';
+        loadScores(month);
+    });
 
     function mergeScores({rows: snapshot, columns, homeworkReport, results, summary}) {
         if (Object.keys(snapshot).length !== rows.length || rows.some(({tr}) => !snapshot[tr.dataset.student])
@@ -300,23 +320,37 @@
         syncStatus.textContent = conflict ? 'A score you are editing changed elsewhere. Review before saving.' : '';
     }
 
-    async function syncScores() {
+    function syncScores() {
+        if (!syncing && !document.hidden && navigator.onLine) loadScores();
+    }
+    async function loadScores(month) {
         const revision = holdRevision;
-        if (syncing || document.hidden || !navigator.onLine) return;
-        syncing = true;
-        const controller = new AbortController();
+        const controller = syncing = new AbortController();
+        const url = new URL(endpoint);
+        if (month) {
+            url.searchParams.set('month', month);
+            url.searchParams.set('follow_month', '0');
+            url.searchParams.set('full_sheet', '1');
+        }
         const timeout = setTimeout(() => controller.abort(), 12000);
         try {
-            endpoint.searchParams.set('history', historyPanel.open ? '1' : '0');
-            const response = await fetch(endpoint, {
+            url.searchParams.set('history', historyPanel.open ? '1' : '0');
+            const response = await fetch(url, {
                 headers: {Accept:'application/json'}, cache:'no-store', signal:controller.signal
             });
             if (response.status === 403) {
+                if (month) periodStatus.textContent = 'This class is no longer available.';
                 syncStatus.textContent = 'You no longer have access to this class. Return to Examinations.';
                 return;
             }
             if (!response.ok) throw new Error();
             const data = await response.json();
+            if (controller !== syncing || !book.isConnected) return;
+            if (month && (revision !== holdRevision || unsaved())) {
+                periodStatus.textContent = 'Finish your edits and select the month again.';
+                return;
+            }
+            if (month && !data.sheet) throw new Error();
             if (revision !== holdRevision || find('[data-hold]:disabled:not([data-processed])')) return;
             if (!data.sheet) {
                 for (const box of all('[data-hold]')) {
@@ -335,9 +369,7 @@
                 }
                 return mergeScores(data);
             }
-            const dirty = rows.some(({cells}) => cells.some(({td,input}) =>
-                input && (!input.validity.valid || !sameScore(input.value, displayMark(td)))));
-            if (dirty || dialog.open || file?.files.length) {
+            if (unsaved()) {
                 if (data.rollover) {
                     syncStatus.textContent = 'A new month has started. Save or cancel your previous month’s edits first.';
                     return;
@@ -349,27 +381,34 @@
             const template = document.createElement('template');
             template.innerHTML = data.sheet;
             const next = template.content.querySelector('#scorebook');
-            if (!next) throw new Error();
+            if (!next || (month && next.dataset.month !== month)) throw new Error();
             next.querySelector('#sb-history').open = historyPanel.open;
-            if (data.rollover) {
+            if (data.rollover || month) {
                 const url = new URL(location.href);
-                url.searchParams.delete('month');
+                if (month) url.searchParams.set('month', month);
+                else url.searchParams.delete('month');
                 window.history.replaceState(window.history.state, '', url);
             }
             const top = scroll.scrollTop;
             const left = scroll.scrollLeft;
             const tab = find('[data-view][aria-pressed="true"]')?.dataset.view;
             clearInterval(timer);
+            clearTimeout(previewTimer);
+            previewRequest?.abort();
             listeners.abort();
             observer.disconnect();
             book.replaceWith(next);
+            next.dispatchEvent(new Event('score-sheet-loaded', {bubbles:true}));
             startScoreSheet(tab);
+            if (month) next.querySelector('.ex-year').focus({preventScroll:true});
             next.querySelector('#sb-form .sb-scroll').scrollTo(left, top);
         } catch {
-            syncStatus.textContent = 'Live scores unavailable. Retrying automatically.';
+            if (controller !== syncing) return;
+            if (month) periodStatus.textContent = 'Could not load that month. Please try again.';
+            else syncStatus.textContent = 'Live scores unavailable. Retrying automatically.';
         } finally {
             clearTimeout(timeout);
-            syncing = false;
+            if (controller === syncing) syncing = null;
         }
     }
     const listeners = new AbortController();

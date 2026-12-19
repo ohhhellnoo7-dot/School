@@ -217,7 +217,7 @@ class TeacherScoresController extends Controller
                 $data['holds'] = collect($active)->reject(fn ($id) => in_array($decisions->get($id), ['promoted', 'graduated'], true))
                     ->mapWithKeys(fn ($id) => [$id => $decisions->get($id) === 'hold']);
             }
-            if (!$rollover && $request->expectsJson() && $request->input('version', $data['version']) === $data['version']) {
+            if (!$rollover && !$request->boolean('full_sheet') && $request->expectsJson() && $request->input('version', $data['version']) === $data['version']) {
                 $rows = [];
                 foreach ($data['students'] as $id => $student) {
                     $rows[$id] = $data['marks'][$id] ?? [];
@@ -316,6 +316,10 @@ class TeacherScoresController extends Controller
             }
             krsort($years);
             $year = $request->integer('year', $current);
+            if ($year >= 1000 && $year <= 9999 && !isset($years[$year]) && str_starts_with($month, $year.'-')) {
+                $years[$year] = [];
+                krsort($years);
+            }
             abort_unless(isset($years[$year]), 404);
             $data['pastClasses'] = collect($years)->filter(fn ($dates, $start) => $start < $current && $dates)
                 ->map(fn ($dates) => array_keys($dates));
