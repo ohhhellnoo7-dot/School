@@ -20,8 +20,9 @@
     <form>
         @csrf
         <a download><i class="bi bi-download"></i> Download</a>
-        <label>Score <input class="form-control" type="number" required name="score" min="0" max="10" step="0.01"> / 10</label>
+        <label>Score <input class="form-control" type="number" required name="score" min="0" step="0.01"> / <span data-score-max></span></label>
         <button class="btn btn-primary">Save score</button>
+        <small data-monthly-target></small>
         <small role="status"></small>
     </form>
 </dialog>

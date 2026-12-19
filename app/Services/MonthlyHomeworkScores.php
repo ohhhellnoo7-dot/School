@@ -38,6 +38,7 @@ class MonthlyHomeworkScores
             ->where('month', $month.'-01')->where('activity', 'homework')
             ->whereIn('student_id', array_keys($report['students']))->pluck('marks', 'student_id');
         foreach ($manual as $id => $score) {
+            $report['students'][$id]['manual'] = true;
             $report['marks'][$id] = (float) $score;
         }
         return $report;

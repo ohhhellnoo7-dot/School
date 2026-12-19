@@ -24,9 +24,9 @@ class MonthlyStandings
             if (!array_filter(array_intersect_key($marks, $limits), fn ($v, $k) => $k !== 'attendance' && $v !== null, ARRAY_FILTER_USE_BOTH)) {
                 $result['total'] = null;
             }
-            $result['provisional'] = !$sheet['homeworkReport']['revision']
-                || ($sheet['homeworkReport']['students'][$id]['pending'] ?? 0) > 0
-                || $result['average'] === null;
+            $result['provisional'] = $result['average'] === null
+                || (isset($limits['homework']) && (!$sheet['homeworkReport']['revision']
+                    || ($sheet['homeworkReport']['students'][$id]['pending'] ?? 0) > 0));
             return $result;
         }));
         $completed = $results->whereNotNull('average');

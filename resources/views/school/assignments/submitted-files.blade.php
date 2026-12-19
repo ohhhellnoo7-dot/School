@@ -1,4 +1,7 @@
 <summary class="fw-bold"><i class="bi bi-folder2-open" aria-hidden="true"></i> @if($work->team_size) Teams &amp; @endif Submitted files ({{ $work->submissions->count() }})<i class="bi bi-chevron-down" aria-hidden="true"></i></summary>
+@php
+    $maximum = app(\App\Services\MonthlySubjectScores::class)->maximum($work);
+@endphp
 @if($work->team_size)
     @php
         $teams = $work->participants->whereNotNull('team')->groupBy('team')->sortKeys();
@@ -19,7 +22,7 @@
                         @forelse($filesByStudent->pull($member->student_id, []) as $file)
                             @include('school.assignments.review-row', ['paired' => true])
                         @empty
-                            <small>{{ $member->team_score !== null ? 'Team score '.(float) $member->team_score.' / 10' : 'Not submitted' }}</small>
+                            <small>{{ $member->team_score !== null ? 'Team score '.(float) $member->team_score.' / '.($maximum ?? '—') : 'Not submitted' }}</small>
                         @endforelse
                     </div>
                 </div>

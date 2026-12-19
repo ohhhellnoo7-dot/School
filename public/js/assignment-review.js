@@ -10,7 +10,7 @@
     const preview = dialog.querySelector('.review-preview');
     const form = dialog.querySelector('form');
     const save = form.querySelector('button');
-    const message = form.querySelector('small');
+    const message = form.querySelector('[role="status"]');
     const status = document.getElementById('review-sync');
     const headers = {Accept:'application/json'};
     let pending, objectUrl, revision, session;
@@ -75,6 +75,11 @@
         form.action = file.dataset.review;
         form.querySelector('a').href = download;
         form.elements.score.value = file.dataset.score;
+        form.elements.score.max = file.dataset.max;
+        form.querySelector('[data-score-max]').textContent = file.dataset.max || '—';
+        form.querySelector('[data-monthly-target]').textContent = !file.dataset.max
+            ? 'Check the class track and subject settings before grading.'
+            : file.dataset.monthly ? 'Replaces the monthly mark for ' + file.dataset.monthly + (file.dataset.team ? ' for every teammate.' : '.') : '';
         save.textContent = file.dataset.team ? 'Save for Team ' + file.dataset.team : 'Save score';
         dialog.querySelector('header strong').textContent = row.querySelector('strong').textContent;
         dialog.querySelector('header small').textContent = file.textContent.trim();
@@ -92,7 +97,7 @@
             const type = response.headers.get('X-Preview-Type');
             const bytes = await response.arrayBuffer();
             if (controller.signal.aborted) return;
-            save.disabled = false;
+            save.disabled = !file.dataset.max;
             const tags = {'application/pdf':'iframe','image/jpeg':'img','image/png':'img','image/webp':'img','image/gif':'img',
                 'audio/mpeg':'audio','audio/wav':'audio','audio/ogg':'audio','video/mp4':'video','video/webm':'video'};
             if (Object.hasOwn(tags, type)) {
@@ -127,7 +132,12 @@
         try {
             const response = await fetch(form.action, {method:'POST', headers, body, signal:controller.signal});
             const result = await response.json();
-            if (response.status === 409) {
+            if (response.status === 422) {
+                message.textContent = result.message;
+                save.disabled = false;
+                return;
+            }
+            if ([403, 409].includes(response.status)) {
                 message.textContent = result.message;
                 sync();
                 return;
@@ -135,7 +145,7 @@
             if (!response.ok) throw Error();
             revision = result.revision;
             document.dispatchEvent(new Event('assignment-graded'));
-            message.textContent = 'Saved · ' + result.score + ' / 10';
+            message.textContent = 'Saved · ' + result.score + ' / ' + form.elements.score.max;
             pending?.abort();
             pending = null;
             sync();

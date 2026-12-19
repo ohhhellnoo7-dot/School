@@ -6,7 +6,7 @@ use App\Models\ClassGroup;
 use App\Models\CurriculumProfile;
 use App\Models\Examination;
 use App\Models\Grade;
-use App\Models\Schedule;
+use App\Services\MonthlySubjectScores;
 use App\Models\SchoolClass;
 use App\Models\User;
 use App\Services\KhmerHomerooms;
@@ -90,72 +90,8 @@ class TeacherScoresController extends Controller
 
     private function sheet(SchoolClass $room, User $teacher, string $month, bool $readOnly = false)
     {
-        $students = $room->students()->orderBy('students.name')->get()->keyBy('id');
-        $subjects = $room->subjects()->forTeaching()->orderBy('name')->get();
-        if ($subjects->isEmpty() && $room->shared_timetable_class_id) {
-            $subjects = $room->timetableOwner()->subjects()->forTeaching()->orderBy('name')->get();
-        }
-        $subjects->load('teacher:id,name');
-        $timetableTeachers = Schedule::forAcademicYear(AcademicYear::current())
-            ->where('school_class_id', $room->timetableOwnerId())
-            ->whereIn('subject_id', $subjects->whereNull('teacher_id')->modelKeys())
-            ->with('teacher:id,name')->get(['subject_id', 'teacher_id'])->groupBy('subject_id');
-        $scheduled = Schedule::forTeachingTimetable($teacher)->forAcademicYear(AcademicYear::current())
-            ->where('school_class_id', $room->timetableOwnerId())->pluck('subject_id');
-        $records = Examination::where(fn ($q) => $q->whereIn('subject_id', $subjects->modelKeys())
-                ->orWhere(fn ($saved) => $saved->where('score_class_id', $room->id)->where('name', 'Monthly score')))
-            ->where(fn ($q) => $q->whereNull('score_class_id')->orWhere('score_class_id', $room->id))
-            ->where('date', '>=', $month.'-01')
-            ->where('date', '<', \Carbon\CarbonImmutable::parse($month.'-01')->addMonth()->toDateString())
-            ->orderByDesc('date')->orderByDesc('id')->get();
-        $grades = Grade::whereIn('examination_id', $records->modelKeys())
-            ->whereIn('student_id', $students->keys())->get()->keyBy(fn ($g) => $g->examination_id.'.'.$g->student_id);
-        // The same subject ID may have been renamed after marks were saved.
-        $savedNames = $grades->filter(fn ($g) => isset($g->academic_context['subject']))
-            ->mapWithKeys(fn ($g) => [$g->examination_id => $g->academic_context['subject']]);
-        $exams = $records->groupBy('subject_id');
-        $frozen = $records->first(fn ($exam) => $exam->score_scheme !== null)?->score_scheme;
-        $scale = $frozen === null ? KhmerScoreScale::forRoom($room) : null;
-        $limits = $frozen ?? [];
-        $languageProgram = in_array($room->program, ['English', 'Chinese', 'Japan'], true);
-        $columns = [];
-        foreach ($subjects as $subject) {
-            $teacherName = $subject->teacher?->name ?? $timetableTeachers->get($subject->id, collect())
-                ->pluck('teacher.name')->filter()->unique()->sort()->implode(', ');
-            $teachers = $subject->teacher_id ? [$subject->teacher_id] : $timetableTeachers->get($subject->id, collect())
-                ->pluck('teacher_id')->filter()->unique()->values()->all();
-            $editable = $room->singleTeacher || $teacher->role === 'administrator' || (int) $subject->teacher_id === $teacher->id
-                || (!$subject->teacher_id && $scheduled->contains($subject->id));
-            if ($room->singleTeacher) {
-                $teacherName = $room->scoreTeacher?->name;
-                $teachers = $room->scoreTeacher ? [$room->scoreTeacher->id] : [];
-            }
-            $items = $exams->get($subject->id, collect());
-            $monthly = $items->first(fn ($exam) => $exam->name === 'Monthly score'
-                && $exam->date->format('Y-m') === $month
-                && $savedNames->get($exam->id, $subject->name) === $subject->name);
-            $key = 'subject'.$subject->id;
-            $name = KhmerScoreScale::subjectName($subject->name);
-            $max = (int) ($monthly?->total_marks ?? $frozen[$key] ?? $scale[$name] ?? ($languageProgram ? 10 : 100));
-            if ($frozen === null && ($scale === null || isset($scale[$name]))) {
-                $limits[$key] = $max;
-            }
-            $columns[$key] = [
-                'teachers' => $teachers,
-                'teacher' => $teacherName ?: 'Unassigned',
-                'name' => $subject->name, 'label' => 'Monthly score', 'editable' => $editable,
-                'subject' => $subject->id, 'exam' => $monthly?->id, 'max' => $max,
-            ];
-            foreach ($items as $exam) {
-                if ($exam->name === 'Monthly score') continue;
-                $columns['exam'.$exam->id] = [
-                    'teachers' => $teachers, 'date' => $exam->date->toDateString(), 'type' => $exam->name,
-                    'teacher' => $columns[$key]['teacher'],
-                    'name' => $subject->name, 'label' => $exam->name.' · '.$exam->date->format('M j, Y'),
-                    'editable' => $editable, 'exam' => $exam->id, 'max' => $exam->total_marks,
-                ];
-            }
-        }
+        ['students'=>$students, 'columns'=>$columns, 'limits'=>$limits, 'grades'=>$grades, 'languageProgram'=>$languageProgram]
+            = app(MonthlySubjectScores::class)->sheet($room, $teacher, $month);
         $marks = [];
         if ($languageProgram) {
             foreach (self::LANGUAGE_ACTIVITIES as $key => $name) {
@@ -173,19 +109,23 @@ class TeacherScoresController extends Controller
                 $marks[$activity->student_id][$activity->activity] = $activity->marks;
             }
         }
-        $columns['homework'] = [
-            'teacher' => 'Homeroom', 'name' => 'Homework', 'max' => 10, 'exam' => null,
-            'editable' => !$readOnly && $teacher->role === 'teacher' && $room->isHome,
-            'label' => 'Monthly homework score set by the homeroom teacher. Defaults to the assignment average.',
-        ];
-        if ($languageProgram) $limits['homework'] = 10;
-        // Preserve the stored subject scheme. Apply the automatic components exactly once.
-        $scheme = $limits;
-        $limits['homework'] = $limits['attendance'] = 10;
-        $homeworkReport = app(MonthlyHomeworkScores::class)->report($room, $students->modelKeys(), $month, !$readOnly && $teacher->role === 'administrator');
-        foreach ($homeworkReport['marks'] as $id => $mark) {
-            $marks[$id]['homework'] = $mark;
+        $homeworkReport = null;
+        unset($limits['homework']);
+        if ($room->program !== 'Khmer') {
+            $columns['homework'] = [
+                'teacher' => 'Homeroom', 'name' => 'Homework', 'max' => 10, 'exam' => null,
+                'editable' => !$readOnly && $teacher->role === 'teacher' && $room->isHome,
+                'label' => 'Monthly homework score set by the homeroom teacher. Defaults to the assignment average.',
+            ];
+            $homeworkReport = app(MonthlyHomeworkScores::class)->report($room, $students->modelKeys(), $month, !$readOnly && $teacher->role === 'administrator');
+            foreach ($homeworkReport['marks'] as $id => $mark) {
+                $marks[$id]['homework'] = $mark;
+            }
+            $limits['homework'] = 10;
         }
+        $scheme = $limits;
+        if (!$languageProgram) unset($scheme['homework']);
+        $limits['attendance'] = 10;
         $calculator = app(MonthlyAttendanceScores::class);
         $rules = $calculator->rules($month);
         $attendanceData = $calculator->calculate($room, $students, $month, $rules);
@@ -296,28 +236,33 @@ class TeacherScoresController extends Controller
             $cutoff = $currentMonth.'-01';
             $months = DB::table('examinations')->where('score_class_id', $room->id)
                 ->where('name', 'Monthly score')->where('date', '<', $cutoff)->select('date as month');
-            foreach (['english_activity_scores', 'attendance_scores'] as $table) {
+            $historyTables = $data['homeworkReport'] === null ? ['attendance_scores'] : ['english_activity_scores', 'attendance_scores'];
+            foreach ($historyTables as $table) {
                 $months->union(DB::table($table)->where('school_class_id', $room->id)
                     ->where('month', '<', $cutoff)->select('month'));
             }
-            $homework = app(MonthlyHomeworkScores::class);
-            $monthColumn = $room->homework_month_policy === 'created' ? 'created_at' : 'due_date';
-            $months->union($homework->assignments($room)->where($monthColumn, '<', $cutoff)->select($monthColumn.' as month'));
-            $months->union(DB::table('homework_finalizations')->where('school_class_id', $room->id)
-                ->where('month', '<', $cutoff)->select('month'));
+            if ($data['homeworkReport'] !== null) {
+                $homework = app(MonthlyHomeworkScores::class);
+                $monthColumn = $room->homework_month_policy === 'created' ? 'created_at' : 'due_date';
+                $months->union($homework->assignments($room)->where($monthColumn, '<', $cutoff)->select($monthColumn.' as month'));
+                $months->union(DB::table('homework_finalizations')->where('school_class_id', $room->id)
+                    ->where('month', '<', $cutoff)->select('month'));
+            }
             $data['historyMonths'] = $months->pluck('month')->map(fn ($date) => substr($date, 0, 7))
                 ->unique()->sortDesc()->values();
             $historyMonth = $data['historyMonths']->containsStrict($month) ? $month : $data['historyMonths']->first();
             $data['historyMonth'] = $historyMonth;
             $data['historyExtras'] = collect();
             if ($historyMonth) {
-                $historicalHomework = $historyMonth === $month
-                    ? collect($data['marks'])->map(fn ($row) => $row['homework'] ?? null)->filter(fn ($mark) => $mark !== null)
-                    : $homework->calculate($room, $data['students']->modelKeys(), $historyMonth);
-                foreach ($historicalHomework as $id => $mark) {
-                    $data['historyExtras']->push((object) ['student_id'=>$id, 'label'=>'Homework', 'marks'=>$mark]);
+                if ($data['homeworkReport'] !== null) {
+                    $historicalHomework = $historyMonth === $month
+                        ? collect($data['marks'])->map(fn ($row) => $row['homework'] ?? null)->filter(fn ($mark) => $mark !== null)
+                        : $homework->calculate($room, $data['students']->modelKeys(), $historyMonth);
+                    foreach ($historicalHomework as $id => $mark) {
+                        $data['historyExtras']->push((object) ['student_id'=>$id, 'label'=>'Homework', 'marks'=>$mark]);
+                    }
                 }
-                foreach (['english_activity_scores', 'attendance_scores'] as $table) {
+                foreach ($historyTables as $table) {
                     $saved = DB::table($table)->where('school_class_id', $room->id)
                         ->whereIn('student_id', $data['students']->keys())->where('month', $historyMonth.'-01')->get();
                     if ($table === 'attendance_scores' && $saved->isNotEmpty()) {
@@ -388,6 +333,7 @@ class TeacherScoresController extends Controller
         ]);
         DB::transaction(function () use ($class, $scores, $input, $request) {
             $room = SchoolClass::lockForUpdate()->findOrFail($class);
+            abort_if($room->program === 'Khmer', 403);
             if ($input['action'] === 'policy') {
                 $room->update(['homework_month_policy'=>$input['policy']]);
                 return;
@@ -460,6 +406,13 @@ class TeacherScoresController extends Controller
             $used = [];
             foreach ($sheet['students'] as $id => $student) {
                 $mark = $sheet['marks'][$id][$key] ?? null;
+                if ($key === 'homework' && $mark !== null && (float) $mark === 0.0) {
+                    // Overdue work can produce a zero without any recorded grade.
+                    $summary = $sheet['homeworkReport']['students'][$id] ?? [];
+                    if (!empty($summary['missing']) && empty($summary['graded']) && empty($summary['manual'])) {
+                        $mark = null;
+                    }
+                }
                 if ($mark === null) $missing[] = $id;
                 else $used[(int) round($mark * 100)] = true;
             }
@@ -566,7 +519,9 @@ class TeacherScoresController extends Controller
             if ($sample) {
                 abort_unless($input['program'] === '*' || $input['program'] === $room->program, 422);
                 // Only the admin-generated batch may fill blank homework on this read-only column.
-                $sheet['columns']['homework']['editable'] = !$sheet['homeworkReport']['revision'];
+                if (isset($sheet['columns']['homework'])) {
+                    $sheet['columns']['homework']['editable'] = !$sheet['homeworkReport']['revision'];
+                }
                 $input['scores'] = $this->sampleScores($sheet);
             } elseif ($request->has('version') && $request->input('version') !== $sheet['version']) {
                 return null;
@@ -580,29 +535,15 @@ class TeacherScoresController extends Controller
             }
             foreach ($changes as $key => $rows) {
                 $column = $sheet['columns'][$key];
-                $exam = $column['exam'];
+                if (!isset(self::LANGUAGE_ACTIVITIES[$key])) {
+                    app(MonthlySubjectScores::class)->save($room, $date, $column, $sheet['scheme'], $sheet['grades'], $rows);
+                    continue;
+                }
                 foreach ($rows as $id => $value) {
-                    if (isset(self::LANGUAGE_ACTIVITIES[$key])) {
-                        DB::table('english_activity_scores')->upsert([[
-                            'school_class_id' => $class, 'student_id' => $id, 'month' => $date,
-                            'activity' => $key, 'marks' => $value, 'created_at' => now(), 'updated_at' => now(),
-                        ]], ['school_class_id', 'month', 'student_id', 'activity'], ['marks', 'updated_at']);
-                        continue;
-                    }
-                    $exam ??= Examination::create([
-                        'subject_id' => $column['subject'], 'date' => $date,
-                        'name' => 'Monthly score', 'total_marks' => $column['max'],
-                        'score_class_id' => $room->id, 'score_scheme' => $sheet['scheme'],
-                    ])->id;
-                    $grade = $sheet['grades']->get($exam.'.'.$id) ?? new Grade([
-                        'student_id' => $id, 'examination_id' => $exam,
-                    ]);
-                    $grade->academic_context ??= KhmerScoreScale::context(
-                        $room, $column['date'] ?? $date, $column['type'] ?? 'Monthly score',
-                        $column['name'], $column['teachers']
-                    );
-                    $grade->marks = $value;
-                    $grade->save();
+                    DB::table('english_activity_scores')->upsert([[
+                        'school_class_id' => $class, 'student_id' => $id, 'month' => $date,
+                        'activity' => $key, 'marks' => $value, 'created_at' => now(), 'updated_at' => now(),
+                    ]], ['school_class_id', 'month', 'student_id', 'activity'], ['marks', 'updated_at']);
                 }
             }
             $request->attributes->set('undo_scores', [

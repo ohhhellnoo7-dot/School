@@ -22,7 +22,7 @@ class AssignmentSubmissionController extends Controller
         $ids = $request->validate(['ids' => 'required|array|max:12', 'ids.*' => 'integer'])['ids'];
         $works = SchoolModules::query('assignments', $user)->whereKey($ids)
             ->with(['submissions:id,assignment_id,student_id,filename,updated_at,score,revision', 'submissions.student:id,name'])
-            ->get(['id', 'team_size']);
+            ->with('subject.schoolClass.classGroup')->get(['id', 'team_size', 'subject_id', 'due_date']);
         $works->where('team_size', '>', 0)->load([
             'participants.student:id,name,user_id,photo,gender',
             'participants.student.user:id,profile_photo_path,gender',
@@ -37,7 +37,7 @@ class AssignmentSubmissionController extends Controller
     {
         $user = $request->user();
         abort_unless(in_array($user->role, ['teacher', 'administrator'], true), 403);
-        $data = $request->validate(['score' => 'required|numeric|between:0,10|decimal:0,2', 'revision' => 'required|string|max:36']);
+        $data = $request->validate(['score' => 'required|numeric|min:0|decimal:0,2', 'revision' => 'required|string|max:36']);
         $revision = DB::transaction(function () use ($user, $id, $submission, $data) {
             $work = SchoolModules::query('assignments', $user)->lockForUpdate()->findOrFail($id);
             $file = $work->submissions()->whereKey($submission)->first(['student_id', 'revision']);
@@ -50,6 +50,10 @@ class AssignmentSubmissionController extends Controller
                 $members = $team ? $work->participants()->where('team', $team)
                     : $work->participants()->where('student_id', $file->student_id);
                 if ($team) $ids = $members->pluck('student_id')->all();
+            }
+
+            app(\App\Services\MonthlySubjectScores::class)->recordAssignment($work, $user, $ids, $data['score']);
+            if ($work->team_size) {
                 $members->update(['team_score' => $team ? $data['score'] : null]);
             }
 

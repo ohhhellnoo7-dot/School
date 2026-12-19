@@ -37,11 +37,11 @@ class SchoolTest extends TestCase
     {
         $teacher = $this->account('teacher');
         $group = \App\Models\ClassGroup::create([
-            'name'=>'Grade 1', 'grade'=>1, 'program'=>'Khmer', 'section'=>'A',
+            'name'=>'Grade 1', 'grade'=>1, 'program'=>'English', 'section'=>'A',
             'status'=>'active', 'homeroom_teacher_id'=>$teacher->id,
         ]);
-        $room = SchoolClass::create(['name'=>'Grade 1', 'program'=>'Khmer', 'section'=>'A',
-            'capacity'=>30, 'class_group_id'=>$group->id]);
+        $room = SchoolClass::create(['name'=>'Grade 1', 'program'=>'English', 'section'=>'A',
+            'capacity'=>30, 'teacher_id'=>$teacher->id, 'class_group_id'=>$group->id]);
         $id = $this->student(['school_class_id'=>$room->id])->id;
         $url = "/school/examinations?class=$room->id&month=2026-12";
         $save = route('teacher.scores.store', $room->id);
@@ -160,7 +160,7 @@ class SchoolTest extends TestCase
         $this->getJson($sheet)->assertJsonPath("rows.$id.homework", 8.75);
     }
 
-    public function test_twelve_perfect_khmer_subjects_give_ten_homework_points(): void
+    public function test_khmer_sheets_exclude_homework_even_with_graded_assignments(): void
     {
         $teacher = $this->account('teacher');
         $room = SchoolClass::create(['name'=>'Grade 8', 'program'=>'Khmer', 'section'=>'A',
@@ -177,8 +177,15 @@ class SchoolTest extends TestCase
             }
         }
         $this->actingAs($teacher)->get("/school/examinations?class=$room->id&month=2026-12")
-            ->assertOk()->assertViewHas('marks', fn ($marks) => $marks[$id]['homework'] == 10)
-            ->assertViewHas('limits', fn ($limits) => $limits['homework'] === 10);
+            ->assertOk()->assertDontSee('data-col="homework"', false)
+            ->assertViewHas('marks', fn ($marks) => !isset($marks[$id]['homework']))
+            ->assertViewHas('limits', fn ($limits) => !isset($limits['homework']) && $limits['attendance'] === 10);
+        $this->actingAs($this->account('administrator'))->postJson(route('scores.samples', $room), [
+            'sample'=>1, 'month'=>'2026-12', 'program'=>'Khmer',
+        ])->assertOk();
+        $this->get("/school/examinations?class=$room->id&month=2026-12")->assertOk()
+            ->assertDontSee('Homework settings')
+            ->assertViewHas('results', fn ($results) => !$results[$id]['provisional'] && $results[$id]['rank'] === 1);
     }
 
     private function account(string $role): User
@@ -398,7 +405,7 @@ class SchoolTest extends TestCase
             }
             Subject::create(['name'=>'Earth Science','code'=>"ES$level", 'school_class_id'=>$room->id]);
             $this->actingAs($teacher)->get("/school/examinations?class=$room->id&month=2026-11")
-                ->assertOk()->assertSee('/ 745')->assertSee('data-col="'.$key.'" data-max="'.$math.'"', false);
+                ->assertOk()->assertSee('/ 735')->assertSee('data-col="'.$key.'" data-max="'.$math.'"', false);
             $url = "/school/examinations/classes/$room->id/scores";
             $this->post($url, ['month'=>'2026-11','scores'=>[$key=>[$student->id=>$math+1]]])->assertSessionHasErrors('score');
             $this->post($url, ['month'=>'2026-11','scores'=>[$key=>[$student->id=>$math]]])->assertSessionHasNoErrors();
@@ -438,7 +445,7 @@ class SchoolTest extends TestCase
         }
         $url = "/school/examinations/classes/$room->id/scores";
         $page = "/school/examinations?class=$room->id&month=2026-12";
-        $this->actingAs($teacher)->get($page)->assertOk()->assertSee('/ 670')->assertSee('Pending');
+        $this->actingAs($teacher)->get($page)->assertOk()->assertSee('/ 660')->assertSee('Pending');
         $this->post($url, $payload)->assertForbidden();
         $preview = route('teacher.scores.preview', $room);
         $version = $this->get($page)->viewData('version');
@@ -460,23 +467,23 @@ class SchoolTest extends TestCase
         $this->post($url, $payload)->assertSessionHasNoErrors();
         $this->assertDatabaseCount('grades', 11);
         $work = $this->homework($subject, [$student->id=>null]);
-        $this->getJson($page)->assertJsonPath("results.$student->id.average", null)
-            ->assertJsonPath("results.$student->id.rank", null)->assertJsonPath("results.$student->id.grade", null);
+        $this->getJson($page)->assertJsonPath("results.$student->id.total", 530)
+            ->assertJsonPath("results.$student->id.rank", 1);
         $work->submissions()->update(['score'=>8]);
-        $version = $this->get($page)->assertOk()->assertSee('class="sb-total">538<', false)->assertSee('class="sb-mean">80.30<', false)->viewData('version');
+        $version = $this->get($page)->assertOk()->assertSee('class="sb-total">530<', false)->assertSee('class="sb-mean">80.30<', false)->viewData('version');
         $this->postJson($preview, ['version'=>$version, 'month'=>'2026-12',
             'scores'=>[$keys['Mathematics']=>[$student->id=>52]]])->assertOk()
-            ->assertJsonPath("results.$student->id.total", 510);
-        $this->getJson($page)->assertJsonPath("results.$student->id.total", 538);
+            ->assertJsonPath("results.$student->id.total", 502);
+        $this->getJson($page)->assertJsonPath("results.$student->id.total", 530);
         $this->post($url, ['month'=>'2026-12', 'scores'=>[$keys['Mathematics']=>[$student->id=>52]]])->assertSessionHasNoErrors();
         foreach (['01'=>'absent','02'=>'excused','03'=>'late'] as $day=>$status) {
             \App\Models\ClassAttendance::create(['school_class_id'=>$room->id, 'student_id'=>$student->id,
                 'date'=>"2026-12-$day", 'status'=>$status]);
         }
-        $this->getJson($page)->assertJsonPath("results.$student->id.total", 507.75)
-            ->assertJsonPath("results.$student->id.maximum", 670)
-            ->assertJsonPath("results.$student->id.average", '75.78')
-            ->assertJsonPath("results.$student->id.provisional", true)
+        $this->getJson($page)->assertJsonPath("results.$student->id.total", 499.75)
+            ->assertJsonPath("results.$student->id.maximum", 660)
+            ->assertJsonPath("results.$student->id.average", '75.72')
+            ->assertJsonPath("results.$student->id.provisional", false)
             ->assertJsonPath("results.$student->id.grade", 'C+')->assertJsonPath("results.$student->id.rank", 1);
         $quiz = Examination::create(['name'=>'December quiz', 'subject_id'=>$subject->id,
             'date'=>'2026-12-10', 'total_marks'=>100]);
@@ -489,8 +496,8 @@ class SchoolTest extends TestCase
         }
         $this->post($url, $payload)->assertSessionHasNoErrors();
         $this->put('/school/examinations/maximums', $settings)->assertSessionHasNoErrors()->assertRedirect();
-        $this->get($page)->assertSee('/ 670')->assertSee('79.96');
-        $this->get("/school/examinations?class=$room->id&month=2027-01")->assertOk()->assertSee('/ 695')->assertSee('Pending');
+        $this->get($page)->assertSee('/ 660')->assertSee('79.96');
+        $this->get("/school/examinations?class=$room->id&month=2027-01")->assertOk()->assertSee('/ 685')->assertSee('Pending');
         $this->actingAs($teacher)->post($url, [
             'month'=>'2026-12', 'scores'=>[$keys['Mathematics']=>[$student->id=>'']],
         ])->assertSessionHasNoErrors();
@@ -725,6 +732,33 @@ class SchoolTest extends TestCase
         $this->actingAs($parent)->get($url.'?rank=3')->assertOk()->assertSee('No. 3')
             ->assertViewHas('records', fn ($rows) => $rows->total() === 1);
         $this->get($url.'?search=Sokha')->assertOk()->assertViewHas('records', fn ($rows) => $rows->total() === 0);
+    }
+
+    public function test_admin_samples_fill_overdue_homework_but_keep_recorded_zeros(): void
+    {
+        $teacher = $this->account('teacher');
+        $group = \App\Models\ClassGroup::create([
+            'name'=>'Grade 2', 'grade'=>2, 'program'=>'English', 'section'=>'A',
+            'status'=>'active', 'homeroom_teacher_id'=>$teacher->id,
+        ]);
+        $room = SchoolClass::create(['name'=>'Grade 2', 'section'=>'A', 'capacity'=>30,
+            'program'=>'English', 'teacher_id'=>$teacher->id, 'class_group_id'=>$group->id]);
+        $subject = Subject::create(['name'=>'Math', 'code'=>'M', 'school_class_id'=>$room->id]);
+        [$missing, $graded, $manual] = collect(range(1, 3))->map(fn () => $this->student(['school_class_id'=>$room->id])->id)->all();
+        $this->homework($subject, [$graded=>0], '2020-01-01');
+        \Illuminate\Support\Facades\DB::table('english_activity_scores')->insert([
+            'school_class_id'=>$room->id, 'student_id'=>$manual, 'month'=>'2020-01-01', 'activity'=>'homework', 'marks'=>0,
+        ]);
+        $this->actingAs($this->account('administrator'))->postJson(route('scores.samples', $room), [
+            'sample'=>1, 'month'=>'2020-01', 'program'=>'English',
+        ])->assertOk();
+        $sheet = $this->actingAs($teacher)->get("/school/examinations?class=$room->id&month=2020-01")->assertOk();
+        $marks = $sheet->viewData('marks');
+        $score = $marks[$missing]['homework'];
+        $this->assertContains((int) $score, range(1, 10));
+        $sheet->assertSee("name=\"scores[homework][$missing]\" value=\"$score\"", false);
+        $this->assertEquals(0, $marks[$graded]['homework']);
+        $this->assertEquals(0, $marks[$manual]['homework']);
     }
 
     public function test_admin_sample_scores_fill_only_missing_monthly_marks(): void

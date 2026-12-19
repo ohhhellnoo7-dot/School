@@ -36,7 +36,7 @@
         <button class="sb-primary">Show</button>
     </form>
 </div>
-@if(auth()->user()->role === 'administrator')
+@if($homeworkReport !== null && auth()->user()->role === 'administrator')
 <details class="panel p-3 my-2">
     <summary>Homework settings · {{ $month }} · {{ $homeworkReport['revision'] ? 'Finalized' : 'Live' }}</summary>
     <form class="d-flex flex-wrap align-items-center gap-2 my-3" method="post" action="{{ route('scores.homework', $room) }}">
@@ -97,12 +97,12 @@
     </div>
     <div id="sb-summary" hidden>
         <strong>Monthly subject averages</strong>
-        <p>Monthly totals include required academic marks, homework out of 10 and attendance out of 10. Additional subjects and dated exams are excluded.</p>
+        <p>Monthly totals include required academic marks{{ $homeworkReport !== null ? ', homework out of 10' : '' }} and attendance out of 10. Additional subjects and dated exams are excluded.</p>
         <strong>Minimum average for each grade</strong>
         <p>@foreach(\App\Services\MonthlyStandings::MINIMUMS as $letter=>$minimum)
             {{ $letter }} ≥ {{ $minimum }}% @unless($loop->last) · @endunless
         @endforeach</p>
-        <p>Students with missing marks are pending and unranked. Equal totals share a rank. Standings remain provisional while homework is open or results are incomplete.</p>
+        <p>Students with missing marks are pending and unranked. Equal totals share a rank. Standings remain provisional while {{ $homeworkReport !== null ? 'homework is open or ' : '' }}results are incomplete.</p>
         @foreach($monthly as $key=>$col)
             <div>{{ $col['name'] }} <b data-average="{{ $key }}">{{ $summary['averages'][$key] }}</b></div>
         @endforeach

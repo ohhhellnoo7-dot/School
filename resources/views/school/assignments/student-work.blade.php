@@ -50,9 +50,9 @@
         <section class="study-upload" id="submit-{{ $work->id }}">
             <h3><i class="bi bi-file-earmark-arrow-up"></i> Submit your file</h3>
             @if($teamScore !== null)
-                <strong class="study-pill">Team score {{ (float) $teamScore }} / 10</strong>
+                <strong class="study-pill">Team score {{ (float) $teamScore }} / {{ app(\App\Services\MonthlySubjectScores::class)->maximum($work) ?? '—' }}</strong>
             @elseif($file?->score !== null)
-                <strong class="study-pill" data-student-score>Score {{ (float) $file->score }} / 10</strong>
+                <strong class="study-pill" data-student-score>Score {{ (float) $file->score }} / {{ app(\App\Services\MonthlySubjectScores::class)->maximum($work) ?? '—' }}</strong>
             @endif
             <div class="study-receipt" @if(!$file) hidden @endif>
                 <a @if($file) href="{{ route('assignments.download', [$work->id, $file->id]) }}" @endif download>

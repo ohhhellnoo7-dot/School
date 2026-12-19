@@ -27,6 +27,35 @@ class AssignmentTeamsTest extends TestCase
         return $account;
     }
 
+    public function test_individual_grade_uses_the_due_month_subject_limit_and_updates_existing_marks(): void
+    {
+        $teacher = User::factory()->create(['role'=>'teacher']);
+        $class = $this->cohort('A');
+        $subject = Subject::create(['school_class_id'=>$class->id, 'teacher_id'=>$teacher->id, 'name'=>'Mathematics', 'code'=>'MATH']);
+        $work = Assignment::create(['subject_id'=>$subject->id, 'author_id'=>$teacher->id, 'title'=>'Algebra',
+            'description'=>'Solve', 'due_date'=>today()->addMonthNoOverflow()->startOfMonth()]);
+        $student = $this->pupil($class);
+        $id = $student->student->id;
+        $month = $work->due_date->format('Y-m');
+        $key = 'subject'.$subject->id;
+        $this->actingAs($student)->postJson(route('assignments.submit', $work), [
+            'file'=>\Illuminate\Http\UploadedFile::fake()->createWithContent('answers.txt', 'answers'),
+        ])->assertOk();
+        $file = $work->submissions()->sole();
+        $this->actingAs($teacher)->post(route('teacher.scores.store', $class), [
+            'month'=>$month, 'scores'=>[$key=>[$id=>55]],
+        ])->assertSessionHasNoErrors();
+        $url = route('assignments.score', [$work, $file]);
+        $this->getJson(route('assignments.live', ['ids'=>[$work->id]]))->assertSee('data-max=\\"100\\"', false);
+        $this->patchJson($url, ['revision'=>$file->revision, 'score'=>100.01])->assertJsonValidationErrors('score');
+        $this->assertNull($file->fresh()->score);
+        $this->assertEquals(55, \App\Models\Grade::sole()->marks);
+        $this->patchJson($url, ['revision'=>$file->revision, 'score'=>100])->assertOk();
+        $this->assertEquals(100, \App\Models\Grade::sole()->marks);
+        $this->getJson("/school/examinations?class=$class->id&month=$month")->assertJsonPath("rows.$id.$key", 100);
+        $this->actingAs($student)->get(route('assignments.inbox'))->assertSee('Score 100 / 100');
+    }
+
     public function test_team_grade_is_shared_without_sharing_files_or_grading_other_teams(): void
     {
         $teacher = User::factory()->create(['role'=>'teacher']);
@@ -59,7 +88,13 @@ class AssignmentTeamsTest extends TestCase
         $this->patchJson(route('assignments.score', [$work->id, $second->id]),
             ['revision'=>$second->revision, 'score'=>2])->assertStatus(409);
         $this->actingAs($students[2])->get(route('assignments.inbox'))->assertOk()
-            ->assertSee('Team score 8 / 10')->assertDontSee('private.txt');
+            ->assertSee('Team score 8 / 100')->assertDontSee('private.txt');
+        $page = "/school/examinations?class=$class->id&month=".$work->due_date->format('Y-m');
+        $sheet = $this->actingAs($teacher)->getJson($page)->assertOk();
+        foreach ($students->take(3) as $member) {
+            $sheet->assertJsonPath("rows.{$member->student->id}.subject$subject->id", 8);
+        }
+        $sheet->assertJsonPath("rows.{$students[3]->student->id}.subject$subject->id", null);
         $this->actingAs($teacher)->patchJson($url, ['revision'=>$revision, 'score'=>0])->assertOk();
         $ids = $students->map(fn ($user) => $user->student->id)->all();
         $marks = app(\App\Services\MonthlyHomeworkScores::class)->calculate($class, $ids, $work->due_date->format('Y-m'));
