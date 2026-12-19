@@ -164,6 +164,9 @@ class DashboardAjaxTest extends TestCase
         $afterLesson = $this->getJson('/dashboard/data')->assertOk()->json('html');
         $this->assertMatchesRegularExpression('~Teaching now.*08:00–08:50.*Room A-TEST~s', $html);
         $this->assertStringContainsString('data-teaching-picker', $afterLesson);
+        foreach (['Morning', 'Afternoon', 'Evening'] as $session) {
+            $this->assertSame(1, substr_count($afterLesson, 'data-session-block="'.$session.'"'));
+        }
         $this->assertStringContainsString('class="study-notice"', $afterLesson);
         $this->assertMatchesRegularExpression('~08:00–08:50\s*</time>(?:(?!</li>).)*Finished</span>~s', $afterLesson);
         $this->assertMatchesRegularExpression('~13:00–14:00\s*</time>~', $afterLesson);

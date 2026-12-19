@@ -2,38 +2,27 @@
     $isSchedulePreview = isset($teachingScheduleDate);
     $scheduleDate = $teachingScheduleDate ?? today();
     $classForPeriod = fn ($period) => $period->schoolClass ?? $period->subject?->schoolClass;
-    $sessionForPeriod = function ($period) use ($classForPeriod) {
-        $start = substr($period->starts_at, 0, 5);
-        return match (true) {
-            $start < '12:00' => 'Morning',
-            $start >= '17:00' => 'Evening',
-            $start >= '16:30' && $classForPeriod($period)?->session === 'Evening' => 'Evening',
-            default => 'Afternoon',
-        };
-    };
+    $sessionForPeriod = fn ($period) => $period->dashboardSession();
     $programsForPeriods = fn ($periods) => $periods->toBase()->map(fn ($period) => $classForPeriod($period)?->program)->filter()->unique()->values();
     $sessionAssignments = collect($assignedSessionPrograms ?? []);
     $displayPeriods = $todayTeachingPeriods->concat($sessionAssignments->pluck('classLessons')->flatten(1))
         ->unique('id')->sortBy('starts_at')->values();
     $weekendWithoutPeriods = $scheduleDate->isWeekend() && $displayPeriods->isEmpty();
     $schedulePrograms = $programsForPeriods($displayPeriods)->merge($sessionAssignments->pluck('program'))->unique();
-    $sessionPrograms = $displayPeriods->groupBy($sessionForPeriod)->map($programsForPeriods);
+    $periodGroups = $displayPeriods->groupBy($sessionForPeriod, true);
+    $sessionPrograms = $periodGroups->map($programsForPeriods);
     $pendingSessions = $sessionAssignments->reject(fn ($assignment) => $assignment['classLessons']->isNotEmpty() || $todayTeachingPeriods->contains(
         fn ($period) => $classForPeriod($period)?->program === $assignment['program']
             && $sessionForPeriod($period) === $assignment['session']
             && ($assignment['start'] === null || (substr($period->starts_at, 0, 5) < $assignment['end'] && substr($period->ends_at, 0, 5) > $assignment['start']))
     ));
     $plannerClasses = $displayPeriods->toBase()->map($classForPeriod)->filter()->unique('id');
-    $firstSession = $displayPeriods->isNotEmpty() ? $sessionForPeriod($displayPeriods->first()) : null;
 @endphp
 <section class="h-100 teacher-schedule-panel" aria-labelledby="today-teaching-periods-title">
     <header class="study-head">
         <a class="study-title" id="today-teaching-periods-title" href="{{ route('teachers.schedule', auth()->id()) }}" title="{{ __('Full schedule') }}">
             <i class="bi bi-calendar3"></i>{{ $isSchedulePreview ? __('Teaching schedule') : __('Today’s Schedule') }}
         </a>
-        @if($firstSession)
-            <span data-study-session><i class="bi {{ $firstSession === 'Evening' ? 'bi-moon-fill' : 'bi-sun-fill' }}"></i> <b>{{ __($firstSession) }}</b> {{ __('Session') }}</span>
-        @endif
         @if($plannerClasses->isNotEmpty())
             <select data-teaching-picker aria-label="{{ __('Class') }}">
                 <option value="">{{ __('All classes') }}</option>
@@ -86,23 +75,25 @@
             @endforeach
         </div>
         @endif
-        <ul class="study-list">
-                    @foreach($displayPeriods as $period)
+        @foreach($periodGroups as $session => $periods)
+            <section data-session-block="{{ $session }}">
+                @include('school.partials.study-session-heading')
+                <ul class="study-list">
+                    @foreach($periods as $index => $period)
                         @php
                             $class = $classForPeriod($period);
                             $room = $period->classroom;
                             $building = $room?->buildingRecord?->name ?: $room?->building;
                             $start = substr($period->starts_at, 0, 5);
-                            $session = $sessionForPeriod($period);
                             $isPersonalPeriod = $todayTeachingPeriods->contains('id', $period->id);
                         @endphp
-                        <li data-teaching-class="{{ $class?->id }}" data-session="{{ __($session) }}" data-evening="{{ (int) ($session === 'Evening') }}" @class([
+                        <li data-teaching-class="{{ $class?->id }}" @class([
                             'teaching-period-current' => $currentPeriods->contains($period),
                             'teaching-period-next' => $nextPeriod?->id === $period->id,
                         ])>
                             <time>
-                                <span class="visually-hidden"><span aria-hidden="true">{{ match ($session) { 'Morning' => '🌅', 'Afternoon' => '☀️', 'Evening' => '🌙' } }}</span>{{ __($session) }}
-                                    {{ $isPersonalPeriod ? __('Period :number', ['number' => $loop->iteration]) : __('Class timetable') }}
+                                <span class="visually-hidden">
+                                    {{ $isPersonalPeriod ? __('Period :number', ['number' => $index + 1]) : __('Class timetable') }}
                                 </span>
                                 {{ $start }}–{{ substr($period->ends_at, 0, 5) }}
                             </time>
@@ -133,7 +124,9 @@
                             </span>
                         </li>
                     @endforeach
-        </ul>
+                </ul>
+            </section>
+        @endforeach
     @endif
     @foreach($weekendWithoutPeriods ? [] : $pendingSessions as $assignment)
         <div class="teacher-schedule-unscheduled">

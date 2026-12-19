@@ -41,11 +41,8 @@
         for (const item of panel.querySelectorAll('[data-teaching-class]')) {
             item.hidden = Boolean(key && item.dataset.teachingClass !== key);
         }
-        const first = panel.querySelector('[data-teaching-class]:not([hidden])');
-        const badge = panel.querySelector('[data-study-session]');
-        if (first && badge) {
-            badge.querySelector('b').textContent = first.dataset.session;
-            badge.querySelector('i').className = first.dataset.evening === '1' ? 'bi bi-moon-fill' : 'bi bi-sun-fill';
+        for (const group of panel.querySelectorAll('[data-session-block]')) {
+            group.hidden = !group.querySelector('[data-teaching-class]:not([hidden])');
         }
     });
     const initialLessons = studentDashboard?.querySelector('[data-student-lessons]');
@@ -59,8 +56,8 @@
         const picker = panel.querySelector('[data-study-picker]');
         if (!picker || ![...picker.options].some(option => option.value === key)) return;
         picker.value = key;
-        panel.querySelectorAll('[data-study-group], [data-study-session]').forEach(item => {
-            item.hidden = (item.dataset.studyGroup ?? item.dataset.studySession) !== key;
+        panel.querySelectorAll('[data-study-group]').forEach(item => {
+            item.hidden = item.dataset.studyGroup !== key;
         });
     }
 

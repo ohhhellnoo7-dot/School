@@ -49,6 +49,17 @@ class Schedule extends Model
         return ['generated_at' => 'datetime', 'cancelled_at' => 'datetime'];
     }
 
+    public function dashboardSession(): string
+    {
+        $start = substr($this->starts_at, 0, 5);
+        return match (true) {
+            $start < '12:00' => 'Morning',
+            $start >= '17:00' => 'Evening',
+            $start >= '16:30' && ($this->schoolClass ?? $this->subject?->schoolClass)?->session === 'Evening' => 'Evening',
+            default => 'Afternoon',
+        };
+    }
+
     public function subject()
     {
         return $this->belongsTo(Subject::class);
