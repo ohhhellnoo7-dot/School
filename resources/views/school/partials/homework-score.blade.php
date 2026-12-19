@@ -7,7 +7,7 @@
 <button type="button" class="hw-score" data-hw="{{ json_encode($summary) }}" data-name="{{ $studentName }}"
         data-month="{{ $report['month'] }}" data-revision="{{ $report['revision'] }}"
         title="{{ $summary['graded'] }} graded · {{ $summary['missing'] }} missing · {{ $summary['pending'] }} pending grades. View details for {{ $studentName }}">
-    <strong>{{ $value === null ? 'Not graded' : number_format($value, 2).'/10' }}</strong>
+    <strong>{{ $value === null ? '0/10' : number_format($value, 2).'/10' }}</strong>
     <small class="hw-marks" @if($gradedMarks->isEmpty()) hidden @endif>Marks<br>{{ $gradedMarks->take(3)->join(' · ') }}{{ $gradedMarks->count() > 3 ? ' +'.($gradedMarks->count() - 3) : '' }}</small>
     <small class="hw-missing text-danger" @if(!$summary['missing']) hidden @endif>{{ $summary['missing'] }} missing</small>
     <small class="hw-pending" @if(!$summary['pending']) hidden @endif>{{ $summary['pending'] }} pending</small>

@@ -559,6 +559,8 @@ class TeacherScoresController extends Controller
             $sheet = $this->sheet($room, $request->user(), $input['month']);
             if ($sample) {
                 abort_unless($input['program'] === '*' || $input['program'] === $room->program, 422);
+                // Only the admin-generated batch may fill blank homework on this read-only column.
+                $sheet['columns']['homework']['editable'] = !$sheet['homeworkReport']['revision'];
                 $input['scores'] = $this->sampleScores($sheet);
             } elseif ($request->has('version') && $request->input('version') !== $sheet['version']) {
                 return null;

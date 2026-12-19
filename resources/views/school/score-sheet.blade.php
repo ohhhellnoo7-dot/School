@@ -167,7 +167,7 @@
                             @if($key === 'homework' && !$col['editable'])
                                 @include('school.partials.homework-score', ['report'=>$homeworkReport, 'studentId'=>$student->id, 'studentName'=>$student->name])
                             @elseif($col['editable'])
-                                <input type="number" min="0" max="{{ $col['max'] }}" step=".01" placeholder="–"
+                                <input type="number" min="0" max="{{ $col['max'] }}" step=".01" placeholder="{{ $key === 'homework' ? '0' : '–' }}"
                                     aria-label="{{ $student->name }} · {{ $col['name'] }} · {{ $col['label'] }}"
                                     name="scores[{{ $key }}][{{ $student->id }}]" value="{{ old('month') === $month ? old('scores.'.$key.'.'.$student->id, $mark) : $mark }}">
                             @else

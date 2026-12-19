@@ -80,7 +80,7 @@
         const data = report.students[id] ?? {eligible:0, graded:0, missing:0, pending:0, subjects:[]};
         const score = report.marks[id];
         const serialized = JSON.stringify(data);
-        const display = score == null ? 'Not graded' : score.toFixed(2) + '/10';
+        const display = score == null ? '0/10' : score.toFixed(2) + '/10';
         if (button.dataset.hw === serialized && button.dataset.revision === String(report.revision)
             && button.querySelector('strong').textContent === display) return;
         button.dataset.hw = serialized;
