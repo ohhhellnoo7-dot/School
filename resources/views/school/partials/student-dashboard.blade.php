@@ -141,7 +141,7 @@
                         @endforelse
                     </div>
                 </section>
-                @include('school.partials.study-side', ['plannerLocale' => app()->getLocale(), 'noticeUrl' => route('dashboard', ['section' => 'announcements'])])
+                @include('school.partials.study-side', ['plannerLocale' => app()->getLocale()])
             </div>
         </div>
     </div>
@@ -188,4 +188,5 @@
             </div>
         </section>
     </div>
+    @include('school.partials.study-notice', ['noticeUrl' => route('dashboard', ['section' => 'announcements'])])
 </div>

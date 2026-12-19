@@ -270,11 +270,7 @@
                 </section>
             </template>
         </div>
-        @include('school.partials.study-side', [
-            'plannerLocale' => 'km',
-            'announcement' => $announcements->first(),
-            'noticeUrl' => route('modules.index', 'announcements'),
-        ])
+        @include('school.partials.study-side', ['plannerLocale' => 'km'])
     </div>
 @endif
 @if($role === 'teacher')
@@ -513,5 +509,12 @@
 </div>
 
 @endunless
+
+@if($isTeacher)
+    @include('school.partials.study-notice', [
+        'announcement' => $announcements->first(),
+        'noticeUrl' => route('modules.index', 'announcements'),
+    ])
+@endif
 
 @endif
