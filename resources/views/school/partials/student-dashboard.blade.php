@@ -1,8 +1,14 @@
 <div class="student-dashboard">
-    <header class="student-dashboard-hero">
-        <p class="sd-greeting">@include('school.partials.greeting')</p>
-        <h1>{{ $student?->name ?? auth()->user()->name }} @include('school.partials.greeting-emoji')</h1>
-        <p>{{ __('Continue your learning journey today!') }}</p>
+    <header class="sd-welcome">
+        <i class="bi bi-mortarboard-fill" aria-hidden="true"></i>
+        <div>
+            <p>@include('school.partials.greeting')</p>
+            <h1>{{ $student?->name ?? auth()->user()->name }}</h1>
+        </div>
+        <time datetime="{{ today('Asia/Phnom_Penh')->toDateString() }}" data-school-today>
+            <i class="bi bi-calendar3" aria-hidden="true"></i>
+            <span>{{ today('Asia/Phnom_Penh')->translatedFormat('l, F j, Y') }}</span>
+        </time>
     </header>
 
     @unless($student)
@@ -137,7 +143,16 @@
                                     @endforeach
                                 </section>
                         @empty
-                            <p class="sd-empty">{{ $holiday ? __('School holiday. No class.') : __('No lessons scheduled for this day.') }}</p>
+                            @if($lessonDate->isWeekend())
+                                <div class="study-weekend">
+                                    <img src="{{ asset($lessonDate->isSunday() ? 'images/teacher-weekend-sunday.png' : 'images/teacher-weekend.png') }}" alt="" decoding="async">
+                                    <h3>{{ __("It's the Weekend!") }}</h3>
+                                    <p>{{ $holiday ? __('School holiday. No class.') : __('No lessons scheduled for this day.') }}</p>
+                                    <strong><i class="bi bi-calendar2-check" aria-hidden="true"></i> {{ $lessonDate->translatedFormat('l, F j') }}</strong>
+                                </div>
+                            @else
+                                <p class="sd-empty">{{ $holiday ? __('School holiday. No class.') : __('No lessons scheduled for this day.') }}</p>
+                            @endif
                         @endforelse
                     </div>
                 </section>

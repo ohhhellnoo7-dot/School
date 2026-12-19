@@ -195,11 +195,18 @@ class StudentWorkspaceTest extends TestCase
             $this->get(route($route))->assertForbidden();
         }
 
+        foreach (['2026-11-28' => 'teacher-weekend.png', '2026-11-29' => 'teacher-weekend-sunday.png'] as $date => $image) {
+            $weekend = $this->getJson(route('dashboard.data', ['date' => $date]))->assertOk()->json('html');
+            $this->assertStringContainsString($image, $weekend);
+        }
         $room = \App\Models\Classroom::create(['room_number' => '101', 'name' => 'Room 101', 'building' => 'A']);
         foreach (['Friday' => 'My Friday lesson', 'Saturday' => 'My Saturday lesson'] as $day => $name) {
             $subject = $ownClass->subjects()->create(['name' => $name, 'code' => $day]);
             Schedule::create(['subject_id' => $subject->id, 'classroom_id' => $room->id, 'day' => $day, 'starts_at' => '08:00', 'ends_at' => '09:00', 'room' => '101']);
         }
+        $saturday = $this->getJson(route('dashboard.data', ['date' => '2026-11-28']))->assertOk()->json('html');
+        $this->assertStringContainsString('My Saturday lesson', $saturday);
+        $this->assertStringNotContainsString('teacher-weekend.png', $saturday);
         $overview = $this->getJson(route('dashboard.data', ['date' => '2026-11-27']))->assertOk()->json('html');
         $this->assertStringContainsString('data-date="2026-11-27"', $overview);
         $this->assertStringContainsString('My Friday lesson', $overview);

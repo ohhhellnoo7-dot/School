@@ -49,6 +49,7 @@
     const initialLessonDate = initialLessons?.dataset.date;
     let lessonMarkup = initialLessons?.outerHTML;
     let selected = initialLessonDate ? new Date(initialLessonDate + 'T00:00:00Z') : today();
+    let schoolDay = today().getTime();
     let scheduleRequest;
     let lessonRequest;
 
@@ -72,7 +73,21 @@
         const panel = studentDashboard?.querySelector('[data-student-lessons]');
         if (!panel) return;
         const parts = clockParts();
-        const isToday = panel.dataset.date === today(parts).toISOString().slice(0, 10);
+        const currentDay = today(parts);
+        const dateLabel = studentDashboard.querySelector('[data-school-today]');
+        const dayKey = currentDay.toISOString().slice(0, 10);
+        if (dateLabel && dateLabel.dateTime !== dayKey) {
+            dateLabel.dateTime = dayKey;
+            dateLabel.querySelector('span').textContent = fullDateLabel.format(currentDay);
+        }
+        if (currentDay.getTime() !== schoolDay) {
+            // Follow midnight only when the student was viewing today's schedule.
+            if (selected.getTime() === schoolDay) selected = currentDay;
+            schoolDay = currentDay.getTime();
+            renderMonth();
+            return;
+        }
+        const isToday = panel.dataset.date === dayKey;
         const time = parts.hour + ':' + parts.minute;
         const rows = [...panel.querySelectorAll('[data-study-group]:not([hidden]) [data-lesson-start]')];
         const next = isToday ? rows.reduce((earliest, row) => {
