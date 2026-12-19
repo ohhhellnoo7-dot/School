@@ -1,4 +1,6 @@
-@php($calendarLocale = $calendarLocale ?? app()->getLocale())
+@php
+    $calendarLocale = $calendarLocale ?? app()->getLocale();
+@endphp
 <section id="dashboard-khmer-calendar" class="khmer-calendar {{ $calendarClass ?? 'border-top p-3' }}" aria-labelledby="khmer-calendar-title" lang="{{ $calendarLocale }}" data-holiday-labels="{{ json_encode(__('khmer-calendar.holidays', [], $calendarLocale)) }}" data-holiday-schedules="{{ json_encode(config('khmer-holidays')) }}">
     <div class="khmer-calendar-header">
         <div class="khmer-calendar-heading">
@@ -23,7 +25,13 @@
             <table class="khmer-calendar-grid">
                 <caption data-calendar-month @class(['visually-hidden' => $compactCalendar ?? false])></caption>
                 <thead><tr>
-                    @foreach(__('khmer-calendar.weekdays', [], $calendarLocale) as $weekday)
+                    @php
+                        $weekdays = __('khmer-calendar.weekdays', [], $calendarLocale);
+                        if ($compactCalendar ?? false) {
+                            $weekdays[] = array_shift($weekdays);
+                        }
+                    @endphp
+                    @foreach($weekdays as $weekday)
                         <th scope="col">{{ $weekday }}</th>
                     @endforeach
                 </tr></thead>

@@ -34,6 +34,20 @@
     }
 
     const studentDashboard = calendar.closest('.student-dashboard');
+    calendar.closest('.teacher-dashboard-features')?.addEventListener('change', event => {
+        if (!event.target.matches('[data-teaching-picker]')) return;
+        const panel = event.target.closest('.teacher-schedule-panel');
+        const key = event.target.value;
+        for (const item of panel.querySelectorAll('[data-teaching-class]')) {
+            item.hidden = Boolean(key && item.dataset.teachingClass !== key);
+        }
+        const first = panel.querySelector('[data-teaching-class]:not([hidden])');
+        const badge = panel.querySelector('[data-study-session]');
+        if (first && badge) {
+            badge.querySelector('b').textContent = first.dataset.session;
+            badge.querySelector('i').className = first.dataset.evening === '1' ? 'bi bi-moon-fill' : 'bi bi-sun-fill';
+        }
+    });
     const initialLessons = studentDashboard?.querySelector('[data-student-lessons]');
     const initialLessonDate = initialLessons?.dataset.date;
     let lessonMarkup = initialLessons?.outerHTML;
@@ -41,13 +55,29 @@
     let scheduleRequest;
     let lessonRequest;
 
+    function selectClass(panel, key) {
+        const picker = panel.querySelector('[data-study-picker]');
+        if (!picker || ![...picker.options].some(option => option.value === key)) return;
+        picker.value = key;
+        panel.querySelectorAll('[data-study-group], [data-study-session]').forEach(item => {
+            item.hidden = (item.dataset.studyGroup ?? item.dataset.studySession) !== key;
+        });
+    }
+
+    studentDashboard?.addEventListener('change', event => {
+        if (event.target.matches('[data-study-picker]')) {
+            selectClass(event.target.closest('[data-student-lessons]'), event.target.value);
+            updateLessonStatuses();
+        }
+    });
+
     function updateLessonStatuses() {
         const panel = studentDashboard?.querySelector('[data-student-lessons]');
         if (!panel) return;
         const parts = clockParts();
         const isToday = panel.dataset.date === today(parts).toISOString().slice(0, 10);
         const time = parts.hour + ':' + parts.minute;
-        const rows = [...panel.querySelectorAll('[data-lesson-start]')];
+        const rows = [...panel.querySelectorAll('[data-study-group]:not([hidden]) [data-lesson-start]')];
         const next = isToday ? rows.reduce((earliest, row) => {
             const start = row.dataset.lessonStart;
             return start > time && row.querySelector('[data-next]') && (!earliest || start < earliest.dataset.lessonStart)
@@ -101,6 +131,7 @@
             if (!lessons) throw new Error('Lesson panel missing');
             if (lessons.outerHTML !== lessonMarkup) {
                 lessonMarkup = lessons.outerHTML;
+                selectClass(lessons, panel.querySelector('[data-study-picker]')?.value);
                 panel.replaceWith(lessons);
             }
             updateLessonStatuses();
@@ -213,7 +244,7 @@
         const year = selected.getUTCFullYear();
         const month = selected.getUTCMonth();
         const first = new Date(Date.UTC(year, month, 1));
-        const start = first.getUTCDay();
+        const start = (first.getUTCDay() + (calendar.closest('.study-side') ? 6 : 0)) % 7;
         const days = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
         const current = today().getTime();
         const schedule = holidaySchedules[year];
@@ -244,7 +275,7 @@
                 if (!monthHolidays.has(holiday)) monthHolidays.set(holiday, []);
                 monthHolidays.get(holiday).push(button.textContent);
                 button.append(flag);
-            } else if (slot % 7 === 0 || slot % 7 === 6) {
+            } else if ([0, 6].includes((first.getUTCDay() + day - 1) % 7)) {
                 button.classList.add('is-weekend');
                 button.title = weekendLabel;
                 button.setAttribute('aria-label', `${button.textContent} · ${weekendLabel}`);

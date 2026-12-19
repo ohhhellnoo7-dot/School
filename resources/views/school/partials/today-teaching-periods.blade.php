@@ -23,24 +23,33 @@
             && $sessionForPeriod($period) === $assignment['session']
             && ($assignment['start'] === null || (substr($period->starts_at, 0, 5) < $assignment['end'] && substr($period->ends_at, 0, 5) > $assignment['start']))
     ));
+    $plannerClasses = $displayPeriods->toBase()->map($classForPeriod)->filter()->unique('id');
+    $firstSession = $displayPeriods->isNotEmpty() ? $sessionForPeriod($displayPeriods->first()) : null;
 @endphp
-<section class="panel h-100 teacher-schedule-panel" aria-labelledby="today-teaching-periods-title">
-    <div class="panel-header">
-        <div class="teacher-schedule-heading">
-            <span class="teacher-schedule-icon" aria-hidden="true"><i class="bi bi-calendar2-check"></i></span>
-            <div>
-                <h2 id="today-teaching-periods-title">{{ $isSchedulePreview ? __('Teaching schedule') : __('Today’s teaching schedule') }}</h2>
-                <p>{{ $scheduleDate->translatedFormat('l, F j, Y') }}</p>
-                @if(!$weekendWithoutPeriods && $schedulePrograms->isNotEmpty())
-                    <div class="teacher-schedule-programs" aria-label="{{ __('Teaching programs') }}">
-                        @foreach($schedulePrograms as $program)
-                            <span class="teacher-schedule-program"><i class="bi bi-book" aria-hidden="true"></i> {{ __(':program program', ['program' => __($program)]) }}</span>
-                        @endforeach
-                    </div>
-                @endif
-            </div>
-        </div>
-        <a class="text-link" href="{{ route('teachers.schedule', auth()->id()) }}">{{ __('Full schedule') }} <i class="bi bi-arrow-right ms-1" aria-hidden="true"></i></a>
+<section class="h-100 teacher-schedule-panel" aria-labelledby="today-teaching-periods-title">
+    <header class="study-head">
+        <a class="study-title" id="today-teaching-periods-title" href="{{ route('teachers.schedule', auth()->id()) }}" title="{{ __('Full schedule') }}">
+            <i class="bi bi-calendar3"></i>{{ $isSchedulePreview ? __('Teaching schedule') : __('Today’s Schedule') }}
+        </a>
+        @if($firstSession)
+            <span data-study-session><i class="bi {{ $firstSession === 'Evening' ? 'bi-moon-fill' : 'bi-sun-fill' }}"></i> <b>{{ __($firstSession) }}</b> {{ __('Session') }}</span>
+        @endif
+        @if($plannerClasses->isNotEmpty())
+            <select data-teaching-picker aria-label="{{ __('Class') }}">
+                <option value="">{{ __('All classes') }}</option>
+                @foreach($plannerClasses as $option)
+                    <option value="{{ $option->id }}">{{ trim($option->name.' '.$option->section) }}</option>
+                @endforeach
+            </select>
+        @endif
+    </header>
+    <div class="{{ $isSchedulePreview ? 'small' : 'visually-hidden' }}">
+        {{ __('Today’s teaching schedule') }} · {{ $scheduleDate->translatedFormat('l, F j, Y') }}
+        @if(!$weekendWithoutPeriods)
+            @foreach($schedulePrograms as $program)
+                {{ __(':program program', ['program' => __($program)]) }}
+            @endforeach
+        @endif
     </div>
     @if($todayTeacherExcuse)
         <div class="teaching-schedule-note" role="status">
@@ -61,7 +70,7 @@
             $featuredPeriods = $currentPeriods->isNotEmpty() ? $currentPeriods : collect([$nextPeriod])->filter();
         @endphp
         @if($featuredPeriods->isNotEmpty())
-        <div class="teaching-schedule-note" aria-live="polite">
+        <div class="visually-hidden" aria-live="polite">
             @foreach($featuredPeriods as $featured)
                 @php
                     $featuredClass = $featured->schoolClass ?? $featured->subject?->schoolClass;
@@ -77,17 +86,7 @@
             @endforeach
         </div>
         @endif
-        <div class="table-responsive" role="region" aria-labelledby="today-teaching-periods-title" tabindex="0">
-            <table class="table mb-0">
-                <thead><tr>
-                    <th scope="col">{{ __('Period') }}</th>
-                    <th scope="col">{{ __('Class and subject') }}</th>
-                    <th scope="col">{{ __('Classroom and building') }}</th>
-                </tr></thead>
-                <tbody>
-                    @php
-                        $previousSession = null;
-                    @endphp
+        <ul class="study-list">
                     @foreach($displayPeriods as $period)
                         @php
                             $class = $classForPeriod($period);
@@ -97,35 +96,18 @@
                             $session = $sessionForPeriod($period);
                             $isPersonalPeriod = $todayTeachingPeriods->contains('id', $period->id);
                         @endphp
-                        @if($session !== $previousSession)
-                            <tr class="lesson-band lesson-{{ strtolower($session) }}">
-                                <th colspan="3" class="bg-body-tertiary fw-semibold">
-                                    <span class="me-1" aria-hidden="true">{{ match ($session) { 'Morning' => '🌅', 'Afternoon' => '☀️', 'Evening' => '🌙' } }}</span>{{ __($session) }}
-                                    @foreach($sessionPrograms[$session] as $program)
-                                        <span class="teacher-schedule-program ms-1">{{ __($program) }}</span>
-                                    @endforeach
-                                </th>
-                            </tr>
-                            @php
-                                $previousSession = $session;
-                            @endphp
-                        @endif
-                        <tr @class([
+                        <li data-teaching-class="{{ $class?->id }}" data-session="{{ __($session) }}" data-evening="{{ (int) ($session === 'Evening') }}" @class([
                             'teaching-period-current' => $currentPeriods->contains($period),
                             'teaching-period-next' => $nextPeriod?->id === $period->id,
                         ])>
-                            <th scope="row">
-                                <span @class(['visually-hidden' => $isPersonalPeriod])>{{ $isPersonalPeriod ? __('Period :number', ['number' => $loop->iteration]) : __('Class timetable') }}</span>
-                                <small class="d-block fw-normal text-secondary text-nowrap">{{ $start }}–{{ substr($period->ends_at, 0, 5) }}</small>
-                                @if($currentPeriods->contains($period))
-                                    <span class="badge text-bg-primary mt-1">{{ __('Now') }}</span>
-                                @elseif($nextPeriod?->id === $period->id)
-                                    <span class="badge text-bg-light mt-1">{{ __('Next') }}</span>
-                                @elseif(!$isSchedulePreview && !$todayTeacherExcuse && $schoolTime >= $withSeconds($period->ends_at))
-                                    <span class="badge rounded-pill text-bg-success mt-1"><i class="bi bi-check-circle" aria-hidden="true"></i> {{ __('Finished') }}</span>
-                                @endif
-                            </th>
-                            <td>
+                            <time>
+                                <span class="visually-hidden"><span aria-hidden="true">{{ match ($session) { 'Morning' => '🌅', 'Afternoon' => '☀️', 'Evening' => '🌙' } }}</span>{{ __($session) }}
+                                    {{ $isPersonalPeriod ? __('Period :number', ['number' => $loop->iteration]) : __('Class timetable') }}
+                                </span>
+                                {{ $start }}–{{ substr($period->ends_at, 0, 5) }}
+                            </time>
+                            <span class="study-icon" aria-hidden="true"><i class="bi {{ str_contains(strtolower($period->subject?->name ?? ''), 'math') ? 'bi-calculator' : 'bi-book' }}"></i></span>
+                            <span>
                                 <strong>{{ $class ? trim($class->name.' '.$class->section) : __('Class not assigned') }}</strong>
                                 @if(!$isPersonalPeriod)
                                     <small class="d-block text-secondary">{{ __('Teacher') }}: {{ $period->teacher?->name ?? __('Unassigned') }}</small>
@@ -133,25 +115,25 @@
                                 @if($class?->program && $sessionPrograms[$session]->count() > 1)
                                     <span class="teacher-schedule-program ms-1">{{ __($class->program) }}</span>
                                 @endif
-                                @if($period->subject)
-                                    <small class="d-flex align-items-center gap-2 text-secondary">
-                                        <span class="text-primary">@include('school.partials.subject-icon', ['name' => $period->subject->name])</span>
-                                        <span>{{ $scheduleDate->isWeekend() ? __('Subject: :name', ['name' => $period->subject->name]) : $period->subject->name }}</span>
-                                    </small>
+                                <small>{{ $period->subject?->name }}</small>
+                                @if($currentPeriods->contains($period))
+                                    <span class="badge text-bg-primary mt-1">{{ __('Now') }}</span>
+                                @elseif($nextPeriod?->id === $period->id)
+                                    <span class="badge text-bg-light mt-1">{{ __('Next') }}</span>
+                                @elseif(!$isSchedulePreview && !$todayTeacherExcuse && $schoolTime >= $withSeconds($period->ends_at))
+                                    <span class="badge rounded-pill text-bg-success mt-1"><i class="bi bi-check-circle" aria-hidden="true"></i> {{ __('Finished') }}</span>
                                 @endif
                                 @if($class && !$isSchedulePreview && $isPersonalPeriod)
                                     <a class="text-link" href="{{ route('dashboard', array_merge(request()->only(['date', 'session', 'attendance_scope']), ['class_attendance_date' => today()->toDateString(), 'class_attendance_period' => $period->id])) }}#class-attendance-roster">{{ __('Attendance') }}</a>
                                 @endif
-                            </td>
-                            <td>
+                            </span>
+                            <span class="study-room"><i class="bi bi-geo-alt"></i>
                                 <strong>{{ $room?->room_number ?: ($period->room ?: __('Room not assigned')) }}</strong>
                                 <small class="d-block text-secondary">{{ $building ?: __('Building not assigned') }}</small>
-                            </td>
-                        </tr>
+                            </span>
+                        </li>
                     @endforeach
-                </tbody>
-            </table>
-        </div>
+        </ul>
     @endif
     @foreach($weekendWithoutPeriods ? [] : $pendingSessions as $assignment)
         <div class="teacher-schedule-unscheduled">

@@ -212,8 +212,8 @@
 @endif
 @endif
 @if($isTeacher)
-    <div class="row g-3 dashboard-feature-row teacher-dashboard-features">
-        <div class="col-xl-6 teaching-holiday-slot" data-calendar-holiday-slot>
+    <div class="dashboard-feature-row teacher-dashboard-features sd-study">
+        <div class="teaching-holiday-slot" data-calendar-holiday-slot>
             <div class="h-100" data-calendar-holiday-default data-date="{{ today()->toDateString() }}">
                 @if($teachingDayOff)
                     <section class="panel p-4 h-100" aria-labelledby="teaching-day-off-title">
@@ -270,11 +270,11 @@
                 </section>
             </template>
         </div>
-        <div class="col-xl-6">
-            <div class="panel h-100 teacher-calendar-panel">
-                @include('school.partials.khmer-calendar', ['calendarLocale' => 'km', 'calendarClass' => 'khmer-calendar-stacked'])
-            </div>
-        </div>
+        @include('school.partials.study-side', [
+            'plannerLocale' => 'km',
+            'announcement' => $announcements->first(),
+            'noticeUrl' => route('modules.index', 'announcements'),
+        ])
     </div>
 @endif
 @if($role === 'teacher')

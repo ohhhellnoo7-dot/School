@@ -81,9 +81,22 @@
                 <section class="sd-card" aria-labelledby="student-lessons-title" data-student-lessons
                     data-date="{{ $lessonDate->toDateString() }}" data-schedule-url="{{ route('dashboard.data') }}"
                     data-loading="{{ __('Loading lessons…') }}" data-error="{{ __('Could not load lessons. Select the date again to retry.') }}">
-                    <header class="sd-heading">
-                        <h2 id="student-lessons-title"><i class="bi bi-calendar2-check" aria-hidden="true"></i>{{ $lessonDate->isToday() ? __('Today’s schedule') : __('Schedule') }}</h2>
-                        <a class="sd-view" href="{{ route('dashboard', ['section' => 'timetable', 'date' => $lessonDate->toDateString()]) }}">{{ __('View all') }} <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
+                    <header class="study-head">
+                        <a class="study-title" id="student-lessons-title" href="{{ route('dashboard', ['section'=>'timetable','date'=>$lessonDate->toDateString()]) }}"><i class="bi bi-calendar3"></i>{{ $lessonDate->isToday() ? __('Today’s Schedule') : $lessonDate->translatedFormat('D, M j') }}</a>
+                        @if($lessonGroups->isNotEmpty())
+                            @foreach($lessonGroups as $key => $items)
+                                @php
+                                    $slot = $studentSessions->first(fn($c) => $c->timetableOwnerId() === (int) $key)?->session ?? $items->first()->schoolClass?->session;
+                                @endphp
+                                <span data-study-session="{{ $key }}" @if(!$loop->first) hidden @endif><i class="bi {{ $slot === 'Evening' ? 'bi-moon-fill' : 'bi-sun-fill' }}"></i> {{ $slot ? __($slot).' '.__('Session') : __('Session not listed') }}</span>
+                            @endforeach
+                            <select aria-label="{{ __('Class') }}" data-study-picker>
+                                @foreach($lessonGroups as $key => $items)
+                                    <option value="{{ $key }}">{{ $studentSessions->first(fn($c) => $c->timetableOwnerId() === (int) $key)?->grade_section ?? $items->first()->schoolClass?->grade_section ?? __('Other lessons') }}</option>
+                                @endforeach
+                            </select>
+                        @endif
+                    </header>
                     </header>
                     <p class="sd-empty" data-lesson-status role="status" hidden></p>
                     <div data-lesson-content>
@@ -100,53 +113,26 @@
                                     if ($buildings->isEmpty()) {
                                         $buildings = $enrolledClasses->flatMap(fn ($class) => $studentBuildings[$class->id])->unique();
                                     }
-                                    $sessionIcon = match ($session) {
-                                        'Morning' => 'sunrise',
-                                        'Afternoon' => 'sun',
-                                        'Evening' => 'moon',
-                                        default => null,
-                                    };
                                 @endphp
-                                <section class="sd-lesson-group">
-                                    <h3 class="sd-lesson-group-heading">
-                                        <span>
-                                            {{ $program ? __($program === 'Japan' ? 'Japanese' : $program) : __('Other lessons') }}
-                                            @if($grades) · {{ $grades }} @endif
-                                            · {{ $buildings->join(', ') ?: __('Building not assigned') }}
-                                        </span>
-                                        <span class="sd-lesson-session">
-                                            @if($sessionIcon)
-                                                <span class="sd-session-icon sd-session-icon--{{ $sessionIcon }}" aria-hidden="true"></span>
-                                            @else
-                                                <i class="bi bi-clock" aria-hidden="true"></i>
-                                            @endif
-                                            {{ $session ? __($session) : __('Session not listed') }}
-                                        </span>
-                                    </h3>
-                                    <ul class="sd-rows sd-timeline">
+                                <section data-study-group="{{ $classId }}" @if(!$loop->first) hidden @endif>
+                                    <h3 class="visually-hidden">{{ $program ? __($program === 'Japan' ? 'Japanese' : $program) : __('Other lessons') }} · {{ $grades }} · {{ $buildings->join(', ') ?: __('Building not assigned') }} · {{ $session }}</h3>
+                                    <ul class="study-list">
                                         @foreach($lessons as $lesson)
-                                            <li @class(['sd-break' => ! $lesson->subject]) data-lesson-start="{{ substr($lesson->starts_at, 0, 5) }}" data-lesson-end="{{ substr($lesson->ends_at, 0, 5) }}">
-                                                <time>{{ \Illuminate\Support\Carbon::parse($lesson->starts_at)->format('g:i A') }} – {{ \Illuminate\Support\Carbon::parse($lesson->ends_at)->format('g:i A') }}</time>
-                                                <span class="sd-icon" aria-hidden="true">
-                                                    @if($lesson->subject)
-                                                        @include('school.partials.subject-icon', ['name' => $lesson->subject->name])
-                                                    @else
-                                                        <i class="bi bi-cup-hot" aria-hidden="true"></i>
-                                                    @endif
+                                            @php($location = $lesson->classroom)
+                                            <li data-lesson-start="{{ substr($lesson->starts_at, 0, 5) }}" data-lesson-end="{{ substr($lesson->ends_at, 0, 5) }}">
+                                                <time>{{ substr($lesson->starts_at,0,5) }} – {{ substr($lesson->ends_at,0,5) }}</time>
+                                                <span class="study-icon" aria-hidden="true">
+                                                    <i class="bi {{ !$lesson->subject ? 'bi-cup-hot' : (str_contains(strtolower($lesson->subject->name), 'math') ? 'bi-calculator' : 'bi-book') }}"></i>
                                                 </span>
-                                                <span><strong>{{ $lesson->subject?->name ?? __('Study break') }}</strong>
-                                                    @if($room = $lesson->classroom?->room_number ?? $lesson->room)<small>{{ __('Room :number', ['number' => $room]) }}</small>@endif
-                                                    @if($lesson->subject && $lesson->teacher)
-                                                        <span class="sd-lesson-teacher">
-                                                            @include('school.partials.avatar', ['person' => $lesson->teacher, 'size' => 24, 'avatarClass' => 'rounded-circle', 'teacherIcon' => true])
-                                                            <span>{{ $lesson->teacher->name }}</span>
-                                                        </span>
-                                                    @endif
+                                                <span><strong>{{ $grades ?: $program }}</strong>
+                                                    <small>{{ $lesson->subject?->name ?? __('Study break') }}</small>
+                                                    @if($lesson->teacher)<small class="visually-hidden">{{ $lesson->teacher->name }}</small>@endif
                                                     <small class="sd-live-lesson" data-lesson-label
                                                         data-current="{{ $lesson->subject ? __('Studying now') : __('Break in progress') }}"
                                                         @if($lesson->subject) data-next="{{ __('Up next') }}" data-completed="{{ __('Completed') }}" @endif
                                                         hidden></small>
                                                 </span>
+                                                <span class="study-room"><i class="bi bi-geo-alt"></i><strong>{{ $location?->room_number ?: ($lesson->room ?: '—') }}</strong><small>{{ $location?->buildingRecord?->name ?: ($location?->building ? __('Building :code',['code'=>$location->building]) : ($buildings->join(', ') ?: __('Building not assigned'))) }}</small></span>
                                             </li>
                                         @endforeach
                                     </ul>
@@ -156,7 +142,7 @@
                         @endforelse
                     </div>
                 </section>
-                @include('school.partials.khmer-calendar', ['calendarClass' => 'sd-card khmer-calendar-stacked', 'compactCalendar' => true])
+                @include('school.partials.study-side', ['plannerLocale' => app()->getLocale(), 'noticeUrl' => route('dashboard', ['section' => 'announcements'])])
             </div>
         </div>
     </div>

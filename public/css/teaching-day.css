@@ -1,166 +1,113 @@
-/* The teacher's agenda and its linked date picker. */
-.scholar-workspace.dashboard-page #dashboard-content .teacher-dashboard-features {
-    --day-line: color-mix(in srgb, var(--ink) 12%, var(--surface));
-    --day-wash: color-mix(in srgb, var(--action) 6%, var(--surface));
-    & :is(.teacher-schedule-panel,.teacher-calendar-panel) {
-        container-type: inline-size;
-        border: 1px solid var(--day-line);
-        border-radius: 22px;
-        box-shadow: 0 12px 32px #073c6110;
-        overflow: hidden;
-    }
-    & .teacher-calendar-panel .khmer-calendar { padding: 0 }
-    & :is(.teacher-schedule-panel .panel-header,.teacher-calendar-panel .khmer-calendar-header) {
-        margin: 0;
-        padding: 12px 4% !important;
-        border: 0;
-        border-bottom: 1px solid var(--day-line);
-        border-radius: 0;
-        gap: 12px;
-        flex-wrap: wrap;
-        background: transparent;
-        color: var(--ink);
-    }
-    & :is(.teacher-schedule-heading,.khmer-calendar-heading) :is(h2,h3,p) {
-        color: inherit !important;
-        margin: 0;
-        line-height: 1.55;
-    }
-    & :is(.teacher-schedule-heading,.khmer-calendar-heading) :is(h2,h3) { font-size: clamp(16px,3.2cqi,21px); font-weight: 750 }
-    & :is(.teacher-schedule-heading,.khmer-calendar-heading) p { font-size: 13px; opacity: .9 }
-    & :is(.teacher-schedule-icon,.khmer-calendar-icon) {
-        display: grid;
-        place-items: center;
-        flex: 0 0 46px;
-        height: 46px;
-        border-radius: 15px;
-        border: 0;
-        color: var(--action) !important;
-        background: var(--day-wash) !important;
-        box-shadow: none;
-    }
-    & .teacher-schedule-icon i { color: inherit }
-    & .teacher-schedule-heading .teacher-schedule-program {
-        background: transparent;
-        color: var(--action);
-        padding: 0;
-        box-shadow: none;
-    }
-    & :is(.teacher-schedule-panel .panel-header a,.khmer-calendar-controls .btn) {
-        background: var(--surface) !important;
-        color: var(--action) !important;
-        border: 1px solid var(--day-line);
-        border-radius: 12px;
-        padding: 8px 11px;
-        font-size: 13px;
-        font-weight: 700;
-        box-shadow: none;
-    }
-    & :is(.panel-header a,.khmer-calendar-controls .btn):hover { background: var(--day-wash) !important }
-    & .teacher-schedule-panel .teaching-schedule-note[aria-live] {
-        margin: 16px 4% 6px;
-        padding: 10px 14px;
-        background: var(--day-wash);
-        border-radius: 12px;
-        font-size: 13px;
-    }
-    & .teacher-schedule-panel .teaching-schedule-note[aria-live] :is(strong,span) {
-        background: none; box-shadow: none; padding: 0;
-    }
-    & .teacher-schedule-panel .table-responsive { padding: 0 4% 12px }
-    & .teacher-schedule-panel table { border-spacing: 0 8px }
-    & .teacher-schedule-panel .lesson-band th {
-        background: linear-gradient(90deg,color-mix(in srgb,var(--band) 21%,var(--surface)),var(--surface)) !important;
-        border-radius: 9px;
-        padding: 7px 12px;
-        box-shadow: inset 4px 0 var(--band);
-        font-size: 14px;
-    }
-    & .teacher-schedule-panel .table tbody tr:not(.lesson-band) > * {
-        background: var(--surface);
-        border: 0;
-        border-block: 1px solid var(--day-line);
-        padding-block: 12px;
-        vertical-align: middle;
-    }
-    & .teacher-schedule-panel .table tbody th[scope=row] {
-        border-left: 1px solid var(--day-line);
-        border-radius: 14px 0 0 14px;
-        padding-left: 15px;
-    }
-    & .teacher-schedule-panel th[scope=row]::before { display: none }
-    & .teacher-schedule-panel th[scope=row] small { font-variant-numeric: tabular-nums }
-    & .teacher-schedule-panel .table tbody td:last-child {
-        border-right: 1px solid var(--day-line);
-        border-radius: 0 14px 14px 0;
-    }
-    & .teacher-schedule-panel .table tbody tr:is(:hover,.teaching-period-current,:focus-within):not(.lesson-band) > * {
-        background: var(--day-wash);
-    }
-    & .teacher-schedule-panel .table tbody .teaching-period-current th { box-shadow: inset 4px 0 var(--action) }
-    & .teacher-schedule-panel .badge { font-size: 11px; padding: 3px 7px; margin-top: 5px !important }
-    & .teacher-schedule-panel td a.text-link {
-        display: block;
-        width: fit-content;
-        font-size: 12px;
-        margin-top: 4px;
-        text-decoration: underline;
-        text-underline-offset: 3px;
-    }
-    & .teacher-calendar-panel .khmer-calendar-layout { margin: 14px 4% 18px; gap: 14px }
-    & .teacher-calendar-panel .khmer-calendar-month {
-        padding: 0; border: 0; background: transparent; box-shadow: none;
-    }
-    & .teacher-calendar-panel .khmer-calendar-grid caption { font-size: 19px; font-weight: 750; padding: 2px 4px 8px }
-    & .teacher-calendar-panel .khmer-calendar-grid button {
-        border-radius: 13px;
-        min-height: clamp(36px,7cqi,52px);
-        font-weight: 600;
-        font-variant-numeric: tabular-nums;
-    }
-    & .teacher-calendar-panel .khmer-calendar-grid button:not(.is-holiday,.is-weekend,[aria-pressed=true]) {
-        background: var(--day-wash);
-    }
-    & .teacher-calendar-panel .khmer-calendar-grid button.is-weekend:not(.is-holiday,[aria-pressed=true]) {
-        background: color-mix(in srgb,#8d80eb 15%,var(--surface));
-        color: inherit;
-    }
-    & .teacher-calendar-panel .khmer-calendar-grid button[aria-pressed=true] {
-        background: linear-gradient(135deg,#007b80,#06546d);
-        color: white;
-        box-shadow: 0 4px 9px #00777638;
-    }
-    & .khmer-calendar-grid button:is(:hover,:focus-visible) { outline: 2px solid var(--action); outline-offset: 1px }
-    & .teacher-calendar-panel .khmer-calendar-legend { justify-content: center; padding-top: 8px }
-    & .teacher-calendar-panel :is(.khmer-calendar-selection,.khmer-calendar-holidays) {
-        padding: 14px 16px;
-        border-radius: 14px;
-        background: var(--day-wash);
-        box-shadow: none;
-        border: 0;
-        border-inline-start: 4px solid var(--action);
-    }
-    & .teacher-calendar-panel .khmer-calendar-holidays {
-        border-color: #ed7084;
-        background: color-mix(in srgb,#ed7084 8%,var(--surface));
-    }
+/* Student and teacher day planner */
+.teacher-dashboard-features.sd-study {
+    display: grid;
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
 }
-
-@container (max-width: 510px) {
-    .scholar-workspace.dashboard-page #dashboard-content .teacher-dashboard-features {
-        & :is(.teacher-schedule-panel .panel-header,.teacher-calendar-panel .khmer-calendar-header) {
-            align-items: flex-start;
-            flex-direction: column;
-        }
-        & .teacher-schedule-panel table { min-width: 0; width: 100%; table-layout: fixed }
-        & .teacher-schedule-panel tbody tr:not(.lesson-band) { display: grid; grid-template-columns: 32% 41% 27%; align-items: stretch }
-        & .teacher-schedule-panel tbody tr.lesson-band { display: grid }
-        & .teacher-schedule-panel .table tbody tr:not(.lesson-band) > :is(td,th[scope=row]) {
-            width: auto; padding: 10px 3px; font-size: 12px; overflow-wrap: anywhere;
-        }
-        & .teacher-schedule-panel th[scope=row] small { font-size: 11px }
-        & .teacher-schedule-panel tbody td::before { display: none }
-        & .teacher-calendar-panel .khmer-calendar-grid th { font-size: 10px; padding-inline: 0 }
-        & .teacher-calendar-panel .khmer-calendar-grid button { padding: 0; border-radius: 9px }
-    }
+.teacher-dashboard-features .teaching-holiday-slot { min-width: 0; }
+.teacher-dashboard-features .study-side .khmer-calendar-month { padding: 0; border: 0; background: transparent; box-shadow: none; }
+.study-side .khmer-calendar-header { padding: 0; background: transparent; border: 0; }
+.study-side .khmer-calendar-legend button { font: inherit; padding: 0; background: none; border: 0; }
+.study-side .khmer-calendar-controls .btn { border-radius: 50%; }
+.study-side .sd-calendar-month-label { display: flex; align-items: center; font-weight: 800; }
+.sd-study [hidden] { display: none !important; }
+.sd-study .study-list .text-link { font-size: .8em; color: #075ca8; }
+:is(.student-dashboard, #dashboard-content) .sd-study {
+    --navy: #0a1656;
+    --blue: #0076ed;
+    min-height: 0;
+    container-type: inline-size;
+    gap: 14px;
+}
+.sd-study :is([data-student-lessons], .teacher-schedule-panel, .study-notice, .study-side .khmer-calendar) {
+    min-height: 0;
+    padding: 14px clamp(12px, 2cqi, 26px);
+    background: linear-gradient(115deg,#fff,#f5f9ff 46%,#e5f4ff);
+    border: 1px solid white;
+    border-radius: 22px;
+    box-shadow: 0 5px 16px #2389ee30, inset 0 0 12px #ffffffa8;
+    color: var(--navy);
+}
+.study-head, .study-head :is(h2,.study-title), .study-notice > a {
+    display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+    color: var(--navy); text-decoration: none;
+}
+.study-head :is(h2,.study-title) { font-size: clamp(16px,1.8cqi,22px); font-weight: 800; margin: 0; }
+.study-head .bi, .study-notice > a .bi { color: var(--blue); font-size: 1.4em; }
+.study-head :is(select,[data-study-session]), .study-notice header a {
+    border: 1px solid #bce0ff; border-radius: 24px; padding: 5px 14px;
+    background: #f8fcff; color: var(--navy); font-size: 12px; font-weight: 700;
+    box-shadow: 0 3px 6px #2785f51a; text-decoration: none;
+}
+.study-head select,.study-notice header a { margin-left: auto; max-width: 45%; }
+.study-head [data-study-session] { background: linear-gradient(120deg,white,#cbe6ff); }
+.study-head [data-study-session] i { color: orange; vertical-align: middle; }
+.study-list { margin: 12px 0 4px; padding: 0 0 0 38px; list-style: none; display: grid; gap: 10px; position: relative; }
+.study-list::before { content: ''; position: absolute; inset: 28px auto 28px 9px; width: 2px; background: #237eef; }
+.study-list li {
+    --tone: #129fff;
+    display: grid; grid-template-columns: auto auto 1fr 21%; align-items: center;
+    gap: clamp(8px,1.6cqi,22px); position: relative; padding: 6px 1.2cqi;
+    background: radial-gradient(ellipse 23% 65% at 72% 125%,color-mix(in srgb,var(--tone) 21%,white),transparent),
+        linear-gradient(120deg,white 35%,color-mix(in srgb,var(--tone) 8%,white));
+    border: 1px solid #d5e6fa; border-left: 5px solid var(--tone); border-radius: 14px;
+    box-shadow: 0 3px 4px #3565ae30; font-size: clamp(14px,1.34cqi,17px);
+    line-height: 1.3; overflow-wrap: anywhere;
+}
+.study-list li:nth-child(4n+2) { --tone: #ffb000; }
+.study-list li:nth-child(4n+3) { --tone: #9063ff; }
+.study-list li:nth-child(4n) { --tone: #26c854; }
+.study-list li::before {
+    content: ''; position: absolute; left: -41px; width: 16px; height: 16px;
+    background: color-mix(in srgb,var(--tone) 30%,white); border: 3px solid var(--tone);
+    border-radius: 50%; box-shadow: 0 0 0 2px white,0 3px 6px #23488066;
+}
+.study-list time { font-size: .93em; font-weight: 800; background: color-mix(in srgb,var(--tone) 15%,white); padding: 9px 1cqi; border-radius: 12px; white-space: nowrap; }
+.study-icon { display: grid; place-items: center; width: clamp(34px,3.7cqi,46px); aspect-ratio: 1; color: white; font-size: 1.4em; background: linear-gradient(155deg,#ffffff55,transparent),var(--tone); border-radius: 11px; box-shadow: 0 3px 5px #174ebe30; }
+.study-list small:not([hidden]) { display: block; font-size: .84em; }
+.study-list .sd-live-lesson { color: #075ca8; font-weight: bold; }
+.study-room { position: relative; padding-left: 24px; font-size: .92em; }
+.study-room i { position: absolute; left: 0; top: 3px; color: #ff9000; font-size: 1.35em; }
+.study-side { display: grid; gap: 10px; min-width: 0; grid-template-rows: 1fr auto; }
+.sd-study .study-notice { padding-block: 6px 12px; }
+.study-notice header h2 { font-size: 16px; }
+.study-notice header a { color: #075ad2; padding: 3px 12px; }
+.study-notice > a { margin-top: 4px; flex-wrap: nowrap; font-size: 13px; line-height: 1.3; padding: 6px 12px; border-radius: 12px; background: linear-gradient(110deg,#e7faff,#c4e3ff); }
+.study-notice > a span { flex: 1; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.study-side #dashboard-khmer-calendar { padding-block: 10px; }
+.study-side .khmer-calendar-heading, .study-side .khmer-calendar-grid i, .study-side .khmer-calendar-grid button::after { display: none; }
+.study-side .khmer-calendar-controls { display: flex; align-items: center; width: 100%; gap: 10px; }
+.study-side .sd-calendar-month-label { order: -1; margin-right: auto; padding: 0; background: none; box-shadow: none; color: var(--navy); font-size: clamp(16px,1.6cqi,20px); }
+.study-side .sd-calendar-month-label::before { content: "\f214"; font-family: bootstrap-icons; margin-right: 12px; font-size: 1.35em; color: var(--blue); }
+.study-side .khmer-calendar-controls .btn { width: 34px; min-height: 32px; padding: 0; color: #065dd5; background: #f8fcff; border: 1px solid #bce0ff; }
+.study-side .khmer-calendar-layout:not([hidden]) { display: block; margin-top: 0; background: url('../images/grade-books.png') right center / 29% auto no-repeat; }
+.study-side .khmer-calendar-month { width: 72%; }
+.study-side .khmer-calendar-grid { width: 100%; border-collapse: separate; border-spacing: 2px; table-layout: fixed; }
+.study-side .khmer-calendar-grid :is(td,th) { padding: 0; color: var(--navy); font-size: 11px; text-align: center; }
+.study-side #dashboard-khmer-calendar .khmer-calendar-grid button {
+    display: block; width: 100%; padding: 0; min-height: clamp(23px,2.1cqi,32px);
+    border: none; border-radius: 9px; font-size: 13px; background: #e2f2ff; color: var(--navy);
+}
+.study-side #dashboard-khmer-calendar .khmer-calendar-grid button.is-weekend { background: #eae3ff; }
+.study-side #dashboard-khmer-calendar .khmer-calendar-grid button.is-holiday { background: #ffdfeb; color: #bd1243; }
+.study-side #dashboard-khmer-calendar .khmer-calendar-grid button:is([aria-pressed=true],:hover) { background: linear-gradient(#129fff,#0056ed); color: white; box-shadow: 0 3px 6px #0076ed55; }
+.study-side .khmer-calendar-legend { display: flex; justify-content: center; margin: 6px 0 0; gap: 12px; color: var(--navy); font-size: 11px; }
+.study-side .khmer-calendar-legend > * { color: inherit; }
+.study-side .khmer-calendar-legend i { display: inline-block; width: 10px; height: 10px; background: #22acff; border-radius: 50%; }
+.study-side .khmer-calendar-legend i::before { display: none; }
+.study-side .khmer-calendar-holiday-key i { background: #ff527e; }
+.study-side .khmer-calendar-weekend-key i { background: #a18af3; }
+.study-side .sd-calendar-details { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@container (max-width: 910px) {
+    .sd-study :is([data-student-lessons], .teaching-holiday-slot), .study-side { grid-column: 1 / -1; }
+    .study-side .khmer-calendar-layout:not([hidden]) { background-size: min(27%,155px) auto; }
+}
+@container (max-width: 485px) {
+    .study-list { padding-left: 24px; }
+    .study-list li { grid-template-columns: auto 1fr auto; padding: 7px; }
+    .study-list li::before { left: -27px; }
+    .study-list time { grid-column: 1 / -1; justify-self: start; padding: 4px 10px; }
+    .study-room { max-width: 94px; }
+    .study-side .khmer-calendar-layout:not([hidden]) { background: none; }
+    .study-side .khmer-calendar-month { width: 100%; }
+    .study-head .study-title { width: 100%; }
 }
