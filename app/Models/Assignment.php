@@ -74,7 +74,7 @@ class Assignment extends Model
 
     protected function casts(): array
     {
-        return ['due_date' => 'date'];
+        return ['due_date' => 'date', 'score_month' => 'date'];
     }
 
     public function subject()

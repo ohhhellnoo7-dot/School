@@ -69,6 +69,14 @@
         <form class="ex-year">
             <input type="hidden" name="scores" value="1">
             <i class="bi bi-calendar2-week"></i>
+            <select id="ex-month" name="month" aria-label="Score month">
+                @foreach(range(1, 12) as $number)
+                    @php
+                        $period = sprintf('%04d-%02d', $year, $number);
+                    @endphp
+                    <option value="{{ $period }}" @selected($directoryMonth === $period)>{{ date('F', strtotime($period.'-01')) }}</option>
+                @endforeach
+            </select>
             <label for="ex-year">Academic Year</label>
             <select id="ex-year" name="year">
                 @foreach($years as $start=>$dates)
@@ -115,7 +123,7 @@
             </span></label>
             <label class="ex-search"><i class="bi bi-search"></i><input type="search" placeholder="Class or subject..." aria-label="Search classes or subjects"></label>
         </div>
-        @if($year !== $current)<p>Showing accessible classes with saved monthly scores. Each opens at its last scored month of {{ $year }} with the current roster.</p>@endif
+        @if($year < $current)<p>Showing classes with scores saved in {{ $year }}. Each opens in the selected month with the current roster.</p>@endif
         <div class="ex-grid">
         @foreach($classes as $item)
             @php
@@ -123,7 +131,7 @@
                 $track = \App\Models\ClassGroup::STREAMS[\App\Services\KhmerScoreScale::stream($item)] ?? '';
                 $illustration = $track === 'Social Science Stream' ? 7 : $loop->index % 8;
                 $params = ['examinations','class'=>$item->id];
-                if ($year !== $current) $params['month'] = $years[$year][$item->id];
+                $params['month'] = $directoryMonth;
             @endphp
             <a href="{{ route('modules.index',$params) }}" @class(['ex-class', 'ex-home'=>$item->isHome])
                data-subjects="{{ $classSubjects[$item->id]->toJson() }}"

@@ -246,7 +246,8 @@ class TeacherScoresController extends Controller
             if ($data['homeworkReport'] !== null) {
                 $homework = app(MonthlyHomeworkScores::class);
                 $monthColumn = $room->homework_month_policy === 'created' ? 'created_at' : 'due_date';
-                $months->union($homework->assignments($room)->where($monthColumn, '<', $cutoff)->select($monthColumn.' as month'));
+                $effectiveDate = "COALESCE(score_month, $monthColumn)";
+                $months->union($homework->assignments($room)->where(DB::raw($effectiveDate), '<', $cutoff)->selectRaw("$effectiveDate as month"));
                 $months->union(DB::table('homework_finalizations')->where('school_class_id', $room->id)
                     ->where('month', '<', $cutoff)->select('month'));
             }
@@ -307,7 +308,7 @@ class TeacherScoresController extends Controller
             $data['recentNotices'] = SchoolModules::query('announcements', $request->user())
                 ->whereBetween('published_at', [today()->startOfWeek(), today()->endOfDay()])->count();
             $current = (int) substr(AcademicYear::current(), 0, 4);
-            $years = [$current => []];
+            $years = [$current => [], $current + 1 => []];
             $dates = Examination::whereIn('score_class_id', $classes->keys())
                 ->where('name', 'Monthly score')->orderBy('date')->get(['score_class_id', 'date']);
             foreach ($dates as $exam) {
@@ -316,9 +317,10 @@ class TeacherScoresController extends Controller
             krsort($years);
             $year = $request->integer('year', $current);
             abort_unless(isset($years[$year]), 404);
-            if ($year !== $current) {
+            if ($year < $current) {
                 $data['classes'] = $classes->only(array_keys($years[$year]));
             }
+            $data['directoryMonth'] = sprintf('%04d-%s', $year, substr($month, 5, 2));
             $data['classSubjects'] = $this->directorySubjects($data['classes'], $request->user());
             $data += compact('years', 'year', 'current');
         }

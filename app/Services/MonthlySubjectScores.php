@@ -89,7 +89,7 @@ class MonthlySubjectScores
         $room = $work->subject->schoolClass;
         if ($room->program !== 'Khmer') return 10;
 
-        $month = $work->due_date->format('Y-m');
+        $month = ($work->score_month ?? $work->due_date)->format('Y-m');
         $cache = request()->attributes;
         $key = "assignment_limits.$room->id.$month";
         if (!$cache->has($key)) {
@@ -111,7 +111,7 @@ class MonthlySubjectScores
             return;
         }
 
-        $month = $work->due_date->format('Y-m');
+        $month = ($work->score_month ?? $work->due_date)->format('Y-m');
         $sheet = $this->sheet($room, $teacher, $month);
         $column = $sheet['columns']['subject'.$work->subject_id] ?? null;
         if (!$column || array_diff($ids, $sheet['students']->keys()->all())) {

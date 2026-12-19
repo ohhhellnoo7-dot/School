@@ -149,10 +149,12 @@ class AssignmentController extends Controller
             'term' => 'nullable|string|max:50',
             'description' => 'required|string|max:10000',
             'due_date' => ['required', 'date_format:Y-m-d'],
+            'score_month' => 'nullable|date_format:Y-m',
             'due_time' => 'sometimes|nullable|date_format:H:i',
             'mode' => 'sometimes|required|in:individual,team',
             'team_size' => 'required_if:mode,team|nullable|integer|min:2|max:32767',
         ]);
+        if (isset($data['score_month'])) $data['score_month'] .= '-01';
         if (($data['mode'] ?? null) === 'individual') {
             $data['team_size'] = null;
         }
@@ -229,7 +231,12 @@ class AssignmentController extends Controller
 
     private function saveClassWork(Assignment $work, array $data, bool $teacher): void
     {
+        $previousMonth = ($work->score_month ?? $work->due_date)?->format('Y-m');
         $work->fill($data);
+        if ($work->exists && ($work->isDirty('score_month') || $previousMonth !== ($work->score_month ?? $work->due_date)->format('Y-m'))
+            && ($work->submissions()->whereNotNull('score')->exists() || $work->participants()->whereNotNull('team_score')->exists())) {
+            throw ValidationException::withMessages(['score_month' => 'Keep the original scoring month for graded work.']);
+        }
         if ($work->exists && $work->isDirty(['subject_id', 'team_size']) && $work->submissions()->exists()) {
             throw ValidationException::withMessages(['subject_id' => 'Keep the class, subject and team format for assignments with submitted files.']);
         }

@@ -69,7 +69,13 @@
             <label>Due date<input type="date" class="form-control" name="due_date" required value="{{ old('due_date', $editing?->due_date?->toDateString()) }}"></label>
             <label>Due time<input type="time" class="form-control" name="due_time" required value="{{ old('due_time', $editing?->due_time ? substr($editing->due_time, 0, 5) : '23:59') }}"></label>
         </div>
-        <label>Term (optional)<input class="form-control" name="term" maxlength="50" value="{{ old('term', $editing?->term) }}"></label>
+        <div class="aw-fields">
+            <label>Score month (optional)
+                <input type="month" class="form-control" name="score_month" value="{{ old('score_month', $editing?->score_month?->format('Y-m')) }}">
+                <small>Leave blank to use the class scoring rules.</small>
+            </label>
+            <label>Term (optional)<input class="form-control" name="term" maxlength="50" value="{{ old('term', $editing?->term) }}"></label>
+        </div>
         <fieldset>
             <legend class="fs-6 fw-bold">Work format</legend>
             <div class="aw-fields">

@@ -10,6 +10,16 @@
     const tabs = [...page.querySelectorAll('[data-mode-button]')];
     const empty = page.querySelector('#ex-empty');
     const year = page.querySelector('#ex-year');
+    const scoreMonth = page.querySelector('#ex-month');
+    function selectMonth() {
+        for (const card of cards) {
+            const url = new URL(card.href);
+            url.searchParams.set('month', scoreMonth.value);
+            card.href = url.href;
+        }
+    }
+    scoreMonth.addEventListener('change', selectMonth);
+    window.addEventListener('pageshow', selectMonth);
     const dialog = page.querySelector('#ex-samples');
     if (dialog) {
         const form = dialog.querySelector('form');

@@ -48,7 +48,7 @@ class MonthlyHomeworkScores
     {
         $start = CarbonImmutable::parse($month.'-01', 'Asia/Phnom_Penh');
         $policy = $room->homework_month_policy ?? 'deadline';
-        $date = $policy === 'created' ? 'created_at' : 'due_date';
+        $date = DB::raw($policy === 'created' ? 'COALESCE(score_month, created_at)' : 'COALESCE(score_month, due_date)');
         // A policy or deadline change must not move a finalized assignment into a second month.
         $latest = DB::table('homework_finalizations')->where('school_class_id', $room->id)
             ->where('month', '!=', $month.'-01')->groupBy('month')->selectRaw('max(id)');
