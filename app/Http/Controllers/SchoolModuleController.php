@@ -99,7 +99,9 @@ class SchoolModuleController extends Controller
 
     public function index(Request $request, string $module)
     {
-        if ($module === 'grades' && $request->user()->role === 'teacher') {
+        if ($module === 'grades' && ($request->user()->role === 'teacher'
+            || ($request->user()->role === 'administrator' && !$request->boolean('records')
+                && $request->hasAny(['month', 'class'])))) {
             return app(TeacherScoresController::class)->homeroomResults($request);
         }
         if ($module === 'assignments' && $request->user()->role === 'teacher') {
@@ -455,20 +457,6 @@ class SchoolModuleController extends Controller
         }
 
         $records = $query->orderBy($sort, $request->input('direction', 'desc'))->orderBy('id')->paginate(15)->withQueryString();
-        $monthlyResults = [];
-        if ($module === 'grades') {
-            $records->getCollection()->loadMissing('examination');
-            foreach ($records->groupBy(fn ($grade) => $grade->result_room.'-'.$grade->examination?->date?->format('Y-m')) as $group) {
-                $room = $gradeFilters['rooms']->get($group->first()->result_room);
-                $month = $group->first()->examination?->date?->format('Y-m');
-                if (!$room || !$month) continue;
-                $ids = $group->pluck('student_id')->unique()->values()->all();
-                if ($group->contains(fn ($grade) => $grade->examination->name === 'Monthly score')) {
-                    $monthlyResults[$room->id][$month] =
-                        app(TeacherScoresController::class)->directoryResults($room, $request->user(), $month, $ids);
-                }
-            }
-        }
         return view('school.modules.index', ['module' => $module, 'meta' => $meta,
             'attendanceClasses' => $attendanceClasses,
             'attendanceSummary' => $attendanceSummary,
@@ -481,7 +469,7 @@ class SchoolModuleController extends Controller
             'teacherSummary' => $teacherSummary,
             'teacherFilterClasses' => $teacherFilterClasses,
             'gradeFilters' => $gradeFilters,
-            'records' => $records, 'monthlyResults' => $monthlyResults,
+            'records' => $records,
             'options' => SchoolModules::options($request->user(), $module)]);
     }
 

@@ -1,0 +1,118 @@
+.mr-page {
+    --accent:var(--primary);
+    --base:var(--surface);
+    --soft:color-mix(in srgb,var(--accent) 7%,var(--base));
+    --line:color-mix(in srgb,var(--accent) 20%,var(--base));
+    --glow:color-mix(in srgb,var(--accent) 16%,transparent);
+    --lift:0 5px 15px var(--glow),inset 0 1px 1px #ffffff70;
+    container-type:inline-size;
+    color:var(--text-primary);
+    position:relative;
+    isolation:isolate;
+    font-variant-numeric:tabular-nums;
+    padding-bottom:70px;
+    font-size:clamp(14px,1.22cqi,17px);
+}
+.mr-page::after,.mr-hero::before {
+    content:"";position:absolute;inset:auto 0 0;height:clamp(48px,6cqi,95px);z-index:-1;
+    background:linear-gradient(160deg,var(--soft),var(--glow),var(--line));
+    clip-path:polygon(0 50%,12% 90%,29% 40%,53% 97%,76% 48%,91% 75%,100% 38%,100% 100%,0 100%);
+    clip-path:shape(from 0% 50%,curve to 29% 40% with 15% 115% / 18% 25%,curve to 76% 48% with 55% 135% / 60% 8%,curve to 100% 38% with 90% 86% / 92% 44%,line to 100% 100%,line to 0% 100%,close);
+}
+.mr-hero {position:relative;isolation:isolate;padding:9px 1% 18px;min-height:11cqi;background:radial-gradient(ellipse at 70% 72%,var(--glow),transparent 72%)}
+.mr-hero::before {inset:auto 0 0 38%;height:100%;opacity:.8}
+.mr-hero img {position:absolute;right:2%;bottom:0;width:32%;z-index:-1;filter:drop-shadow(0 6px 4px var(--glow))}
+.mr-hero nav,.mr-intro,.mr-summary,.mr-room,.mr-stats,.mr-stats>div,.mr-person,.mr-score,.mr-rank,.mr-button {display:flex;align-items:center;gap:1cqi}
+.mr-hero nav {font-weight:650;font-size:.87em}
+.mr-hero nav a,.mr-records {color:var(--accent)}
+.mr-intro {margin-top:1.2cqi;max-width:65%}
+.mr-intro h1 {font-size:clamp(26px,3cqi,44px);font-weight:800;letter-spacing:-.04em;margin:0}
+.mr-intro p,.mr-room h2 {margin:3px 0 0}
+.mr-medal,.mr-icon {display:grid;place-items:center;flex:none;width:clamp(46px,4.4cqi,70px);aspect-ratio:1;border-radius:50%;font-size:1.9em;background:linear-gradient(145deg,#fff,var(--accent) 56%,var(--line));color:white;box-shadow:0 5px 12px var(--glow)}
+.mr-medal i {color:#ffdb43;filter:drop-shadow(0 2px 2px #824f00aa)}
+.mr-panel {border:1px solid color-mix(in srgb,var(--base) 90%,white);border-radius:18px;box-shadow:var(--lift);background:linear-gradient(165deg,var(--base),var(--soft));margin-bottom:12px}
+.mr-summary {justify-content:space-between;padding:1cqi 1.7cqi;gap:1.6cqi}
+.mr-room {flex:1;gap:1.6cqi}
+.mr-room h2 {font-size:clamp(17px,1.8cqi,27px);font-weight:800;letter-spacing:-.03em}
+.mr-stats {width:48%;padding:0 1.7cqi;border-inline:1px solid var(--line);gap:1.4cqi}
+.mr-stats>div {flex:1;justify-content:center;background:linear-gradient(var(--base),color-mix(in srgb,var(--tone) 10%,var(--base)));border:1px solid var(--base);border-radius:12px;box-shadow:var(--lift);padding:6px;font-size:.92em}
+.mr-stats b {display:block;font-size:1.7em;line-height:1.1}
+.mr-stats i,.mr-score i {font-size:2em;color:var(--tone)}
+.mr-stats>div,tr {--tone:var(--accent)}
+.mr-stats>div:nth-child(2),.mr-roster tbody tr:nth-child(5n+2) {--tone:#29b744}
+.mr-stats>div:nth-child(3),.mr-roster tbody tr:nth-child(5n+4) {--tone:#8854ed}
+.mr-roster tbody tr:nth-child(5n) {--tone:#f18a04}
+#monthly-results .mr-button {
+    justify-content:center;border:1px solid var(--accent);border-radius:12px;padding:0 1.25cqi;min-height:40px;
+    font-weight:650;white-space:nowrap;text-decoration:none;box-shadow:0 4px 9px var(--glow);
+    background:linear-gradient(#075dc0,#044693);
+    background:linear-gradient(oklch(from var(--accent) min(l, .53) c h),oklch(from var(--accent) min(l, .43) c h));
+}
+#monthly-results .mr-button,
+#monthly-results .mr-button i {color:#fff !important}
+#monthly-results .mr-button:hover {filter:brightness(.93)}
+.mr-filters {display:grid;grid-template-columns:1fr 1.35fr 1.15fr 1.18fr auto;gap:1.2cqi;padding:10px 1.3cqi 13px;align-items:end}
+.mr-filters label {min-width:0;font-size:.94em;font-weight:700}
+.mr-filters span {display:block;position:relative;margin-top:4px}
+.mr-filters span i {position:absolute;left:11px;top:50%;transform:translateY(-50%);color:var(--accent);font-size:18px;pointer-events:none}
+#monthly-results .mr-filters :is(select,input) {min-width:0;width:100%;height:40px;padding-left:42px !important;border:1px solid var(--line);border-radius:10px;color:inherit;background-color:var(--base);font-size:inherit;box-shadow:0 2px 5px var(--glow)}
+.mr-roster {padding:7px 5px 14px;overflow:hidden}
+.mr-roster table {border-spacing:0;border-collapse:separate;width:100%;border-radius:13px;overflow:hidden;text-align:center;line-height:1.25}
+.mr-roster :is(td,th) {padding:6px .8cqi;border-right:1px solid var(--line);border-bottom:1px solid var(--line);font-weight:700;text-align:center}
+.mr-roster thead th {padding-block:10px;background:linear-gradient(var(--line),color-mix(in srgb,var(--accent) 24%,var(--base)));text-transform:uppercase;font-size:.9em}
+.mr-roster th:nth-child(2) {text-align:left;padding-left:2cqi;width:26%}
+.mr-roster td:nth-child(3) {width:30%;padding-inline:2cqi}
+.mr-roster tbody tr {background:var(--base)}
+.mr-roster tbody tr:nth-child(odd) {background:var(--soft)}
+.mr-roster tbody tr:hover {background:var(--line)}
+.mr-roster small {display:block;font-size:.86em;font-weight:500;color:var(--text-secondary)}
+.mr-person img {border-radius:50%}
+.mr-person div {overflow-wrap:anywhere}
+.mr-score>div {flex:1;text-align:left;white-space:nowrap}
+.mr-score i {font-size:1.65em}
+.mr-score small,.mr-grade,.mr-average,.mr-rank {border-radius:30px;border:1px solid var(--line);background:linear-gradient(var(--base),var(--soft));box-shadow:0 2px 4px var(--glow);padding:4px 9px}
+.mr-score small {color:inherit;font-weight:700}
+.mr-track {height:9px;margin-top:4px;border-radius:9px;background:var(--line);overflow:hidden}
+.mr-track span {display:block;height:100%;border-radius:inherit;background:linear-gradient(color-mix(in srgb,var(--tone) 65%,white),var(--tone))}
+.mr-average,.mr-grade {display:inline-block;min-width:75%;font-size:1.1em}
+.mr-average {background:color-mix(in srgb,var(--tone) 16%,var(--base))}
+.mr-grade {font-size:1.32em;color:color-mix(in srgb,var(--accent) 70%,var(--text-primary));border-color:var(--accent)}
+.mr-grade.mr-low {color:color-mix(in srgb,#e33851 80%,var(--text-primary));border-color:#ed8290;background:color-mix(in srgb,#ed8290 14%,var(--base))}
+.mr-rank {justify-content:center;border-radius:14px;max-width:145px;margin:auto;line-height:1.15}
+.mr-rank i {font-size:1.55em;color:#809ac0}
+.mr-rank[data-rank="1"] {background:color-mix(in srgb,#ffbd28 22%,var(--base));border-color:#e7b35e}
+.mr-rank[data-rank="1"] i {color:#f4a300}
+.mr-rank[data-rank="3"] i {color:#cc7436}
+.mr-empty {text-align:center;padding:42px}
+.mr-records {float:right;font-weight:650}
+@container (max-width:940px) {
+    .mr-summary {flex-wrap:wrap;padding:14px}
+    .mr-stats {order:3;width:100%;border:0;padding:0}
+    .mr-filters {grid-template-columns:1fr 1fr auto;padding:14px}
+    .mr-filters label:nth-child(2) {grid-column:span 2}
+    .mr-score small,.mr-score i {display:none}
+    .mr-roster td:nth-child(3) {width:21%}
+}
+@container (max-width:700px) {
+    .mr-hero img {width:27%;top:10px}
+    .mr-intro {max-width:100%;margin-top:18px}
+    .mr-intro p {max-width:74%}
+    .mr-medal,.mr-icon,.mr-stats i {display:none}
+    .mr-filters {grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:9px}
+    .mr-filters label:nth-child(2) {grid-column:auto}
+    .mr-filters button {grid-column:1/-1}
+    .mr-roster table,.mr-roster tbody {display:block}
+    .mr-roster thead {position:absolute;clip-path:inset(100%);width:1px;overflow:hidden}
+    .mr-roster tbody tr {display:grid;grid-template-columns:1fr 1fr;padding:10px;gap:10px;border-bottom:2px solid var(--line)}
+    .mr-roster tr td:first-child {display:none}
+    .mr-roster tbody :is(td,th):nth-child(n) {width:auto;border:0;padding:0}
+    .mr-roster tbody th {grid-column:1/-1}
+    .mr-roster td::before {content:attr(data-label);display:block;font-size:12px;margin-bottom:5px;color:var(--text-secondary)}
+    .mr-person {gap:12px}
+}
+@container (max-width:470px) {
+    .mr-filters {grid-template-columns:1fr}
+    .mr-hero img {display:none}
+    .mr-intro p {max-width:100%}
+    .mr-summary .mr-button {width:100%}
+}

@@ -477,7 +477,15 @@ class SchoolTest extends TestCase
             ->assertJsonPath("results.$student->id.average", '75.78')
             ->assertJsonPath("results.$student->id.provisional", true)
             ->assertJsonPath("results.$student->id.grade", 'C+')->assertJsonPath("results.$student->id.rank", 1);
-        $this->get('/school/grades')->assertOk()->assertSee('507.75 / 670')->assertSee('75.78%')->assertSee('Provisional');
+        $quiz = Examination::create(['name'=>'December quiz', 'subject_id'=>$subject->id,
+            'date'=>'2026-12-10', 'total_marks'=>100]);
+        Grade::create(['student_id'=>$student->id, 'examination_id'=>$quiz->id, 'marks'=>5]);
+        foreach (['asc', 'desc'] as $direction) {
+            $this->get('/school/grades?direction='.$direction)->assertOk()
+                ->assertDontSee('Monthly total')->assertDontSee('Monthly rank')
+                ->assertDontSee('<th>Examination</th>', false)->assertDontSee('class="field-examination_id"', false)
+                ->assertSeeInOrder(['Exam rank', '5%']);
+        }
         $this->post($url, $payload)->assertSessionHasNoErrors();
         $this->put('/school/examinations/maximums', $settings)->assertSessionHasNoErrors()->assertRedirect();
         $this->get($page)->assertSee('/ 670')->assertSee('79.96');
@@ -670,11 +678,16 @@ class SchoolTest extends TestCase
         $outside = $this->student(['school_class_id'=>$other->id, 'name'=>'Other Student']);
         $url = '/school/grades?month=2026-12';
         $this->actingAs($teacher)->get($url)->assertOk()->assertSee('December 2026')
-            ->assertSee('Homeroom programs')->assertSee('id="program-value">Khmer', false)
+            ->assertSee('Homeroom programs')->assertSee('selected>Khmer</option>', false)
             ->assertSee($inside->name)->assertSee('Pending')->assertDontSee($outside->name)
             ->assertDontSee('Homework Score')->assertDontSee('class="hw-score"', false);
         $this->get($url.'&search=Other')->assertOk()->assertSee('No matching students');
         $this->get($url.'&class='.$other->id)->assertForbidden();
+        $this->get($url.'&records=1&class='.$other->id)->assertForbidden();
+        $this->actingAs($this->account('administrator'))->get($url.'&class='.$other->id)
+            ->assertOk()->assertViewIs('school.homeroom-results')->assertSee($outside->name)
+            ->assertSee('Exam records')->assertDontSee($inside->name);
+        $this->actingAs($teacher);
         $group->update(['status'=>'inactive']);
         $this->get($url)->assertOk()->assertSee('no active homeroom')->assertDontSee($inside->name);
     }
@@ -695,9 +708,12 @@ class SchoolTest extends TestCase
         Grade::create(['student_id'=>$student->id, 'examination_id'=>$small->id, 'marks'=>10]);
         $url = '/school/grades';
         $this->get($url)->assertOk()->assertSee('Exam rank')->assertSee('Lowest first')
+            ->assertSee('Total Students')->assertSee('Monthly results')->assertSee('data-grade-all', false)
+            ->assertSee('data-grade-row', false)
             ->assertDontSee('Homework Score')->assertDontSee('class="hw-score"', false)
             ->assertViewHas('records', fn ($rows) => $rows->pluck('marks')->map(fn ($v) => (int)$v)->all() === [10,90,90,50]);
         $this->get($url.'?program=English&grade=4&session=Morning&rank=1,3&direction=asc')->assertOk()
+            ->assertDontSee('Monthly total')->assertDontSee('Monthly rank')
             ->assertViewHas('records', fn ($rows) => $rows->pluck('exam_rank')->all() === [3,1,1]);
         $this->get($url.'?search=Dara&rank=3')->assertOk()->assertSee('No. 3')
             ->assertViewHas('records', fn ($rows) => $rows->total() === 1);

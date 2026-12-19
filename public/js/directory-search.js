@@ -78,6 +78,15 @@ const initializeDirectorySearch = () => {
     };
     search.addEventListener('input', () => refresh(300));
     if (gradeFilters) {
+        panel.addEventListener('change', ({target}) => {
+            if (!target.matches('[data-grade-all],[data-grade-row]')) return;
+            const all = panel.querySelector('[data-grade-all]');
+            const rows = [...panel.querySelectorAll('[data-grade-row]')];
+            if (target === all) rows.forEach(row => row.checked = all.checked);
+            const count = rows.filter(row => row.checked).length;
+            all.checked = count > 0 && count === rows.length;
+            all.indeterminate = count > 0 && count < rows.length;
+        });
         const rank = form.elements.namedItem('rank');
         const {program, grade, section, session} = form.elements;
         const evening = session.querySelector('option[value="Evening"]');

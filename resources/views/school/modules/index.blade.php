@@ -17,6 +17,7 @@
 @php
     $canWrite = \App\Support\SchoolModules::canWrite(auth()->user(), $module);
     $columns = array_filter($meta['fields'], fn ($type) => $type !== 'password');
+    if ($module === 'grades') unset($columns['examination_id']);
     $filters = isset($columns['status']) && is_array($columns['status']) ? $columns['status'] : (collect($columns)->first(fn ($type) => is_array($type)) ?? []);
     if ($module === 'fees') $filters = ['paid', 'pending', 'partially_paid', 'overdue'];
     $teacherAttendance = isset($attendanceSummary) && auth()->user()->role === 'teacher';
@@ -138,10 +139,10 @@
 </div>
 @elseif($module === 'grades')
 <div class="panel-header">
-    <h2>{{ __('Results & Grades') }} <span>{{ number_format($records->total()) }} {{ __('Records') }}</span></h2>
+    <h2><i class="bi bi-bar-chart-line-fill"></i>{{ __('Results & Grades') }} <span><i class="bi bi-stack"></i> {{ number_format($records->total()) }} {{ __('Records') }}</span></h2>
     @if($canWrite)
         <a href="{{ route('modules.create', $module) }}" class="btn btn-primary"><i class="bi bi-plus-lg"></i> {{ __('Add record') }}</a>
-        <a href="{{ route('modules.index', 'examinations') }}" class="btn btn-light"><i class="bi bi-table"></i> {{ __('Class scores') }}</a>
+        <a href="{{ route('modules.index', 'examinations') }}" class="btn btn-light"><i class="bi bi-bar-chart-line-fill"></i> {{ __('Class scores') }}</a>
     @endif
 </div>
 @elseif($module !== 'announcements')
@@ -210,7 +211,9 @@
 @if($module === 'parents')
     @include('school.modules._parent-cards')
 @else
-<div class="table-responsive"><table class="table table-hover"><thead><tr>@if($recordIsPerson = $module === 'teachers')<th>{{ __('Profile') }}</th>@endif<th>ID</th>
+<div class="table-responsive"><table class="table table-hover"><thead><tr>
+@if($module === 'grades')<th><input type="checkbox" data-grade-all aria-label="Select all records on this page"></th>@endif
+@if($recordIsPerson = $module === 'teachers')<th>{{ __('Profile') }}</th>@endif<th>ID</th>
 @foreach($columns as $field => $type)
 <th>{{ \Illuminate\Support\Str::headline(str_replace('_id', '', $field)) }}</th>
 @if($module === 'attendance' && $field === 'student_id')<th>{{ __('Gender') }}</th>@endif
@@ -222,11 +225,12 @@
 @if($module === 'fees')<th>Balance &middot; USD</th><th>Payment status</th>@endif
 @if($module === 'grades')
     <th>Class / Session</th>
-    @if($monthlyResults)<th>Monthly total<br>Average</th><th>Monthly rank<br>Grade</th>@endif
     <th>Exam rank</th><th>Percentage<br>{{ __('Grade') }}</th>
 @endif
 <th>{{ __('Actions') }}</th></tr></thead><tbody>
-@forelse($records as $record)<tr>@if($recordIsPerson)<td>@include('school.partials.avatar', ['person' => $record])</td>@endif<td>{{ $record->id }}</td>
+@forelse($records as $record)<tr>
+@if($module === 'grades')<td><input type="checkbox" data-grade-row aria-label="Select record {{ $record->id }}"></td>@endif
+@if($recordIsPerson)<td>@include('school.partials.avatar', ['person' => $record])</td>@endif<td>{{ $record->id }}</td>
 @foreach($columns as $field => $type)<td class="field-{{ $field }}" style="min-width:100px;max-width:350px">@if($module === 'grades')
     @include('school.modules._grade-value')
 @elseif($module === 'classes' && $field === 'name')<a href="{{ route('classes.timetable', $record->id) }}">{{ $record->name }}</a>@elseif($module === 'teachers' && $field === 'name')<a href="{{ route('teachers.schedule', $record) }}">{{ $record->name }}</a>@else @include('school.modules.value') @endif</td>
@@ -267,27 +271,19 @@
             </div>
         </div>
     </td>
-    @if($monthlyResults)
-        @php($standing = $monthlyResults[$record->result_room][$record->examination->date->format('Y-m')][$record->student_id] ?? null)
-        @if($record->examination->name === 'Monthly score' && $standing)
-            <td><strong class="d-block text-nowrap">{{ $standing['total'] ?? '–' }} / {{ $standing['maximum'] }}</strong>
-                {{ $standing['average'] === null ? 'Pending' : $standing['average'].'%' }}
-                @if($standing['average'] !== null && $standing['provisional'])<small class="d-block">Provisional</small>@endif
-            </td>
-            <td>{{ $standing['rank'] === null ? '–' : '#'.$standing['rank'].' · '.$standing['grade'] }}</td>
-        @else
-            <td colspan="2">–</td>
-        @endif
-    @endif
-    <td><span @class(['grade-pill', 'top-rank' => in_array($record->exam_rank, [1, 2, 3])])><i class="bi bi-award" aria-hidden="true"></i> No. {{ $record->exam_rank }}</span></td>
-    <td><strong class="d-block">{{ round($record->percentage, 1) }}%</strong>
+    <td><span @class(['grade-pill', 'top-rank' => in_array($record->exam_rank, [1, 2, 3])])><i class="bi bi-award-fill" aria-hidden="true"></i> No. {{ $record->exam_rank }}</span></td>
+    <td><strong class="me-2">{{ round($record->percentage, 1) }}%</strong>
         @include('school.partials.status', ['status' => $record->letter_grade, 'prefix' => 'grade-'])</td>
 @endif
 <td>@include('school.modules._record-actions')</td></tr>
-@empty<tr><td colspan="{{ ($recordIsPerson ? 1 : 0) + count($columns) + 5 }}"><div class="empty-state">No records found. Try another filter.</div></td></tr>@endforelse
+@empty<tr><td colspan="{{ ($recordIsPerson ? 1 : 0) + count($columns) + ($module === 'grades' ? 6 : 5) }}"><div class="empty-state">No records found. Try another filter.</div></td></tr>@endforelse
 </tbody></table></div>
 @endif
-<div class="p-3">{{ $records->links() }}</div></section>
+<div class="p-3">
+@if($module === 'grades' && auth()->user()->role === 'administrator')
+    <a class="grade-monthly-link" href="{{ route('modules.index',['grades','month'=>today(config('classrooms.timezone'))->format('Y-m')]) }}">Monthly results</a>
+@endif
+{{ $records->links() }}</div></section>
 @endsection
 
 @if($module === 'subjects')
