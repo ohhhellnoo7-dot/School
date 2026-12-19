@@ -10,6 +10,19 @@ class StudentWorkspaceTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_themed_welcome_banner_is_on_the_student_dashboard(): void
+    {
+        $student = User::factory()->create(['role' => 'student']);
+        Student::factory()->create(['user_id' => $student->id]);
+        $page = $this->actingAs($student)->get(route('dashboard'))->assertOk();
+        $page->assertSeeInOrder(['class="sd-welcome"', 'class="study-waves"', 'class="study-books"',
+            'stop-color="var(--primary)"', 'data-school-today', 'class="sd-main"'], false);
+        foreach (array_keys(config('scholar-themes')) as $theme) {
+            $page->assertSee('data-theme-choice="'.$theme.'"', false);
+        }
+        $this->get(route('assignments.inbox'))->assertOk()->assertDontSee('class="study-books"', false);
+    }
+
     public function test_announcement_archive_and_search_only_show_published_student_notices(): void
     {
         $account = User::factory()->create(['role' => 'student']);

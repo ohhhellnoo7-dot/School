@@ -1,6 +1,6 @@
 <div class="student-dashboard">
     <header class="sd-welcome">
-        <i class="bi bi-mortarboard-fill" aria-hidden="true"></i>
+        @include('school.partials.student-banner')
         <div>
             <p>@include('school.partials.greeting')</p>
             <h1>{{ $student?->name ?? auth()->user()->name }}</h1>

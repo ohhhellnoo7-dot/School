@@ -4,9 +4,6 @@
 @push('styles')
 <link rel="stylesheet" href="{{ asset('css/teacher-assignments.css') }}?v={{ filemtime(public_path('css/teacher-assignments.css')) }}">
 @endpush
-@section('exam-sidebar-art')
-    <div class="ta-campus" aria-hidden="true"></div>
-@endsection
 @push('scripts')
 <script defer src="{{ asset('js/teacher-assignments.js') }}?v={{ filemtime(public_path('js/teacher-assignments.js')) }}"></script>
 @unless($admin)

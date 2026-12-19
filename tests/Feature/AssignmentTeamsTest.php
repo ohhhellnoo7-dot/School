@@ -355,6 +355,18 @@ class AssignmentTeamsTest extends TestCase
         $this->get(route('assignments.inbox'))->assertDontSee('Leave group');
     }
 
+    public function test_teacher_and_admin_boards_use_the_shared_styles_and_theme_picker(): void
+    {
+        foreach (['teacher', 'administrator'] as $role) {
+            $page = $this->actingAs(User::factory()->create(['role' => $role]))
+                ->get('/school/assignments')->assertOk()
+                ->assertSee('css/teacher-assignments.css')->assertDontSee('class="ta-campus"', false);
+            foreach (array_keys(config('scholar-themes')) as $theme) {
+                $page->assertSee('data-theme-choice="'.$theme.'"', false);
+            }
+        }
+    }
+
     public function test_admin_assignment_board_lists_all_teachers_and_filters_by_owner(): void
     {
         $admin = User::factory()->create(['role' => 'administrator']);
