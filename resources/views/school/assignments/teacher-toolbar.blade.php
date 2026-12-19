@@ -28,6 +28,14 @@
     </nav>
     <form action="{{ route('modules.index', 'assignments') }}">
         <input type="hidden" name="state" value="{{ $state }}">
+        @if($admin)
+            <label><i class="bi bi-person"></i><select name="teacher" aria-label="Teacher">
+                <option value="">All teachers</option>
+                @foreach($teachers as $teacher)
+                    <option value="{{ $teacher->id }}" @selected((int) ($filters['teacher'] ?? 0) === $teacher->id)>{{ $teacher->name }}</option>
+                @endforeach
+            </select></label>
+        @endif
         @foreach(['course' => ['Subject','mortarboard'], 'grade' => ['Grade','layers'], 'term' => ['Term','calendar2-week']] as $key => [$label,$icon])
             <label><i class="bi bi-{{ $icon }}"></i><select name="{{ $key }}" aria-label="{{ $label }}">
                 <option value="">{{ $label }}: All</option>

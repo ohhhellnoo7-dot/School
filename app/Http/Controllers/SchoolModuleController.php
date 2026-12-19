@@ -104,7 +104,7 @@ class SchoolModuleController extends Controller
                 && $request->hasAny(['month', 'class'])))) {
             return app(TeacherScoresController::class)->homeroomResults($request);
         }
-        if ($module === 'assignments' && $request->user()->role === 'teacher') {
+        if ($module === 'assignments' && in_array($request->user()->role, ['teacher', 'administrator'], true)) {
             return app(AssignmentController::class)->index($request);
         }
         if ($module === 'examinations' && ($request->user()->role === 'teacher'

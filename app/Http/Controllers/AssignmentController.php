@@ -64,22 +64,35 @@ class AssignmentController extends Controller
     public function index(Request $request, ?Assignment $editing = null)
     {
         $user = $request->user();
-        $query = $this->assignments($request)->with([
-            'subject.schoolClass' => fn ($classes) => $classes->withCount('students'),
-            'submissions:id,assignment_id,student_id,filename,updated_at,score,revision', 'submissions.student:id,name',
-        ]);
-        $subjects = SchoolModules::assignmentSubjects($user)->with('schoolClass.classGroup')
+        $admin = $user->role === 'administrator';
+        $query = $admin
+            ? SchoolModules::query('assignments', $user)->latest('due_date')->latest('id')
+                ->with(['subject.schoolClass.classGroup', 'participants:id,assignment_id,team'])->withCount('submissions')
+            : $this->assignments($request)->with([
+                'submissions:id,assignment_id,student_id,filename,updated_at,score,revision', 'submissions.student:id,name',
+            ]);
+        $query->with(['subject.schoolClass' => fn ($classes) => $classes->withCount('students')]);
+        $subjects = $admin ? collect() : SchoolModules::assignmentSubjects($user)->with('schoolClass.classGroup')
             ->orderBy('name')->get()->groupBy('school_class_id');
         $filters = $request->validate([
+            'teacher' => $admin ? 'nullable|integer|min:1' : 'exclude',
             'search' => 'nullable|string|max:100', 'state' => 'nullable|in:published,draft,archived',
             'course' => 'nullable|string|max:255', 'grade' => 'nullable|string|max:100', 'term' => 'nullable|string|max:50',
         ]);
         $state = $filters['state'] ?? $editing?->publication_state ?? 'published';
         $search = $filters['search'] ?? '';
         $catalog = SchoolModules::query('assignments', $user)->with('subject.schoolClass')
+            ->when($admin, fn ($q) => $q->with(['author:id,name', 'subject.teacher:id,name', 'subject.schoolClass.teacher:id,name']))
             ->select(['id', 'subject_id', 'author_id', 'publication_state', 'term', 'due_date', 'due_time'])
             ->withCount(['participants as teams_count' => fn ($q) => $q->select(DB::raw('count(distinct team)'))])
             ->get();
+        $owners = $admin ? $catalog->mapWithKeys(fn ($item) => [
+            $item->id => $item->author ?? $item->subject->teacher ?? $item->subject->schoolClass->teacher,
+        ]) : collect();
+        $teachers = $owners->filter()->unique('id')->sortBy('name');
+        if (isset($filters['teacher'])) {
+            $catalog = $catalog->filter(fn ($item) => $owners[$item->id]?->id === (int) $filters['teacher']);
+        }
         $counts = $catalog->countBy('publication_state');
         $published = $catalog->where('publication_state', 'published');
         $next = $published->map(fn ($item) => $item->deadline())->filter(fn ($date) => $date->isFuture())->min();
@@ -97,7 +110,7 @@ class AssignmentController extends Controller
             ->orWhereHas('subject', fn ($subject) => $subject->whereLike('name', "%$search%"))))
             ->paginate(12)->withQueryString();
 
-        return view('school.assignments.teacher', compact('subjects', 'works', 'editing', 'search', 'filters', 'state', 'counts', 'published', 'next', 'options'));
+        return view('school.assignments.teacher', compact('admin', 'owners', 'teachers', 'subjects', 'works', 'editing', 'search', 'filters', 'state', 'counts', 'published', 'next', 'options'));
     }
 
     public function publication(Request $request, int $id)

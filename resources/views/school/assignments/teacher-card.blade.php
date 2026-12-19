@@ -1,7 +1,7 @@
 @php
     $groups = $work->participants->whereNotNull('team')->groupBy('team');
     $enrolled = $work->subject->schoolClass->students_count;
-    $sent = $work->submissions->count();
+    $sent = $work->submissions_count ?? $work->submissions->count();
     $progress = $enrolled ? min(100, round(100 * $sent / $enrolled)) : 0;
     $due = $work->deadline();
     $daysLeft = (int) today()->diffInDays($due->copy()->startOfDay(), false);
@@ -13,6 +13,9 @@
         <summary aria-label="Actions for {{ $work->title }}"><i class="bi bi-three-dots"></i></summary>
         <div>
             <a href="{{ route('modules.edit', ['assignments', $work]) }}"><i class="bi bi-pencil"></i> Edit</a>
+            @if($admin)
+                <a href="{{ route('modules.show', ['assignments', $work]) }}"><i class="bi bi-eye"></i> View</a>
+            @else
             <form method="post" action="{{ route('assignments.publication', $work) }}">
                 @csrf @method('PATCH')
                 <button name="state" value="{{ $state === 'published' ? 'archived' : 'published' }}">
@@ -20,6 +23,7 @@
                     {{ ['published'=>'Archive','draft'=>'Publish','archived'=>'Restore'][$state] }}
                 </button>
             </form>
+            @endif
             <form method="post" action="{{ route('modules.destroy', ['assignments', $work]) }}" data-confirm="Delete this assignment and all its teams?">
                 @csrf @method('DELETE')
                 <button class="text-danger"><i class="bi bi-trash"></i> Delete</button>
@@ -30,7 +34,9 @@
         <summary>
             <img src="{{ asset('images/'.$art.'.svg') }}" alt="">
             <span class="ta-subject"><i class="bi bi-book"></i> {{ $work->courseLabel() }}</span>
-            <span class="ta-room">{{ $work->subject->schoolClass->label }}</span>
+            <span class="ta-room">{{ $work->subject->schoolClass->label }}
+                @if($admin)<span class="d-block"><i class="bi bi-person"></i> {{ $owners[$work->id]?->name ?? __('Unassigned') }}</span>@endif
+            </span>
             <strong>{{ $work->title }}</strong>
             <span class="ta-date"><i class="bi bi-calendar-event"></i> Due: {{ $due->format('M j, Y, g:i A') }}
                 <span><i class="bi bi-hourglass-split"></i> {{ $remaining }}</span>
@@ -55,9 +61,11 @@
                     @endforeach
                 </ol>
             </section>
+            @unless($admin)
             <details class="aw-teams {{ $work->team_size ? 'ta-team-files' : '' }}" data-files="{{ $work->id }}" open>
                 @include('school.assignments.submitted-files')
             </details>
+            @endunless
         </div>
     </details>
 </article>

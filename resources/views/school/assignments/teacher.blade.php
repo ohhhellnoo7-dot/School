@@ -9,9 +9,12 @@
 @endsection
 @push('scripts')
 <script defer src="{{ asset('js/teacher-assignments.js') }}?v={{ filemtime(public_path('js/teacher-assignments.js')) }}"></script>
+@unless($admin)
 <script defer src="{{ asset('js/assignment-review.js') }}?v={{ filemtime(public_path('js/assignment-review.js')) }}"></script>
+@endunless
 @endpush
 @section('content')
+@unless($admin)
 <dialog id="assignment-review" aria-labelledby="review-title">
     <header><div><strong id="review-title"></strong><small></small></div>
         <button type="button" class="btn" aria-label="Close preview"><i class="bi bi-x-lg"></i></button>
@@ -25,26 +28,31 @@
         <small role="status"></small>
     </form>
 </dialog>
+@endunless
 <div class="aw ta-board">
     <header class="aw-head">
         <span class="aw-icon"><i class="bi bi-clipboard2-check"></i></span>
-        <div><h1>Assignments</h1><p>Set requirements, deadlines and team sizes for your classes.</p></div>
+        <div><h1>Assignments</h1><p>{{ $admin ? 'View assignments and submission progress across all teachers.' : 'Set requirements, deadlines and team sizes for your classes.' }}</p></div>
         <div class="ta-art" aria-hidden="true">
             <i class="ta-plant"></i><i class="ta-books"></i><i class="ta-pens"></i>
             <img src="{{ asset('images/assignment-laptop.svg') }}" alt="">
             <img src="{{ asset('images/assignment-cap.svg') }}" alt="">
         </div>
-        <button class="btn btn-primary ms-auto" id="aw-create" @disabled($subjects->isEmpty() && count(auth()->user()->teachingPrograms()) < 2)><i class="bi bi-plus-lg"></i> Create assignment</button>
+        @if($admin)
+            <a class="btn btn-primary ms-auto" id="aw-create" href="{{ route('modules.create', 'assignments') }}"><i class="bi bi-plus-lg"></i> Create assignment</a>
+        @else
+            <button class="btn btn-primary ms-auto" id="aw-create" @disabled($subjects->isEmpty() && count(auth()->user()->teachingPrograms()) < 2)><i class="bi bi-plus-lg"></i> Create assignment</button>
+        @endif
     </header>
-    @if($subjects->isEmpty())
+    @if(!$admin && $subjects->isEmpty())
         <p class="panel p-4">No teaching subjects are linked to your account. Ask your administrator to check your classes.</p>
     @endif
-    @if($subjects->isNotEmpty() || count(auth()->user()->teachingPrograms()) > 1)
+    @if(!$admin && ($subjects->isNotEmpty() || count(auth()->user()->teachingPrograms()) > 1))
         @include('school.assignments.form')
     @endif
     @include('school.assignments.teacher-toolbar')
     <small role="status" id="review-sync"></small>
-    <div class="aw-grid" data-live="{{ route('assignments.live') }}">
+    <div class="aw-grid" @unless($admin) data-live="{{ route('assignments.live') }}" @endunless>
         @forelse($works as $work)
             @include('school.assignments.teacher-card')
         @empty

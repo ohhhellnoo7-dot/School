@@ -355,6 +355,24 @@ class AssignmentTeamsTest extends TestCase
         $this->get(route('assignments.inbox'))->assertDontSee('Leave group');
     }
 
+    public function test_admin_assignment_board_lists_all_teachers_and_filters_by_owner(): void
+    {
+        $admin = User::factory()->create(['role' => 'administrator']);
+        foreach (['A', 'B'] as $section) {
+            $teacher = User::factory()->create(['role' => 'teacher']);
+            $class = $this->cohort($section, 'Khmer', $teacher);
+            $subject = Subject::create(['school_class_id' => $class->id, 'teacher_id' => $teacher->id, 'name' => 'English', 'code' => 'ENG'.$section]);
+            Assignment::create(['subject_id' => $subject->id, 'title' => 'Worksheet '.$section,
+                'author_id' => $section === 'A' ? $teacher->id : null, 'due_date' => today()->addDay(), 'description' => 'Practice']);
+        }
+        $this->actingAs($admin)->get('/school/assignments')->assertOk()->assertViewIs('school.assignments.teacher')
+            ->assertSee(['All teachers', 'Worksheet A', 'Worksheet B', $teacher->name])->assertDontSee('data-live=', false);
+        $this->get('/school/assignments?teacher='.$teacher->id)->assertOk()
+            ->assertSee('Worksheet B')->assertDontSee('Worksheet A');
+        $this->actingAs($teacher)->get('/school/assignments')->assertOk()
+            ->assertSee('Worksheet B')->assertDontSee(['Worksheet A', 'All teachers']);
+    }
+
     public function test_assignment_dashboard_filters_and_publication_visibility(): void
     {
         $teacher = User::factory()->create(['role' => 'teacher']);
