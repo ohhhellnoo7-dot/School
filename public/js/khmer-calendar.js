@@ -229,7 +229,7 @@
         const weekend = date.getUTCDay() === 0 || date.getUTCDay() === 6;
         selectedHoliday.querySelector('p').textContent = holiday || '';
         selectedHoliday.hidden = !holiday;
-        selectedWeekend.hidden = Boolean(holiday) || !weekend;
+        selectedWeekend.hidden = !weekend;
         renderDayPreview(key, holiday, date);
         loadStudentLessons(date.toISOString().slice(0, 10));
         for (const button of body.querySelectorAll('button')) {
@@ -272,10 +272,14 @@
                 if (!monthHolidays.has(holiday)) monthHolidays.set(holiday, []);
                 monthHolidays.get(holiday).push(button.textContent);
                 button.append(flag);
-            } else if ([0, 6].includes((first.getUTCDay() + day - 1) % 7)) {
+            }
+            if ([0, 6].includes((first.getUTCDay() + day - 1) % 7)) {
+                button.dataset.weekend = '';
+                button.title = [holiday, weekendLabel].filter(Boolean).join(' · ');
+                button.setAttribute('aria-label', `${button.textContent} · ${button.title}`);
+            }
+            if (!holiday && button.hasAttribute('data-weekend')) {
                 button.classList.add('is-weekend');
-                button.title = weekendLabel;
-                button.setAttribute('aria-label', `${button.textContent} · ${weekendLabel}`);
                 const icon = document.createElement('i');
                 icon.className = 'bi bi-calendar2-week';
                 icon.setAttribute('aria-hidden', 'true');
