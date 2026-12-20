@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\TeacherManagementService;
+
 use App\Services\SchoolHolidayClosure;
 use App\Services\TeachingAttendance;
 use App\Models\Announcement;
@@ -286,14 +288,23 @@ class DashboardController extends Controller
             ? SchoolClass::scheduledForTeacher($user)->with('classGroup')->orderBy('name')->orderBy('section')->orderBy('session')->get()
             : collect();
         $teacherSessions = [];
+        $teacherWeek = [];
         if ($user->role === 'teacher') {
+            $timetable = Schedule::forTeachingTimetable($user)->forAcademicYear(AcademicYear::current());
+            $days = (clone $timetable)->distinct()->pluck('day')->all();
+            if ($user->teacher_session_programs || array_intersect($days, TeacherManagementService::DAYS)) {
+                $teacherWeek[] = 'Weekday';
+            }
+            if (!empty($user->weekend_teaching['sessions']) || array_intersect($days, TeacherManagementService::WEEKEND_DAYS)) {
+                $teacherWeek[] = 'Weekend';
+            }
             $assigned = array_keys(($user->teacher_session_programs ?? []) + ($user->weekend_teaching['sessions'] ?? []));
             $sessions = $attendanceClasses->pluck('session')->concat($assigned)
                 ->map(fn ($slot) => str_starts_with($slot ?? '', 'evening_') ? 'Evening' : $slot);
             $teacherSessions = array_values(array_intersect(['Morning', 'Afternoon', 'Evening'], $sessions->all()));
         }
         $dashboardSubjects = $user->role === 'teacher'
-            ? Subject::whereIn('id', Schedule::forTeachingTimetable($user)->forAcademicYear(AcademicYear::current())
+            ? Subject::whereIn('id', $timetable
                 ->whereNotNull('subject_id')->select('subject_id'))
             : SchoolModules::subjects($user);
         $attendanceClassId = $this->attendanceClassId($request);
@@ -354,6 +365,7 @@ class DashboardController extends Controller
             'attendanceSession' => $attendanceSession,
             'attendanceClasses' => $attendanceClasses,
             'teacherSessions' => $teacherSessions,
+            'teacherWeek' => $teacherWeek,
             'attendanceClass' => $attendanceClass,
             'attendanceWeekStart' => $attendanceWeekStart,
             'attendanceScope' => $attendanceScope,

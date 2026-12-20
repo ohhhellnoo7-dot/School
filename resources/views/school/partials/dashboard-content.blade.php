@@ -159,12 +159,13 @@
         ['My children', $staffChildCount, 'family', "\u{1F46A}"],
         ...($isTeacher ? [['My programs', count($teacherPrograms), 'programs', '🌐']] : []),
         ...($isTeacher ? [['My sessions', count($teacherSessions), 'sessions', "\u{1F4C5}"]] : []),
+        ...($isTeacher ? [['My week', count($teacherWeek), 'week', '📆']] : []),
         [$subjectLabel, $subjectCount, 'book', '📚'],
     ] as [$label, $value, $icon, $illustration])
     @continue(($isTeacher && $icon === 'person-workspace') || (!$isTeacher && $icon === 'family' && !$staffChildCount))
     @if($isTeacher)
         <div class="teacher-number number-{{ $icon }}">
-            <span class="overview-art" aria-hidden="true"></span>
+            <span class="overview-art" aria-hidden="true">{{ $icon === 'week' ? $illustration : '' }}</span>
             <div>
                 @if($icon === 'family' && $staffChildCount)
                     <a class="stretched-link" href="{{ route('students.index', ['my_children' => 1]) }}">{{ __($label) }}</a>
@@ -174,6 +175,8 @@
                 <strong>{{ number_format($value) }}</strong>
                 @if($icon === 'programs' && $teacherPrograms)
                     <small>{{ implode(', ', array_map(fn ($program) => __($program), $teacherPrograms)) }}</small>
+                @elseif($icon === 'week' && $teacherWeek)
+                    <small>{{ implode(', ', array_map(fn ($type) => __($type), $teacherWeek)) }}</small>
                 @elseif($icon === 'sessions' && $teacherSessions)
                     <small>{{ implode(', ', array_map(fn ($session) => __($session), $teacherSessions)) }}</small>
                 @elseif($icon === 'book' && $teacherSubjectNames->isNotEmpty())
