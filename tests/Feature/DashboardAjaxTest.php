@@ -47,6 +47,38 @@ class DashboardAjaxTest extends TestCase
         $this->getJson('/dashboard/data')->assertOk();
     }
 
+    public function test_weekend_program_and_real_lessons_update_teacher_dashboard(): void
+    {
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-11-28 08:00'));
+        $teacher = User::factory()->create(['role' => 'teacher', 'program' => 'Khmer',
+            'weekend_teaching' => ['program' => 'English']]);
+        $this->actingAs($teacher)->get('/dashboard')->assertOk()
+            ->assertViewHas('teacherWeek', ['Weekend'])->assertViewHas('teacherPrograms', ['Khmer', 'English'])
+            ->assertSee('No class assigned yet.')->assertDontSee('teacher-weekend.png');
+        $this->get('/dashboard/teaching-schedule?date=2026-11-29')->assertOk()
+            ->assertSee('English program')->assertSee('No class assigned yet.');
+
+        $group = ClassGroup::create(['name' => 'Grade 1', 'grade' => 1, 'program' => 'English', 'class_days' => 'weekend']);
+        $class = SchoolClass::create(['name' => 'Grade 1', 'section' => 'A', 'program' => 'English',
+            'session' => 'Morning', 'class_group_id' => $group->id]);
+        Student::factory()->create(['school_class_id' => $class->id]);
+        $subject = Subject::create(['name' => 'Grammar', 'code' => 'GRAM', 'school_class_id' => $class->id]);
+        $id = \Illuminate\Support\Facades\DB::table('schedules')->insertGetId([
+            'teacher_id' => $teacher->id, 'subject_id' => $subject->id, 'school_class_id' => $class->id,
+            'day' => 'Saturday', 'starts_at' => '07:00', 'ends_at' => '08:00', 'room' => '7B',
+            'academic_year' => '2026-2027', 'teacher_attendance_starts_on' => '2026-11-28',
+        ]);
+        $html = $this->getJson('/dashboard/data?automatic=1')->assertOk()
+            ->assertJsonPath('summary.classCount', 1)->assertJsonPath('summary.studentCount', 1)
+            ->assertJsonPath('summary.subjectCount', 1)->json('html');
+        $this->assertStringContainsString('Grammar', $html);
+        $this->assertStringContainsString('Saturday&quot;:&quot;2026-11-28', $html);
+        $this->assertStringNotContainsString('No class assigned yet.', $html);
+        Schedule::whereKey($id)->update(['cancelled_at' => now()]);
+        $this->getJson('/dashboard/data')->assertOk()->assertJsonPath('summary.classCount', 0)
+            ->assertJsonPath('summary.studentCount', 0)->assertJsonPath('summary.subjectCount', 0);
+    }
+
     public function test_teacher_dashboard_counts_each_assigned_program_once(): void
     {
         $teacher = User::factory()->create([
