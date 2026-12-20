@@ -1,7 +1,6 @@
 @php
     $destination = $exchange['class'];
     $incoming = $teacher->name.' → '.$first->schoolClass->label;
-    $outgoing = ($first->teacher?->name ?? __("Replacement")).' → '.$destination->label;
 @endphp
 <form method="post" class="my-2 p-2 border rounded-3" data-change-class-teacher
     action="{{ route('timetables.teacher-sessions.change-class', $first->subject_id, false) }}">
@@ -19,7 +18,7 @@
     <input type="hidden" name="exchange_version" value="{{ $exchange['version'] }}">
     <div class="small">{{ $incoming }}</div>
     @if($first->teacher_id)
-        <div class="small">{{ $outgoing }}</div>
+        <div class="small">{{ $first->teacher->name }} → {{ $destination->label }}</div>
     @else
         <label class="small w-100">{{ __('Choose a teacher for :class', ['class' => $destination->label]) }}
             <select name="cover_teacher" class="form-select form-select-sm" required

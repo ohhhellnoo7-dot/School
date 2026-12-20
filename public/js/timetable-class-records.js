@@ -16,7 +16,10 @@
     const teacherPicker = workspace.querySelector('#class-draft-teacher-picker');
     const subjectTeachers = dialog.querySelector('#class-subject-teachers');
     const editTeachers = subjectTeachers.querySelector('[data-edit-subject-teachers]');
-    editTeachers.addEventListener('teacher-editor-saved', () => refreshSubjectTeachers(true));
+    editTeachers.addEventListener('teacher-editor-saved', () => {
+        content.querySelector('[data-weekend-picker]')?.remove();
+        refreshSubjectTeachers(true);
+    });
     const subjectChoice = subjectTeachers.querySelector('[data-subject-teacher-choice]');
     const subjectTeachersButton = header.querySelector('[data-open-subject-teachers]');
     const undoButton = header.querySelector('[data-undo-class-step]');
@@ -115,6 +118,8 @@
                     classId: content.querySelector('.class-record-filters')?.elements.namedItem('class')?.value,
                     lesson,
                     swapTarget,
+                    picker: swapTarget?.whole && swapTarget.teacher === '0'
+                        ? content.querySelector('[data-weekend-picker]') : null,
                     classDays: content.querySelector('.class-record-filters')?.dataset.classDays,
                     chooseLesson: !swapTarget && !lesson && matchingLessons.size > 1,
                     classSession: content.querySelector('.class-record-filters')?.dataset.classSession,
@@ -473,6 +478,8 @@
             if (request.signal.aborted) return;
             const restoreFocus = document.activeElement === changedField;
             content.innerHTML = html;
+            const picker = content.querySelector('[data-weekend-picker]');
+            if (picker) picker.dataset.loadedAt = String(receivedAt);
             const filters = content.querySelector('.class-record-filters');
             const classId = filters.elements.namedItem('class').value;
             const followForm = content.querySelector('[data-follow-picker]');

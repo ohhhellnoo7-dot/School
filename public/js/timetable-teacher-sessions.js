@@ -58,7 +58,7 @@ function setupTimetableTeacherSessions(modal) {
         content.querySelector('[data-edit-teacher-empty]').hidden = visible + scheduled > 0;
     }
 
-    async function loadTeachers(saved, { assignmentSaved = false, addWeekend = false } = {}) {
+    async function loadTeachers(saved, { assignmentSaved = false, addWeekend = false, picker = null } = {}) {
         pendingLoad?.abort();
         const request = new AbortController();
         pendingLoad = request;
@@ -83,20 +83,33 @@ function setupTimetableTeacherSessions(modal) {
                 if (swapTarget.period) url.searchParams.set('period_id', swapTarget.period);
             } else url.searchParams.set('swap_subject', swapTarget.subject);
         }
+        const prepared = picker?.isConnected && Date.now() - Number(picker.dataset.loadedAt) < 60000;
         if (!saved && !assignmentSaved) content.replaceChildren();
-        status.textContent = modal.dataset.loading;
-
+        status.textContent = prepared ? '' : modal.dataset.loading;
+        let timedOut = false;
+        const timer = window.setTimeout(() => {
+            timedOut = true;
+            request.abort();
+        }, 15000);
         try {
-            const response = await fetch(url, { signal: request.signal });
-            if (!response.ok || response.redirected) throw new Error();
-            const html = await response.text();
+            let html;
+            if (!prepared) {
+                const response = await fetch(url, { signal: request.signal });
+                if (!response.ok || response.redirected) throw new Error();
+                html = await response.text();
+            }
             if (request.signal.aborted) return;
             if (saved) {
                 const fragment = document.createElement('template');
                 fragment.innerHTML = html;
                 const selector = `[data-edit-teacher="${CSS.escape(saved.teacher)}"]`;
-                const current = content.querySelector(selector);
                 const updated = fragment.content.querySelector(selector);
+                // Adding a weekend teacher switches from the setup list to the weekend roster.
+                if (updated && content.querySelector('[data-add-weekend="0"]')) {
+                    content.innerHTML = html;
+                    content.querySelector(filters[0]).value = values[0];
+                }
+                const current = content.querySelector(selector);
                 if (current && updated) {
                     const editor = updated.querySelector(`[data-teacher-editor="${CSS.escape(saved.editor)}"]`);
                     if (editor) editor.open = true;
@@ -128,7 +141,8 @@ function setupTimetableTeacherSessions(modal) {
                 return;
             }
             const scroll = content.parentElement.scrollTop;
-            content.innerHTML = html;
+            if (prepared) content.replaceChildren(picker.content.cloneNode(true));
+            else content.innerHTML = html;
             filters.forEach((selector, index) => {
                 const field = content.querySelector(selector);
                 field.value = values[index];
@@ -138,10 +152,19 @@ function setupTimetableTeacherSessions(modal) {
             if (assignmentSaved) content.parentElement.scrollTop = scroll;
             status.textContent = assignmentSaved ? modal.dataset.lessonAssigned : chooseLesson ? modal.dataset.chooseLesson : '';
         } catch {
-            if (!request.signal.aborted) {
+            if (pendingLoad === request && (timedOut || !request.signal.aborted)) {
                 const message = assignmentSaved ? modal.dataset.lessonAssigned : saved ? modal.dataset.saved : '';
                 status.textContent = [message, modal.dataset.error].filter(Boolean).join(' ');
+                const retry = document.createElement('button');
+                retry.type = 'button';
+                retry.className = 'btn btn-sm btn-outline-primary ms-2';
+                retry.textContent = 'Retry';
+                retry.addEventListener('click', () => loadTeachers(saved, {assignmentSaved, addWeekend}), {once: true});
+                status.append(retry);
             }
+        } finally {
+            window.clearTimeout(timer);
+            if (pendingLoad === request) pendingLoad = null;
         }
     }
 
@@ -154,7 +177,7 @@ function setupTimetableTeacherSessions(modal) {
             classId = event.detail.classId;
             classDays = event.detail.classDays;
             swapTarget = event.detail.swapTarget;
-            loadTeachers();
+            loadTeachers(null, { picker: event.detail.picker });
         });
         modal.addEventListener('close', () => {
             pendingLoad?.abort();

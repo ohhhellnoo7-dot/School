@@ -27,6 +27,12 @@ class UnifiedTimetableController extends Controller
             'whole_class' => 'sometimes|in:1',
             'period_id' => 'sometimes|integer|min:1',
         ]);
+        return response($this->teacherPanel($data, $sessions, $rules, $lessons))
+            ->header('Cache-Control', 'private, no-store');
+    }
+
+    private function teacherPanel(array $data, TeacherSessionPrograms $sessions, TeacherManagementService $rules, LessonManagementService $lessons)
+    {
         $teachers = User::where('role', 'teacher')->where('status', 'active')->orderBy('name')->get();
         $assignmentLesson = isset($data['lesson']) ? Schedule::forAcademicYear($data['academic_year'])
             ->with(['subject', 'schoolClass'])->find($data['lesson']) : null;
@@ -60,12 +66,12 @@ class UnifiedTimetableController extends Controller
         $swapErrors = [];
         $weekendCandidates = collect();
         $exchangeOptions = collect();
-        $programSubjects = collect($rules->programFormOptions())->map(fn ($options) => $options['subjects'])->all();
+        $programSubjects = $wholeClass ? [] : collect($rules->programFormOptions())->map(fn ($options) => $options['subjects'])->all();
         $targetDay = $assignmentLesson?->day ?? data_get($classAssignments->first(), 'slots.0.day');
         $targetWeekend = $classDays ? $classDays === 'weekend'
             : (in_array($targetDay, TeacherManagementService::WEEKEND_DAYS, true)
                 || (isset($owner) && $owner->classGroup?->class_days === 'weekend'));
-        $addWeekend = $targetWeekend && !$wholeClass && !$assignmentLesson && empty($data['subject']) && $request->boolean('add_weekend');
+        $addWeekend = $targetWeekend && !$wholeClass && !$assignmentLesson && empty($data['subject']) && !empty($data['add_weekend']);
         if ($targetWeekend) {
             $working = Schedule::forAcademicYear($data['academic_year'])
                 ->whereIn('day', TeacherManagementService::WEEKEND_DAYS)
@@ -171,11 +177,10 @@ class UnifiedTimetableController extends Controller
             ->merge($scheduledSessions->flatten(1)->pluck('program'))->unique()->sort();
 
         $classSession = $swapSlots->first()?->schoolClass->session ?? $assignmentLesson?->schoolClass->session ?? $data['class_session'] ?? null;
-        return response()->view('school.timetables._edit-teacher-sessions', compact(
+        return view('school.timetables._edit-teacher-sessions', compact(
             'exchangeOptions', 'wholeClass', 'classDays', 'weekend', 'days', 'showDays', 'programSubjects', 'teachers', 'scheduledSessions', 'slots', 'programs', 'schoolPrograms', 'khmerSubjects', 'primaryQualifications',
             'assignmentLesson', 'assignmentErrors', 'assignmentVersion', 'classSession', 'classAssignments', 'swapSlots', 'swapErrors', 'scheduledMatches', 'addWeekend',
-        ))
-            ->header('Cache-Control', 'private, no-store');
+        ));
     }
 
     public function changeClassTeacher(Request $request, Subject $subject, LessonManagementService $lessons)
@@ -548,7 +553,21 @@ class UnifiedTimetableController extends Controller
         $undoDeadline = $undo ? __('Until :time', ['time' => now()->setTimestamp($undo['expiresAt'])->format('d M, g:i:s A')]) : null;
         $replacementOptions = $selectedClass && $draftSlots->isEmpty()
             ? $hours->replacementOptions($selectedClass, $weeklySubjects) : [];
+        // Ship the vacant weekend class picker with the records, in the same PHP request.
+        $weekendPicker = null;
+        if ($week === 'weekend' && $headerActions->count() === 1 && $headerActions->first()['teachers']->isEmpty()
+            && $selectedClass->session !== 'Evening' && $draftSlots->isEmpty()) {
+            try {
+                $weekendPicker = $this->teacherPanel([
+                    'academic_year' => $filters['academic_year'], 'class_days' => $week,
+                    'class_id' => $selectedClass->id, 'whole_class' => 1, 'swap_teacher' => 0,
+                ], app(TeacherSessionPrograms::class), app(TeacherManagementService::class), app(LessonManagementService::class));
+            } catch (ValidationException) {
+                // The assignment changed during loading. Let Find teacher fetch a fresh snapshot.
+            }
+        }
         return response()->view('school.timetables._class-records', compact(
+            'weekendPicker',
             'followOptions', 'undoStep', 'undoRemainingMs', 'undoDeadline', 'replacementOptions', 'weeklyTeacherCount', 'scheduledTeachers', 'teacherSessions', 'headerTeachers', 'headerActions',
             'evenings', 'periodIndex', 'sessionChoices', 'filters', 'classes', 'rooms', 'matching', 'selectedClass', 'records', 'days', 'homeroomTeachers', 'homeroomSubjects', 'classResetBatch', 'weeklySubjects', 'showStream', 'draftSlots', 'draftTeacherNames'
         ))->header('Cache-Control', 'private, no-store');

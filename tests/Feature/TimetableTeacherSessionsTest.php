@@ -27,6 +27,11 @@ class TimetableTeacherSessionsTest extends TestCase
                 'starts_at' => '07:00', 'ends_at' => '08:00', 'room' => 'R'.$grade]);
         }
         $filters = ['class_days' => 'weekend', 'academic_year' => $year];
+        $records = route('timetables.class-records', $filters + ['class' => $classes[1]->id]);
+        $this->get($records)->assertOk()
+            ->assertSeeInOrder(['data-find-session-teacher', '<template data-weekend-picker>', 'data-edit-teacher-search',
+                'data-scheduled-match="'.$busy->id.'"', 'data-edit-teacher="'.$cover->id.'"', '</template>'], false)
+            ->assertDontSee($weekday->name);
         $this->get(route('timetables.teacher-sessions', $filters))->assertOk()->assertSee($busy->name)
             ->assertSee($cover->name)->assertDontSee($weekday->name);
         $this->get(route('timetables.teacher-sessions', $filters + ['add_weekend' => 1]))->assertOk()->assertSee($weekday->name);
@@ -43,6 +48,7 @@ class TimetableTeacherSessionsTest extends TestCase
             $this->postJson($url, $data + ['cover_teacher' => $choice, 'confirm_vacancy' => '1'])->assertNoContent();
             $this->assertSame($busy->id, $subjects[1]->schedules()->sole()->teacher_id);
             $this->assertSame($choice ?: null, $subjects[5]->schedules()->sole()->teacher_id);
+            $this->get($records)->assertOk()->assertDontSee('data-weekend-picker', false);
             app(\App\Services\ScheduleSubjectHours::class)->restoreFollow($year, $classes[1]);
             $this->assertNull($subjects[1]->schedules()->sole()->teacher_id);
             $this->assertSame($busy->id, $subjects[5]->schedules()->sole()->teacher_id);
