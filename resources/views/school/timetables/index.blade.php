@@ -122,7 +122,7 @@
                 <div class="class-records-header-actions">
                     <h2 id="class-subject-teachers-title">{{ __('Subject teachers') }}</h2>
                     <button type="button" class="btn btn-sm btn-outline-secondary" data-edit-subject-teachers
-                            data-bs-toggle="modal" data-bs-target="#edit-teacher-sessions" aria-haspopup="dialog">
+                            aria-controls="edit-teacher-sessions" aria-haspopup="dialog" aria-expanded="false">
                         <i class="bi bi-pencil-square me-1" aria-hidden="true"></i>{{ __('Edit teacher') }}
                     </button>
                 </div>

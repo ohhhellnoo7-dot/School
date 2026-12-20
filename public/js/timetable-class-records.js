@@ -16,7 +16,7 @@
     const teacherPicker = workspace.querySelector('#class-draft-teacher-picker');
     const subjectTeachers = dialog.querySelector('#class-subject-teachers');
     const editTeachers = subjectTeachers.querySelector('[data-edit-subject-teachers]');
-    editTeachers.addEventListener('teacher-editor-closed', () => refreshSubjectTeachers(true));
+    editTeachers.addEventListener('teacher-editor-saved', () => refreshSubjectTeachers(true));
     const subjectChoice = subjectTeachers.querySelector('[data-subject-teacher-choice]');
     const subjectTeachersButton = header.querySelector('[data-open-subject-teachers]');
     const undoButton = header.querySelector('[data-undo-class-step]');
@@ -66,6 +66,27 @@
     const moveDialog = enableDragging(dialog, header);
     enableDragging(teacherPicker, teacherPicker.querySelector(':scope > header'));
     enableDragging(subjectTeachers, subjectTeachers.querySelector(':scope > header'));
+    const teacherEditor = document.getElementById('edit-teacher-sessions');
+    if (teacherEditor) {
+        enableDragging(teacherEditor.querySelector('.modal-content'), teacherEditor.querySelector('.modal-header'), teacherEditor);
+        function fitEditor() {
+            const box = dialog.getBoundingClientRect();
+            const height = document.documentElement.clientHeight - box.bottom - 12;
+            const fits = dialog.open && subjectTeachers.open && box.width >= 600 && height >= 220
+                && box.left >= 0 && box.right <= document.documentElement.clientWidth
+                && subjectTeachers.getBoundingClientRect().left >= box.right;
+            teacherEditor.classList.toggle('below-schedule', fits);
+            if (fits) {
+                teacherEditor.style.setProperty('--schedule-left', box.left + 'px');
+                teacherEditor.style.setProperty('--schedule-width', box.width + 'px');
+                teacherEditor.style.setProperty('--editor-height', height + 'px');
+            }
+        }
+        teacherEditor.addEventListener('teacher-panel-opened', fitEditor);
+        window.addEventListener('resize', () => {
+            if (teacherEditor.classList.contains('teacher-panel')) fitEditor();
+        });
+    }
 
     function refreshSubjectTeachers(refreshTeachers) {
         const matchingLessons = new Set([...content.querySelectorAll('[data-open-unassigned-subject]')]
@@ -361,8 +382,16 @@
         }
     });
 
-    function enableDragging(panel, titleBar) {
+    function enableDragging(panel, titleBar, modal = null) {
         let drag;
+        let frame;
+        function paintDrag() {
+            frame = null;
+            if (!drag) return;
+            move(drag.nextX - drag.x, drag.nextY - drag.y);
+            drag.x = drag.nextX;
+            drag.y = drag.nextY;
+        }
         let offsetX = 0;
         let offsetY = 0;
 
@@ -387,24 +416,33 @@
         });
         titleBar.addEventListener('pointermove', event => {
             if (drag?.id !== event.pointerId) return;
-            move(event.clientX - drag.x, event.clientY - drag.y);
-            drag.x = event.clientX;
-            drag.y = event.clientY;
+            drag.nextX = event.clientX;
+            drag.nextY = event.clientY;
+            if (!frame) frame = requestAnimationFrame(paintDrag);
         });
         titleBar.addEventListener('lostpointercapture', () => {
+            if (frame) {
+                cancelAnimationFrame(frame);
+                paintDrag();
+            }
             drag = null;
             titleBar.classList.remove('is-dragging');
         });
         window.addEventListener('resize', () => {
-            if (panel.open) move();
+            if (panel.open || modal?.classList.contains('show')) requestAnimationFrame(() => move());
         });
-        panel.addEventListener('close', () => {
+        function resetPosition() {
             if (drag && titleBar.hasPointerCapture(drag.id)) titleBar.releasePointerCapture(drag.id);
+            cancelAnimationFrame(frame);
+            frame = null;
+            drag = null;
             offsetX = 0;
             offsetY = 0;
             panel.style.translate = '';
             panel.style.inset = '';
-        });
+        }
+        (modal || panel).addEventListener(modal ? 'hidden.bs.modal' : 'close', resetPosition);
+        modal?.addEventListener('teacher-panel-closed', resetPosition);
 
         return move;
     }

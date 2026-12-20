@@ -134,31 +134,56 @@ function setupTimetableTeacherSessions(modal) {
             status.textContent = '';
         });
     } else {
-        // Bootstrap's body backdrop sits below native dialogs. Host the same editor in the top layer.
-        const host = document.createElement('dialog');
-        host.className = 'teacher-editor-host';
-        host.setAttribute('aria-labelledby', 'edit-teacher-sessions-title');
-        host.addEventListener('cancel', event => event.preventDefault());
-        modal.addEventListener('show.bs.modal', event => {
-            if (event.relatedTarget.hasAttribute('data-edit-subject-teachers')) {
-                classDays = event.relatedTarget.dataset.classDays;
-                document.body.append(host);
-                host.append(modal);
-                host.showModal();
-            } else {
-                document.body.append(modal);
+        const opener = document.querySelector('[data-edit-subject-teachers]');
+        const records = opener?.closest('#class-records-dialog');
+        const closeButton = modal.querySelector('.teacher-sessions-close');
+        function closePanel() {
+            if (!modal.classList.contains('teacher-panel')) return;
+            pendingLoad?.abort();
+            modal.classList.remove('teacher-panel', 'show', 'below-schedule');
+            modal.setAttribute('aria-hidden', 'true');
+            modal.removeAttribute('role');
+            closeButton.setAttribute('data-bs-dismiss', 'modal');
+            opener.setAttribute('aria-expanded', 'false');
+            workspace.append(modal);
+            modal.dispatchEvent(new Event('teacher-panel-closed'));
+            if (records.open && opener.closest('dialog').open) {
+                opener.focus({preventScroll: true});
             }
+        }
+        // Keep all three panels inside the same native dialog and focus scope.
+        opener?.addEventListener('click', () => {
+            if (modal.classList.contains('teacher-panel')) return modal.focus();
+            academicYear = opener.dataset.year;
+            classDays = opener.dataset.classDays;
+            records.append(modal);
+            closeButton.removeAttribute('data-bs-dismiss');
+            opener.setAttribute('aria-expanded', 'true');
+            modal.removeAttribute('aria-hidden');
+            modal.setAttribute('role', 'dialog');
+            modal.classList.add('teacher-panel', 'show');
+            modal.dispatchEvent(new Event('teacher-panel-opened'));
+            content.replaceChildren();
+            loadTeachers();
+            modal.focus({preventScroll: true});
+        });
+        records?.addEventListener('close', closePanel);
+        closeButton.addEventListener('click', closePanel);
+        modal.addEventListener('keydown', event => {
+            if (event.key === 'Escape' && modal.classList.contains('teacher-panel')) {
+                event.preventDefault();
+                event.stopPropagation();
+                closePanel();
+            }
+        });
+        modal.addEventListener('show.bs.modal', event => {
+            document.body.append(modal);
             academicYear = event.relatedTarget.dataset.year;
             content.replaceChildren();
             loadTeachers();
         });
         modal.addEventListener('hidden.bs.modal', () => {
             workspace.append(modal);
-            if (host.open) {
-                host.close();
-                host.remove();
-                document.querySelector('[data-edit-subject-teachers]')?.dispatchEvent(new Event('teacher-editor-closed'));
-            }
         });
     }
     content.addEventListener('click', event => {
@@ -245,6 +270,9 @@ function setupTimetableTeacherSessions(modal) {
                         await loadTeachers(null, { assignmentSaved: true });
                     }
                     return;
+                }
+                if (modal.classList.contains('teacher-panel')) {
+                    document.querySelector('[data-edit-subject-teachers]').dispatchEvent(new Event('teacher-editor-saved'));
                 }
                 const row = form.closest('[data-edit-teacher]');
                 const editor = form.closest('[data-teacher-editor]').dataset.teacherEditor;
