@@ -397,7 +397,7 @@
         const modal = event.target.closest('#unassigned-teachers');
         const search = modal.querySelector('[data-unassigned-search]').value.trim().toLocaleLowerCase();
         const program = modal.querySelector('[data-unassigned-program]').value;
-        const session = modal.querySelector('[data-unassigned-session]').value;
+        const session = filterTimetableEveningOptions(modal.querySelector('[data-unassigned-session]'), program);
         let hasMatch = false;
 
         for (const row of modal.querySelectorAll('[data-unassigned-teacher]')) {
@@ -405,7 +405,7 @@
             const sessions = Object.entries(JSON.parse(row.dataset.sessions));
             const matchesSession = session === 'unset' ? sessions.length === 0 : sessions.some(([slot, assignment]) => {
                 const name = slot.startsWith('evening_') ? 'Evening' : slot;
-                return name === session && (!program || assignment.program === program);
+                return (name === session || slot === session.toLowerCase().replace(' ', '_')) && (!program || assignment.program === program);
             });
             row.hidden = !row.cells[0].textContent.toLocaleLowerCase().includes(search)
                 || (program !== '' && !programs.includes(program))

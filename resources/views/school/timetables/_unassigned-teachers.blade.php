@@ -26,9 +26,9 @@
                         </label>
                         <label class="col-md">
                             {{ __('Session') }}
-                            <select class="form-select" data-unassigned-session>
+                            <select class="form-select" data-unassigned-session data-split-programs="{{ json_encode($splitPrograms) }}">
                                 <option value="">{{ __('All sessions') }}</option>
-                                @foreach(['Morning', 'Afternoon', 'Evening'] as $session)
+                                @foreach(['Morning', 'Afternoon', 'Evening', 'Evening 1', 'Evening 2'] as $session)
                                     <option value="{{ $session }}">{{ __($session) }}</option>
                                 @endforeach
                                 <option value="unset">{{ __('Not set') }}</option>
@@ -47,7 +47,7 @@
                                         <td>{{ collect($teacher->teachingPrograms())->map(fn ($program) => __($program))->join(', ') ?: __('Not set') }}</td>
                                         <td>
                                             @forelse($teacher->teacher_session_programs ?? [] as $slot => $assignment)
-                                                <div>{{ __(match ($slot) { 'evening_1' => 'Evening 1', 'evening_2' => 'Evening 2', default => $slot }) }} · {{ __($assignment['program']) }}</div>
+                                                <div>{{ __(match ($slot) { 'evening_1' => in_array($assignment['program'], $splitPrograms) ? 'Evening 1' : 'Evening', 'evening_2' => 'Evening 2', default => $slot }) }} · {{ __($assignment['program']) }}</div>
                                             @empty
                                                 {{ __('Not set') }}
                                             @endforelse

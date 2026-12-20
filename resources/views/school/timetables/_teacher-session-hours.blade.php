@@ -51,7 +51,13 @@
                     $to = $clock($stop);
                 @endphp
                 <tr>
-                    <th scope="row">{{ $from }}–{{ $to }}</th>
+                    <th scope="row">@if(in_array($program, $splitPrograms))
+                        @foreach($slots as $key => $choices)
+                            @if(isset($choices[$program]['period']) && $choices[$program]['start'] <= $from && $choices[$program]['end'] > $from)
+                                <small class="d-block">{{ $sessionLabel($key) }}</small>
+                            @endif
+                        @endforeach
+                    @endif{{ $from }}–{{ $to }}</th>
                     @foreach($gridDays as $day)
                         @php($busy = $lessonsByDay->get($day, collect())->contains(fn ($lesson) => $service::overlaps($from, $to, $lesson->starts_at, $lesson->ends_at)))
                         @php($target = $swapSlots->first(fn ($slot) => $slot->day === $day && $service::overlaps($from, $to, $slot->starts_at, $slot->ends_at)))

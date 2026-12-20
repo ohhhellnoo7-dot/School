@@ -1,3 +1,14 @@
+function filterTimetableEveningOptions(field, program) {
+    if (field.disabled) return field.value;
+    const split = JSON.parse(field.dataset.splitPrograms || '[]').includes(program);
+    for (const option of field.options) {
+        if (!option.value.startsWith('Evening')) continue;
+        option.hidden = !!program && (option.value === 'Evening' ? split : !split);
+        if (option.hidden && option.selected) field.value = '';
+    }
+    return field.value;
+}
+
 function setupTimetableTeacherSessions(modal) {
     if (!modal) return;
 
@@ -17,14 +28,17 @@ function setupTimetableTeacherSessions(modal) {
     let saving = false;
 
     function applyFilters() {
-        const [search, program, session] = filters.map(selector => content.querySelector(selector).value);
+        const [searchField, programField, field] = filters.map(selector => content.querySelector(selector));
+        const search = searchField.value;
+        const program = programField.value;
+        const session = filterTimetableEveningOptions(field, program);
         const query = search.trim().toLocaleLowerCase();
         let visible = false;
         for (const row of content.querySelectorAll('[data-edit-teacher]')) {
             const assignments = JSON.parse(row.dataset.assignments);
             const programs = JSON.parse(row.dataset.programs);
             const matchesAssignment = session
-                ? assignments.some(assignment => assignment.session === session && (!program || assignment.program === program))
+                ? assignments.some(assignment => (assignment.session === session || (assignment.slot || assignment.filter) === session.toLowerCase().replace(' ', '_')) && (!program || assignment.program === program))
                 : !program || programs.includes(program) || assignments.some(assignment => assignment.program === program);
             row.hidden = !row.dataset.name.toLocaleLowerCase().includes(query) || !matchesAssignment;
             visible ||= !row.hidden;

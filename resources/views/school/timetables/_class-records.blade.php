@@ -12,7 +12,7 @@
     @foreach([
         'program' => [__('Program'), __('All programs'), $classes->pluck('program')->filter()->unique()->sort()],
         'grade' => [__('Grade'), __('All grades'), $classes->pluck('classGroup.grade')->filter()->unique()->sort(SORT_NATURAL)],
-        'session' => [__('Session'), __('All sessions'), $classes->pluck('session')->filter()->unique()->sort()],
+        'session' => [__('Session'), __('All sessions'), $sessionChoices],
     ] as $name => [$label, $placeholder, $choices])
         <label>{{ $label }}
             <select name="{{ $name }}" class="form-select">
@@ -33,6 +33,16 @@
             </label>
         @endif
     @endforeach
+    @php
+        $periodsFor = fn ($class) => $class?->session === 'Evening' ? $evenings->get($class->program, collect()) : collect();
+        $eveningRows = $periodsFor($selectedClass);
+        $displayClass = function ($class) use ($periodsFor, $periodIndex) {
+            $rows = $periodsFor($class);
+            if ($rows->isEmpty()) return $class->label;
+            $numbers = $periodIndex === null ? $rows->keys()->map(fn ($i) => $i + 1)->join(' & ') : $periodIndex + 1;
+            return preg_replace('/\bEvening\b(?= ? |$)/u', 'Evening '.$numbers, $class->label);
+        };
+    @endphp
     <label>{{ __('Classroom') }}
         <select name="classroom" class="form-select">
             <option value="">{{ __('All classrooms') }}</option>
@@ -44,7 +54,7 @@
     <label>{{ __('Class and cohort') }}
         <select name="class" class="form-select" @disabled($matching->isEmpty())>
             @forelse($matching as $class)
-                <option value="{{ $class->id }}" @selected($selectedClass->is($class))>{{ $class->label }}</option>
+                <option value="{{ $class->id }}" @selected($selectedClass->is($class))>{{ $displayClass($class) }}</option>
             @empty
                 <option value="">{{ __('No matching classes') }}</option>
             @endforelse
@@ -59,7 +69,7 @@
         </div>
         <p class="small mb-2">{{ $selectedClass->label }}</p>
         <button type="button" class="btn btn-primary w-100" data-swap-current>
-            <i class="bi bi-arrow-left-right me-2" aria-hidden="true"></i>{{ __('Swap teacher') }} · {{ __($selectedClass->session) }}
+            <i class="bi bi-arrow-left-right me-2" aria-hidden="true"></i>{{ __('Swap teacher') }} · {{ $eveningRows->isEmpty() ? __($selectedClass->session) : $eveningRows->keys()->map(fn ($i) => __('Evening '.($i + 1)))->join(' & ') }}
         </button>
         <hr>
         <form method="post" data-stop-sessions data-confirm="{{ __('Stop teaching these lessons? The time slots will stay open.') }}">
@@ -78,7 +88,10 @@
     </dialog>
     <div hidden data-record-teacher-subjects="{{ $weeklySubjects->pluck('name')->concat($replacementOptions['recipients'] ?? [])->unique()->values()->toJson() }}"></div>
     <div class="class-record-cohort">
-        <h3>{{ $selectedClass->label }}</h3>
+        <h3>{{ $displayClass($selectedClass) }}</h3>
+        @if($periodIndex !== null)
+            <small>{{ __('Weekly totals and whole-class teacher changes include all sessions.') }}</small>
+        @endif
         @if($classResetBatch)
             <span class="class-record-homeroom">
                 <i class="bi bi-person-badge" aria-hidden="true"></i>
@@ -145,6 +158,12 @@
         [$sessionStart, $sessionEnd] = $selectedClass->sessionHours();
         $clock = fn ($minute) => sprintf('%02d:%02d', intdiv($minute, 60), $minute % 60);
         $minuteOf = \App\Services\TeacherManagementService::minute(...);
+        if ($periodIndex !== null) {
+            $period = $eveningRows[$periodIndex];
+            $sessionStart = substr($period->starts_at, 0, 5);
+            $sessionEnd = substr($period->ends_at, 0, 5);
+            $draftSlots = $draftSlots->filter(fn ($slot) => $slot['from'] < $sessionEnd && $slot['to'] > $sessionStart);
+        }
         $boundaries = collect(range($minuteOf($sessionStart), $minuteOf($sessionEnd), 60))
             ->map($clock)->push($sessionEnd);
         foreach ($records->flatten(1) as $record) {
@@ -257,7 +276,8 @@
         @if($draftSlots->isNotEmpty()) data-draft-url="{{ route('timetables.reset-class.draft', $classResetBatch, false) }}" @endif>
         <strong class="class-record-week-heading" style="grid-area: 1 / 1">{{ __('Time') }}</strong>
         @foreach($boundaries->slice(0, -1) as $index => $from)
-            <strong class="class-record-week-time" style="grid-area: {{ $index + 2 }} / 1">{{ $from }}–{{ $boundaries[$index + 1] }}</strong>
+            @php($number = $eveningRows->search(fn ($row) => substr($row->starts_at, 0, 5) <= $from && substr($row->ends_at, 0, 5) > $from))
+            <strong class="class-record-week-time" style="grid-area: {{ $index + 2 }} / 1">@if($number !== false)<small>{{ __('Evening '.($number + 1)) }}</small>@endif{{ $from }}–{{ $boundaries[$index + 1] }}</strong>
         @endforeach
         @foreach($days as $index => $day)
             @php($dayRecords = $records->get($day, collect()))

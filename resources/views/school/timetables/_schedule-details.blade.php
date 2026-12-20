@@ -7,7 +7,7 @@
     $detailBuildings = $detailRooms->map(fn ($room) => $room->buildingRecord?->name ?: $room->building)->filter()->unique();
     $roomsBySession = $view === 'teachers'
         ? $lessons->filter(fn ($lesson) => $lesson->classroom)
-            ->groupBy(fn ($lesson) => $lesson->schoolClass?->session
+            ->groupBy(fn ($lesson) => $eveningLabels[substr($lesson->starts_at, 0, 5)] ?? $lesson->schoolClass?->session
                 ?: match (true) {
                     $lesson->starts_at < '12:00' => 'Morning',
                     $lesson->starts_at < '17:00' => 'Afternoon',
@@ -37,7 +37,7 @@
         @unless(auth()->user()->role === 'parent')
             <div><dt>{{ __('Grade') }}</dt><dd>{{ $detailClass->classGroup?->grade ?: __('Not set') }}</dd></div>
         @endunless
-        <div><dt>{{ __('Program / Session') }}</dt><dd>{{ __($detailClass->program) }} · {{ __($detailClass->session) }}</dd></div>
+        <div><dt>{{ __('Program / Session') }}</dt><dd>{{ __($detailClass->program) }} · {{ $detailClass->session === 'Evening' && !empty($eveningLabels) ? (in_array(request('session'), $eveningLabels) ? __(request('session')) : __('Evening 1 & 2')) : __($detailClass->session) }}</dd></div>
     @elseif($view === 'teachers' && ($detailTeacher = $teachers->firstWhere('id', $selected)))
         <div><dt>{{ __('Teacher') }}</dt><dd>{{ $detailTeacher->name }}</dd></div>
     @endif
@@ -45,7 +45,7 @@
         <dt>{{ __('Classroom') }}</dt>
         <dd>
             @if($roomsBySession->isNotEmpty())
-                @foreach(['Morning', 'Afternoon', 'Evening'] as $session)
+                @foreach(['Morning', 'Afternoon', 'Evening', 'Evening 1', 'Evening 2'] as $session)
                     @if($roomNumbers = $roomsBySession->get($session))
                         <span class="d-block"><span class="text-secondary">{{ __($session) }}</span> &middot; {{ $roomNumbers }}</span>
                     @endif

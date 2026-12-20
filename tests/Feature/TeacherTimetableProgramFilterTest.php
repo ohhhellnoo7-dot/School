@@ -73,7 +73,7 @@ class TeacherTimetableProgramFilterTest extends TestCase
     {
         $admin = User::factory()->create(['role' => 'administrator']);
         $this->actingAs($admin);
-        foreach (['Khmer' => ['Morning', 'Afternoon'], 'English' => ['Morning', 'Afternoon', 'Evening'], 'Chinese' => ['Evening']] as $program => $sessions) {
+        foreach (['Khmer' => ['Morning', 'Afternoon'], 'English' => ['Morning', 'Afternoon', 'Evening 1', 'Evening 2'], 'Chinese' => ['Evening 1', 'Evening 2']] as $program => $sessions) {
             User::factory()->create(['role' => 'teacher', 'program' => $program]);
             $this->get(route('timetables.index', ['view' => 'teachers', 'program' => $program]))
                 ->assertOk()->assertSee('data-teacher-session-menu', false)
@@ -82,7 +82,7 @@ class TeacherTimetableProgramFilterTest extends TestCase
                 $this->get(route('timetables.index', ['view' => 'teachers', 'program' => $program, 'session' => $session]))
                     ->assertOk()->assertViewHas('teacherSession', $session);
             }
-            foreach (array_diff(['Morning', 'Afternoon', 'Evening'], $sessions) as $invalidSession) {
+            foreach (array_diff(['Morning', 'Afternoon', 'Evening 1', 'Evening 2'], $sessions) as $invalidSession) {
                 $this->getJson(route('timetables.data', ['view' => 'teachers', 'program' => $program, 'session' => $invalidSession]))->assertUnprocessable();
             }
         }

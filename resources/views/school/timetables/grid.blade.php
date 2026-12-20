@@ -37,7 +37,7 @@
 @foreach($sessionGroups as $sessionName => $sessionPeriods)
 <tbody class="timetable-session-group" aria-label="{{ $sessionName }} schedule">
 <tr class="timetable-session-heading session-{{ strtolower($sessionName) }}"><th colspan="6" scope="rowgroup"><span class="timetable-session-title"><i class="bi bi-{{ $sessionIcons[$sessionName] }}" aria-hidden="true"></i> {{ $sessionName }} schedule</span><span class="timetable-session-hours">{{ $sessionPeriods->first()[0] }}–{{ $sessionPeriods->last()[1] }}</span></th></tr>
-@foreach($sessionPeriods as $index => [$from,$to])<tr class="timetable-hour-row"><th scope="row"><strong>{{ $from }}</strong>@if(auth()->user()->role === 'parent') &ndash; @else<br>@endif{{ $to }}</th>
+@foreach($sessionPeriods as $index => [$from,$to])<tr class="timetable-hour-row"><th scope="row">@isset($eveningLabels[$from])<small class="d-block">{{ __($eveningLabels[$from]) }}</small>@endisset<strong>{{ $from }}</strong>@if(auth()->user()->role === 'parent') &ndash; @else<br>@endif{{ $to }}</th>
 @foreach(\App\Services\TeacherManagementService::DAYS as $day)
 @php
     $cell = $cells[$day][$index] ?? null;

@@ -1,4 +1,5 @@
 @php
+    $splitPrograms = array_keys($slots['evening_2'] ?? []);
     $sessionLabel = fn ($slot) => __(str_starts_with($slot, 'evening_') ? 'Evening '.substr($slot, 8) : $slot);
 @endphp
 @foreach($classAssignments as $group)
@@ -40,9 +41,9 @@
         </select>
     </label>
     <label class="col-md">{{ __('Session') }}
-        <select class="form-select" data-edit-teacher-session @disabled($swapSlots->isNotEmpty())>
+        <select class="form-select" data-edit-teacher-session data-split-programs="{{ json_encode($splitPrograms) }}" @disabled($swapSlots->isNotEmpty())>
             <option value="">{{ __('All sessions') }}</option>
-            @foreach(['Morning', 'Afternoon', 'Evening'] as $session)<option value="{{ $session }}" @selected($swapSlots->isNotEmpty() && $session === $classSession)>{{ __($session) }}</option>@endforeach
+            @foreach($splitPrograms && $swapSlots->isEmpty() ? ['Morning', 'Afternoon', 'Evening', 'Evening 1', 'Evening 2'] : ['Morning', 'Afternoon', 'Evening'] as $session)<option value="{{ $session }}" @selected($swapSlots->isNotEmpty() && $session === $classSession)>{{ $swapSlots->isNotEmpty() && $session === 'Evening' && in_array($swapSlots->first()->schoolClass->program, $splitPrograms) ? __('Evening 1 & 2') : __($session) }}</option>@endforeach
         </select>
     </label>
 </div>
@@ -56,13 +57,27 @@
             $primary = $weekend ? ($teacher->weekend_teaching['program'] ?? null) : $teacher->program;
             $configured = collect($sessions)->map(fn ($entry, $slot) => [
                 'session' => str_starts_with($slot, 'evening_') ? 'Evening' : $slot,
-                'label' => $sessionLabel($slot), 'program' => $entry['program'], 'slot' => $slot,
+                'label' => $slot === 'evening_1' && !in_array($entry['program'], $splitPrograms) ? __('Evening') : $sessionLabel($slot), 'program' => $entry['program'], 'slot' => $slot,
                 'subject' => $entry['program'] === 'Khmer' ? ($entry['subject'] ?? null) : null, 'hours' => $slots[$slot][$entry['program']] ?? null,
             ])->values();
             $scheduled = $teacherLessons
-                ->reject(fn ($entry) => $configured->contains(fn ($assignment) => $assignment['session'] === $entry->session && $assignment['program'] === $entry->program))
-                ->unique(fn ($entry) => [$entry->session, $entry->program])
-                ->map(fn ($entry) => ['session' => $entry->session, 'label' => __($entry->session), 'program' => $entry->program, 'hours' => null]);
+                ->map(function ($entry) use ($slots, $splitPrograms, $sessionLabel) {
+                    $slot = $entry->session;
+                    if ($slot === 'Evening' && in_array($entry->program, $splitPrograms)) {
+                        foreach ($slots as $key => $choices) {
+                            $hours = $choices[$entry->program] ?? null;
+                            if ($hours && $hours['period'] && $hours['start'] <= substr($entry->starts_at, 0, 5)
+                                && $hours['end'] > substr($entry->starts_at, 0, 5)) {
+                                $slot = $key;
+                                break;
+                            }
+                        }
+                    }
+                    return ['session' => $entry->session, 'label' => $sessionLabel($slot), 'program' => $entry->program,
+                        'filter' => $slot, 'hours' => $slots[$slot][$entry->program] ?? null];
+                })
+                ->reject(fn ($entry) => $configured->contains(fn ($assignment) => $assignment['label'] === $entry['label'] && $assignment['program'] === $entry['program']))
+                ->unique(fn ($entry) => [$entry['label'], $entry['program']]);
             $assignments = $configured->concat($scheduled)->values();
             if (!$showDays && $classDays && $assignments->isEmpty() && !$primary) continue;
             if ($swapSlots->isNotEmpty()) {
