@@ -265,6 +265,8 @@
         const monthHolidays = new Map();
         const teacher = calendar.closest('.dashboard-feature-row')?.querySelector('[data-weekend-lessons]')?.dataset;
         const lessons = Number(teacher?.teachingYear) === year ? JSON.parse(teacher.weekendLessons) : {};
+        const teachingKey = calendar.querySelector('[data-teaching-key]');
+        if (teachingKey) teachingKey.hidden = !Object.keys(lessons).length;
 
         grid.caption.textContent = monthLabel.format(first);
         const visibleMonth = calendar.querySelector('[data-calendar-month-label]');
@@ -344,7 +346,7 @@
     });
 
     calendar.addEventListener('dashboard:refreshed', () => {
-        if (calendar.closest('.dashboard-feature-row')?.querySelector('[data-weekend-lessons]')) renderMonth();
+        if (calendar.querySelector('[data-teaching-key]')) renderMonth();
         else selectDay(selected);
     });
     renderMonth();

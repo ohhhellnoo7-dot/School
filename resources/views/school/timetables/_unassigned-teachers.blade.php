@@ -19,7 +19,7 @@
                             {{ __('Program') }}
                             <select class="form-select" data-unassigned-program>
                                 <option value="">{{ __('All programs') }}</option>
-                                @foreach(collect($programs)->merge($unassignedTeachers->flatMap(fn ($teacher) => $teacher->teachingPrograms()))->unique()->sort() as $program)
+                                @foreach(collect($programs)->merge($unassignedTeachers->flatMap(fn ($teacher) => $teacher->allTeachingPrograms()))->unique()->sort() as $program)
                                     <option value="{{ $program }}">{{ __($program) }}</option>
                                 @endforeach
                             </select>
@@ -41,16 +41,26 @@
                             <thead><tr><th scope="col">{{ __('Teacher') }}</th><th scope="col">{{ __('Program') }}</th><th scope="col">{{ __('Configured sessions') }}</th></tr></thead>
                             <tbody>
                                 @foreach($unassignedTeachers as $teacher)
-                                    <tr data-unassigned-teacher data-programs="{{ json_encode($teacher->teachingPrograms()) }}"
-                                        data-sessions="{{ json_encode($teacher->teacher_session_programs ?? []) }}">
+                                    @php($weekendSessions = $teacher->weekend_teaching['sessions'] ?? [])
+                                    <tr data-unassigned-teacher data-programs="{{ json_encode($teacher->allTeachingPrograms()) }}"
+                                        data-sessions="{{ json_encode($teacher->teacher_session_programs ?? []) }}"
+                                        data-weekend-sessions="{{ json_encode($weekendSessions) }}">
                                         <td><a href="{{ route('teacher-management.show', $teacher) }}">{{ $teacher->name }}</a></td>
-                                        <td>{{ collect($teacher->teachingPrograms())->map(fn ($program) => __($program))->join(', ') ?: __('Not set') }}</td>
+                                        <td>
+                                            {{ collect($teacher->teachingPrograms())->map(fn ($program) => __($program))->join(', ') ?: __('Not set') }}
+                                            @if($teacher->weekend_teaching['program'] ?? null)
+                                                <div>{{ __('Weekend') }} · {{ __($teacher->weekend_teaching['program']) }}</div>
+                                            @endif
+                                        </td>
                                         <td>
                                             @forelse($teacher->teacher_session_programs ?? [] as $slot => $assignment)
                                                 <div>{{ __(match ($slot) { 'evening_1' => in_array($assignment['program'], $splitPrograms) ? 'Evening 1' : 'Evening', 'evening_2' => 'Evening 2', default => $slot }) }} · {{ __($assignment['program']) }}</div>
                                             @empty
-                                                {{ __('Not set') }}
+                                                @if(!$weekendSessions) {{ __('Not set') }} @endif
                                             @endforelse
+                                            @foreach($weekendSessions as $slot => $assignment)
+                                                <div>{{ __('Weekend') }} · {{ __(ucfirst(str_replace('_', ' ', $slot))) }} · {{ __($assignment['program']) }}</div>
+                                            @endforeach
                                         </td>
                                     </tr>
                                 @endforeach

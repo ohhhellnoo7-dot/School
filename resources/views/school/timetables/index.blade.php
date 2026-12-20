@@ -408,7 +408,8 @@
 
         for (const row of modal.querySelectorAll('[data-unassigned-teacher]')) {
             const programs = JSON.parse(row.dataset.programs);
-            const sessions = Object.entries(JSON.parse(row.dataset.sessions));
+            const sessions = Object.entries(JSON.parse(row.dataset.sessions))
+                .concat(Object.entries(JSON.parse(row.dataset.weekendSessions)));
             const matchesSession = session === 'unset' ? sessions.length === 0 : sessions.some(([slot, assignment]) => {
                 const name = slot.startsWith('evening_') ? 'Evening' : slot;
                 return (name === session || slot === session.toLowerCase().replace(' ', '_')) && (!program || assignment.program === program);

@@ -42,7 +42,9 @@ class TeacherTimetableProgramFilterTest extends TestCase
                 ->assertSee('value="'.$program.'" selected',false)
                 ->assertViewHas('teacherProgram', $program)
                 ->assertViewHas('selected',$teacher->id)->assertViewHas('academicYear','2026-2027');
-            foreach ($teachers->except($program) as $other) $response->assertDontSee($other->name);
+            // The separate unassigned teachers dialog intentionally lists all programs.
+            $response->assertViewHas('teachers', fn ($choices) => $choices->modelKeys() === [$teacher->id]);
+            foreach ($teachers->except($program) as $other) $response->assertDontSee('data-name="'.$other->name.'"', false);
             if ($program === 'Khmer') $response->assertSee('Morning schedule')->assertSee('Afternoon schedule')->assertDontSee('Evening schedule')->assertDontSee('17:30');
             elseif ($program === 'Chinese') $response->assertSee('Evening schedule')->assertDontSee('Morning schedule')->assertDontSee('Afternoon schedule');
             else $response->assertSee('Evening schedule');

@@ -30,6 +30,15 @@ class User extends Authenticatable
         ])));
     }
 
+    public function allTeachingPrograms(): array
+    {
+        return array_values(array_unique(array_filter([
+            ...$this->teachingPrograms(),
+            $this->weekend_teaching['program'] ?? null,
+            ...array_column($this->weekend_teaching['sessions'] ?? [], 'program'),
+        ])));
+    }
+
     public function scopeWithTeachingProgram($query, string $program, ?string $session = null)
     {
         return $query->where(function ($teachers) use ($program, $session) {

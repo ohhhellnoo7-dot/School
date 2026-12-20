@@ -45,8 +45,8 @@
                     @endif
                     <span class="khmer-calendar-holiday-key"><i class="bi bi-flag-fill" aria-hidden="true"></i> {{ __('khmer-calendar.holiday', [], $calendarLocale) }}</span>
                     <span class="khmer-calendar-weekend-key"><i class="bi bi-calendar2-week" aria-hidden="true"></i> {{ __('khmer-calendar.weekend', [], $calendarLocale) }}</span>
-                    @if(!empty($weekendLessons))
-                        <span class="text-success"><i class="bi bi-circle-fill" aria-hidden="true"></i> {{ __('Teaching scheduled') }}</span>
+                    @if($isTeacher ?? false)
+                        <span class="text-success" data-teaching-key @if(empty($weekendLessons)) hidden @endif><i class="bi bi-circle-fill" aria-hidden="true"></i> {{ __('Teaching scheduled') }}</span>
                     @endif
             </div>
         </div>

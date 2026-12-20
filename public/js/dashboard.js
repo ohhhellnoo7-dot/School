@@ -262,7 +262,9 @@
             if (calendar) {
                 content.querySelector('#dashboard-khmer-calendar')?.replaceWith(calendar);
                 calendar.dispatchEvent(new Event('dashboard:refreshed'));
-                calendarFocus?.focus({preventScroll: true});
+                const day = calendarFocus?.dataset.calendarDay;
+                const focus = day ? calendar.querySelector(`[data-calendar-day="${day}"]`) : calendarFocus;
+                focus?.focus({preventScroll: true});
             }
             renderCharts(payload);
             if (modeFocus) content.querySelector(`[data-attendance-mode="${modeFocus}"]`)?.focus({preventScroll: true});

@@ -294,8 +294,7 @@ class DashboardController extends Controller
         if ($user->role === 'teacher') {
             $timetable = Schedule::forTeachingTimetable($user)->forAcademicYear(AcademicYear::current())->whereNotNull('subject_id');
             $weekend = $user->weekend_teaching ?? [];
-            $teacherPrograms = collect($user->teachingPrograms())->push($weekend['program'] ?? null)
-                ->concat(array_column($weekend['sessions'] ?? [], 'program'))
+            $teacherPrograms = collect($user->allTeachingPrograms())
                 ->concat($attendanceClasses->pluck('program'))->filter()->unique()->values()->all();
             $starts = (clone $timetable)->selectRaw("day, MIN(COALESCE(teacher_attendance_starts_on, '1900-01-01')) as first_date")
                 ->groupBy('day')->pluck('first_date', 'day');
