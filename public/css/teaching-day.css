@@ -195,6 +195,13 @@
     border-radius: 9px;
 }
 .study-side .khmer-calendar-grid button[data-weekend] { position: relative; }
+.study-side #dashboard-khmer-calendar .khmer-calendar-grid button[data-teaching]:not([aria-pressed="true"], [aria-current="date"]) {
+    background: #d1fae5;
+    color: #065f46;
+}
+.study-side .khmer-calendar-grid button[data-weekend][data-teaching]::before {
+    background: #05845b;
+}
 .study-side .khmer-calendar-grid button[data-weekend]::before {
     content: '';
     position: absolute;

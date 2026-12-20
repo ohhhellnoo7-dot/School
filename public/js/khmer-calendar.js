@@ -245,6 +245,8 @@
         selectedHoliday.querySelector('p').textContent = holiday || '';
         selectedHoliday.hidden = !holiday;
         selectedWeekend.hidden = !weekend;
+        const teaching = body.querySelector('[data-calendar-day="' + day + '"]')?.dataset.teaching;
+        selectedWeekend.querySelector('p').textContent = teaching || weekendLabel;
         renderDayPreview(key, holiday, date);
         loadStudentLessons(date.toISOString().slice(0, 10));
         for (const button of body.querySelectorAll('button')) {
@@ -261,6 +263,8 @@
         const current = today().getTime();
         const schedule = holidaySchedules[year];
         const monthHolidays = new Map();
+        const teacher = calendar.closest('.dashboard-feature-row')?.querySelector('[data-weekend-lessons]')?.dataset;
+        const lessons = Number(teacher?.teachingYear) === year ? JSON.parse(teacher.weekendLessons) : {};
 
         grid.caption.textContent = monthLabel.format(first);
         const visibleMonth = calendar.querySelector('[data-calendar-month-label]');
@@ -290,7 +294,12 @@
             }
             if ([0, 6].includes((first.getUTCDay() + day - 1) % 7)) {
                 button.dataset.weekend = '';
-                button.title = [holiday, weekendLabel].filter(Boolean).join(' · ');
+                const date = new Date(Date.UTC(year, month, day));
+                const starts = lessons[date.getUTCDay() === 6 ? 'Saturday' : 'Sunday'];
+                if (!holiday && starts && starts <= date.toISOString().slice(0, 10)) {
+                    button.dataset.teaching = teacher.teachingLabel;
+                }
+                button.title = [holiday || button.dataset.teaching, weekendLabel].filter(Boolean).join(' · ');
                 button.setAttribute('aria-label', `${button.textContent} · ${button.title}`);
             }
             if (!holiday && button.hasAttribute('data-weekend')) {
@@ -334,7 +343,10 @@
         renderMonth();
     });
 
-    calendar.addEventListener('dashboard:refreshed', () => selectDay(selected));
+    calendar.addEventListener('dashboard:refreshed', () => {
+        if (calendar.closest('.dashboard-feature-row')?.querySelector('[data-weekend-lessons]')) renderMonth();
+        else selectDay(selected);
+    });
     renderMonth();
     if (studentDashboard) {
         window.setInterval(updateLessonStatuses, 1000);
