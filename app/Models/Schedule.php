@@ -87,7 +87,11 @@ class Schedule extends Model
             ->when($teacher->teacher_session_programs,
                 fn ($lessons) => $lessons->whereHas('schoolClass'),
                 fn ($lessons) => $lessons->when($teacher->program, fn ($query, $program) =>
-                    $query->whereHas('schoolClass', fn ($classes) => $classes->where('program', $program))));
+                    $query->where(fn ($days) => $days
+                        ->whereHas('schoolClass', fn ($classes) => $classes->where('program', $program))
+                        ->orWhere(fn ($weekend) => $weekend
+                            ->whereIn('schedules.day', \App\Services\TeacherManagementService::WEEKEND_DAYS)
+                            ->whereHas('schoolClass')))));
     }
 
     public function schoolClass()

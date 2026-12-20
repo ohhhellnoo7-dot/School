@@ -151,7 +151,6 @@
 
 @if(!$isParent || $studentCount > 0)
 <div class="row g-3 dashboard-metrics">
-    @php($teacherPrograms = $isTeacher ? auth()->user()->teachingPrograms() : [])
     @foreach([
         [$studentLabel, $studentCount, 'people', '🎓'],
         [$teacherLabel, $teacherCount, 'person-workspace', '👨‍🏫'],
@@ -219,7 +218,9 @@
 @endif
 @if($isTeacher)
     <div class="dashboard-feature-row teacher-dashboard-features sd-study">
-        <div class="teaching-holiday-slot" data-calendar-holiday-slot>
+        <div class="teaching-holiday-slot" data-calendar-holiday-slot
+             data-weekend-lessons="{{ json_encode($weekendLessons) }}" data-teaching-year="{{ today()->year }}"
+             data-teaching-label="{{ __('Teaching scheduled') }}">
             <div class="h-100" data-calendar-holiday-default data-date="{{ today()->toDateString() }}">
                 @if($teachingDayOff)
                     <section class="panel p-4 h-100" aria-labelledby="teaching-day-off-title">

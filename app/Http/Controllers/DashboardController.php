@@ -41,7 +41,7 @@ class DashboardController extends Controller
             'teachingScheduleDate' => $date,
             'todayTeachingPeriods' => $attendance->periods($request->user(), $date)->get(),
             'todayTeacherExcuse' => null,
-            'assignedSessionPrograms' => $attendance->assignedSessionPrograms($request->user(), $date),
+            'assignedSessionPrograms' => $attendance->dashboardAssignments($request->user(), $date),
         ])->header('Cache-Control', 'private, no-store');
     }
 
@@ -103,7 +103,7 @@ class DashboardController extends Controller
         return [
             'todayTeachingPeriods' => $todayPeriods,
             'todayTeacherExcuse' => $todayTeacherExcuse,
-            'assignedSessionPrograms' => $attendance->assignedSessionPrograms($request->user(), $today),
+            'assignedSessionPrograms' => $attendance->dashboardAssignments($request->user(), $today),
             'classAttendanceDate' => $dateString,
             'classAttendanceDayType' => $date->isWeekend() ? 'Weekend' : 'Weekday',
             'classAttendanceDayDates' => $date->isWeekend()
@@ -276,7 +276,7 @@ class DashboardController extends Controller
         $teachingDayOff = $user->role === 'teacher' ? app(SchoolHolidayClosure::class)->dayOff($today) : null;
         $attendanceWeekStart = $today->copy()->startOfWeek(Carbon::MONDAY);
         $reportDate = Carbon::parse($validated['date'] ?? today()->toDateString())->startOfDay();
-        $students = Student::visibleTo($user);
+        $students = Student::visibleForAttendance($user);
         $dashboardChildren = $isParent ? (clone $students)->with(['schoolClass.classGroup', 'studyClasses', 'user', 'fees.adjustments'])->orderBy('name')->orderBy('id')->get() : collect();
         $familyFeeTotals = app(TuitionPaymentCoverage::class)->feeTotals($dashboardChildren);
         $familyNotices = $isParent ? app(FamilyAnnouncementNotices::class) : null;
@@ -289,13 +289,22 @@ class DashboardController extends Controller
             : collect();
         $teacherSessions = [];
         $teacherWeek = [];
+        $teacherPrograms = [];
+        $weekendLessons = [];
         if ($user->role === 'teacher') {
-            $timetable = Schedule::forTeachingTimetable($user)->forAcademicYear(AcademicYear::current());
-            $days = (clone $timetable)->distinct()->pluck('day')->all();
+            $timetable = Schedule::forTeachingTimetable($user)->forAcademicYear(AcademicYear::current())->whereNotNull('subject_id');
+            $weekend = $user->weekend_teaching ?? [];
+            $teacherPrograms = collect($user->teachingPrograms())->push($weekend['program'] ?? null)
+                ->concat(array_column($weekend['sessions'] ?? [], 'program'))
+                ->concat($attendanceClasses->pluck('program'))->filter()->unique()->values()->all();
+            $starts = (clone $timetable)->selectRaw("day, MIN(COALESCE(teacher_attendance_starts_on, '1900-01-01')) as first_date")
+                ->groupBy('day')->pluck('first_date', 'day');
+            $days = $starts->keys()->all();
+            $weekendLessons = $starts->only(TeacherManagementService::WEEKEND_DAYS)->all();
             if ($user->teacher_session_programs || array_intersect($days, TeacherManagementService::DAYS)) {
                 $teacherWeek[] = 'Weekday';
             }
-            if (!empty($user->weekend_teaching['sessions']) || array_intersect($days, TeacherManagementService::WEEKEND_DAYS)) {
+            if (!empty($weekend['program']) || !empty($weekend['sessions']) || $weekendLessons) {
                 $teacherWeek[] = 'Weekend';
             }
             $assigned = array_keys(($user->teacher_session_programs ?? []) + ($user->weekend_teaching['sessions'] ?? []));
@@ -366,6 +375,8 @@ class DashboardController extends Controller
             'attendanceClasses' => $attendanceClasses,
             'teacherSessions' => $teacherSessions,
             'teacherWeek' => $teacherWeek,
+            'teacherPrograms' => $teacherPrograms,
+            'weekendLessons' => $weekendLessons,
             'attendanceClass' => $attendanceClass,
             'attendanceWeekStart' => $attendanceWeekStart,
             'attendanceScope' => $attendanceScope,
