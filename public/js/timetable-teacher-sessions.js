@@ -186,6 +186,24 @@ function setupTimetableTeacherSessions(modal) {
             workspace.append(modal);
         });
     }
+    if (!subjectChoice) {
+        content.addEventListener('click', event => {
+            const card = event.target.closest('[data-edit-teacher]');
+            if (!card || event.target.closest('a, button, form, details')) return;
+            const section = card.querySelector('details[open]') || card.querySelector('.teacher-session-hours') || card.querySelector('details');
+            if (section) section.open = !section.open;
+        });
+        content.addEventListener('toggle', event => {
+            const section = event.target;
+            const card = section.closest('[data-edit-teacher]');
+            if (!card || !section.matches('details[open]')) return;
+            for (const other of content.querySelectorAll('[data-edit-teacher] details[open]')) {
+                if (other !== section) other.open = false;
+            }
+            const body = modal.querySelector('.modal-body');
+            body.scrollTop += card.getBoundingClientRect().top - body.getBoundingClientRect().top - 4;
+        }, true);
+    }
     content.addEventListener('click', event => {
         const button = event.target.closest('[data-teacher-days]');
         if (!button || saving || button.dataset.teacherDays === classDays) return;

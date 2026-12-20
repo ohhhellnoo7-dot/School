@@ -195,7 +195,7 @@ class LessonManagementService
         $this->validateTeacherAssignment($lesson, $class, $subject, $teacherRules);
     }
 
-    public function checkUnassignedTeacher(Schedule $lesson, User $teacher, string $year, array $replacing = []): void
+    public function checkUnassignedTeacher(Schedule $lesson, User $teacher, string $year, array $replacing = [], bool $wholeReplacement = false): void
     {
         $candidate = clone $lesson;
         $candidate->academic_year = $year;
@@ -207,6 +207,26 @@ class LessonManagementService
             || $overlapping(ClassroomBooking::where('teacher_id', $teacher->id)
                 ->where('day_of_week', $lesson->day))->exists()) {
             $this->rules->fail('Teacher is busy during this lesson.');
+        }
+        // A one-way replacement can span an unused evening period in the same program.
+        // Validate it as assigned for this lesson only, leaving the staff profile unchanged.
+        if ($wholeReplacement && $lesson->schoolClass->session === 'Evening'
+            && in_array($lesson->day, TeacherManagementService::DAYS, true)) {
+            $program = $lesson->schoolClass->program;
+            $assigned = $teacher->teacher_session_programs ?? [];
+            $evenings = collect($assigned)->filter(fn ($entry, $key) => str_starts_with($key, 'evening_'));
+            if ($program !== 'Khmer' && $evenings->contains('program', $program)) {
+                foreach (app(\App\Support\TeacherSessionPrograms::class)->slots() as $key => $choices) {
+                    $period = $choices[$program]['period'] ?? null;
+                    if (!$period || isset($assigned[$key])) continue;
+                    if (TeacherManagementService::minute($choices[$program]['start']) <= TeacherManagementService::minute($lesson->starts_at)
+                        && TeacherManagementService::minute($choices[$program]['end']) >= TeacherManagementService::minute($lesson->ends_at)) {
+                        $teacher = clone $teacher;
+                        $teacher->teacher_session_programs = $assigned + [$key => compact('program', 'period')];
+                        break;
+                    }
+                }
+            }
         }
         $this->validateTeacherAssignment($candidate, $lesson->schoolClass, $lesson->subject, teacher: $teacher, replacing: $replacing);
     }
@@ -305,7 +325,7 @@ class LessonManagementService
                 $snapshot['exchange'] = $this->assignWholeClass($otherSlots, $year, $replacement->id, User::findOrFail($current));
                 $snapshot['exchange_class'] = $other->id;
             }
-            $snapshot += $this->assignWholeClass($slots, $year, $current, User::findOrFail($replacement->id));
+            $snapshot += $this->assignWholeClass($slots, $year, $current, User::findOrFail($replacement->id), $exchangeId === null);
             DB::table('schedule_follow_changes')->insert([
                 'school_class_id' => $class->id, 'academic_year' => $year,
                 'snapshot' => json_encode($snapshot, JSON_THROW_ON_ERROR),
@@ -313,11 +333,11 @@ class LessonManagementService
         });
     }
 
-    private function assignWholeClass(Collection $slots, string $year, int $current, User $replacement): array
+    private function assignWholeClass(Collection $slots, string $year, int $current, User $replacement, bool $wholeReplacement = false): array
     {
         $previous = $slots->pluck('teacher_attendance_starts_on', 'id')->all();
         $open = $slots->whereNull('teacher_id')->modelKeys();
-        $this->setClassTeacher($slots, $year, $replacement);
+        $this->setClassTeacher($slots, $year, $replacement, $wholeReplacement);
         $defaults = [];
         foreach ($slots->pluck('subject')->unique('id') as $item) {
             if ($item->schedules()->whereNotIn('id', $slots->modelKeys())->exists()) continue;
@@ -391,13 +411,13 @@ class LessonManagementService
         if ($snapshot['sync_default']) Subject::whereKey($subject->id)->update(['teacher_id' => $snapshot['teacher']]);
     }
 
-    private function setClassTeacher(Collection $slots, string $year, ?User $teacher): void
+    private function setClassTeacher(Collection $slots, string $year, ?User $teacher, bool $wholeReplacement = false): void
     {
         Schedule::whereKey($slots->modelKeys())->update(['teacher_id' => $teacher?->id, 'teacher_attendance_starts_on' => null]);
         if (!$teacher) return;
         foreach ($slots as $slot) {
             $slot->teacher_id = $teacher->id;
-            $this->checkUnassignedTeacher($slot, $teacher, $year);
+            $this->checkUnassignedTeacher($slot, $teacher, $year, wholeReplacement: $wholeReplacement);
             $this->startAttendanceForAssignment($slot, $teacher);
         }
         if ($this->rules->breaks($teacher)->isEmpty() && $this->rules->eligibleForBreaks($teacher)) {

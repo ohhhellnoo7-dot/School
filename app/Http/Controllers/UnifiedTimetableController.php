@@ -78,7 +78,7 @@ class UnifiedTimetableController extends Controller
             foreach ($teachers as $teacher) {
                 foreach ($swapSlots as $slot) {
                     try {
-                        $lessons->checkUnassignedTeacher($slot, $teacher, $data['academic_year'], $swapSlots->modelKeys());
+                        $lessons->checkUnassignedTeacher($slot, $teacher, $data['academic_year'], $swapSlots->modelKeys(), $wholeClass);
                     } catch (ValidationException $exception) {
                         $swapErrors[$teacher->id][$slot->id] = $exception->validator->errors()->first();
                     }

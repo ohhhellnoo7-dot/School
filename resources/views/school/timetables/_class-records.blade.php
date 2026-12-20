@@ -181,7 +181,7 @@
                         @if($headerTeachers->count() === 1)
                             <button type="button" class="weekly-teacher" data-swap-class="{{ $teacherId }}"
                                 data-swap-days="{{ $filters['class_days'] }}" data-all-label="{{ __('All subjects') }}" aria-haspopup="dialog"
-                                title="{{ __('Swap teacher for all subjects') }}">{{ $lead }}</button>
+                                title="{{ __('Replace teacher for all subjects') }}">{{ $lead }}</button>
                         @else
                             <strong>{{ $lead }}</strong>
                         @endif

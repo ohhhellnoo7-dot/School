@@ -11,6 +11,36 @@ class TimetableTeacherSessionsTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_replacement_frees_the_old_teacher_across_both_evening_periods(): void
+    {
+        $this->actingAs(User::factory()->create(['role' => 'administrator']));
+        foreach (['17:30' => '18:30', '18:30' => '19:30'] as $start => $end) {
+            $period = \App\Models\EveningStudyPeriod::firstOrCreate(['program' => 'English',
+                'starts_at' => $start, 'ends_at' => $end], ['label' => $start]);
+            $first ??= $period->id;
+        }
+        $old = User::factory()->create(['role' => 'teacher', 'status' => 'active', 'program' => 'English']);
+        $new = User::factory()->create(['role' => 'teacher', 'status' => 'active', 'program' => 'Khmer',
+            'teacher_session_programs' => ['evening_1' => ['program' => 'English', 'period' => $first]]]);
+        $class = SchoolClass::create(['name' => 'Grade 1', 'section' => 'A', 'program' => 'English', 'session' => 'Evening']);
+        $base = ['whole_class' => 1, 'academic_year' => '2026-2027', 'class_days' => 'weekday'];
+        foreach (['Reading', 'Grammar'] as $i => $name) {
+            $subject = Subject::create(['name' => $name, 'code' => $name, 'school_class_id' => $class->id]);
+            DB::table('schedules')->insert(['academic_year' => $base['academic_year'], 'school_class_id' => $class->id,
+                'teacher_id' => $old->id, 'subject_id' => $subject->id, 'day' => 'Monday', 'entry_type' => 'academic',
+                'room' => 'E01', 'starts_at' => (17 + $i).':30', 'ends_at' => (18 + $i).':30']);
+        }
+        $page = $this->get(route('timetables.teacher-sessions', $base + ['class_id' => $class->id,
+            'swap_teacher' => $old->id]))->assertOk()->assertSee('Replace teacher for all subjects');
+        $group = $page->viewData('classAssignments')->first();
+        $this->postJson(route('timetables.teacher-sessions.change-class', $subject), $base + [
+            'operation' => 'replace', 'current_teacher' => $old->id, 'teacher_id' => $new->id,
+            'version' => $group['version']])->assertNoContent();
+        $this->assertDatabaseMissing('schedules', ['teacher_id' => $old->id]);
+        $this->assertSame(2, DB::table('schedules')->where('teacher_id', $new->id)->count());
+        $this->assertCount(1, $new->refresh()->teacher_session_programs);
+    }
+
     public function test_weekend_sessions_and_subjects_are_independent(): void
     {
         $this->actingAs(User::factory()->create(['role' => 'administrator']));
@@ -88,7 +118,7 @@ class TimetableTeacherSessionsTest extends TestCase
             'weekend_teaching' => ['program' => 'English', 'sessions' => ['Morning' => ['program' => 'English']]]]);
         $params = ['academic_year' => '2026-2027', 'class_days' => 'weekend', 'whole_class' => 1];
         $list = $this->get(route('timetables.teacher-sessions', $params + ['class_id' => $class->id,
-            'swap_teacher' => $teacher->id]))->assertOk()->assertSee('Swap teacher for all subjects')->assertSee($new->name)
+            'swap_teacher' => $teacher->id]))->assertOk()->assertSee('Replace teacher for all subjects')->assertSee($new->name)
             ->assertDontSee($weekday->name);
         $payload = $params + ['current_teacher' => $teacher->id, 'operation' => 'replace', 'teacher_id' => $new->id,
             'version' => $list->viewData('classAssignments')->first()['version']];
@@ -133,7 +163,7 @@ class TimetableTeacherSessionsTest extends TestCase
         }
         $page = $this->get(route('timetables.teacher-sessions', ['academic_year' => $year, 'class_days' => 'weekend',
             'whole_class' => 1, 'class_id' => $target->id, 'swap_teacher' => $current->id]))->assertOk()
-            ->assertSee($candidate->name)->assertSee('Swap teacher for all subjects')
+            ->assertSee($candidate->name)->assertSee('Replace teacher for all subjects')
             ->assertSeeInOrder(['07:00–08:00', '18:30–19:30'])
             ->assertSee('Saturday')->assertSee('Sunday')->assertDontSee('Monday')->assertDontSee('15:00–16:00');
         $this->assertSame(1, substr_count($page->getContent(), 'title="Scheduled"'));

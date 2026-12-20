@@ -365,6 +365,25 @@
 }
 #edit-teacher-sessions [data-edit-teacher] > .mt-2 { margin-top: .25rem !important; }
 
+#edit-teacher-sessions [data-edit-teacher] > :first-child { cursor: pointer; }
+#edit-teacher-sessions [data-edit-teacher]:has(details[open]) { grid-column: 1 / -1; }
+
+@container (min-width: 42rem) {
+    #edit-teacher-sessions [data-edit-teacher]:not([hidden]):has(details[open]) {
+        display: grid;
+        grid-template-columns: minmax(13rem, 30%) minmax(0, 1fr);
+        grid-template-rows: auto auto auto 1fr;
+        column-gap: 1rem;
+        align-items: start;
+    }
+    #edit-teacher-sessions [data-edit-teacher] > * { grid-column: 1; min-width: 0; }
+    #edit-teacher-sessions [data-edit-teacher] > :is(details[open], .d-flex:has(.teacher-session-hours[open])) {
+        grid-column: 2;
+        grid-row: 1 / 5;
+        margin-top: 0 !important;
+    }
+}
+
 @media (max-width: 575px) {
     #edit-teacher-sessions .modal-content { height: 82dvh; }
 }
