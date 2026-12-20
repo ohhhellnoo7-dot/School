@@ -300,6 +300,7 @@
     let pending;
     let refresh;
     let teacherSearchTimer;
+    const teacherLists = new WeakMap();
 
     function displayedScheduleQuery() {
         const form = schedule.querySelector('.timetable-filters');
@@ -337,7 +338,12 @@
             const selection = searchHadFocus ? [teacherSearch.selectionStart, teacherSearch.selectionEnd, teacherSearch.selectionDirection] : null;
             schedule.innerHTML = html;
             const nextSearch = schedule.querySelector('.timetable-filters [name="teacher_search"]');
-            if (preserveSearch && nextSearch) nextSearch.value = teacherSearch.value;
+            if (preserveSearch && nextSearch) {
+                nextSearch.value = teacherSearch.value;
+                if (field === teacherSearch && teacherLists.has(field)) {
+                    teacherLists.set(nextSearch, teacherLists.get(field));
+                }
+            }
             history.replaceState(history.state, '', url);
             if (selection && nextSearch) {
                 nextSearch.focus({ preventScroll: true });
@@ -419,6 +425,37 @@
     schedule.addEventListener('input', filterUnassignedTeachers);
     schedule.addEventListener('change', filterUnassignedTeachers);
 
+    function previewTeachers(field) {
+        const select = field.form.elements.namedItem('teacher');
+        if (!select) return false;
+        const term = field.value.trim().toLowerCase();
+        // A filtered deep link only has enough options for narrower searches.
+        if (!teacherLists.has(field)) {
+            teacherLists.set(field, {
+                term: field.defaultValue.trim().toLowerCase(),
+                options: [...select.querySelectorAll('option[data-name]')],
+            });
+        }
+        const list = teacherLists.get(field);
+        if (!term.includes(list.term)) {
+            teacherLists.delete(field);
+            select.selectedIndex = -1;
+            return false;
+        }
+        const matches = list.options.filter(option => option.dataset.name.toLowerCase().includes(term));
+        const chosen = matches.find(option => option.value === select.dataset.current)
+            || matches.find(option => option.hasAttribute('data-scheduled')) || matches[0];
+        if (!chosen) {
+            const empty = new Option(@json(__('No matching teachers')), '');
+            empty.disabled = true;
+            select.replaceChildren(empty);
+            return false;
+        }
+        select.replaceChildren(...matches);
+        select.value = chosen.value;
+        return chosen.value === select.dataset.current;
+    }
+
     function queueTeacherSearch(event) {
         const field = event.target;
         if (!field.matches('.timetable-filters [name="teacher_search"]')) return;
@@ -427,10 +464,17 @@
         window.clearTimeout(teacherSearchTimer);
         teacherSearchTimer = undefined;
         if (event.isComposing) return;
+        const alreadyDisplayed = previewTeachers(field);
+        if (alreadyDisplayed && !pending && !status.textContent) {
+            const url = new URL(field.form.action);
+            url.search = displayedScheduleQuery();
+            history.replaceState(history.state, '', url);
+            return;
+        }
         teacherSearchTimer = window.setTimeout(() => {
             teacherSearchTimer = undefined;
             if (field.form) applyFilters(field.form, field);
-        }, 250);
+        }, 120);
     }
     schedule.addEventListener('input', queueTeacherSearch);
     schedule.addEventListener('compositionend', queueTeacherSearch);

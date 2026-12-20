@@ -427,6 +427,24 @@ class TimetableTeacherSessionsTest extends TestCase
         ]))->assertOk()->assertSee($qualified->name)->assertDontSee($other->name)->assertDontSee($inactive->name);
     }
 
+    public function test_editor_orders_sessions_chronologically_regardless_of_saved_order(): void
+    {
+        $admin = User::factory()->create(['role' => 'administrator']);
+        User::factory()->create([
+            'role' => 'teacher', 'status' => 'active', 'program' => 'English',
+            'teacher_session_programs' => array_fill_keys(
+                ['evening_2', 'evening_1', 'Morning', 'Afternoon'],
+                ['program' => 'English', 'period' => null]
+            ),
+        ]);
+
+        $this->actingAs($admin)->get(route('timetables.teacher-sessions', ['academic_year' => '2026-2027']))
+            ->assertOk()->assertSeeInOrder([
+                'data-teacher-editor="Morning"', 'data-teacher-editor="Afternoon"',
+                'data-teacher-editor="evening_1"', 'data-teacher-editor="evening_2"',
+            ], false);
+    }
+
     public function test_editor_lists_scheduled_sessions_and_adds_a_valid_assignment(): void
     {
         $admin = User::factory()->create(['role' => 'administrator']);

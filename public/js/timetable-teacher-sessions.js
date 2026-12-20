@@ -168,6 +168,8 @@ function setupTimetableTeacherSessions(modal) {
         }
         // Keep all three panels inside the same native dialog and focus scope.
         opener?.addEventListener('click', () => {
+            // Bootstrap leaves display: none inline after the standalone modal closes.
+            modal.style.removeProperty('display');
             if (modal.classList.contains('teacher-panel')) return modal.focus();
             academicYear = opener.dataset.year;
             classDays = opener.dataset.classDays;

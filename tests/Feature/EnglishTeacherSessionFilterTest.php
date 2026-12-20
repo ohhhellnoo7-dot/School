@@ -87,7 +87,16 @@ class EnglishTeacherSessionFilterTest extends TestCase
 
         $html = $this->getJson(route('timetables.data', $filters + ['fragment' => 1]))->assertOk()->json('html');
         $this->assertStringContainsString($match->name, $html);
+        $this->assertStringContainsString('data-current="'.$match->id.'"', $html);
+        $this->assertMatchesRegularExpression('/data-name="Dara Morning"\s+data-scheduled/', $html);
         $this->assertStringNotContainsString($wrongName->name, $html);
         $this->assertStringNotContainsString($wrongSession->name, $html);
+
+        $filters['teacher_search'] = '';
+        $filters['teacher'] = $match->id;
+        $cleared = $this->getJson(route('timetables.data', $filters + ['fragment' => 1]))->assertOk()->json('html');
+        $this->assertStringContainsString('data-current="'.$match->id.'"', $cleared);
+        $this->assertStringContainsString('data-name="Vuthy Morning"', $cleared);
+        $this->assertStringNotContainsString($wrongSession->name, $cleared);
     }
 }

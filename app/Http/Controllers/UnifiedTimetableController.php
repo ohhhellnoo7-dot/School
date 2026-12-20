@@ -750,6 +750,7 @@ class UnifiedTimetableController extends Controller
             ->when(! $teacherId && $teacherProgram, fn ($teachers) => $teachers
                 ->filter(fn (User $teacher) => in_array($teacherProgram, $teacher->teachingPrograms(), true))->values());
         $unassignedTeachers = collect();
+        $scheduledTeacherIds = collect();
         if ($view === 'teachers' && $user->role === 'administrator') {
             $scheduledTeacherIds = Schedule::forAcademicYear($academicYear)->whereNotNull('teacher_id')->select('teacher_id');
             $bookedTeacherIds = \App\Models\ClassroomBooking::whereNotNull('teacher_id')->select('teacher_id');
@@ -778,7 +779,7 @@ class UnifiedTimetableController extends Controller
                 if ($teacherSession) $query->whereHas('schoolClass', fn ($q) => $q->where('session', $teacherSession));
                 $matchingLessons = clone $query;
                 if ($subjectSearch) $matchingLessons->whereHas('subject', fn ($q) => $q->where('name', $subjectSearch));
-                $sessionTeacherIds = $matchingLessons->pluck('teacher_id');
+                $sessionTeacherIds = $matchingLessons->distinct()->pluck('teacher_id');
                 if ($teacherSession && ! $subjectSearch) {
                     $sessionTeacherIds = $sessionTeacherIds->merge($teachers->filter(fn (User $teacher) =>
                         collect($teacher->teacher_session_programs ?? [])->contains(fn ($assignment, $slot) =>
@@ -800,8 +801,8 @@ class UnifiedTimetableController extends Controller
                 }
                 $teachers = $teachers->whereIn('id', $sessionTeacherIds)->values();
             }
-            $scheduledTeacherIds = (clone $query)->whereIn('teacher_id', $teachers->modelKeys())->pluck('teacher_id');
-            $defaultTeacher = $teachers->first(fn ($teacher) => $scheduledTeacherIds->contains($teacher->id)) ?? $teachers->first();
+            $scheduledTeacherIds = (clone $query)->whereIn('teacher_id', $teachers->modelKeys())->distinct()->pluck('teacher_id')->flip();
+            $defaultTeacher = $teachers->first(fn ($teacher) => $scheduledTeacherIds->has($teacher->id)) ?? $teachers->first();
             $requestedTeacher = $request->integer('teacher');
             abort_if($teacherId && $requestedTeacher && $requestedTeacher !== $teacherId, 404);
             if ($requestedTeacher && User::withoutGlobalScope('archived')->whereKey($requestedTeacher)->where('role','teacher')->whereNotNull('archived_at')->exists()) $requestedTeacher = null;
@@ -1048,7 +1049,7 @@ class UnifiedTimetableController extends Controller
             ? $eveningPeriods->mapWithKeys(fn ($row, $i) => [substr($row->starts_at, 0, 5) => 'Evening '.($i + 1)])->all() : [];
         $splitPrograms = \App\Models\EveningStudyPeriod::select('program')->groupBy('program')
             ->havingRaw('COUNT(*) > 1')->pluck('program')->all();
-        return compact('splitPrograms', 'eveningLabels', 'sessionOptions', 'showTeacherSearch', 'teacherSearch', 'subjectSearch', 'subjectChoices', 'programs', 'timetableProgram', 'view', 'classes', 'teachers', 'rooms', 'selected', 'lessons', 'periods', 'breaks','roomIssues','curriculum','academicYear','studentClasses','teacherProgram','teacherSession','availableTeacherSessions','teacherId', 'parentSchedule', 'parentChildren', 'selectedChild', 'weeklyTeachingMinutes', 'unassignedTeachers', 'khmerTeacherSubjects', 'classTimetableLessonIds', 'pendingTeacherSessions', 'previousSubjects', 'classDraftSlots', 'classDraftSubjects', 'classDraftTeachers') + $grid;
+        return compact('splitPrograms', 'eveningLabels', 'sessionOptions', 'scheduledTeacherIds', 'showTeacherSearch', 'teacherSearch', 'subjectSearch', 'subjectChoices', 'programs', 'timetableProgram', 'view', 'classes', 'teachers', 'rooms', 'selected', 'lessons', 'periods', 'breaks','roomIssues','curriculum','academicYear','studentClasses','teacherProgram','teacherSession','availableTeacherSessions','teacherId', 'parentSchedule', 'parentChildren', 'selectedChild', 'weeklyTeachingMinutes', 'unassignedTeachers', 'khmerTeacherSubjects', 'classTimetableLessonIds', 'pendingTeacherSessions', 'previousSubjects', 'classDraftSlots', 'classDraftSubjects', 'classDraftTeachers') + $grid;
     }
 
     public function index(Request $request)

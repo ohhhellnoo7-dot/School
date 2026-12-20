@@ -81,7 +81,13 @@
                 })
                 ->reject(fn ($entry) => $configured->contains(fn ($assignment) => $assignment['label'] === $entry['label'] && $assignment['program'] === $entry['program']))
                 ->unique(fn ($entry) => [$entry['label'], $entry['program']]);
-            $assignments = $configured->concat($scheduled)->values();
+            $assignments = $configured->concat($scheduled)->sortBy(fn ($entry) => match ($entry['slot'] ?? $entry['filter']) {
+                'Morning' => 0,
+                'Afternoon' => 1,
+                'Evening', 'evening_1' => 2,
+                'evening_2' => 3,
+                default => 4,
+            })->values();
             if (!$showDays && $classDays && $assignments->isEmpty() && !$primary) continue;
             if ($swapSlots->isNotEmpty()) {
                 $swapClass = $swapSlots->first()->schoolClass;
