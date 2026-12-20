@@ -84,10 +84,12 @@ class TimetableTeacherSessionsTest extends TestCase
             ->assertSee('data-swap-class')->assertSee('Reading')->assertSee('Writing')->assertSee('7B');
         $this->assertSame(1, substr_count($page->getContent(), $teacher->name));
         $this->assertSame(1, substr_count($page->getContent(), 'class="weekly-teacher"'));
-        $new = User::factory()->create(['role' => 'teacher', 'status' => 'active', 'program' => 'English']);
+        $new = User::factory()->create(['role' => 'teacher', 'status' => 'active', 'program' => 'English',
+            'weekend_teaching' => ['program' => 'English', 'sessions' => ['Morning' => ['program' => 'English']]]]);
         $params = ['academic_year' => '2026-2027', 'class_days' => 'weekend', 'whole_class' => 1];
         $list = $this->get(route('timetables.teacher-sessions', $params + ['class_id' => $class->id,
-            'swap_teacher' => $teacher->id]))->assertOk()->assertSee('Swap teacher for all subjects')->assertSee($new->name);
+            'swap_teacher' => $teacher->id]))->assertOk()->assertSee('Swap teacher for all subjects')->assertSee($new->name)
+            ->assertDontSee($weekday->name);
         $payload = $params + ['current_teacher' => $teacher->id, 'operation' => 'replace', 'teacher_id' => $new->id,
             'version' => $list->viewData('classAssignments')->first()['version']];
         $url = route('timetables.teacher-sessions.change-class', $subject);
@@ -106,7 +108,7 @@ class TimetableTeacherSessionsTest extends TestCase
         $this->assertSame(0, Subject::where('teacher_id', $new->id)->count());
     }
 
-    public function test_weekend_morning_swap_shows_weekday_afternoon_and_evening_commitments(): void
+    public function test_weekend_morning_swap_only_shows_weekend_commitments(): void
     {
         $this->actingAs(User::factory()->create(['role' => 'administrator']));
         [$current, $candidate] = User::factory()->count(2)->create([
@@ -132,8 +134,9 @@ class TimetableTeacherSessionsTest extends TestCase
         $page = $this->get(route('timetables.teacher-sessions', ['academic_year' => $year, 'class_days' => 'weekend',
             'whole_class' => 1, 'class_id' => $target->id, 'swap_teacher' => $current->id]))->assertOk()
             ->assertSee($candidate->name)->assertSee('Swap teacher for all subjects')
-            ->assertSeeInOrder(['07:00–08:00', '15:00–16:00', '16:00–17:00', '18:30–19:30']);
-        $this->assertSame(3, substr_count($page->getContent(), 'title="Scheduled"'));
+            ->assertSeeInOrder(['07:00–08:00', '18:30–19:30'])
+            ->assertSee('Saturday')->assertSee('Sunday')->assertDontSee('Monday')->assertDontSee('15:00–16:00');
+        $this->assertSame(1, substr_count($page->getContent(), 'title="Scheduled"'));
         $this->assertSame(1, substr_count($page->getContent(), 'timetable-slot-pending'));
     }
 

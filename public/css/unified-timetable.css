@@ -287,6 +287,14 @@
 }
 .timetable-calendar-action-panel > .d-flex { flex-direction: column; align-items: stretch !important; }
 .timetable-calendar-action-panel form > .btn { width: 100%; }
+.teacher-editor-host {
+    padding: 0;
+    border: 0;
+    overflow: visible;
+    background: transparent;
+}
+.teacher-editor-host::backdrop { background: rgb(12 26 38 / 45%); }
+
 #edit-teacher-sessions {
     --bs-modal-width: 36rem;
 }

@@ -15,6 +15,8 @@
     let academicYear;
     const teacherPicker = workspace.querySelector('#class-draft-teacher-picker');
     const subjectTeachers = dialog.querySelector('#class-subject-teachers');
+    const editTeachers = subjectTeachers.querySelector('[data-edit-subject-teachers]');
+    editTeachers.addEventListener('teacher-editor-closed', () => refreshSubjectTeachers(true));
     const subjectChoice = subjectTeachers.querySelector('[data-subject-teacher-choice]');
     const subjectTeachersButton = header.querySelector('[data-open-subject-teachers]');
     const undoButton = header.querySelector('[data-undo-class-step]');
@@ -86,7 +88,7 @@
                     classId: content.querySelector('.class-record-filters')?.elements.namedItem('class')?.value,
                     lesson,
                     swapTarget,
-                    classDays: swapTarget?.days || content.querySelector('.class-record-filters')?.elements.class_days.value,
+                    classDays: content.querySelector('.class-record-filters')?.dataset.classDays,
                     chooseLesson: !swapTarget && !lesson && matchingLessons.size > 1,
                     classSession: content.querySelector('.class-record-filters')?.dataset.classSession,
                 },
@@ -95,6 +97,8 @@
     }
 
     function syncSubjectChoice(refreshTeachers = true) {
+        editTeachers.dataset.year = academicYear;
+        editTeachers.dataset.classDays = content.querySelector('.class-record-filters')?.dataset.classDays || 'weekday';
         const subjects = JSON.parse(content.querySelector('[data-record-teacher-subjects]')?.dataset.recordTeacherSubjects ?? '[]');
         subjectChoice.replaceChildren(new Option(subjectChoice.dataset.placeholder, ''),
             ...subjects.map(subject => new Option(subject, subject)));
@@ -439,7 +443,12 @@
             if (teacherPicker.open && teacherSlot && ![...content.querySelectorAll('[data-teachers-url]')].some(slot =>
                 slot.dataset.teachersUrl === teacherSlot.url && slot.dataset.draftSubjectId === String(teacherSlot.subject))) teacherPicker.close();
             const classChanged = subjectClass !== classId;
-            if (classChanged) {
+            if (swapTarget?.whole && (classChanged || swapTarget.days !== filters.dataset.classDays)) {
+                const current = content.querySelector('.weekly-teacher[data-swap-class]');
+                swapTarget = current ? {teacher: current.dataset.swapClass, whole: true, days: current.dataset.swapDays} : null;
+                selectedSubject = current?.dataset.allLabel || '';
+                selectedLesson = '';
+            } else if (classChanged || (swapTarget && swapTarget.days !== filters.dataset.classDays)) {
                 swapTarget = null;
                 if (!subjectTeachers.open) selectedSubject = '';
                 selectedLesson = '';
@@ -857,7 +866,7 @@
         panel.querySelector('[data-close-actions]').onclick = () => panel.close();
         panel.querySelector('[data-swap-current]').onclick = () => {
             panel.close();
-            swapTarget = {teacher, subject};
+            swapTarget = {teacher, subject, days: content.querySelector('.class-record-filters')?.dataset.classDays};
             selectedSubject = subjectName;
             selectedLesson = '';
             if (subjectTeachers.open) syncSubjectChoice();

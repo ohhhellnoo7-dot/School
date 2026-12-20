@@ -22,9 +22,12 @@
     );
     $clock = fn ($minute) => sprintf('%02d:%02d', intdiv($minute, 60), $minute % 60);
     $lessonsByDay = $teacherLessons->groupBy('day');
-    $gridDays = $showDays ? $days : $service::DAYS;
-    foreach ($service::WEEKEND_DAYS as $day) {
-        if (! $showDays && (($isSwap ? $teacherLessons : $sessionLessons)->contains('day', $day) || $swapSlots->contains('day', $day))) $gridDays[] = $day;
+    $gridDays = $days;
+    if (!$showDays && !$classDays) {
+        $gridDays = $service::DAYS;
+        foreach ($service::WEEKEND_DAYS as $day) {
+            if (($isSwap ? $teacherLessons : $sessionLessons)->contains('day', $day) || $swapSlots->contains('day', $day)) $gridDays[] = $day;
+        }
     }
 @endphp
 <div class="mt-2">

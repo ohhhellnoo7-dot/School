@@ -332,11 +332,12 @@ class LessonManagementService
         ];
     }
 
-    public function changeClassTeacher(Subject $subject, string $year, ?int $current, ?User $replacement, string $version): void
+    public function changeClassTeacher(Subject $subject, string $year, ?int $current, ?User $replacement, string $version, ?string $days = null): void
     {
-        $this->rules->locked(function () use ($subject, $year, $current, $replacement, $version) {
+        $this->rules->locked(function () use ($subject, $year, $current, $replacement, $version, $days) {
             $subject->refresh();
             $slots = Schedule::forAcademicYear($year)->where('school_class_id', $subject->school_class_id)
+                ->when($days, fn ($query) => $query->whereIn('day', $days === 'weekend' ? TeacherManagementService::WEEKEND_DAYS : TeacherManagementService::DAYS))
                 ->where('entry_type', Schedule::TYPE_ACADEMIC)->where('subject_id', $subject->id)
                 ->where('teacher_id', $current)->lockForUpdate()->get();
             if ($slots->isEmpty() || $replacement?->id === $current || !hash_equals($this->assignmentVersion($slots), $version)) {

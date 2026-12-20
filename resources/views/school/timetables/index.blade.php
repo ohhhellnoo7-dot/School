@@ -119,7 +119,13 @@
             data-loading="{{ __('Loading teachers…') }}" data-error="{{ __('Could not load teachers. Try again.') }}"
             data-save-error="{{ __('Could not save the assignment. Try again.') }}" data-saved="{{ __('Teacher assignments saved.') }}">
             <header>
-                <h2 id="class-subject-teachers-title">{{ __('Subject teachers') }}</h2>
+                <div class="class-records-header-actions">
+                    <h2 id="class-subject-teachers-title">{{ __('Subject teachers') }}</h2>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" data-edit-subject-teachers
+                            data-bs-toggle="modal" data-bs-target="#edit-teacher-sessions" aria-haspopup="dialog">
+                        <i class="bi bi-pencil-square me-1" aria-hidden="true"></i>{{ __('Edit teacher') }}
+                    </button>
+                </div>
                 <form method="dialog"><button class="btn-close" aria-label="{{ __('Close') }}"></button></form>
             </header>
             <div data-record-content>

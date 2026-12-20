@@ -6,8 +6,8 @@
       action="{{ route('timetables.teacher-sessions.change-class', $first->subject_id, false) }}">
     @if($wholeClass)
         <input type="hidden" name="whole_class" value="1">
-        @if($classDays)<input type="hidden" name="class_days" value="{{ $classDays }}">@endif
     @endif
+    @if($classDays)<input type="hidden" name="class_days" value="{{ $classDays }}">@endif
     <input type="hidden" name="version" value="{{ $group['version'] }}">
     <input type="hidden" name="current_teacher" value="{{ $first->teacher_id ?? 0 }}">
     <input type="hidden" name="operation" value="{{ $replacement ? 'replace' : 'unassign' }}">

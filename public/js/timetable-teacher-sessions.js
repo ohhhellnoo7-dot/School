@@ -44,7 +44,7 @@ function setupTimetableTeacherSessions(modal) {
         const values = swapTarget ? ['', '', classSession] : filters.map(selector => content.querySelector(selector)?.value ?? '');
         const url = new URL(modal.dataset.url, window.location.href);
         url.searchParams.set('academic_year', academicYear);
-        if (!subjectChoice) url.searchParams.set('class_days', classDays);
+        if (classDays) url.searchParams.set('class_days', classDays);
         if (subjectChoice && !swapTarget?.whole) url.searchParams.set('subject', subjectChoice.value);
         if (lesson) url.searchParams.set('lesson', lesson);
         if (classSession) url.searchParams.set('class_session', classSession);
@@ -53,7 +53,6 @@ function setupTimetableTeacherSessions(modal) {
             url.searchParams.set('swap_teacher', swapTarget.teacher);
             if (swapTarget.whole) {
                 url.searchParams.set('whole_class', '1');
-                if (swapTarget.days) url.searchParams.set('class_days', swapTarget.days);
             } else url.searchParams.set('swap_subject', swapTarget.subject);
         }
         if (!saved && !assignmentSaved) content.replaceChildren();
@@ -125,7 +124,8 @@ function setupTimetableTeacherSessions(modal) {
             chooseLesson = event.detail.chooseLesson;
             classSession = event.detail.classSession;
             classId = event.detail.classId;
-            swapTarget = event.detail.swapTarget && {...event.detail.swapTarget, days: event.detail.classDays};
+            classDays = event.detail.classDays;
+            swapTarget = event.detail.swapTarget;
             loadTeachers();
         });
         modal.addEventListener('close', () => {
@@ -134,14 +134,32 @@ function setupTimetableTeacherSessions(modal) {
             status.textContent = '';
         });
     } else {
+        // Bootstrap's body backdrop sits below native dialogs. Host the same editor in the top layer.
+        const host = document.createElement('dialog');
+        host.className = 'teacher-editor-host';
+        host.setAttribute('aria-labelledby', 'edit-teacher-sessions-title');
+        host.addEventListener('cancel', event => event.preventDefault());
         modal.addEventListener('show.bs.modal', event => {
-            // Keep the modal above the sticky toolbar and outside the workspace stacking context.
-            document.body.append(modal);
+            if (event.relatedTarget.hasAttribute('data-edit-subject-teachers')) {
+                classDays = event.relatedTarget.dataset.classDays;
+                document.body.append(host);
+                host.append(modal);
+                host.showModal();
+            } else {
+                document.body.append(modal);
+            }
             academicYear = event.relatedTarget.dataset.year;
             content.replaceChildren();
             loadTeachers();
         });
-        modal.addEventListener('hidden.bs.modal', () => workspace.append(modal));
+        modal.addEventListener('hidden.bs.modal', () => {
+            workspace.append(modal);
+            if (host.open) {
+                host.close();
+                host.remove();
+                document.querySelector('[data-edit-subject-teachers]')?.dispatchEvent(new Event('teacher-editor-closed'));
+            }
+        });
     }
     content.addEventListener('click', event => {
         const button = event.target.closest('[data-teacher-days]');

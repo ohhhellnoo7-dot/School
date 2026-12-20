@@ -35,6 +35,10 @@ class UnifiedTimetableController extends Controller
         $classAssignments = collect();
         $wholeClass = isset($data['whole_class']);
         $classDays = $data['class_days'] ?? null;
+        $selectedDays = $classDays === 'weekend' ? TeacherManagementService::WEEKEND_DAYS : TeacherManagementService::DAYS;
+        if ($classDays && $assignmentLesson && !in_array($assignmentLesson->day, $selectedDays, true)) {
+            $assignmentLesson = null;
+        }
         if ($wholeClass) {
             abort_unless(isset($data['class_id'], $data['swap_teacher']), 422);
             $owner = SchoolClass::findOrFail($data['class_id'])->timetableOwner();
@@ -43,6 +47,7 @@ class UnifiedTimetableController extends Controller
         } elseif (isset($data['class_id'], $data['subject'])) {
             $owner = SchoolClass::findOrFail($data['class_id'])->timetableOwner();
             $classAssignments = Schedule::forAcademicYear($data['academic_year'])
+                ->when($classDays, fn ($query) => $query->whereIn('day', $selectedDays))
                 ->where('school_class_id', $owner->id)->where('entry_type', Schedule::TYPE_ACADEMIC)
                 ->whereHas('subject', fn ($q) => $q->where('name', $data['subject'])->where('school_class_id', $owner->id))
                 ->with(['teacher', 'subject', 'schoolClass'])->get()
@@ -54,8 +59,9 @@ class UnifiedTimetableController extends Controller
         $exchangeOptions = collect();
         $programSubjects = collect($rules->programFormOptions())->map(fn ($options) => $options['subjects'])->all();
         $targetDay = $assignmentLesson?->day ?? data_get($classAssignments->first(), 'slots.0.day');
-        $targetWeekend = in_array($targetDay, TeacherManagementService::WEEKEND_DAYS, true)
-            || (isset($owner) && $owner->classGroup?->class_days === 'weekend');
+        $targetWeekend = $classDays ? $classDays === 'weekend'
+            : (in_array($targetDay, TeacherManagementService::WEEKEND_DAYS, true)
+                || (isset($owner) && $owner->classGroup?->class_days === 'weekend'));
         if (!$wholeClass && filled($data['subject'] ?? null)) {
             $teachers = $teachers->filter(fn (User $teacher) => $rules->timetableSubjects($teacher, $targetWeekend, $programSubjects)->containsStrict($data['subject']));
         }
@@ -100,7 +106,7 @@ class UnifiedTimetableController extends Controller
             ->fromSub(Schedule::forAcademicYear($data['academic_year'])
                 ->where(fn ($query) => $query->whereNull('entry_type')->orWhere('entry_type', '!=', Schedule::TYPE_RELAXATION))
                 ->select('teacher_id', 'school_class_id', 'day', 'starts_at', 'ends_at')->toBase(), 'schedules')
-            ->when($showDays, fn ($query) => $query->whereIn('schedules.day', $days))
+            ->when($showDays || $classDays, fn ($query) => $query->whereIn('schedules.day', $days))
             ->whereIn('schedules.teacher_id', $teachers->modelKeys())
             ->join('school_classes', 'school_classes.id', '=', 'schedules.school_class_id')
             ->whereNotNull('school_classes.session')->whereNotNull('school_classes.program')
@@ -178,7 +184,7 @@ class UnifiedTimetableController extends Controller
             return response()->noContent();
         }
         $lessons->changeClassTeacher($subject, $data['academic_year'], (int) $data['current_teacher'] ?: null,
-            $data['operation'] === 'replace' ? User::findOrFail($data['teacher_id']) : null, $data['version']);
+            $data['operation'] === 'replace' ? User::findOrFail($data['teacher_id']) : null, $data['version'], $data['class_days'] ?? null);
 
         return response()->noContent();
     }

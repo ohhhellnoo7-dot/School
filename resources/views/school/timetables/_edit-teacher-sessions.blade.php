@@ -64,6 +64,7 @@
                 ->unique(fn ($entry) => [$entry->session, $entry->program])
                 ->map(fn ($entry) => ['session' => $entry->session, 'label' => __($entry->session), 'program' => $entry->program, 'hours' => null]);
             $assignments = $configured->concat($scheduled)->values();
+            if (!$showDays && $classDays && $assignments->isEmpty() && !$primary) continue;
             if ($swapSlots->isNotEmpty()) {
                 $swapClass = $swapSlots->first()->schoolClass;
                 $assignments = $assignments->where('session', $classSession)->where('program', $swapClass->program)->values();
