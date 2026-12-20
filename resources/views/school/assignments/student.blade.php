@@ -34,15 +34,15 @@
         <div><h1>Assignments</h1><p>Open a teacher’s profile to read requirements and join a team.</p></div>
         <div class="study-art" aria-hidden="true"><img src="{{ asset('images/homeroom-desk-art.png') }}" alt=""><img src="{{ asset('images/assignment-laptop.svg') }}" alt=""></div>
         <div class="study-periods">
-            @include('school.score-calendar', ['periodValue'=>$currentPeriod, 'periodYears'=>$calendarYears, 'optional'=>false])
+            @include('school.score-calendar', ['periodValue'=>$selectedPeriod, 'periodYears'=>$calendarYears, 'optional'=>false])
             <div data-month-notices aria-live="polite"></div>
         </div>
     </header>
-    <p class="panel p-4 mx-3" data-month-empty hidden>No assignments for this month.</p>
+    <p class="panel p-4 mx-3" data-month-empty @if($selectedPeriod) hidden @endif>No assignments have been posted yet.</p>
     <div data-assignment-profiles data-current="{{ $currentPeriod }}">
     @fragment('profiles')
     @foreach($periods as $period => $works)
-    <div data-study-month="{{ $period }}" @if($period !== $currentPeriod) hidden @endif>
+    <div data-study-month="{{ $period }}" @if($period !== $selectedPeriod) hidden @endif>
     @foreach($works->groupBy(fn ($work) => $work->author_id ?: $work->subject->teacher_id ?: $work->subject->schoolClass->teacher_id ?: 0) as $teacherId => $items)
         @php
             $subject = $items->first()->subject;

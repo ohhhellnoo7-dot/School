@@ -45,8 +45,20 @@ class DashboardAjaxTest extends TestCase
         ]);
         $this->actingAs($teacher);
         foreach ([$this->get('/dashboard')->assertOk()->getContent(), $this->getJson('/dashboard/data')->assertOk()->json('html')] as $html) {
+            $this->assertMatchesRegularExpression('~number-sessions.*?My sessions</span>\s*<strong>2</strong>\s*<small>Morning, Afternoon</small>~s', $html);
             $this->assertMatchesRegularExpression('~number-family.*?number-programs.*?My programs</span>\s*<strong>2</strong>\s*<small>Khmer, English</small>.*?number-book~s', $html);
         }
+    }
+
+    public function test_dashboard_counts_each_session_once_across_weekdays_and_weekends(): void
+    {
+        $teacher = User::factory()->create(['role' => 'teacher',
+            'teacher_session_programs' => ['evening_1' => ['program' => 'Japan'], 'Morning' => ['program' => 'English']],
+            'weekend_teaching' => ['sessions' => ['Morning' => ['program' => 'English'],
+                'Afternoon' => ['program' => 'Chinese'], 'evening_2' => ['program' => 'Japan']]],
+        ]);
+        $html = $this->actingAs($teacher)->getJson('/dashboard/data')->assertOk()->json('html');
+        $this->assertMatchesRegularExpression('~My sessions</span>\s*<strong>3</strong>\s*<small>Morning, Afternoon, Evening</small>~s', $html);
     }
 
     public function test_teacher_dashboard_shows_my_children_shortcut_only_for_linked_children(): void

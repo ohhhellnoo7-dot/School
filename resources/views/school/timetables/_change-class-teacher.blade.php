@@ -1,11 +1,13 @@
 @php
     $currentName = $first->teacher?->name ?? __('Unassigned');
-    $scope = $first->subject->name.' · '.$first->schoolClass->label.' · '.trans_choice(':count lesson|:count lessons', $group['slots']->count());
-    $actionLabel = !$replacement ? __('Unassign') : ($first->teacher_id ? __('Swap teacher') : __('Assign all open lessons'));
+    $actionLabel = $wholeClass ? __('Swap teacher for all subjects') : (!$replacement ? __('Unassign') : ($first->teacher_id ? __('Swap teacher') : __('Assign all open lessons')));
 @endphp
 <form method="post" class="my-1" data-change-class-teacher
-      action="{{ route('timetables.teacher-sessions.change-class', $first->subject_id, false) }}"
-      data-confirm="{{ $actionLabel }}?&#10;{{ $scope }}&#10;{{ $currentName }} → {{ $replacement?->name ?? __('Unassigned') }}">
+      action="{{ route('timetables.teacher-sessions.change-class', $first->subject_id, false) }}">
+    @if($wholeClass)
+        <input type="hidden" name="whole_class" value="1">
+        @if($classDays)<input type="hidden" name="class_days" value="{{ $classDays }}">@endif
+    @endif
     <input type="hidden" name="version" value="{{ $group['version'] }}">
     <input type="hidden" name="current_teacher" value="{{ $first->teacher_id ?? 0 }}">
     <input type="hidden" name="operation" value="{{ $replacement ? 'replace' : 'unassign' }}">

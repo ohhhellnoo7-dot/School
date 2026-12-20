@@ -149,6 +149,7 @@ class User extends Authenticatable
         return [
             'teacher_planned_grades' => 'array',
             'teacher_session_programs' => 'array',
+            'weekend_teaching' => 'array',
             'secondary_teacher_qualifications' => 'array',
             'employee_confirmed_at' => 'datetime',
             'hire_date' => 'date', 'salary' => 'decimal:2',

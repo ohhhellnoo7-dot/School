@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Schedule;
+use App\Models\SchoolClass;
 use App\Models\Subject;
 use App\Models\User;
 use Illuminate\Support\Collection;
@@ -11,10 +12,23 @@ class ClassResetDraft
 {
     public const TRANSFER_MINUTES = 60;
 
-    public function target(Subject $subject, Collection $originalMinutes, array $snapshot, int $fallback = 0): int
+    public function usesWeekendTargets(SchoolClass $class, Collection $days, ?string $week = null): bool
     {
-        return (int) ($snapshot['draft_targets'][$subject->id]
-            ?? ($subject->required_weekly_minutes ?: $originalMinutes->get($subject->id, $fallback)));
+        if (!in_array($class->program, ['English', 'Japan', 'Chinese'], true)) return false;
+        if ($week) return $week === 'weekend';
+
+        return $class->classGroup?->class_days === 'weekend'
+            || ($days->isNotEmpty() && $days->diff(TeacherManagementService::WEEKEND_DAYS)->isEmpty());
+    }
+
+    public function target(Subject $subject, Collection $originalMinutes, array $snapshot, int $fallback = 0, bool $weekendTargets = false): int
+    {
+        if (isset($snapshot['draft_targets'][$subject->id])) {
+            return (int) $snapshot['draft_targets'][$subject->id];
+        }
+
+        $minutes = $subject->required_weekly_minutes ?: $originalMinutes->get($subject->id, $fallback);
+        return $weekendTargets && $minutes > 0 ? 60 : (int) $minutes;
     }
 
     public function subjects(object $reset, Collection $originalMinutes)

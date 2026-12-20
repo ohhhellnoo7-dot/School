@@ -18,6 +18,41 @@ class ScheduleSubjectHours
             ->unique(fn (string $name) => Str::lower($name))->sort(SORT_NATURAL | SORT_FLAG_CASE);
     }
 
+    public function programHours(string $year, string $program, string $week): array
+    {
+        if ($program === 'Khmer') {
+            return $week === 'weekday' ? $this->forAcademicYear($year) : [];
+        }
+
+        $classes = SchoolClass::with('classGroup')->where('program', $program)->get()
+            ->reject(fn ($class) => $class->classGroup?->status === 'inactive')
+            ->sortBy('label', SORT_NATURAL)->unique(fn ($class) => $class->timetableOwnerId());
+        $owners = $classes->map->timetableOwnerId()->values();
+        $lessons = Schedule::forAcademicYear($year)->whereIn('school_class_id', $owners)
+            ->whereNotNull('subject_id')->get(['school_class_id', 'subject_id', 'day', 'entry_type', 'starts_at', 'ends_at'])
+            ->groupBy('school_class_id');
+        $subjects = Subject::whereIn('school_class_id', $owners)->orderBy('name')->get()->groupBy('school_class_id');
+        $days = $week === 'weekend' ? TeacherManagementService::WEEKEND_DAYS : TeacherManagementService::DAYS;
+        $draft = app(ClassResetDraft::class);
+        $groups = [];
+        foreach ($classes as $class) {
+            $id = $class->timetableOwnerId();
+            $all = $lessons->get($id, collect());
+            $matching = $all->whereIn('day', $days);
+            $type = $class->classGroup?->class_days;
+            if ($type ? $type !== $week : ($matching->isEmpty() && ($week === 'weekend' || $all->isNotEmpty()))) continue;
+
+            $minutes = $draft->minutesBySubject($matching);
+            $weekend = $draft->usesWeekendTargets($class, collect(), $week);
+            $allocations = $subjects->get($id, collect())->mapWithKeys(fn ($subject) => [
+                $subject->name => $draft->target($subject, $minutes, [], weekendTargets: $weekend) / 60,
+            ])->filter();
+            $groups[] = ['heading' => $class->label, 'allocations' => $allocations, 'configured' => false];
+        }
+
+        return $groups;
+    }
+
     public function forAcademicYear(string $year): array
     {
         $classes = $this->classesByGrade();

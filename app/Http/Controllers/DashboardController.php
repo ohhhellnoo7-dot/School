@@ -285,6 +285,13 @@ class DashboardController extends Controller
         $attendanceClasses = $user->role === 'teacher'
             ? SchoolClass::scheduledForTeacher($user)->with('classGroup')->orderBy('name')->orderBy('section')->orderBy('session')->get()
             : collect();
+        $teacherSessions = [];
+        if ($user->role === 'teacher') {
+            $assigned = array_keys(($user->teacher_session_programs ?? []) + ($user->weekend_teaching['sessions'] ?? []));
+            $sessions = $attendanceClasses->pluck('session')->concat($assigned)
+                ->map(fn ($slot) => str_starts_with($slot ?? '', 'evening_') ? 'Evening' : $slot);
+            $teacherSessions = array_values(array_intersect(['Morning', 'Afternoon', 'Evening'], $sessions->all()));
+        }
         $dashboardSubjects = $user->role === 'teacher'
             ? Subject::whereIn('id', Schedule::forTeachingTimetable($user)->forAcademicYear(AcademicYear::current())
                 ->whereNotNull('subject_id')->select('subject_id'))
@@ -346,6 +353,7 @@ class DashboardController extends Controller
         return [
             'attendanceSession' => $attendanceSession,
             'attendanceClasses' => $attendanceClasses,
+            'teacherSessions' => $teacherSessions,
             'attendanceClass' => $attendanceClass,
             'attendanceWeekStart' => $attendanceWeekStart,
             'attendanceScope' => $attendanceScope,

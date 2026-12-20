@@ -179,6 +179,21 @@
             </div>
         </header>
         <div data-record-content>
+            <fieldset class="d-flex gap-2 p-2 rounded-3 mb-2 bg-body-tertiary" data-settings-filters>
+                <label class="flex-fill small fw-semibold">{{ __('Program') }}
+                    <select class="form-select mt-1" name="program">
+                        @foreach(\App\Models\Program::names() as $programName)
+                            <option value="{{ $programName }}">{{ __($programName) }}</option>
+                        @endforeach
+                    </select>
+                </label>
+                <label class="flex-fill small fw-semibold">{{ __('Week') }}
+                    <select class="form-select mt-1" name="class_days">
+                        <option value="weekday">{{ __('Weekday') }}</option>
+                        <option value="weekend">{{ __('Weekend') }}</option>
+                    </select>
+                </label>
+            </fieldset>
             <p class="small mb-0" data-schedule-settings-status role="status"></p>
             <div data-schedule-settings-content></div>
         </div>

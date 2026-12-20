@@ -1,6 +1,7 @@
 <section class="class-record-hours schedule-settings-hours" aria-labelledby="schedule-settings-subjects">
     <div class="d-flex align-items-center flex-wrap gap-2">
         <h3 id="schedule-settings-subjects" tabindex="-1">{{ __('All subjects') }} <span>({{ $subjectNames->count() }})</span></h3>
+        @if($editable)
         <details class="schedule-subject-add">
             <summary class="btn btn-sm btn-outline-secondary">{{ __('Add subject') }}</summary>
             <form method="post" action="{{ route('timetables.schedule-settings.subjects.store', [], false) }}"
@@ -15,6 +16,7 @@
                 <p class="text-danger mb-0" role="alert" data-subject-error></p>
             </form>
         </details>
+        @endif
     </div>
     @if($subjectNames->isNotEmpty())
         <ul>
@@ -26,15 +28,22 @@
         <p class="text-secondary mb-0">{{ __('No subjects configured') }}</p>
     @endif
 </section>
-<p class="small text-secondary mb-2">{{ __('Khmer program · Weekly hours per subject') }}</p>
+<p class="small text-secondary mb-2">{{ __($program) }} &middot; {{ __(ucfirst($week)) }} &middot; {{ __('Weekly hours per subject') }}</p>
+@if(!$groups)
+    <p class="text-secondary">{{ __('No classes for this program and week.') }}</p>
+@endif
 @foreach($groups as $group)
     @php($headingId = 'schedule-settings-grade-'.$loop->index)
     <section class="class-record-hours schedule-settings-hours" aria-labelledby="{{ $headingId }}">
         <div class="d-flex align-items-center flex-wrap gap-2">
         <h3 id="{{ $headingId }}" tabindex="-1">
+            @if(isset($group['heading']))
+                {{ $group['heading'] }}
+            @else
             {{ __('Grade :grade', ['grade' => $group['grade']]) }}
             @if($group['stream']) &middot; {{ __($group['stream']) }} @endif
-            <span class="text-secondary fw-normal">&middot; {{ __('20h study') }}</span>
+            @endif
+            <span class="text-secondary fw-normal">&middot; {{ __(':hours h study', ['hours' => $group['allocations']->sum()]) }}</span>
         </h3>
         @if($group['configured'])
             <details class="schedule-subject-add">
@@ -77,7 +86,7 @@
         </div>
         @if($group['allocations']->isNotEmpty())
             <div class="d-grid gap-1" data-allocation-rows data-hour-label="{{ __(':hours h', ['hours' => ':hours']) }}">
-            @foreach($group['allocations']->groupBy(fn ($hours) => $hours, preserveKeys: true)->sortKeys(SORT_NUMERIC) as $hours => $subjects)
+            @foreach($group['allocations']->groupBy(fn ($hours) => (string) $hours, preserveKeys: true)->sortKeys(SORT_NUMERIC) as $hours => $subjects)
                 <div class="schedule-subject-hour-row">
                     <strong>{{ __(':hours h', ['hours' => $hours]) }}</strong>
                     <ul>

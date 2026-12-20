@@ -47,7 +47,7 @@
     & .teacher-request-link { position:relative }
     & .teacher-request-link .badge { position:absolute; right:0; top:-5px }
     & .dashboard-metrics {
-        display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:1cqw;
+        display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:1cqw;
         margin:0; padding:0;
     }
     & .teacher-number {
@@ -73,6 +73,8 @@
     & .number-family .overview-art { background-position:100% 0 }
     & .number-programs { --tint:#42d6a1 }
     & .number-programs .overview-art { background: url('../images/task-globe.svg') center / contain no-repeat }
+    & .number-sessions { --tint:#ff92ac }
+    & .number-sessions .overview-art { background:url('../images/student-timetable-calendar.png') center / contain no-repeat }
     & .number-book { --tint:#45bde6 }
     & .number-book .overview-art { background-position:0 100% }
     & .teacher-number > div { min-width:0; font-size:clamp(13px,1.1cqw,18px); font-weight:750 }
@@ -165,11 +167,9 @@
     @container (min-width: 921px) and (max-width: 1150px) {
         & .dashboard-metrics { grid-template-columns:repeat(6,minmax(0,1fr)) }
         & .teacher-number { grid-column:span 2 }
-        & .teacher-number:nth-last-child(-n+2) { grid-column:span 3 }
         & .overview-art { max-width:85px }
     }
     @container (max-width: 920px) {
-        & .number-people { grid-column:1/-1 }
         & .number-people .overview-art { max-width:72px }
         & .dashboard-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px }
         & .teacher-number { border-radius:14px; padding:6px }
@@ -187,7 +187,8 @@
         & .teacher-schedule-panel th[scope=row] small { font-size:11px }
         & .teacher-schedule-panel td .text-link { display:block }
         & .attendance-toolbar .attendance-filters { flex-wrap:wrap; min-width:0 }
-        & .teacher-number small, & #student-attendance-updates .panel-body::before { display:none }
+        & .teacher-number:not(.number-sessions) small, & #student-attendance-updates .panel-body::before { display:none }
+        & .number-sessions small { display:block; max-width:100% }
         & .teacher-shortcuts .btn { font-size:12px; padding:7px }
         & .dashboard-feature-row .panel-header { flex-wrap:wrap }
         & #student-attendance-updates .panel-body { padding:0 10px 12px }

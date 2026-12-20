@@ -158,6 +158,7 @@
         [$classLabel, $classCount, 'building', '🏫'],
         ['My children', $staffChildCount, 'family', "\u{1F46A}"],
         ...($isTeacher ? [['My programs', count($teacherPrograms), 'programs', '🌐']] : []),
+        ...($isTeacher ? [['My sessions', count($teacherSessions), 'sessions', "\u{1F4C5}"]] : []),
         [$subjectLabel, $subjectCount, 'book', '📚'],
     ] as [$label, $value, $icon, $illustration])
     @continue(($isTeacher && $icon === 'person-workspace') || (!$isTeacher && $icon === 'family' && !$staffChildCount))
@@ -173,6 +174,8 @@
                 <strong>{{ number_format($value) }}</strong>
                 @if($icon === 'programs' && $teacherPrograms)
                     <small>{{ implode(', ', array_map(fn ($program) => __($program), $teacherPrograms)) }}</small>
+                @elseif($icon === 'sessions' && $teacherSessions)
+                    <small>{{ implode(', ', array_map(fn ($session) => __($session), $teacherSessions)) }}</small>
                 @elseif($icon === 'book' && $teacherSubjectNames->isNotEmpty())
                     <small>{{ $teacherSubjectNames->join(', ') }}</small>
                 @endif

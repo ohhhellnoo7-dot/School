@@ -16,15 +16,19 @@
     }
     $start = $service::minute($hours['start']);
     $end = $service::minute($hours['end']);
+    $isSwap = $swapSlots->isNotEmpty();
+    $timeRows = \App\Support\TeacherSessionPrograms::sessionTimeRows(
+        $start, $end, $isSwap ? $teacherLessons->concat($swapSlots) : []
+    );
     $clock = fn ($minute) => sprintf('%02d:%02d', intdiv($minute, 60), $minute % 60);
     $lessonsByDay = $teacherLessons->groupBy('day');
-    $days = $service::DAYS;
+    $gridDays = $showDays ? $days : $service::DAYS;
     foreach ($service::WEEKEND_DAYS as $day) {
-        if ($sessionLessons->where('day', $day)->isNotEmpty() || $swapSlots->contains('day', $day)) $days[] = $day;
+        if (! $showDays && (($isSwap ? $teacherLessons : $sessionLessons)->contains('day', $day) || $swapSlots->contains('day', $day))) $gridDays[] = $day;
     }
 @endphp
 <div class="mt-2">
-    <table class="table table-sm teacher-session-hours-grid text-center align-middle mb-0" aria-label="{{ __(':session schedule for :teacher', ['session' => $assignment['label'], 'teacher' => $teacher->name]) }}">
+    <table class="table table-sm teacher-session-hours-grid text-center align-middle mb-0" aria-label="{{ __(':session schedule for :teacher', ['session' => $isSwap ? __('Weekly') : $assignment['label'], 'teacher' => $teacher->name]) }}">
         <caption class="small py-1">
             <span class="me-2"><span class="teacher-session-slot teacher-session-slot-busy" aria-hidden="true">●</span> {{ __('Scheduled') }}</span>
             <span><span class="teacher-session-slot teacher-session-slot-open" aria-hidden="true">✓</span> {{ __('Open') }}</span>
@@ -32,20 +36,20 @@
         <thead>
             <tr>
                 <th scope="col">{{ __('Time') }}</th>
-                @foreach($days as $day)
+                @foreach($gridDays as $day)
                     <th scope="col"><abbr title="{{ __($day) }}">{{ __(substr($day, 0, 3)) }}</abbr></th>
                 @endforeach
             </tr>
         </thead>
         <tbody>
-            @for($minute = $start; $minute < $end; $minute += 60)
+            @foreach($timeRows as [$minute, $stop])
                 @php
                     $from = $clock($minute);
-                    $to = $clock(min($minute + 60, $end));
+                    $to = $clock($stop);
                 @endphp
                 <tr>
                     <th scope="row">{{ $from }}–{{ $to }}</th>
-                    @foreach($days as $day)
+                    @foreach($gridDays as $day)
                         @php($busy = $lessonsByDay->get($day, collect())->contains(fn ($lesson) => $service::overlaps($from, $to, $lesson->starts_at, $lesson->ends_at)))
                         @php($target = $swapSlots->first(fn ($slot) => $slot->day === $day && $service::overlaps($from, $to, $slot->starts_at, $slot->ends_at)))
                         @php($matchesLesson = $target || ($assignmentLesson && $assignment['session'] === $classSession && $assignmentLesson->day === $day
@@ -63,7 +67,7 @@
                         </span></td>
                     @endforeach
                 </tr>
-            @endfor
+            @endforeach
         </tbody>
     </table>
 </div>

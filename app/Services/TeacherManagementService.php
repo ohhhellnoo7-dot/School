@@ -85,6 +85,18 @@ class TeacherManagementService
         return $this->primaryQualifications($teacher)->merge($secondary)->unique()->values();
     }
 
+    public function timetableSubjects(User $teacher, bool $weekend, array $programSubjects)
+    {
+        $profile = $teacher->weekend_teaching;
+        $sessions = $weekend ? ($profile['sessions'] ?? []) : ($teacher->teacher_session_programs ?? []);
+        $primary = $weekend && $profile ? ($profile['program'] ?? null) : $teacher->program;
+        $programs = array_filter([$primary, ...array_column($sessions, 'program')]);
+        $automatic = collect($programSubjects)->only($programs)->except('Khmer')->flatten();
+        $manual = collect($sessions)->where('program', 'Khmer')->pluck('subject');
+
+        return $this->qualifications($teacher)->concat($automatic)->concat($manual)->filter()->unique()->values();
+    }
+
     public function exceedsSubjectLimit(User $teacher, Subject $subject, iterable $lessons = []): bool
     {
         if ($subject->schoolClass?->program !== 'Khmer' && $teacher->teacher_session_programs) return false;
@@ -204,7 +216,9 @@ class TeacherManagementService
         return in_array($day, self::WEEKEND_DAYS, true)
             && $class->program !== 'Khmer'
             && $class->classGroup?->class_days !== 'weekday'
-            && $teacher->status === 'active' && $teacher->program === $class->program
+            && $teacher->status === 'active'
+            && (($teacher->weekend_teaching ? ($teacher->weekend_teaching['program'] ?? null) : $teacher->program) === $class->program
+                || app(\App\Support\TeacherSessionPrograms::class)->covers($teacher, $class, $start, $end, true))
             && ! $this->periods($teacher)->contains(fn ($period) =>
                 $period->weekday === $day && $period->unavailable && self::overlaps($start, $end, $period->start_time, $period->end_time));
     }

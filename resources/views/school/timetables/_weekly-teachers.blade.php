@@ -1,3 +1,4 @@
+@if($headerTeachers->isEmpty())
 <span class="class-record-hour-teacher">&middot;
     @forelse($scheduledTeachers->get($subjectId, []) as $teacherId => $name)
         @php $sessions = $teacherSessions->get($teacherId)?->get($subject['name']); @endphp
@@ -14,3 +15,4 @@
         {{ __('Unassigned') }}
     @endforelse
 </span>
+@endif

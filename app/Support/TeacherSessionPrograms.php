@@ -14,6 +14,35 @@ use Illuminate\Validation\ValidationException;
 
 class TeacherSessionPrograms
 {
+    /** Split the proposed session and existing lessons into non-overlapping rows, omitting gaps. */
+    public static function sessionTimeRows(int $start, int $end, iterable $lessons): array
+    {
+        $ranges = [[$start, $end]];
+        foreach ($lessons as $lesson) {
+            $ranges[] = [TeacherManagementService::minute($lesson->starts_at), TeacherManagementService::minute($lesson->ends_at)];
+        }
+
+        $edges = [];
+        foreach ($ranges as [$from, $to]) {
+            for ($minute = $from; $minute < $to; $minute += 60) {
+                $edges[$minute] = ($edges[$minute] ?? 0) + 1;
+                $stop = min($minute + 60, $to);
+                $edges[$stop] = ($edges[$stop] ?? 0) - 1;
+            }
+        }
+        ksort($edges);
+        $rows = [];
+        $previous = $start;
+        $active = 0;
+        foreach ($edges as $minute => $change) {
+            if ($active > 0) $rows[] = [$previous, $minute];
+            $active += $change;
+            $previous = $minute;
+        }
+
+        return $rows;
+    }
+
     public function slots(): array
     {
         $slots = ['Morning' => [], 'Afternoon' => [], 'evening_1' => [], 'evening_2' => []];
@@ -36,7 +65,7 @@ class TeacherSessionPrograms
         return $slots;
     }
 
-    public function assignments(array $input, array $previous = []): ?array
+    public function assignments(array $input, array $previous = [], bool $weekend = false): ?array
     {
         $slots = $this->slots();
         $assignments = [];
@@ -49,7 +78,8 @@ class TeacherSessionPrograms
             $existing = $previous[$slot] ?? [];
             $unchanged = ($existing['program'] ?? null) === $program && ($existing['period'] ?? null) === $period;
             $startsOn = today();
-            if ($startsOn->isWeekend()) $startsOn->nextWeekday();
+            if ($weekend && $startsOn->isWeekday()) $startsOn->next('Saturday');
+            if (! $weekend && $startsOn->isWeekend()) $startsOn->nextWeekday();
             $assignments[$slot] = [
                 'program' => $program,
                 'period' => $period,
@@ -57,6 +87,7 @@ class TeacherSessionPrograms
                     ? ($existing['attendance_starts_on'] ?? $startsOn->toDateString())
                     : $startsOn->toDateString(),
             ];
+            if ($unchanged && isset($existing['subject'])) $assignments[$slot]['subject'] = $existing['subject'];
             if (! $unchanged || ! empty($existing['assigned_lessons_only'])) {
                 $assignments[$slot]['assigned_lessons_only'] = true;
             }
@@ -101,9 +132,12 @@ class TeacherSessionPrograms
         return $overview;
     }
 
-    public function covers(User $teacher, SchoolClass $class, string $start, string $end): bool
+    public function covers(User $teacher, SchoolClass $class, string $start, string $end, bool $weekend = false, ?string $subject = null): bool
     {
-        $assignments = $teacher->teacher_session_programs ?? [];
+        $assignments = $weekend ? ($teacher->weekend_teaching['sessions'] ?? []) : ($teacher->teacher_session_programs ?? []);
+        if ($subject !== null) {
+            $assignments = array_filter($assignments, fn ($entry) => ($entry['subject'] ?? null) === $subject);
+        }
         if ($class->session !== 'Evening') {
             return ($assignments[$class->session]['program'] ?? null) === $class->program;
         }
@@ -116,7 +150,9 @@ class TeacherSessionPrograms
     public function attendanceStartForLesson(User $teacher, Schedule $lesson): string
     {
         $class = $lesson->schoolClass;
-        $assignments = collect($teacher->teacher_session_programs ?? [])->where('program', $class?->program);
+        $weekend = in_array($lesson->day, TeacherManagementService::WEEKEND_DAYS, true);
+        $assignments = collect($weekend && $teacher->weekend_teaching ? ($teacher->weekend_teaching['sessions'] ?? []) : ($teacher->teacher_session_programs ?? []))
+            ->where('program', $class?->program);
         if ($class?->session === 'Evening') {
             $periods = EveningStudyPeriod::whereKey($assignments->pluck('period')->filter()->all())
                 ->where('starts_at', '<=', $lesson->starts_at)->where('ends_at', '>=', $lesson->ends_at)->pluck('id')->all();

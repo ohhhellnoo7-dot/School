@@ -74,7 +74,7 @@
             : '';
         for (const card of content.querySelectorAll('[data-record-lesson-id]')) {
             const matchesLesson = swapTarget
-                ? card.dataset.assignmentTeacher === swapTarget.teacher && card.dataset.assignmentSubject === swapTarget.subject
+                ? card.dataset.assignmentTeacher === swapTarget.teacher && (swapTarget.whole || card.dataset.assignmentSubject === swapTarget.subject)
                 : card.dataset.recordLessonId === lesson;
             card.classList.toggle('timetable-slot-match', matchesLesson);
             card.classList.toggle('timetable-slot-pending', matchesLesson && Boolean(card.querySelector('[data-open-unassigned-subject]')));
@@ -86,6 +86,7 @@
                     classId: content.querySelector('.class-record-filters')?.elements.namedItem('class')?.value,
                     lesson,
                     swapTarget,
+                    classDays: swapTarget?.days || content.querySelector('.class-record-filters')?.elements.class_days.value,
                     chooseLesson: !swapTarget && !lesson && matchingLessons.size > 1,
                     classSession: content.querySelector('.class-record-filters')?.dataset.classSession,
                 },
@@ -98,6 +99,7 @@
         subjectChoice.replaceChildren(new Option(subjectChoice.dataset.placeholder, ''),
             ...subjects.map(subject => new Option(subject, subject)));
         if (selectedSubject && !subjects.includes(selectedSubject)) subjectChoice.add(new Option(selectedSubject, selectedSubject));
+        subjectChoice.disabled = Boolean(swapTarget?.whole);
         subjectChoice.value = selectedSubject;
         refreshSubjectTeachers(refreshTeachers);
     }
@@ -133,6 +135,7 @@
         subjectTeachers.close();
     });
     subjectTeachers.addEventListener('close', () => {
+        if (swapTarget?.whole) selectedSubject = '';
         swapTarget = null;
         selectedLesson = '';
         refreshSubjectTeachers(false);
@@ -143,6 +146,10 @@
     });
     subjectTeachers.addEventListener('lesson-teacher-assigned', event => {
         if (event.detail.classChange) {
+            if (swapTarget?.whole) {
+                selectedSubject = '';
+                subjectTeachers.close();
+            }
             selectedLesson = '';
             swapTarget = null;
         }
@@ -154,16 +161,33 @@
         load(params, null, { assignmentSaved: !event.detail.classChange });
     });
 
-    header.querySelector('[data-open-schedule-settings]').addEventListener('click', async () => {
+    const settingsFilters = settings.querySelector('[data-settings-filters]');
+    const settingsProgram = settingsFilters.elements.namedItem('program');
+    const settingsWeek = settingsFilters.elements.namedItem('class_days');
+    header.querySelector('[data-open-schedule-settings]').addEventListener('click', () => {
+        const filters = content.querySelector('.class-record-filters');
+        settingsProgram.value = filters?.dataset.classProgram || filters?.elements.program.value || 'Khmer';
+        if (!settingsProgram.value) settingsProgram.selectedIndex = 0;
+        settingsWeek.value = filters?.dataset.classDays || 'weekday';
+        actions.open = false;
+        settings.showModal();
+        loadSettings();
+    });
+    settingsFilters.addEventListener('change', loadSettings);
+
+    async function loadSettings() {
         settingsRequest?.abort();
         const request = new AbortController();
         settingsRequest = request;
         const url = new URL(settings.dataset.url, window.location.href);
         url.searchParams.set('academic_year', academicYear);
-        actions.open = false;
+        url.searchParams.set('program', settingsProgram.value);
+        url.searchParams.set('class_days', settingsWeek.value);
+        const editable = settingsProgram.value === 'Khmer' && settingsWeek.value === 'weekday';
+        restoreHours.form.hidden = saveHours.hidden = !editable;
         settingsContent.replaceChildren();
         settingsStatus.textContent = settings.dataset.loading;
-        settings.showModal();
+        restoreHours.disabled = true;
 
         try {
             const response = await fetch(url, { signal: request.signal });
@@ -171,11 +195,13 @@
             const html = await response.text();
             if (request.signal.aborted) return;
             settingsContent.innerHTML = html;
+            settingsContent.querySelectorAll('[data-stage-transfer]').forEach(previewHours);
+            updatePendingHours();
             settingsStatus.textContent = '';
         } catch (error) {
             if (!request.signal.aborted) settingsStatus.textContent = settings.dataset.error;
         }
-    });
+    }
     function updatePendingHours() {
         saveHours.querySelector('button').disabled = !transfers.length;
         restoreHours.disabled = Boolean(transfers.length);
@@ -236,6 +262,7 @@
         if (!transfers.length || settings.getAttribute('aria-busy') === 'true') return;
         const changes = transfers.slice();
         settings.setAttribute('aria-busy', 'true');
+        settingsFilters.disabled = true;
         try {
             const response = await fetch(saveHours.action, {
                 method: 'POST',
@@ -255,6 +282,7 @@
             pendingHours.textContent = saveHours.dataset.error;
         } finally {
             settings.removeAttribute('aria-busy');
+            settingsFilters.disabled = false;
         }
     });
     settingsContent.addEventListener('change', event => {
@@ -287,6 +315,7 @@
             settingsRequest?.abort();
         }
         settings.setAttribute('aria-busy', 'true');
+        settingsFilters.disabled = true;
         error.textContent = '';
 
         try {
@@ -324,6 +353,7 @@
             error.textContent = form.dataset.error;
         } finally {
             settings.removeAttribute('aria-busy');
+            settingsFilters.disabled = false;
         }
     });
 
@@ -475,7 +505,12 @@
         }
         if (!event.target.matches('.class-record-filters select')) return;
         if (event.target.name === 'class') followClassChosen = event.target.value;
-        load(new URLSearchParams(new FormData(event.target.form)), event.target);
+        const params = new URLSearchParams(new FormData(event.target.form));
+        if (event.target.name === 'class_days') {
+            // A weekday-only program or room must not hide the weekend choices.
+            for (const key of ['program', 'grade', 'stream', 'session', 'classroom']) params.delete(key);
+        }
+        load(params, event.target);
     });
     function populateFollowSections(form, classId) {
         const section = form.elements.section;
@@ -860,7 +895,13 @@
         const teacher = event.target.closest('.weekly-teacher');
         if (teacher) {
             event.preventDefault();
-            showTeacherActions(teacher);
+            if (teacher.dataset.swapClass) {
+                swapTarget = {teacher: teacher.dataset.swapClass, whole: true, days: teacher.dataset.swapDays};
+                selectedSubject = teacher.dataset.allLabel;
+                selectedLesson = '';
+                if (subjectTeachers.open) syncSubjectChoice();
+                else openSubjectTeachers();
+            } else showTeacherActions(teacher);
             return;
         }
         const homeroomSwap = event.target.closest('[data-homeroom-swap-options]');

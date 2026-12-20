@@ -102,7 +102,8 @@ class TimetableResetController extends Controller
                 if (! $subject) {
                     throw ValidationException::withMessages(['subject_id' => __('Choose a subject from this class.')]);
                 }
-                $target = $draft->target($subject, $savedMinutes, $snapshot);
+                $weekend = $draft->usesWeekendTargets($subject->schoolClass, $original->pluck('day'));
+                $target = $draft->target($subject, $savedMinutes, $snapshot, weekendTargets: $weekend);
                 $otherSlots = $slots->except($data['slot'])->where('subject_id', $subjectId)->sum('minutes');
                 if ($otherSlots + $slot['minutes'] > $target) {
                     throw ValidationException::withMessages(['subject_id' => __('This subject does not have enough weekly hours remaining for this slot.')]);
@@ -143,7 +144,8 @@ class TimetableResetController extends Controller
             $hour = ClassResetDraft::TRANSFER_MINUTES;
             $donor = $subjects[$data['donor']];
             $recipient = $subjects[$data['recipient']];
-            $donorTarget = $draft->target($donor, $originalMinutes, $snapshot) - $hour;
+            $weekend = $draft->usesWeekendTargets($donor->schoolClass, $original->pluck('day'));
+            $donorTarget = $draft->target($donor, $originalMinutes, $snapshot, weekendTargets: $weekend) - $hour;
             $donorSlots = $slots->where('subject_id', $donor->id);
             $assignedMinutes = $donorSlots->sum('minutes');
             $slot = null;
@@ -158,7 +160,7 @@ class TimetableResetController extends Controller
             }
 
             $snapshot['draft_targets'][$donor->id] = $donorTarget;
-            $snapshot['draft_targets'][$recipient->id] = $draft->target($recipient, $originalMinutes, $snapshot) + $hour;
+            $snapshot['draft_targets'][$recipient->id] = $draft->target($recipient, $originalMinutes, $snapshot, weekendTargets: $weekend) + $hour;
             if ($slot) {
                 $snapshot['draft_subjects'][$slot['key']] = $recipient->id;
                 unset($snapshot['draft_teachers'][$slot['key']]);

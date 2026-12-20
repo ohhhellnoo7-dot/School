@@ -33,10 +33,13 @@ class LessonManagementService
     {
         $lessons = $this->subjectLessons($subject, $year, $days);
         $version = $this->assignmentVersion($lessons);
+        $programSubjects = [$subject->schoolClass->program => [$subject->name]];
         $teachers = User::where('role', 'teacher')->where('status', 'active')
             ->where(fn ($query) => $query->whereIn('id', DB::table('teacher_qualifications')
-                ->where('subject_name', $subject->name)->select('teacher_id'))->orWhereNotNull('secondary_teacher_qualifications'))
-            ->orderBy('name')->get()->filter(fn (User $teacher) => $this->rules->qualifications($teacher)->contains($subject->name));
+                ->where('subject_name', $subject->name)->select('teacher_id'))->orWhereNotNull('secondary_teacher_qualifications')
+                ->orWhere('program', $subject->schoolClass->program)
+                ->orWhereNotNull($days === 'weekend' ? 'weekend_teaching' : 'teacher_session_programs'))
+            ->orderBy('name')->get()->filter(fn (User $teacher) => $this->rules->timetableSubjects($teacher, $days === 'weekend', $programSubjects)->contains($subject->name));
 
         $candidates = $teachers->map(function (User $teacher) use ($subject, $year, $days, $lessons, $version) {
             $status = 'Matches';
@@ -239,6 +242,96 @@ class LessonManagementService
         });
     }
 
+    public function classSwapSlots(SchoolClass $class, string $year, int $current, ?string $days, bool $lock = false): Collection
+    {
+        $slots = Schedule::forAcademicYear($year)->where('school_class_id', $class->id)
+            ->where('entry_type', Schedule::TYPE_ACADEMIC)->whereNotNull('subject_id')
+            ->when($days, fn ($query) => $query->whereIn('day', $days === 'weekend'
+                ? TeacherManagementService::WEEKEND_DAYS : TeacherManagementService::DAYS))
+            ->with(['teacher', 'subject', 'schoolClass'])->when($lock, fn ($query) => $query->lockForUpdate())
+            ->orderByDesc('teacher_id')->orderBy('id')->get();
+        if (!$class->program || $class->program === 'Khmer' || !$current || !$slots->contains('teacher_id', $current)
+            || $slots->contains(fn ($slot) => ($slot->teacher_id && $slot->teacher_id != $current)
+                || $slot->subject?->school_class_id != $class->id)) {
+            $this->rules->fail('The class teacher changed. Reopen the class schedule.');
+        }
+
+        return $slots;
+    }
+
+    public function exchangeOptions(SchoolClass $source, string $year, string $days): Collection
+    {
+        $options = collect();
+        $classes = Schedule::forAcademicYear($year)->forProgram($source->program)
+            ->where('school_class_id', '!=', $source->id)
+            ->whereIn('day', $days === 'weekend' ? TeacherManagementService::WEEKEND_DAYS : TeacherManagementService::DAYS)
+            ->where('entry_type', Schedule::TYPE_ACADEMIC)->whereNotNull('subject_id')
+            ->with('schoolClass')->get()->groupBy('school_class_id');
+
+        foreach ($classes as $slots) {
+            $teachers = $slots->pluck('teacher_id')->filter()->unique();
+            if ($teachers->count() !== 1) continue;
+            $class = $slots->first()->schoolClass;
+            $options->push(['teacher' => $teachers->first(), 'class' => $class,
+                'version' => $this->assignmentVersion($slots)]);
+        }
+
+        return $options->groupBy('teacher');
+    }
+
+    public function swapClassTeacher(Subject $subject, string $year, int $current, User $replacement, string $version,
+        ?string $days, ?int $exchangeId = null, ?string $exchangeVersion = null): void
+    {
+        $this->rules->locked(function () use ($subject, $year, $current, $replacement, $version, $days, $exchangeId, $exchangeVersion) {
+            $class = $subject->schoolClass;
+            $slots = $this->classSwapSlots($class, $year, $current, $days, true);
+            if ($replacement->id === $current || !$slots->contains('subject_id', $subject->id)
+                || !hash_equals($this->assignmentVersion($slots), $version)) {
+                $this->rules->fail('The assignment changed. Refresh the class schedule and try again.');
+            }
+
+            $snapshot = [];
+            if ($exchangeId !== null) {
+                $other = SchoolClass::whereKey($exchangeId)->lockForUpdate()->firstOrFail();
+                if (!$days || $other->timetableOwnerId() === $class->timetableOwnerId() || $other->program !== $class->program) {
+                    $this->rules->fail('Choose a different class in the same program.');
+                }
+                $otherSlots = $this->classSwapSlots($other, $year, $replacement->id, $days, true);
+                if (!hash_equals($this->assignmentVersion($otherSlots), $exchangeVersion ?? '')) {
+                    $this->rules->fail('The other class changed. Reopen the class schedule.');
+                }
+                // Free the outgoing teacher before checking the incoming lessons. Both writes roll back together.
+                Schedule::whereKey($slots->modelKeys())->update(['teacher_id' => null]);
+                $snapshot['exchange'] = $this->assignWholeClass($otherSlots, $year, $replacement->id, User::findOrFail($current));
+                $snapshot['exchange_class'] = $other->id;
+            }
+            $snapshot += $this->assignWholeClass($slots, $year, $current, User::findOrFail($replacement->id));
+            DB::table('schedule_follow_changes')->insert([
+                'school_class_id' => $class->id, 'academic_year' => $year,
+                'snapshot' => json_encode($snapshot, JSON_THROW_ON_ERROR),
+            ]);
+        });
+    }
+
+    private function assignWholeClass(Collection $slots, string $year, int $current, User $replacement): array
+    {
+        $previous = $slots->pluck('teacher_attendance_starts_on', 'id')->all();
+        $open = $slots->whereNull('teacher_id')->modelKeys();
+        $this->setClassTeacher($slots, $year, $replacement);
+        $defaults = [];
+        foreach ($slots->pluck('subject')->unique('id') as $item) {
+            if ($item->schedules()->whereNotIn('id', $slots->modelKeys())->exists()) continue;
+            $defaults[$item->id] = $item->teacher_id;
+            Subject::whereKey($item->id)->update(['teacher_id' => $replacement->id]);
+        }
+
+        return [
+            'changed_at' => now()->timestamp, 'class_assignment' => $previous,
+            'teacher' => $current, 'sync_default' => false, 'class_defaults' => $defaults, 'open_slots' => $open,
+            'version' => $this->assignmentVersion(Schedule::whereKey($slots->modelKeys())->get()),
+        ];
+    }
+
     public function changeClassTeacher(Subject $subject, string $year, ?int $current, ?User $replacement, string $version): void
     {
         $this->rules->locked(function () use ($subject, $year, $current, $replacement, $version) {
@@ -274,6 +367,21 @@ class LessonManagementService
         if (!$subject || !hash_equals($snapshot['version'], $this->assignmentVersion($slots))
             || ($snapshot['sync_default'] && $subject->teacher_id !== $slots->first()->teacher_id)) {
             $this->rules->fail('The class assignment has changed. Refresh the timetable.');
+        }
+        if (isset($snapshot['exchange'])) {
+            Schedule::whereKey($slots->modelKeys())->update(['teacher_id' => null]);
+            $this->undoClassTeacher($snapshot['exchange_class'], $year, $snapshot['exchange']);
+        }
+        foreach ($snapshot['class_defaults'] ?? [] as $id => $original) {
+            $item = Subject::whereKey($id)->lockForUpdate()->first();
+            if (!$item || $item->teacher_id !== $slots->first()->teacher_id) {
+                $this->rules->fail('The class assignment has changed. Refresh the timetable.');
+            }
+            Subject::whereKey($id)->update(['teacher_id' => $original]);
+        }
+        if (!empty($snapshot['open_slots'])) {
+            Schedule::whereKey($snapshot['open_slots'])->update(['teacher_id' => null]);
+            $slots = $slots->whereNotIn('id', $snapshot['open_slots']);
         }
         $this->setClassTeacher($slots, $year, $snapshot['teacher'] ? User::findOrFail($snapshot['teacher']) : null);
         foreach ($previous as $id => $date) {
@@ -346,18 +454,24 @@ class LessonManagementService
         }
         if (! $teacherRules) return;
         $teacher ??= User::findOrFail($lesson->teacher_id);
-        if ($teacher->program !== $class->program
-            && ! app(\App\Support\TeacherSessionPrograms::class)->covers($teacher, $class, $lesson->starts_at, $lesson->ends_at)) {
+        $sessions = app(\App\Support\TeacherSessionPrograms::class);
+        $profile = $weekend ? $teacher->weekend_teaching : null;
+        $primary = $profile ? ($profile['program'] ?? null) : $teacher->program;
+        if ($primary !== $class->program
+            && ! $sessions->covers($teacher, $class, $lesson->starts_at, $lesson->ends_at, $weekend && $profile !== null)) {
             $this->rules->fail('Choose a teacher assigned to this program and session.');
         }
-        if ($teacher->role !== 'teacher' || $teacher->status !== 'active' || ! $this->rules->qualifications($teacher)->contains($subject->name)) $this->rules->fail('Select an active qualified teacher.');
+        $qualified = ($class->program && $class->program !== 'Khmer')
+            || $this->rules->qualifications($teacher)->contains($subject->name)
+            || $sessions->covers($teacher, $class, $lesson->starts_at, $lesson->ends_at, $weekend, $subject->name);
+        if ($teacher->role !== 'teacher' || $teacher->status !== 'active' || ! $qualified) $this->rules->fail('Select an active qualified teacher.');
         $this->rules->validateEnglishSession($teacher, $lesson, $class);
         if (! $this->rules->onDuty($teacher, $lesson->day, $lesson->starts_at, $lesson->ends_at)
             && ! $this->rules->canWorkAssignedSession($teacher, $class, $lesson->day, $lesson->starts_at, $lesson->ends_at)
             && ! $this->rules->canAddWeekendWork($teacher, $class, $lesson->day, $lesson->starts_at, $lesson->ends_at)) $this->rules->fail('Teacher is unavailable during this lesson.');
         if ($this->rules->breaks($teacher)->contains(fn ($b) => $b->weekday === $lesson->day && $this->rules::overlaps($lesson->starts_at, $lesson->ends_at, $b->start_time, $b->end_time))) $this->rules->fail('Teacher has a designated free period.');
         $others = Schedule::with('subject')->where('teacher_id', $teacher->id)->when($lesson->academic_year,fn ($q)=>$q->where(fn ($year)=>$year->where('academic_year',$lesson->academic_year)->orWhereNull('academic_year')))->when($lesson->id, fn ($q) => $q->where('id', '!=', $lesson->id))->get();
-        if ($this->rules->exceedsSubjectLimit($teacher, $subject, $others)) $this->rules->fail('Khmer teacher exceeds the two-subject limit.');
+        if ($class->program === 'Khmer' && $this->rules->exceedsSubjectLimit($teacher, $subject, $others)) $this->rules->fail('Khmer teacher exceeds the two-subject limit.');
     }
 
     public function saveRelaxation(array $data): Schedule

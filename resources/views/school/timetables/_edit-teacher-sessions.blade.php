@@ -4,7 +4,7 @@
 @foreach($classAssignments as $group)
     @php $first = $group['slots']->first(); @endphp
     <div class="border rounded-3 p-2 mb-2">
-        <div class="small text-secondary">{{ $first->schoolClass->label }} · {{ $first->subject->name }}</div>
+        <div class="small text-secondary">{{ $first->schoolClass->label }} · {{ $wholeClass ? __('All subjects') : $first->subject->name }}</div>
         <div class="d-flex align-items-center justify-content-between gap-2 flex-wrap">
             <strong>{{ $first->teacher?->name ?? __('Unassigned') }}</strong>
             @if($first->teacher_id && $swapSlots->isEmpty())
@@ -22,6 +22,15 @@
         &middot; {{ substr($assignmentLesson->starts_at, 0, 5) }}–{{ substr($assignmentLesson->ends_at, 0, 5) }}
     </p>
 @endif
+@if($showDays)
+    <div class="btn-group w-100 mb-3" role="group" aria-label="{{ __('Class days') }}">
+        @foreach(['weekday' => 'Weekday', 'weekend' => 'Weekend'] as $value => $label)
+            <button type="button" data-teacher-days="{{ $value }}" aria-pressed="{{ $weekend === ($value === 'weekend') ? 'true' : 'false' }}"
+                @class(['btn btn-outline-primary', 'active' => $weekend === ($value === 'weekend')])>{{ __($label) }}</button>
+        @endforeach
+    </div>
+@endif
+<div data-program-subjects="{{ json_encode($programSubjects) }}" hidden></div>
 <div class="row g-2 mb-3">
     <label class="col-md">{{ __('Search teacher') }}<input type="search" class="form-control" data-edit-teacher-search></label>
     <label class="col-md">{{ __('Program') }}
@@ -41,11 +50,14 @@
 <ul class="list-group">
     @foreach($teachers as $teacher)
         @php
+            $exchanges = $exchangeOptions->get($teacher->id, collect());
             $teacherLessons = $scheduledSessions->get($teacher->id, collect());
-            $configured = collect($teacher->teacher_session_programs ?? [])->map(fn ($entry, $slot) => [
+            $sessions = $weekend ? ($teacher->weekend_teaching['sessions'] ?? []) : ($teacher->teacher_session_programs ?? []);
+            $primary = $weekend ? ($teacher->weekend_teaching['program'] ?? null) : $teacher->program;
+            $configured = collect($sessions)->map(fn ($entry, $slot) => [
                 'session' => str_starts_with($slot, 'evening_') ? 'Evening' : $slot,
                 'label' => $sessionLabel($slot), 'program' => $entry['program'], 'slot' => $slot,
-                'hours' => $slots[$slot][$entry['program']] ?? null,
+                'subject' => $entry['program'] === 'Khmer' ? ($entry['subject'] ?? null) : null, 'hours' => $slots[$slot][$entry['program']] ?? null,
             ])->values();
             $scheduled = $teacherLessons
                 ->reject(fn ($entry) => $configured->contains(fn ($assignment) => $assignment['session'] === $entry->session && $assignment['program'] === $entry->program))
@@ -55,33 +67,57 @@
             if ($swapSlots->isNotEmpty()) {
                 $swapClass = $swapSlots->first()->schoolClass;
                 $assignments = $assignments->where('session', $classSession)->where('program', $swapClass->program)->values();
-                if ($assignments->isEmpty() && !isset($swapErrors[$teacher->id])) {
+                if ($assignments->isEmpty() && ($exchanges->isNotEmpty() || !isset($swapErrors[$teacher->id]))) {
                     $assignments->push(['session' => $classSession, 'label' => __($classSession), 'program' => $swapClass->program, 'hours' => null]);
                 }
             }
-            $availableSlots = array_diff_key($slots, $teacher->teacher_session_programs ?? []);
+            $availableSlots = array_diff_key($slots, $sessions);
             $teacherSubjects = $primaryQualifications->get($teacher->id, collect())->pluck('subject_name');
         @endphp
         @continue($swapSlots->isNotEmpty() && $assignments->isEmpty())
         <li class="list-group-item py-3" data-edit-teacher="{{ $teacher->id }}" data-name="{{ $teacher->name }}"
-            data-programs="{{ json_encode($teacher->teachingPrograms()) }}" data-assignments="{{ $assignments->toJson() }}">
+            data-programs="{{ json_encode(array_values(array_filter([$primary, ...array_column($sessions, 'program')]))) }}" data-assignments="{{ $assignments->toJson() }}">
             <div class="d-flex align-items-center gap-2">
                 @include('school.partials.avatar', ['person' => $teacher, 'size' => 40, 'teacherIcon' => true])
                 <div>
                     <a class="fw-semibold" href="{{ route('teacher-management.show', $teacher) }}">{{ $teacher->name }}</a>
-                    @if($teacher->program)<div class="small text-secondary">{{ __($teacher->program) }}</div>@endif
-                    @if($teacher->program === 'Khmer' && $teacherSubjects->isNotEmpty())
+                    @if($primary)<div class="small text-secondary">{{ __($primary) }} {{ $primary !== 'Khmer' ? __('All subjects') : '' }}</div>@endif
+                    @if($primary === 'Khmer' && $teacherSubjects->isNotEmpty())
                         <div class="small text-secondary" data-teacher-qualifications>{{ $teacherSubjects->join(' · ') }}</div>
                     @endif
                 </div>
             </div>
             @if($swapSlots->isNotEmpty())
                 @php $group = $classAssignments->first(); $first = $swapSlots->first(); @endphp
-                @foreach($assignments as $assignment)
-                    @include('school.timetables._teacher-session-hours')
+                @include('school.timetables._teacher-session-hours', ['assignment' => $assignments->first()])
+                @foreach($exchanges as $exchange)
+                    @php
+                        $destination = $exchange['class'];
+                        $incoming = $teacher->name.' → '.$first->schoolClass->label;
+                        $outgoing = $first->teacher->name.' → '.$destination->label;
+                    @endphp
+                    <form method="post" class="my-2 p-2 border rounded-3" data-change-class-teacher
+                        action="{{ route('timetables.teacher-sessions.change-class', $first->subject_id, false) }}">
+                        <input type="hidden" name="operation" value="exchange">
+                        <input type="hidden" name="whole_class" value="1">
+                        <input type="hidden" name="class_days" value="{{ $classDays }}">
+                        <input type="hidden" name="current_teacher" value="{{ $first->teacher_id }}">
+                        <input type="hidden" name="teacher_id" value="{{ $teacher->id }}">
+                        <input type="hidden" name="version" value="{{ $group['version'] }}">
+                        <input type="hidden" name="exchange_class" value="{{ $destination->id }}">
+                        <input type="hidden" name="exchange_version" value="{{ $exchange['version'] }}">
+                        <div class="small">{{ $incoming }}</div>
+                        <div class="small">{{ $outgoing }}</div>
+                        <button class="btn btn-sm btn-primary mt-2" type="submit">
+                            <i class="bi bi-arrow-left-right" aria-hidden="true"></i> {{ __('Exchange classes') }}
+                        </button>
+                        <p class="small text-danger mb-0" data-session-error role="alert"></p>
+                    </form>
                 @endforeach
                 @if(isset($swapErrors[$teacher->id]))
-                    <p class="small text-danger mb-0">{{ __(reset($swapErrors[$teacher->id])) }}</p>
+                    @if($exchanges->isEmpty())
+                        <p class="small text-danger mb-0">{{ __(reset($swapErrors[$teacher->id])) }}</p>
+                    @endif
                 @else
                     @include('school.timetables._change-class-teacher', ['replacement' => $teacher])
                 @endif
@@ -108,14 +144,14 @@
                 <p class="small mt-2 mb-0" role="status">{{ __('Assigned to this lesson') }}</p>
             @endif
             <details class="mt-2" data-teacher-editor="primary">
-                <summary>{{ $teacher->program ? __('Change primary program') : __('Set primary program') }}</summary>
-                @include('school.timetables._teacher-program-editor', ['slot' => null, 'currentProgram' => $teacher->program, 'programOptions' => $schoolPrograms])
+                <summary>{{ $primary ? __('Change primary program') : __('Set primary program') }}</summary>
+                @include('school.timetables._teacher-program-editor', ['slot' => null, 'currentProgram' => $primary, 'programOptions' => $schoolPrograms])
             </details>
             <div class="d-flex flex-wrap gap-2 mt-2">
                 @forelse($assignments as $assignment)
                     <details class="teacher-session-hours" @if(isset($assignment['slot'])) data-teacher-editor="{{ $assignment['slot'] }}" @endif
                         @if($assignment['session'] === $classSession) open @endif>
-                        <summary class="badge text-bg-light">{{ $assignment['label'] }} · {{ __($assignment['program']) }} <i class="bi bi-chevron-down" aria-hidden="true"></i></summary>
+                        <summary class="badge text-bg-light">{{ $assignment['label'] }} · {{ __($assignment['program']) }} {{ $assignment['subject'] ?? '' }} <i class="bi bi-chevron-down" aria-hidden="true"></i></summary>
                         @include('school.timetables._teacher-session-hours', ['assignment' => $assignment, 'teacherLessons' => $teacherLessons])
                         @if(isset($assignment['slot']))
                             @include('school.timetables._teacher-program-editor', [
@@ -142,6 +178,8 @@
                         <label hidden>{{ __('Program') }}
                             <select class="form-select" name="program" data-placeholder="{{ __('Select program') }}" required disabled></select>
                         </label>
+                        <input type="hidden" name="class_days" value="{{ $weekend ? 'weekend' : 'weekday' }}">
+                        @include('school.timetables._session-subject', ['selectedProgram' => null, 'selectedSubject' => null])
                         <button type="submit" class="btn btn-primary" disabled>{{ __('Save session') }}</button>
                         <p class="w-100 mb-0 small text-danger" data-session-error role="alert"></p>
                     </form>

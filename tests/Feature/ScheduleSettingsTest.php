@@ -13,6 +13,76 @@ class ScheduleSettingsTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_class_records_filter_cohorts_days_and_hours_by_week(): void
+    {
+        $this->actingAs(User::factory()->create(['role' => 'administrator']));
+        $year = '2026-2027';
+        foreach (['weekday' => 'A', 'weekend' => 'B', 'mixed' => 'C'] as $type => $section) {
+            $group = $type === 'mixed' ? null : ClassGroup::create(['name' => 'Grade 8 '.$section,
+                'grade' => 8, 'program' => 'English', 'section' => $section, 'class_days' => $type, 'status' => 'active']);
+            $classes[$type] = SchoolClass::create(['name' => 'Grade 8', 'section' => $section,
+                'class_group_id' => $group?->id, 'program' => 'English', 'session' => 'Morning']);
+        }
+        $mixed = $classes['mixed'];
+        $subject = Subject::create(['name' => 'Reading', 'code' => 'READ', 'school_class_id' => $mixed->id]);
+        foreach (['Monday', 'Saturday'] as $day) {
+            DB::table('schedules')->insert(['academic_year' => $year, 'school_class_id' => $mixed->id,
+                'subject_id' => $subject->id, 'day' => $day, 'entry_type' => 'academic',
+                'starts_at' => '07:00', 'ends_at' => '08:00', 'room' => '8C']);
+        }
+        $url = route('timetables.class-records');
+        foreach (['weekday' => ['Monday', 'Saturday'], 'weekend' => ['Saturday', 'Monday']] as $type => [$show, $hide]) {
+            $response = $this->get($url.'?'.http_build_query(['academic_year' => $year, 'class_days' => $type, 'class' => $mixed->id]))
+                ->assertOk()->assertSee('name="class_days"', false)->assertSee('class-record-'.$show)->assertDontSee('class-record-'.$hide);
+            $this->assertEqualsCanonicalizing([$classes[$type]->id, $mixed->id], $response->viewData('matching')->modelKeys());
+            $this->assertSame(60, $response->viewData('weeklySubjects')->get($subject->id)['minutes']);
+        }
+        $this->getJson($url.'?academic_year='.$year.'&class_days=invalid')->assertJsonValidationErrors('class_days');
+    }
+
+    public function test_weekend_language_hours_use_one_hour_per_subject_and_keep_weekday_targets(): void
+    {
+        $this->actingAs(User::factory()->create(['role' => 'administrator']));
+        \App\Models\Program::firstOrCreate(['name' => 'Japan'], ['sessions' => ['Morning']]);
+        foreach (['English', 'Japan', 'Chinese'] as $program) {
+            $class = SchoolClass::create(['name' => 'Grade 1', 'section' => $program[0], 'program' => $program, 'session' => 'Morning']);
+            foreach (['Grammar', 'Listening', 'Reading', 'Speaking', 'Vocabulary', 'Writing'] as $i => $name) {
+                $subject = Subject::create(['name' => $program.' '.$name, 'code' => $program.$i,
+                    'school_class_id' => $class->id, 'required_weekly_minutes' => in_array($i, [2, 5]) ? 240 : 180]);
+                foreach ([$i < 3 ? 'Saturday' : 'Sunday', $i < 3 ? 'Monday' : 'Tuesday'] as $day) {
+                    DB::table('schedules')->insert(['academic_year' => '2026-2027', 'school_class_id' => $class->id,
+                        'subject_id' => $subject->id, 'day' => $day, 'entry_type' => 'academic', 'room' => $program,
+                        'starts_at' => sprintf('%02d:00', 7 + $i % 3), 'ends_at' => sprintf('%02d:00', 8 + $i % 3)]);
+                }
+            }
+            $url = route('timetables.class-records', ['academic_year' => '2026-2027', 'class' => $class->id]);
+            $weekend = $this->get($url.'&class_days=weekend')->assertOk()->assertSee('6/6 h')->assertDontSee('1/4 h');
+            $this->assertSame(12, substr_count($weekend->getContent(), '1/1 h'));
+            $this->get($url.'&class_days=weekday')->assertOk()->assertSee('6/20 h')->assertSee('1/4 h')->assertSee('1/3 h');
+            $settings = route('timetables.schedule-settings', ['academic_year' => '2026-2027', 'program' => $program]);
+            $this->get($settings.'&class_days=weekend')->assertOk()->assertSee($program.' Reading')
+                ->assertSee('6 h study')->assertSee('<strong>1 h</strong>', false)->assertDontSee('20 h study')
+                ->assertDontSee('data-schedule-subject-form')->assertDontSee('Khmer Literature');
+            $this->get($settings.'&class_days=weekday')->assertOk()->assertSee('20 h study')
+                ->assertSee('<strong>4 h</strong>', false)->assertDontSee('6 h study');
+        }
+        $settings = route('timetables.schedule-settings', ['academic_year' => '2026-2027']);
+        $this->get($settings.'&program=Khmer&class_days=weekend')->assertOk()
+            ->assertSee('No classes for this program and week.')->assertDontSee('English Reading');
+        $this->getJson($settings.'&program=Unknown&class_days=invalid')->assertJsonValidationErrors(['program', 'class_days']);
+    }
+
+    public function test_settings_use_the_week_of_the_class_even_before_lessons_are_scheduled(): void
+    {
+        $this->actingAs(User::factory()->create(['role' => 'administrator']));
+        $group = ClassGroup::create(['name' => 'Grade 2', 'grade' => 2, 'program' => 'English', 'class_days' => 'weekend', 'status' => 'active']);
+        $class = SchoolClass::create(['name' => 'Grade 2', 'section' => 'B', 'program' => 'English', 'session' => 'Morning', 'class_group_id' => $group->id]);
+        Subject::create(['name' => 'Reading', 'code' => 'READ', 'school_class_id' => $class->id, 'required_weekly_minutes' => 240]);
+        $settings = route('timetables.schedule-settings', ['academic_year' => '2026-2027', 'program' => 'English']);
+        $this->get($settings.'&class_days=weekday')->assertOk()->assertDontSee('Reading');
+        $this->get($settings.'&class_days=weekend')->assertOk()->assertSee('Reading')->assertSee('1 h study');
+    }
+
     public function test_restore_reinstates_original_allocations_and_keeps_lessons_and_catalog(): void
     {
         Storage::fake('local');

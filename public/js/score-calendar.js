@@ -26,6 +26,7 @@ function initializeCalendar(picker) {
     }
     scoreMonth.onclick = () => toggleCalendar(calendar.hidden);
     year.onchange = paintCalendar;
+    picker.addEventListener('calendar-years-updated', paintCalendar);
     for (const step of steps) step.onclick = () => {
         year.selectedIndex += Number(step.dataset.step);
         paintCalendar();

@@ -94,44 +94,61 @@
         if (!periodPicker) return;
         const year = periodPicker.querySelector('select');
         const counts = new Map();
-        for (const group of inbox.querySelectorAll('[data-study-month]')) {
+        const groups = [...inbox.querySelectorAll('[data-study-month]')];
+        periodPicker.hidden = !groups.length;
+        document.querySelector('[data-month-empty]').hidden = groups.length > 0;
+        const periods = groups.map(group => group.dataset.studyMonth);
+        if (periods.length && !periods.includes(periodButton.value)) {
+            periodButton.value = periods.includes(inbox.dataset.current) ? inbox.dataset.current : periods[0];
+            periodButton.querySelector('span').textContent = periodLabel(periodButton.value);
+        }
+        const years = [...new Set(periods.map(period => period.slice(0, 4)))];
+        if (years.join() !== [...year.options].map(option => option.value).join()) {
+            const previous = year.value;
+            year.replaceChildren(...years.map(start => new Option(start, start)));
+            year.value = years.includes(previous) ? previous : periodButton.value.slice(0, 4);
+            periodPicker.dispatchEvent(new Event('calendar-years-updated'));
+        }
+        for (const group of groups) {
             const period = group.dataset.studyMonth;
             group.hidden = period !== periodButton.value;
             const unread = [...group.querySelectorAll('[data-count]')]
                 .reduce((sum, badge) => sum + Number(badge.textContent), 0);
             counts.set(period, unread);
-            const start = period.slice(0, 4);
-            if (![...year.options].some(option => option.value === start)) {
-                const before = [...year.options].find(option => option.value < start);
-                year.add(new Option(start, start), before || null);
-            }
         }
-        document.querySelector('[data-month-empty]').hidden = counts.has(periodButton.value);
+        const selectedUnread = counts.get(periodButton.value);
+        if (selectedUnread) periodButton.dataset.new = selectedUnread;
+        else delete periodButton.dataset.new;
         for (const button of periodPicker.querySelectorAll('.ex-months button')) {
             const count = counts.get(year.value + '-' + button.value);
-            button.toggleAttribute('data-work', count !== undefined);
+            button.hidden = count === undefined;
             if (count) button.dataset.new = count;
             else delete button.dataset.new;
             button.setAttribute('aria-description', count ? count + ' unread assignments' : count === 0 ? 'Assignments available' : 'No assignments');
         }
-        const signature = JSON.stringify([...counts]);
+        const signature = JSON.stringify([periodButton.value, ...counts]);
         if (notices.dataset.signature === signature) return;
         notices.dataset.signature = signature;
         notices.replaceChildren();
         for (const [period, count] of counts) {
-            if (!count) continue;
+            if (period === periodButton.value) continue;
             const button = document.createElement('button');
             button.type = 'button';
-            const label = new Date(period + '-01T12:00:00').toLocaleDateString('en', {month:'long', year:'numeric'});
-            button.textContent = label + ' · ' + count + ' new';
+            button.textContent = periodLabel(period) + (count ? ' · ' + count + ' new' : '');
             button.onclick = () => choosePeriod(period);
             notices.append(button);
         }
     }
+    function periodLabel(period) {
+        return new Date(period + '-01T12:00:00').toLocaleDateString('en', {month:'long', year:'numeric'});
+    }
     periodPicker?.addEventListener('calendar-painted', updatePeriods);
     periodButton?.addEventListener('change', updatePeriods);
     inbox?.addEventListener('assignment-month-changed', event => {
-        if (periodButton?.value === event.detail) choosePeriod(inbox.dataset.current);
+        periodPicker.querySelector('select').dataset.initialYear = inbox.dataset.current.slice(0, 4);
+        if (periodButton.value === event.detail && inbox.querySelector('[data-study-month="' + inbox.dataset.current + '"]')) {
+            choosePeriod(inbox.dataset.current);
+        }
     });
     const picker = document.getElementById('study-picker');
     const exitDialog = document.getElementById('study-exit-dialog');

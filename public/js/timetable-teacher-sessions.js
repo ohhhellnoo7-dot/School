@@ -6,6 +6,7 @@ function setupTimetableTeacherSessions(modal) {
     const workspace = modal.parentElement;
     const filters = ['search', 'program', 'session'].map(name => `[data-edit-teacher-${name}]`);
     const subjectChoice = modal.querySelector('[data-subject-teacher-choice]');
+    let classDays = 'weekday';
     let academicYear;
     let lesson;
     let chooseLesson;
@@ -43,13 +44,17 @@ function setupTimetableTeacherSessions(modal) {
         const values = swapTarget ? ['', '', classSession] : filters.map(selector => content.querySelector(selector)?.value ?? '');
         const url = new URL(modal.dataset.url, window.location.href);
         url.searchParams.set('academic_year', academicYear);
-        if (subjectChoice) url.searchParams.set('subject', subjectChoice.value);
+        if (!subjectChoice) url.searchParams.set('class_days', classDays);
+        if (subjectChoice && !swapTarget?.whole) url.searchParams.set('subject', subjectChoice.value);
         if (lesson) url.searchParams.set('lesson', lesson);
         if (classSession) url.searchParams.set('class_session', classSession);
         if (classId) url.searchParams.set('class_id', classId);
         if (swapTarget) {
             url.searchParams.set('swap_teacher', swapTarget.teacher);
-            url.searchParams.set('swap_subject', swapTarget.subject);
+            if (swapTarget.whole) {
+                url.searchParams.set('whole_class', '1');
+                if (swapTarget.days) url.searchParams.set('class_days', swapTarget.days);
+            } else url.searchParams.set('swap_subject', swapTarget.subject);
         }
         if (!saved && !assignmentSaved) content.replaceChildren();
         status.textContent = modal.dataset.loading;
@@ -88,7 +93,7 @@ function setupTimetableTeacherSessions(modal) {
                 const schedule = document.getElementById('timetable-schedule');
                 const timetableUrl = new URL(window.location.href);
                 const program = timetableUrl.searchParams.get('program');
-                if (program && timetableUrl.searchParams.get('teacher') === saved.teacher
+                if (classDays === 'weekday' && program && timetableUrl.searchParams.get('teacher') === saved.teacher
                     && updated && !JSON.parse(updated.dataset.programs).includes(program)) {
                     timetableUrl.searchParams.delete('teacher');
                 }
@@ -120,7 +125,7 @@ function setupTimetableTeacherSessions(modal) {
             chooseLesson = event.detail.chooseLesson;
             classSession = event.detail.classSession;
             classId = event.detail.classId;
-            swapTarget = event.detail.swapTarget;
+            swapTarget = event.detail.swapTarget && {...event.detail.swapTarget, days: event.detail.classDays};
             loadTeachers();
         });
         modal.addEventListener('close', () => {
@@ -138,6 +143,14 @@ function setupTimetableTeacherSessions(modal) {
         });
         modal.addEventListener('hidden.bs.modal', () => workspace.append(modal));
     }
+    content.addEventListener('click', event => {
+        const button = event.target.closest('[data-teacher-days]');
+        if (!button || saving || button.dataset.teacherDays === classDays) return;
+        classDays = button.dataset.teacherDays;
+        content.querySelector(filters[1]).value = '';
+        content.querySelector(filters[2]).value = '';
+        loadTeachers();
+    });
     content.addEventListener('input', event => {
         if (event.target.matches(filters[0])) applyFilters();
     });
@@ -147,6 +160,18 @@ function setupTimetableTeacherSessions(modal) {
         const khmerSubjects = field.name === 'program' && field.form?.querySelector('[data-khmer-program-subjects]');
         if (khmerSubjects) {
             khmerSubjects.hidden = khmerSubjects.disabled = field.value !== 'Khmer';
+        }
+        const allSubjects = field.form?.querySelector('[data-all-subjects]');
+        if (allSubjects && ['slot', 'program'].includes(field.name)) {
+            const program = field.name === 'program' ? field.value : '';
+            const catalog = JSON.parse(content.querySelector('[data-program-subjects]').dataset.programSubjects);
+            allSubjects.hidden = !program || program === 'Khmer';
+            allSubjects.querySelector('span').textContent = allSubjects.hidden ? '' : (catalog[program] ?? []).join(', ');
+            const subject = field.form.elements.session_subject;
+            if (subject) {
+                subject.value = '';
+                subject.closest('label').hidden = subject.disabled = program !== 'Khmer';
+            }
         }
         const form = field.closest('[data-add-teacher-session]');
         if (!form) return;
@@ -168,7 +193,6 @@ function setupTimetableTeacherSessions(modal) {
         if (!assigning && !form.matches('[data-add-teacher-session], [data-save-teacher-program]')) return;
         event.preventDefault();
         if (saving) return;
-        if (classChange && !window.confirm(form.dataset.confirm)) return;
 
         const error = form.querySelector('[data-session-error]');
         const save = event.submitter ?? form.querySelector('[type="submit"]');

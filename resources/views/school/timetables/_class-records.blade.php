@@ -1,7 +1,14 @@
 <form @class(['class-record-filters', 'class-record-filters-with-stream' => $showStream]) @if($classResetBatch) data-restore-batch="{{ $classResetBatch }}" @endif
+    data-class-program="{{ $selectedClass?->program }}" data-class-days="{{ $filters['class_days'] }}"
     data-class-session="{{ $selectedClass?->session }}"
     @if($undoStep !== null) data-can-restore-follow="{{ $undoStep }}" data-undo-remaining="{{ $undoRemainingMs }}" data-undo-deadline="{{ $undoDeadline }}" @endif>
     <input type="hidden" name="academic_year" value="{{ $filters['academic_year'] }}">
+    <label>{{ __('Week') }}
+        <select name="class_days" class="form-select">
+            <option value="weekday" @selected(($filters['class_days'] ?? '') === 'weekday')>{{ __('Weekday') }}</option>
+            <option value="weekend" @selected(($filters['class_days'] ?? '') === 'weekend')>{{ __('Weekend') }}</option>
+        </select>
+    </label>
     @foreach([
         'program' => [__('Program'), __('All programs'), $classes->pluck('program')->filter()->unique()->sort()],
         'grade' => [__('Grade'), __('All grades'), $classes->pluck('classGroup.grade')->filter()->unique()->sort(SORT_NATURAL)],
@@ -79,6 +86,7 @@
             </span>
         @endif
         @foreach($homeroomTeachers as $homeroomTeacher)
+            @continue($headerTeachers->has($homeroomTeacher->id))
             <div class="class-record-homeroom">
                 <i class="bi bi-person-badge" aria-hidden="true"></i>
                 {{ __('Homeroom teacher') }}
@@ -164,7 +172,25 @@
     <section class="class-record-hours" aria-label="{{ __('Weekly hours by subject') }}">
         <strong>{{ $draftSlots->isEmpty() ? __('Weekly hours') : __('Draft weekly hours') }} <span>{{ $formatProgress($weeklySubjects->sum('minutes'), $weeklySubjects->sum('target')) }}</span></strong>
         @php($subjectCount = $weeklySubjects->pluck('name')->unique()->count())
-        <span>{{ trans_choice('{1} :count subject|[0,*] :count subjects', $subjectCount) }} &middot; {{ trans_choice('{1} :count teacher|[0,*] :count teachers', $weeklyTeacherCount) }}</span>
+        <span>{{ trans_choice('{1} :count subject|[0,*] :count subjects', $subjectCount) }}</span>
+        @if($headerTeachers->isNotEmpty())
+            <div class="class-record-lead class-record-hour-teacher d-flex flex-wrap gap-2">
+                @foreach($headerTeachers as $teacherId => $lead)
+                    <span>
+                        {{ __(ucfirst($filters['class_days'])) }}
+                        @if($headerTeachers->count() === 1)
+                            <button type="button" class="weekly-teacher" data-swap-class="{{ $teacherId }}"
+                                data-swap-days="{{ $filters['class_days'] }}" data-all-label="{{ __('All subjects') }}" aria-haspopup="dialog"
+                                title="{{ __('Swap teacher for all subjects') }}">{{ $lead }}</button>
+                        @else
+                            <strong>{{ $lead }}</strong>
+                        @endif
+                    </span>
+                @endforeach
+            </div>
+        @else
+            <span>&middot; {{ trans_choice('{1} :count teacher|[0,*] :count teachers', $weeklyTeacherCount) }}</span>
+        @endif
         @if($weeklySubjects->isEmpty())
             <p class="text-secondary mb-0">{{ __('No subject hours scheduled') }}</p>
         @else
@@ -282,7 +308,7 @@
                                     @endif
                                 </div>
                                 @php($lessonDetails = collect([
-                                    $record->teacher?->name ?? ($record->isRelaxation() ? null : __('Unassigned')),
+                                    $record->teacher ? ($headerTeachers->has($record->teacher_id) ? null : $record->teacher->name) : ($record->isRelaxation() ? null : __('Unassigned')),
                                     $record->classroom?->room_number ?: $record->room,
                                 ])->filter()->join(' · '))
                                 <small class="text-secondary">

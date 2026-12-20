@@ -1,4 +1,4 @@
-#ex-calendar{position:absolute;right:0;top:calc(100% + 8px);width:min(310px,90vw);padding:14px;border:1px solid var(--edge);border-radius:18px;background:var(--surface);box-shadow:0 12px 36px #12396930}
+#ex-calendar{position:absolute;right:0;top:calc(100% + 8px);width:min(310px,90vw);padding:14px;border:1px solid var(--edge);border-radius:18px;background:var(--surface);box-shadow:0 12px 36px var(--shadow-color)}
 #ex-calendar .ex-calendar-year,#ex-calendar .ex-months{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
 #ex-calendar .ex-calendar-year{grid-template-columns:42px 1fr 42px;margin-bottom:10px}
 #ex-calendar :is(button,select){border:0;background:var(--surface);color:inherit;border-radius:10px;min-height:42px;text-align:center;font-weight:600}
@@ -7,7 +7,7 @@
 #ex-calendar button:disabled{opacity:.35;cursor:default}
 #ex-calendar[hidden]{display:none}
 #ex-calendar button{cursor:pointer}
-#aw-dialog .ex-period{--edge:var(--aw-line);--surface:var(--bs-body-bg);--mist:var(--bs-tertiary-bg);--action:var(--bs-primary);--on-action:white}
+#aw-dialog .ex-period{--edge:var(--aw-line);--mist:var(--surface-tint)}
 #aw-dialog .ex-year{display:flex;align-items:center;gap:10px;width:100%;margin-top:6px;padding:10px 14px;border:1px solid var(--edge);border-radius:12px;background:var(--surface);color:inherit;cursor:pointer}
 #aw-dialog .ex-year i:first-child{color:var(--action)}
 #aw-dialog .ex-year i:last-child{margin-left:auto}

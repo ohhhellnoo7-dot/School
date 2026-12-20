@@ -1,6 +1,7 @@
 <form class="d-flex flex-wrap align-items-end gap-2 mt-2"
     action="{{ route('timetables.teacher-sessions.store', $teacher, false) }}" method="post" data-save-teacher-program>
     @csrf
+    <input type="hidden" name="class_days" value="{{ $weekend ? 'weekend' : 'weekday' }}">
     @if($slot)
         <input type="hidden" name="slot" value="{{ $slot }}">
     @endif
@@ -14,7 +15,13 @@
             @endforeach
         </select>
     </label>
-    @unless($slot)
+    @if($slot || $weekend)
+        @include('school.timetables._session-subject', [
+            'selectedProgram' => $currentProgram,
+            'selectedSubject' => $slot ? ($sessions[$slot]['subject'] ?? null) : null,
+        ])
+    @else
+        @include('school.timetables._session-subject', ['selectedProgram' => $currentProgram, 'primaryOnly' => true])
         @php($currentSubjects = $primaryQualifications->get($teacher->id, collect())->pluck('subject_name'))
         <fieldset class="w-100" data-khmer-program-subjects @disabled($currentProgram !== 'Khmer') @if($currentProgram !== 'Khmer') hidden @endif>
             <div class="row g-2">
@@ -31,7 +38,7 @@
                 @endforeach
             </div>
         </fieldset>
-    @endunless
+    @endif
     <button type="submit" class="btn btn-sm btn-primary" name="operation" value="{{ $slot ? 'change-session' : 'change-primary' }}">
         {{ __('Save program') }}
     </button>

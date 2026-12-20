@@ -64,9 +64,9 @@ class AssignmentController extends Controller
                 return ($work->score_month ?? ($created ? $work->created_at : null) ?? $work->due_date)->format('Y-m');
             })->sortKeysDesc();
         $currentPeriod = now(config('classrooms.timezone'))->format('Y-m');
-        $calendarYears = collect(\App\Support\AcademicYear::scoreYears())
-            ->merge($periods->keys()->map(fn ($period) => (int) substr($period, 0, 4)))->unique()->sortDesc();
-        return view('school.assignments.student', compact('periods', 'student', 'currentPeriod', 'calendarYears'));
+        $selectedPeriod = $periods->has($currentPeriod) ? $currentPeriod : $periods->keys()->first();
+        $calendarYears = $periods->keys()->map(fn ($period) => (int) substr($period, 0, 4))->unique();
+        return view('school.assignments.student', compact('periods', 'student', 'currentPeriod', 'selectedPeriod', 'calendarYears'));
     }
 
     public function index(Request $request, ?Assignment $editing = null)

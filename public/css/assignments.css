@@ -15,7 +15,7 @@
 .review-row a { padding:6px; }
 #assignment-review {
     width:min(900px,94vw); max-height:94dvh; padding:0; margin:auto; border-radius:20px;
-    background:var(--surface,var(--bs-body-bg)); color:var(--ink,var(--bs-body-color));
+    background:var(--surface); color:var(--ink,var(--text-primary));
     border:1px solid var(--border,var(--bs-border-color)); box-shadow:0 22px 64px #07174144;
 }
 #assignment-review::backdrop { background:#091b4566; backdrop-filter:blur(4px); }
@@ -33,9 +33,9 @@
 .review-preview iframe { width:100%; height:100%; border:0; }
 .review-preview pre { width:100%; height:100%; text-align:left; white-space:pre-wrap; overflow-wrap:anywhere; padding:12px; }
 .aw {
-    --aw-line: var(--bs-border-color, #d9e6ef);
-    --aw-wash: color-mix(in srgb, var(--bs-primary) 7%, var(--bs-body-bg));
-    --aw-accent: var(--bs-primary);
+    --aw-line: var(--border-color);
+    --aw-wash: var(--surface-tint);
+    --aw-accent: var(--action);
     overflow-wrap: anywhere;
 }
 .aw-head, .aw-bar, .aw-team, .aw-profile summary {
@@ -46,7 +46,7 @@
 }
 .aw-head {
     padding: clamp(18px, 3vw, 34px);
-    background: linear-gradient(110deg, var(--bs-body-bg), var(--aw-wash));
+    background: linear-gradient(110deg, var(--surface), var(--aw-wash));
     border: 1px solid var(--aw-line);
     border-radius: 24px;
     margin-bottom: 24px;
@@ -57,14 +57,14 @@
     width: 62px;
     height: 62px;
     border-radius: 20px;
-    color: white;
+    color: var(--on-action);
     font-size: 30px;
-    background: linear-gradient(135deg, #129ee7, #2455d2);
+    background: var(--action);
 }
 .aw h1, .aw h2, .aw h3 { margin: 0; font-weight: 750; }
 .aw h1 { font-size: clamp(24px, 3vw, 34px); }
 .aw h2, .aw h3 { font-size: 1.22rem; }
-.aw-head p, .aw small { display: block; margin: 4px 0 0; color: var(--bs-secondary-color); }
+.aw-head p, .aw small { display: block; margin: 4px 0 0; color: var(--text-secondary); }
 .aw-bar, .aw-team { justify-content: space-between; }
 .aw-grid {
     display: grid;
@@ -94,12 +94,12 @@
 .aw-teams { display: grid; gap: 10px; }
 .aw-members { display: flex; flex-wrap: wrap; gap: 8px 18px; list-style: none; margin: 8px 0 0; padding: 0; }
 .aw-members li { display: flex; align-items: center; gap: 8px; font-size: .92rem; font-weight: 600; }
-.aw-members img { border-radius: 50%; object-fit: cover; border: 2px solid var(--bs-body-bg); flex: none; }
+.aw-members img { border-radius: 50%; object-fit: cover; border: 2px solid var(--surface); flex: none; }
 .aw-mine, .aw-choice:has(:checked) { outline: 2px solid var(--aw-accent); }
 #aw-dialog {
     border: 1px solid var(--aw-line);
-    background: var(--bs-body-bg);
-    color: var(--bs-body-color);
+    background: var(--surface);
+    color: var(--text-primary);
     border-radius: 24px;
     width: min(680px, 94vw);
     max-height: 92dvh;

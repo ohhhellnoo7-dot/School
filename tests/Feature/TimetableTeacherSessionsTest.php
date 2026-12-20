@@ -11,6 +11,181 @@ class TimetableTeacherSessionsTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_weekend_sessions_and_subjects_are_independent(): void
+    {
+        $this->actingAs(User::factory()->create(['role' => 'administrator']));
+        $weekday = ['Morning' => ['program' => 'Khmer', 'period' => null]];
+        $teacher = User::factory()->create(['role' => 'teacher', 'status' => 'active', 'teacher_session_programs' => $weekday]);
+        $class = SchoolClass::create(['name' => 'Grade 8', 'section' => 'A', 'program' => 'English', 'session' => 'Morning']);
+        $subject = Subject::create(['name' => 'Reading', 'code' => 'READ', 'school_class_id' => $class->id]);
+        $url = route('timetables.teacher-sessions.store', $teacher);
+        $data = ['class_days' => 'weekend', 'slot' => 'Morning', 'program' => 'English'];
+        $this->postJson($url, $data + ['session_subject' => 'Invalid'])->assertJsonValidationErrors('session_subject');
+        Subject::create(['name' => 'Writing', 'code' => 'WRITE', 'school_class_id' => $class->id]);
+        $this->postJson($url, $data)->assertNoContent();
+        $this->assertArrayNotHasKey('subject', $teacher->fresh()->weekend_teaching['sessions']['Morning']);
+        $this->get(route('timetables.teacher-sessions', ['academic_year' => '2026-2027', 'class_days' => 'weekend']))
+            ->assertOk()->assertSee('Weekend')->assertSee('All subjects')->assertSee('Reading, Writing')
+            ->assertDontSee('name="session_subject"', false)
+            ->assertSee('Saturday')->assertDontSee('Monday');
+        $lesson = new \App\Models\Schedule(['school_class_id' => $class->id, 'subject_id' => $subject->id,
+            'day' => 'Saturday', 'starts_at' => '08:00', 'ends_at' => '09:00', 'entry_type' => 'academic']);
+        app(\App\Services\LessonManagementService::class)->checkUnassignedTeacher($lesson, $teacher->fresh(), '2026-2027');
+        $this->postJson($url, $data + ['operation' => 'stop-session'])->assertNoContent();
+        $this->assertNull($teacher->fresh()->weekend_teaching);
+        $this->assertSame($weekday, $teacher->fresh()->teacher_session_programs);
+    }
+
+    public function test_non_khmer_primary_includes_all_program_subjects_on_both_tabs(): void
+    {
+        $this->actingAs(User::factory()->create(['role' => 'administrator']));
+        $teacher = User::factory()->create(['role' => 'teacher', 'status' => 'active']);
+        $class = SchoolClass::create(['name' => 'Grade 8', 'section' => 'A', 'program' => 'English', 'session' => 'Morning']);
+        foreach (['Grammar', 'Listening'] as $name) {
+            Subject::create(['name' => $name, 'code' => $name, 'school_class_id' => $class->id]);
+        }
+        foreach (['weekday', 'weekend'] as $days) {
+            $this->postJson(route('timetables.teacher-sessions.store', $teacher), [
+                'class_days' => $days, 'operation' => 'change-primary', 'program' => 'English',
+            ])->assertNoContent();
+            $this->get(route('timetables.teacher-sessions', ['academic_year' => '2026-2027', 'class_days' => $days]))
+                ->assertOk()->assertSee('Grammar, Listening');
+            $subjects = app(\App\Services\TeacherManagementService::class)->timetableSubjects(
+                $teacher->fresh(), $days === 'weekend', ['English' => ['Grammar', 'Listening'], 'Khmer' => ['Physics']]
+            );
+            $this->assertEqualsCanonicalizing(['Grammar', 'Listening'], $subjects->all());
+        }
+    }
+
+    public function test_language_teacher_swap_is_atomic_and_undoes_all_subjects(): void
+    {
+        $this->actingAs(User::factory()->create(['role' => 'administrator']));
+        $teacher = User::factory()->create(['role' => 'teacher', 'name' => 'Lead Teacher Smith', 'status' => 'active', 'program' => 'English']);
+        $class = SchoolClass::create(['name' => 'Grade 1', 'section' => 'A', 'program' => 'English', 'session' => 'Morning']);
+        foreach (['Saturday' => 'Reading', 'Sunday' => 'Writing'] as $day => $name) {
+            $subject = Subject::create(['name' => $name, 'code' => $name, 'school_class_id' => $class->id]);
+            DB::table('schedules')->insert(['academic_year' => '2026-2027', 'school_class_id' => $class->id,
+                'subject_id' => $subject->id, 'teacher_id' => $teacher->id, 'day' => $day, 'entry_type' => 'academic',
+                'starts_at' => '07:00', 'ends_at' => '08:00', 'room' => '7B']);
+        }
+        $weekday = User::factory()->create(['role' => 'teacher', 'name' => 'Weekday Teacher Jones', 'program' => 'English']);
+        foreach (Subject::where('school_class_id', $class->id)->get() as $index => $item) {
+            DB::table('schedules')->insert(['academic_year' => '2026-2027', 'school_class_id' => $class->id,
+                'subject_id' => $item->id, 'teacher_id' => $weekday->id, 'day' => $index ? 'Tuesday' : 'Monday',
+                'entry_type' => 'academic', 'starts_at' => '07:00', 'ends_at' => '08:00', 'room' => 'E01']);
+        }
+        $default = $this->get(route('timetables.class-records', ['academic_year' => '2026-2027', 'class' => $class->id]))
+            ->assertOk()->assertSee('data-swap-days="weekday"', false)->assertDontSee('All days')
+            ->assertSee('E01')->assertDontSee('7B')->assertDontSee($teacher->name)->assertDontSee('class-record-Saturday');
+        $this->assertSame(1, substr_count($default->getContent(), $weekday->name));
+        $page = $this->get(route('timetables.class-records', ['academic_year' => '2026-2027',
+            'class' => $class->id, 'class_days' => 'weekend']))->assertOk()
+            ->assertSee('data-swap-days="weekend"', false)->assertDontSee($weekday->name)->assertDontSee('class-record-Monday')
+            ->assertSee('data-swap-class')->assertSee('Reading')->assertSee('Writing')->assertSee('7B');
+        $this->assertSame(1, substr_count($page->getContent(), $teacher->name));
+        $this->assertSame(1, substr_count($page->getContent(), 'class="weekly-teacher"'));
+        $new = User::factory()->create(['role' => 'teacher', 'status' => 'active', 'program' => 'English']);
+        $params = ['academic_year' => '2026-2027', 'class_days' => 'weekend', 'whole_class' => 1];
+        $list = $this->get(route('timetables.teacher-sessions', $params + ['class_id' => $class->id,
+            'swap_teacher' => $teacher->id]))->assertOk()->assertSee('Swap teacher for all subjects')->assertSee($new->name);
+        $payload = $params + ['current_teacher' => $teacher->id, 'operation' => 'replace', 'teacher_id' => $new->id,
+            'version' => $list->viewData('classAssignments')->first()['version']];
+        $url = route('timetables.teacher-sessions.change-class', $subject);
+        $other = SchoolClass::create(['name' => 'Grade 1', 'section' => 'B', 'program' => 'English', 'session' => 'Morning']);
+        $busy = DB::table('schedules')->insertGetId(['academic_year' => '2026-2027', 'school_class_id' => $other->id,
+            'teacher_id' => $new->id, 'day' => 'Sunday', 'starts_at' => '07:00', 'ends_at' => '08:00', 'room' => '7C']);
+        $this->postJson($url, $payload)->assertUnprocessable();
+        $this->assertSame(2, DB::table('schedules')->where('teacher_id', $teacher->id)->count());
+        DB::table('schedules')->where('id', $busy)->delete();
+        $this->postJson($url, $payload)->assertNoContent();
+        $this->assertSame(2, DB::table('schedules')->where('teacher_id', $new->id)->count());
+        $this->assertSame(2, DB::table('schedules')->where('teacher_id', $weekday->id)->count());
+        $this->assertSame(0, Subject::where('teacher_id', $new->id)->count());
+        app(\App\Services\ScheduleSubjectHours::class)->restoreFollow('2026-2027', $class);
+        $this->assertSame(2, DB::table('schedules')->where('teacher_id', $teacher->id)->count());
+        $this->assertSame(0, Subject::where('teacher_id', $new->id)->count());
+    }
+
+    public function test_weekend_morning_swap_shows_weekday_afternoon_and_evening_commitments(): void
+    {
+        $this->actingAs(User::factory()->create(['role' => 'administrator']));
+        [$current, $candidate] = User::factory()->count(2)->create([
+            'role' => 'teacher', 'status' => 'active', 'program' => 'English',
+        ])->all();
+        $year = '2026-2027';
+        foreach (['Morning', 'Afternoon', 'Evening'] as $i => $session) {
+            $class = SchoolClass::create(['name' => 'Grade 1', 'section' => chr(65 + $i),
+                'program' => $i === 2 ? 'Japan' : 'English', 'session' => $session]);
+            if (!$i) $target = $class;
+            $subject = Subject::create(['name' => 'Reading', 'code' => 'READ'.$i, 'school_class_id' => $class->id]);
+            $times = match ($session) {
+                'Morning' => [['Saturday', '07:00', '08:00']],
+                'Afternoon' => [['Monday', '15:00', '16:00'], ['Monday', '16:00', '17:00']],
+                'Evening' => [['Sunday', '18:30', '19:30']],
+            };
+            foreach ($times as [$day, $start, $end]) {
+                DB::table('schedules')->insert(['academic_year' => $year, 'school_class_id' => $class->id,
+                    'subject_id' => $subject->id, 'teacher_id' => $i ? $candidate->id : $current->id,
+                    'day' => $day, 'entry_type' => 'academic', 'starts_at' => $start, 'ends_at' => $end, 'room' => 'R'.$i]);
+            }
+        }
+        $page = $this->get(route('timetables.teacher-sessions', ['academic_year' => $year, 'class_days' => 'weekend',
+            'whole_class' => 1, 'class_id' => $target->id, 'swap_teacher' => $current->id]))->assertOk()
+            ->assertSee($candidate->name)->assertSee('Swap teacher for all subjects')
+            ->assertSeeInOrder(['07:00–08:00', '15:00–16:00', '16:00–17:00', '18:30–19:30']);
+        $this->assertSame(3, substr_count($page->getContent(), 'title="Scheduled"'));
+        $this->assertSame(1, substr_count($page->getContent(), 'timetable-slot-pending'));
+    }
+
+    public function test_two_busy_teachers_can_exchange_only_same_program_classes_and_undo_together(): void
+    {
+        $this->actingAs(User::factory()->create(['role' => 'administrator']));
+        $year = '2026-2027';
+        foreach ([1 => 'English', 2 => 'English', 3 => 'Chinese'] as $grade => $program) {
+            $staff[$grade] = User::factory()->create(['role' => 'teacher', 'status' => 'active', 'program' => $program,
+                'teacher_session_programs' => ['Morning' => ['program' => $program, 'period' => null]]]);
+            $classes[$grade] = SchoolClass::create(['name' => 'Grade '.$grade, 'program' => $program,
+                'section' => 'A', 'session' => 'Morning']);
+            foreach (['Monday' => 'Reading', 'Tuesday' => 'Grammar'] as $day => $name) {
+                $subject = Subject::create(['name' => $name, 'code' => $grade.$name, 'school_class_id' => $classes[$grade]->id]);
+                DB::table('schedules')->insert(['academic_year' => $year, 'school_class_id' => $classes[$grade]->id,
+                    'teacher_id' => $staff[$grade]->id, 'subject_id' => $subject->id, 'day' => $day,
+                    'entry_type' => 'academic', 'starts_at' => '07:00', 'ends_at' => '08:00', 'room' => 'R'.$grade]);
+            }
+        }
+        $base = ['whole_class' => 1, 'academic_year' => $year, 'class_days' => 'weekday'];
+        $page = $this->get(route('timetables.teacher-sessions', $base + ['class_id' => $classes[1]->id,
+            'swap_teacher' => $staff[1]->id]))->assertOk()->assertSee('Exchange classes')->assertSee('Grade 2')->assertDontSee('data-confirm');
+        $options = $page->viewData('exchangeOptions');
+        $this->assertFalse($options->has($staff[3]->id));
+        $group = $page->viewData('classAssignments')->first();
+        $url = route('timetables.teacher-sessions.change-class', $group['slots']->first()->subject_id);
+        $data = $base + ['operation' => 'exchange', 'current_teacher' => $staff[1]->id, 'teacher_id' => $staff[2]->id,
+            'version' => $group['version'], 'exchange_class' => $classes[2]->id,
+            'exchange_version' => $options->get($staff[2]->id)->sole()['version']];
+        $this->postJson($url, ['exchange_class' => $classes[3]->id, 'teacher_id' => $staff[3]->id] + $data)
+            ->assertUnprocessable()->assertJsonPath('message', 'Choose a different class in the same program.');
+        $this->postJson($url, ['exchange_version' => str_repeat('0', 64)] + $data)->assertUnprocessable();
+        $busy = DB::table('schedules')->insertGetId(['academic_year' => $year, 'school_class_id' => $classes[3]->id,
+            'teacher_id' => $staff[2]->id, 'day' => 'Tuesday', 'starts_at' => '07:30', 'ends_at' => '08:30', 'room' => 'R4']);
+        $this->postJson($url, $data)->assertUnprocessable();
+        $this->assertDatabaseCount('schedule_follow_changes', 0);
+        DB::table('schedules')->where('id', $busy)->delete();
+        $check = function ($grade, $person) use ($classes, $staff) {
+            $this->assertSame(2, DB::table('schedules')->where('school_class_id', $classes[$grade]->id)
+                ->where('teacher_id', $staff[$person]->id)->count());
+        };
+        $check(1, 1);
+        $check(2, 2);
+        $this->postJson($url, $data)->assertNoContent();
+        $check(1, 2);
+        $check(2, 1);
+        $check(3, 3);
+        app(\App\Services\ScheduleSubjectHours::class)->restoreFollow($year, $classes[1]);
+        $check(1, 1);
+        $check(2, 2);
+    }
+
     public static function stopChoices(): array
     {
         return [['Morning'], ['Afternoon'], ['Both']];
@@ -76,7 +251,7 @@ class TimetableTeacherSessionsTest extends TestCase
         $url = route('timetables.teacher-sessions.change-class', $subject);
         $list = route('timetables.teacher-sessions', ['academic_year' => $year, 'subject' => 'Physics', 'class_id' => $class->id]);
         $this->actingAs($old)->postJson($url)->assertForbidden();
-        $response = $this->actingAs($admin)->get($list)->assertOk()->assertSee(['Unassign', 'Swap teacher', 'Tuesday', 'Wednesday']);
+        $response = $this->actingAs($admin)->get($list)->assertOk()->assertSee(['Unassign', 'Swap teacher', 'Tuesday', 'Wednesday'])->assertDontSee('data-confirm');
         $swapList = $list.'&swap_teacher='.$old->id.'&swap_subject='.$subject->id;
         $preview = $this->get($swapList)->assertOk()->assertSee('Teacher is busy during this lesson.')->assertDontSee('Swap teacher');
         $this->assertSame(1, substr_count($preview->getContent(), 'timetable-slot-pending'));
