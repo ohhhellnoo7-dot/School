@@ -11,6 +11,44 @@ class TimetableTeacherSessionsTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_weekend_exchange_requires_a_cover_or_explicit_vacancy_and_can_be_undone(): void
+    {
+        $this->actingAs(User::factory()->create(['role' => 'administrator']));
+        $profile = ['role' => 'teacher', 'status' => 'active', 'program' => 'English'];
+        $busy = User::factory()->create($profile);
+        $cover = User::factory()->create($profile + ['weekend_teaching' => ['program' => 'English']]);
+        $weekday = User::factory()->create($profile);
+        $year = '2026-2027';
+        foreach ([1 => null, 5 => $busy->id] as $grade => $id) {
+            $classes[$grade] = SchoolClass::create(['name' => 'Grade '.$grade, 'section' => 'A', 'program' => 'English', 'session' => 'Morning']);
+            $subjects[$grade] = Subject::create(['name' => 'Reading', 'code' => 'READ'.$grade, 'school_class_id' => $classes[$grade]->id]);
+            DB::table('schedules')->insert(['academic_year' => $year, 'school_class_id' => $classes[$grade]->id,
+                'subject_id' => $subjects[$grade]->id, 'teacher_id' => $id, 'day' => 'Saturday', 'entry_type' => 'academic',
+                'starts_at' => '07:00', 'ends_at' => '08:00', 'room' => 'R'.$grade]);
+        }
+        $filters = ['class_days' => 'weekend', 'academic_year' => $year];
+        $this->get(route('timetables.teacher-sessions', $filters))->assertOk()->assertSee($busy->name)
+            ->assertSee($cover->name)->assertDontSee($weekday->name);
+        $this->get(route('timetables.teacher-sessions', $filters + ['add_weekend' => 1]))->assertOk()->assertSee($weekday->name);
+        $url = route('timetables.teacher-sessions.change-class', $subjects[1]);
+        foreach ([0, $cover->id] as $choice) {
+            $panel = $this->get(route('timetables.teacher-sessions', $filters + ['class_id' => $classes[1]->id,
+                'whole_class' => 1, 'swap_teacher' => 0]))->assertOk()->assertSee('Exchange teacher')->assertDontSee($weekday->name);
+            $data = $filters + ['operation' => 'exchange', 'whole_class' => 1, 'current_teacher' => 0,
+                'teacher_id' => $busy->id, 'exchange_class' => $classes[5]->id,
+                'version' => $panel->viewData('classAssignments')->first()['version'],
+                'exchange_version' => $panel->viewData('exchangeOptions')->get($busy->id)->sole()['version']];
+            $this->postJson($url, $data + ['cover_teacher' => '0'])->assertUnprocessable();
+            $this->postJson($url, $data + ['cover_teacher' => $weekday->id])->assertUnprocessable();
+            $this->postJson($url, $data + ['cover_teacher' => $choice, 'confirm_vacancy' => '1'])->assertNoContent();
+            $this->assertSame($busy->id, $subjects[1]->schedules()->sole()->teacher_id);
+            $this->assertSame($choice ?: null, $subjects[5]->schedules()->sole()->teacher_id);
+            app(\App\Services\ScheduleSubjectHours::class)->restoreFollow($year, $classes[1]);
+            $this->assertNull($subjects[1]->schedules()->sole()->teacher_id);
+            $this->assertSame($busy->id, $subjects[5]->schedules()->sole()->teacher_id);
+        }
+    }
+
     public function test_find_teacher_checks_all_weekend_lessons_without_queries_per_candidate(): void
     {
         $this->actingAs(User::factory()->create(['role' => 'administrator']));
@@ -47,13 +85,13 @@ class TimetableTeacherSessionsTest extends TestCase
         $regular = User::factory()->create(['role' => 'teacher', 'status' => 'active', 'program' => 'English']);
         $different = User::factory()->create(['role' => 'teacher', 'status' => 'active', 'program' => 'English',
             'weekend_teaching' => ['program' => 'Japan']]);
-        $panel = $this->get($url)->assertOk()->assertSee($regular->name)->assertSee($open->name)
+        $panel = $this->get($url)->assertOk()->assertDontSee($regular->name)->assertSee($open->name)
             ->assertDontSee($different->name)->assertSee($busy->name)
             ->assertSee('data-scheduled-match="'.$busy->id.'"', false)->assertSee('Room 8A')
             ->assertDontSee('data-edit-teacher="'.$busy->id.'"', false)->assertDontSee('Time conflict');
-        $this->assertSame(17, substr_count($panel->getContent(), 'data-edit-teacher='));
-        $panel->assertDontSee('data-include-new-weekend', false)->assertSee('#'.$regular->id)
-            ->assertSee('data-available-teacher-count>17</strong>', false);
+        $this->assertSame(16, substr_count($panel->getContent(), 'data-edit-teacher='));
+        $panel->assertDontSee('data-include-new-weekend', false)->assertDontSee('#'.$open->id)
+            ->assertSee('data-available-teacher-count>16</strong>', false)->assertSee('Exchange teacher');
         $this->assertDoesNotMatchRegularExpression('/<li[^>]*data-edit-teacher=[^>]*\bhidden\b/', $panel->getContent());
 
         // A different class in the same English session conflicts even outside the requested hours.
@@ -64,7 +102,7 @@ class TimetableTeacherSessionsTest extends TestCase
         DB::table('teacher_working_periods')->insert(['teacher_id' => $unavailable->id, 'weekday' => 'Sunday',
             'start_time' => '08:00', 'end_time' => '09:00', 'unavailable' => true]);
         $remaining = $this->get($url)->assertOk()->viewData('teachers');
-        $this->assertCount(16, $remaining);
+        $this->assertCount(15, $remaining);
         $this->assertFalse($remaining->contains($open));
         $this->assertFalse($remaining->contains($unavailable));
     }
@@ -87,7 +125,7 @@ class TimetableTeacherSessionsTest extends TestCase
         }
         $base = ['academic_year' => $year, 'class_days' => 'weekday', 'whole_class' => 1, 'period_id' => $periods[0]->id];
         $page = $this->get(route('timetables.teacher-sessions', $base + ['class_id' => $classes[1]->id,
-            'swap_teacher' => $teachers[1]->id]))->assertOk()->assertSee('Exchange classes')
+            'swap_teacher' => $teachers[1]->id]))->assertOk()->assertSee('Exchange teacher')
             ->assertSee('name="period_id" value="'.$periods[0]->id.'"', false);
         $group = $page->viewData('classAssignments')->first();
         $option = $page->viewData('exchangeOptions')->get($teachers[2]->id)->sole();
@@ -346,7 +384,7 @@ class TimetableTeacherSessionsTest extends TestCase
         }
         $base = ['whole_class' => 1, 'academic_year' => $year, 'class_days' => 'weekday'];
         $page = $this->get(route('timetables.teacher-sessions', $base + ['class_id' => $classes[1]->id,
-            'swap_teacher' => $staff[1]->id]))->assertOk()->assertSee('Exchange classes')->assertSee('Grade 2')->assertDontSee('data-confirm');
+            'swap_teacher' => $staff[1]->id]))->assertOk()->assertSee('Exchange teacher')->assertSee('Grade 2')->assertDontSee('data-confirm');
         $options = $page->viewData('exchangeOptions');
         $this->assertFalse($options->has($staff[3]->id));
         $group = $page->viewData('classAssignments')->first();

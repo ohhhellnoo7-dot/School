@@ -316,12 +316,12 @@ class LessonManagementService
     }
 
     public function swapClassTeacher(Subject $subject, string $year, int $current, ?User $replacement, string $version,
-        ?string $days, ?int $exchangeId = null, ?string $exchangeVersion = null, ?int $periodId = null): void
+        ?string $days, ?int $exchangeId = null, ?string $exchangeVersion = null, ?int $periodId = null, ?int $coverTeacher = null): void
     {
-        $this->rules->locked(function () use ($subject, $year, $current, $replacement, $version, $days, $exchangeId, $exchangeVersion, $periodId) {
+        $this->rules->locked(function () use ($subject, $year, $current, $replacement, $version, $days, $exchangeId, $exchangeVersion, $periodId, $coverTeacher) {
             $class = $subject->schoolClass;
             $slots = $this->classSwapSlots($class, $year, $current, $days, true, $periodId);
-            if ((!$current && (!$replacement || $exchangeId || !$days)) || $replacement?->id === $current || !$slots->contains('subject_id', $subject->id)
+            if ((!$current && (!$replacement || !$days || ($exchangeId && ($coverTeacher === null || $days !== 'weekend')))) || $replacement?->id === $current || !$slots->contains('subject_id', $subject->id)
                 || !hash_equals($this->assignmentVersion($slots), $version)) {
                 $this->rules->fail('The assignment changed. Refresh the class schedule and try again.');
             }
@@ -338,7 +338,14 @@ class LessonManagementService
                 }
                 // Free the outgoing teacher before checking the incoming lessons. Both writes roll back together.
                 Schedule::whereKey($slots->modelKeys())->update(['teacher_id' => null]);
-                $snapshot['exchange'] = $this->assignWholeClass($otherSlots, $year, $replacement->id, User::findOrFail($current));
+                $outgoing = $current || $coverTeacher ? User::findOrFail($current ?: $coverTeacher) : null;
+                if (!$current && ($outgoing?->id === $replacement->id || $other->session !== $class->session
+                    || ($outgoing && !$outgoing->weekend_teaching && !Schedule::forAcademicYear($year)
+                        ->whereIn('day', TeacherManagementService::WEEKEND_DAYS)->whereNotNull('subject_id')
+                        ->where('teacher_id', $outgoing->id)->exists()))) {
+                    $this->rules->fail('Choose another weekend teacher for the other class.');
+                }
+                $snapshot['exchange'] = $this->assignWholeClass($otherSlots, $year, $replacement->id, $outgoing);
                 $snapshot['exchange_class'] = $other->id;
             }
             $snapshot += $this->assignWholeClass($slots, $year, $current, $replacement ? User::findOrFail($replacement->id) : null, $exchangeId === null);

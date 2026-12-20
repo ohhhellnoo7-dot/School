@@ -6,7 +6,7 @@
     <h2 id="weekend-lessons-heading" class="h5 px-3">{{ __('Weekend lessons') }}</h2>
     @if(($view ?? null) === 'teachers' && $weekendLessons->isNotEmpty())
         <p class="small px-3">
-            {{ $weekendLessons->first()->teacher?->name }} (#{{ $selected }}) · {{ $academicYear }}
+            {{ $weekendLessons->first()->teacher?->name }} · {{ $academicYear }}
             @foreach($weekendLessons->groupBy('school_class_id') as $classLessons)
                 <span class="d-block">{{ $classLessons->first()->schoolClass?->label }} · {{ trans_choice('{1} :count lesson|[2,*] :count lessons', $classLessons->count()) }}</span>
             @endforeach

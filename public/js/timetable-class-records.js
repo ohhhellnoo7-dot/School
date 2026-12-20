@@ -894,7 +894,7 @@
         const subjectName = swapClass ? button.dataset.allLabel : button.dataset.subjectName;
         form.elements.operation.value = swapClass ? 'unassign' : 'stop_sessions';
         if (swapClass) panel.querySelector('[data-action-session]').textContent = sessionLabel;
-        panel.querySelector('h3').textContent = button.textContent.trim() + ' (#' + teacher + ') · ' + subjectName;
+        panel.querySelector('h3').textContent = button.textContent.trim() + ' · ' + subjectName;
         form.action = stopUrl;
         form.elements.current_teacher.value = teacher;
         form.querySelector('[role=alert]').textContent = '';

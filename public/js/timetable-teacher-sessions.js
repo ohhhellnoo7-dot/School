@@ -47,7 +47,7 @@ function setupTimetableTeacherSessions(modal) {
         if (count) count.textContent = visible;
         let scheduled = 0;
         for (const row of content.querySelectorAll('[data-scheduled-match]')) {
-            row.hidden = !query || !row.dataset.name.toLocaleLowerCase().includes(query);
+            row.hidden = !row.dataset.name.toLocaleLowerCase().includes(query);
             if (!row.hidden) scheduled++;
         }
         const summary = content.querySelector('[data-scheduled-match-count]');
@@ -58,7 +58,7 @@ function setupTimetableTeacherSessions(modal) {
         content.querySelector('[data-edit-teacher-empty]').hidden = visible + scheduled > 0;
     }
 
-    async function loadTeachers(saved, { assignmentSaved = false } = {}) {
+    async function loadTeachers(saved, { assignmentSaved = false, addWeekend = false } = {}) {
         pendingLoad?.abort();
         const request = new AbortController();
         pendingLoad = request;
@@ -71,6 +71,7 @@ function setupTimetableTeacherSessions(modal) {
         const url = new URL(modal.dataset.url, window.location.href);
         url.searchParams.set('academic_year', academicYear);
         if (classDays) url.searchParams.set('class_days', classDays);
+        if (addWeekend) url.searchParams.set('add_weekend', '1');
         if (subjectChoice && !swapTarget?.whole) url.searchParams.set('subject', subjectChoice.value);
         if (lesson) url.searchParams.set('lesson', lesson);
         if (classSession) url.searchParams.set('class_session', classSession);
@@ -234,6 +235,11 @@ function setupTimetableTeacherSessions(modal) {
         }, true);
     }
     content.addEventListener('click', event => {
+        const add = event.target.closest('[data-add-weekend]');
+        if (add && !saving) {
+            loadTeachers(null, {addWeekend: add.dataset.addWeekend === '1'});
+            return;
+        }
         const button = event.target.closest('[data-teacher-days]');
         if (!button || saving || button.dataset.teacherDays === classDays) return;
         classDays = button.dataset.teacherDays;
@@ -287,6 +293,10 @@ function setupTimetableTeacherSessions(modal) {
         const error = form.querySelector('[data-session-error]');
         const save = event.submitter ?? form.querySelector('[type="submit"]');
         const body = new FormData(form, save);
+        if (classChange && body.get('cover_teacher') === '0') {
+            if (!window.confirm(form.elements.cover_teacher.dataset.vacancyWarning)) return;
+            body.set('confirm_vacancy', '1');
+        }
         const requestedLesson = lesson;
         if (assigning) body.set('academic_year', academicYear);
         saving = true;

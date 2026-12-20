@@ -16,6 +16,7 @@ class UnifiedTimetableController extends Controller
     {
         $data = $request->validate([
             'class_days' => 'sometimes|in:weekday,weekend',
+            'add_weekend' => 'sometimes|boolean',
             'academic_year' => 'required|regex:/^\d{4}-\d{4}$/',
             'subject' => 'nullable|string|max:255',
             'lesson' => 'nullable|integer',
@@ -64,6 +65,16 @@ class UnifiedTimetableController extends Controller
         $targetWeekend = $classDays ? $classDays === 'weekend'
             : (in_array($targetDay, TeacherManagementService::WEEKEND_DAYS, true)
                 || (isset($owner) && $owner->classGroup?->class_days === 'weekend'));
+        $addWeekend = $targetWeekend && !$wholeClass && !$assignmentLesson && empty($data['subject']) && $request->boolean('add_weekend');
+        if ($targetWeekend) {
+            $working = Schedule::forAcademicYear($data['academic_year'])
+                ->whereIn('day', TeacherManagementService::WEEKEND_DAYS)
+                ->whereNotNull('subject_id')->whereNotNull('teacher_id')->distinct()->pluck('teacher_id')->flip();
+            $teachers = $teachers->filter(fn ($teacher) => $addWeekend !== (
+                !empty($teacher->weekend_teaching['program']) || !empty($teacher->weekend_teaching['sessions'])
+                || $working->has($teacher->id)
+            ))->values();
+        }
         if (!$wholeClass && filled($data['subject'] ?? null)) {
             $teachers = $teachers->filter(fn (User $teacher) => $rules->timetableSubjects($teacher, $targetWeekend, $programSubjects)->containsStrict($data['subject']));
         }
@@ -73,7 +84,7 @@ class UnifiedTimetableController extends Controller
             $classAssignments = $classAssignments->only([$key]);
             $swapSlots = $classAssignments->first()['slots'];
             $assignmentLesson = null;
-            if ($wholeClass && $classDays && $data['swap_teacher']) {
+            if ($wholeClass && $classDays && ($data['swap_teacher'] || $targetWeekend)) {
                 $exchangeOptions = $lessons->exchangeOptions($owner, $data['academic_year'], $classDays, $data['period_id'] ?? null);
             }
             $teachers = $teachers->reject(fn ($teacher) => $teacher->id === (int) $data['swap_teacher']);
@@ -162,7 +173,7 @@ class UnifiedTimetableController extends Controller
         $classSession = $swapSlots->first()?->schoolClass->session ?? $assignmentLesson?->schoolClass->session ?? $data['class_session'] ?? null;
         return response()->view('school.timetables._edit-teacher-sessions', compact(
             'exchangeOptions', 'wholeClass', 'classDays', 'weekend', 'days', 'showDays', 'programSubjects', 'teachers', 'scheduledSessions', 'slots', 'programs', 'schoolPrograms', 'khmerSubjects', 'primaryQualifications',
-            'assignmentLesson', 'assignmentErrors', 'assignmentVersion', 'classSession', 'classAssignments', 'swapSlots', 'swapErrors', 'scheduledMatches',
+            'assignmentLesson', 'assignmentErrors', 'assignmentVersion', 'classSession', 'classAssignments', 'swapSlots', 'swapErrors', 'scheduledMatches', 'addWeekend',
         ))
             ->header('Cache-Control', 'private, no-store');
     }
@@ -189,18 +200,24 @@ class UnifiedTimetableController extends Controller
             'period_id' => 'sometimes|integer|min:1',
             'exchange_class' => 'required_if:operation,exchange|integer|min:1',
             'exchange_version' => 'required_if:operation,exchange|string|size:64',
+            'cover_teacher' => 'sometimes|required|integer|min:0|different:teacher_id',
+            'confirm_vacancy' => 'accepted_if:cover_teacher,0',
             'whole_class' => 'sometimes|in:1',
             'class_days' => 'sometimes|in:weekday,weekend',
             'teacher_id' => 'required_if:operation,replace,exchange|nullable|integer|exists:users,id',
         ]);
         $exchange = $data['operation'] === 'exchange';
         if ($exchange) abort_unless(isset($data['whole_class'], $data['class_days']), 422);
+        if ($exchange && !$data['current_teacher']) {
+            abort_unless($data['class_days'] === 'weekend' && isset($data['cover_teacher']), 422);
+        }
         if (isset($data['whole_class'])) {
             abort_if($data['operation'] === 'unassign' && !isset($data['class_days']), 422);
             $lessons->swapClassTeacher($subject, $data['academic_year'], (int) $data['current_teacher'],
                 $data['operation'] === 'unassign' ? null : User::findOrFail($data['teacher_id']),
                 $data['version'], $data['class_days'] ?? null, $exchange ? (int) $data['exchange_class'] : null,
-                $exchange ? $data['exchange_version'] : null, $data['period_id'] ?? null);
+                $exchange ? $data['exchange_version'] : null, $data['period_id'] ?? null,
+                $exchange && !$data['current_teacher'] ? (int) $data['cover_teacher'] : null);
 
             return response()->noContent();
         }

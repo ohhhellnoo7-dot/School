@@ -31,6 +31,11 @@
     <p class="teacher-days-note small fw-semibold mb-2" role="status">
         <i class="bi bi-calendar-week me-1" aria-hidden="true"></i>
         {{ $weekend ? __('Editing weekend sessions (Saturday and Sunday)') : __('Editing weekday sessions (Monday to Friday)') }}
+        @if($weekend)
+            <button type="button" class="btn btn-sm btn-outline-primary ms-2" data-add-weekend="{{ $addWeekend ? 0 : 1 }}">
+                {{ $addWeekend ? __('Back to weekend teachers') : __('Add weekend teacher') }}
+            </button>
+        @endif
     </p>
     <div class="btn-group w-100 mb-3" role="group" aria-label="{{ __('Class days') }}">
         @foreach(['weekday' => 'Weekday', 'weekend' => 'Weekend'] as $value => $label)
@@ -73,11 +78,11 @@
             $program = $swapSlots->first()->schoolClass->program;
             $matchingLessons = $teacherLessons->where('session', $classSession)->where('program', $program);
         @endphp
-        <li class="list-group-item py-3" data-scheduled-match="{{ $teacher->id }}" data-name="{{ $teacher->name }}" hidden>
+        <li class="list-group-item py-3" data-scheduled-match="{{ $teacher->id }}" data-name="{{ $teacher->name }}">
             <div class="d-flex align-items-center gap-2">
                 @include('school.partials.avatar', ['person' => $teacher, 'size' => 40, 'teacherIcon' => true])
                 <div>
-                    <strong>{{ $teacher->name }} #{{ $teacher->id }}</strong>
+                    <strong>{{ $teacher->name }}</strong>
                     <div>{{ __($classSession) }} · {{ __($program) }}</div>
                 </div>
             </div>
@@ -85,7 +90,11 @@
                 {{ $matchingLessons->map(fn ($lesson) => $lesson->class_name.($lesson->room ? ' · '.__('Room :number', ['number' => $lesson->room]) : ''))->unique()->join(', ') }}
             </p>
             @include('school.timetables._teacher-session-hours', ['assignment' => ['session' => $classSession, 'program' => $program, 'hours' => null]])
-            <p class="small mb-0">{{ __('Unavailable for the full class schedule.') }}</p>
+            @foreach($exchangeOptions->get($teacher->id, collect()) as $exchange)
+                @if($exchange['class']->session === $classSession)
+                    @include('school.timetables._exchange-teacher', ['first' => $swapSlots->first(), 'group' => $classAssignments->first()])
+                @endif
+            @endforeach
         </li>
     @endforeach
     @foreach($teachers as $teacher)
@@ -146,7 +155,6 @@
                 @include('school.partials.avatar', ['person' => $teacher, 'size' => 40, 'teacherIcon' => true])
                 <div>
                     <a class="fw-semibold" href="{{ route('teacher-management.show', $teacher) }}">{{ $teacher->name }}</a>
-                    <span class="small text-secondary">#{{ $teacher->id }}</span>
                     @if($primary)<div class="small text-secondary">{{ __($primary) }} {{ $primary !== 'Khmer' ? __('All subjects') : '' }}</div>@endif
                     @if($showDays && $weekend && $teacherLessons->isNotEmpty())
                         <div class="small text-secondary">{{ __('Weekend classes') }} · {{ $teacherLessons->pluck('class_name')->filter()->unique()->join(', ') }}</div>
@@ -162,32 +170,7 @@
                 @php $group = $classAssignments->first(); $first = $swapSlots->first(); @endphp
                 @include('school.timetables._teacher-session-hours', ['assignment' => $assignments->first()])
                 @foreach($exchanges as $exchange)
-                    @php
-                        $destination = $exchange['class'];
-                        $incoming = $teacher->name.' → '.$first->schoolClass->label;
-                        $outgoing = $first->teacher->name.' → '.$destination->label;
-                    @endphp
-                    <form method="post" class="my-2 p-2 border rounded-3" data-change-class-teacher
-                        action="{{ route('timetables.teacher-sessions.change-class', $first->subject_id, false) }}">
-                        <input type="hidden" name="operation" value="exchange">
-                        @if($chosenSlot)
-                            <input type="hidden" name="period_id" value="{{ request('period_id') }}">
-                            <strong>{{ $sessionLabel($chosenSlot) }}</strong>
-                        @endif
-                        <input type="hidden" name="whole_class" value="1">
-                        <input type="hidden" name="class_days" value="{{ $classDays }}">
-                        <input type="hidden" name="current_teacher" value="{{ $first->teacher_id }}">
-                        <input type="hidden" name="teacher_id" value="{{ $teacher->id }}">
-                        <input type="hidden" name="version" value="{{ $group['version'] }}">
-                        <input type="hidden" name="exchange_class" value="{{ $destination->id }}">
-                        <input type="hidden" name="exchange_version" value="{{ $exchange['version'] }}">
-                        <div class="small">{{ $incoming }}</div>
-                        <div class="small">{{ $outgoing }}</div>
-                        <button class="btn btn-sm btn-primary mt-2" type="submit">
-                            <i class="bi bi-arrow-left-right" aria-hidden="true"></i> {{ __('Exchange classes') }}
-                        </button>
-                        <p class="small text-danger mb-0" data-session-error role="alert"></p>
-                    </form>
+                    @include('school.timetables._exchange-teacher')
                 @endforeach
                 @if(isset($swapErrors[$teacher->id]))
                     @if($exchanges->isEmpty())
