@@ -158,13 +158,31 @@
         ['My children', $staffChildCount, 'family', "\u{1F46A}"],
         ...($isTeacher ? [['My programs', count($teacherPrograms), 'programs', '🌐']] : []),
         ...($isTeacher ? [['My sessions', count($teacherSessions), 'sessions', "\u{1F4C5}"]] : []),
-        ...($isTeacher ? [['My week', count($teacherWeek), 'week', '📆']] : []),
         [$subjectLabel, $subjectCount, 'book', '📚'],
     ] as [$label, $value, $icon, $illustration])
     @continue(($isTeacher && $icon === 'person-workspace') || (!$isTeacher && $icon === 'family' && !$staffChildCount))
     @if($isTeacher)
         <div class="teacher-number number-{{ $icon }}">
-            <span class="overview-art" aria-hidden="true">{{ $icon === 'week' ? $illustration : '' }}</span>
+            <span class="overview-art" aria-hidden="true"></span>
+            @if(in_array($icon, ['sessions', 'book'], true))
+            @php($groups = $icon === 'sessions' ? $teacherSessions : $subjectsByProgram)
+            <div class="teacher-summary">
+                <span>{{ __($label) }}</span>
+                <div data-summary-cycle>
+                    @forelse($groups as $group => $items)
+                        @if($icon === 'book' && $group === 'English')
+                            @php($items = preg_replace('/^English\s+(?=\S)/i', '', $items))
+                        @endif
+                        <div class="summary-slide" aria-hidden="{{ $loop->first ? 'false' : 'true' }}">
+                            <b>{{ __($group) }} · {{ count($items) }}</b>
+                            <div>{{ $items ? implode(', ', array_map(fn ($item) => __($item), $items)) : __('No sessions assigned yet.') }}</div>
+                        </div>
+                    @empty
+                        <div>{{ $icon === 'sessions' ? __('No sessions assigned yet.') : __('No subjects scheduled yet.') }}</div>
+                    @endforelse
+                </div>
+            </div>
+            @else
             <div>
                 @if($icon === 'family' && $staffChildCount)
                     <a class="stretched-link" href="{{ route('students.index', ['my_children' => 1]) }}">{{ __($label) }}</a>
@@ -174,14 +192,9 @@
                 <strong>{{ number_format($value) }}</strong>
                 @if($icon === 'programs' && $teacherPrograms)
                     <small>{{ implode(', ', array_map(fn ($program) => __($program), $teacherPrograms)) }}</small>
-                @elseif($icon === 'week' && $teacherWeek)
-                    <small>{{ implode(', ', array_map(fn ($type) => __($type), $teacherWeek)) }}</small>
-                @elseif($icon === 'sessions' && $teacherSessions)
-                    <small>{{ implode(', ', array_map(fn ($session) => __($session), $teacherSessions)) }}</small>
-                @elseif($icon === 'book' && $teacherSubjectNames->isNotEmpty())
-                    <small>{{ $teacherSubjectNames->join(', ') }}</small>
                 @endif
             </div>
+            @endif
         </div>
         @continue
     @endif

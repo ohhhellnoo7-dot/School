@@ -722,13 +722,20 @@
     text-align: start;
 }
 .class-record-lesson-subject:is(:hover, :focus-visible) { text-decoration: underline; }
-@media (min-width: 1050px) {
+@media (min-width: 1000px) {
+    #class-records-dialog { --teacher-side-width: clamp(370px, calc(100vw - 630px), 420px); }
+    #class-records-dialog .class-subject-teachers { width: var(--teacher-side-width); }
     #class-records-dialog:has(.class-subject-teachers[open]) {
-        width: min(1080px, calc(100% - 440px));
+        width: min(1080px, calc(100% - var(--teacher-side-width) - 30px));
         margin-inline-start: 10px;
     }
+    /* Reserve space below the records even when the timetable needs scrolling. */
+    #class-records-dialog:has(.class-subject-teachers[open]):has(#edit-teacher-sessions.teacher-panel) {
+        margin-block: 6px auto;
+        max-height: calc(100dvh - clamp(220px, 36dvh, 400px) - 18px);
+    }
 }
-@media (max-width: 1049px) {
+@media (max-width: 999px) {
     .class-subject-teachers {
         inset: auto 10px 10px auto;
         max-height: 55dvh;

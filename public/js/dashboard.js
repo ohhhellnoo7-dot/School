@@ -4,6 +4,23 @@
     const status = document.getElementById('dashboard-sync-status');
     if (!content || !button || !status) return;
 
+    let summaryStep = 0;
+    function showTeacherSummaries() {
+        for (const cycle of content.querySelectorAll('[data-summary-cycle]')) {
+            const slides = cycle.querySelectorAll('.summary-slide');
+            slides.forEach((slide, index) => {
+                slide.setAttribute('aria-hidden', String(index !== summaryStep % slides.length));
+            });
+        }
+    }
+    if (content.querySelector('[data-summary-cycle]')) {
+        window.setInterval(() => {
+            if (document.hidden) return;
+            summaryStep++;
+            showTeacherSummaries();
+        }, 3000);
+    }
+
     let charts = [];
     let monthlyChart;
     let attendanceMode = 'combined';
@@ -252,6 +269,7 @@
             const feedScroll = previousFeed?.scrollTop;
             const feedWasFocused = previousFeed && previousFeed === document.activeElement;
             content.innerHTML = payload.html;
+            showTeacherSummaries();
             const feed = content.querySelector('[data-attendance-message-feed]');
             if (feed && previousFeed?.dataset.attendanceMessageFeed === feed.dataset.attendanceMessageFeed) {
                 feed.scrollTop = feedScroll;

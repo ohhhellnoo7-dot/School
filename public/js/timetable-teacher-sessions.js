@@ -33,7 +33,7 @@ function setupTimetableTeacherSessions(modal) {
         const program = programField.value;
         const session = filterTimetableEveningOptions(field, program);
         const query = search.trim().toLocaleLowerCase();
-        let visible = false;
+        let visible = 0;
         for (const row of content.querySelectorAll('[data-edit-teacher]')) {
             const assignments = JSON.parse(row.dataset.assignments);
             const programs = JSON.parse(row.dataset.programs);
@@ -41,9 +41,21 @@ function setupTimetableTeacherSessions(modal) {
                 ? assignments.some(assignment => (assignment.session === session || (assignment.slot || assignment.filter) === session.toLowerCase().replace(' ', '_')) && (!program || assignment.program === program))
                 : !program || programs.includes(program) || assignments.some(assignment => assignment.program === program);
             row.hidden = !row.dataset.name.toLocaleLowerCase().includes(query) || !matchesAssignment;
-            visible ||= !row.hidden;
+            if (!row.hidden) visible++;
         }
-        content.querySelector('[data-edit-teacher-empty]').hidden = visible;
+        const count = content.querySelector('[data-available-teacher-count]');
+        if (count) count.textContent = visible;
+        let scheduled = 0;
+        for (const row of content.querySelectorAll('[data-scheduled-match]')) {
+            row.hidden = !query || !row.dataset.name.toLocaleLowerCase().includes(query);
+            if (!row.hidden) scheduled++;
+        }
+        const summary = content.querySelector('[data-scheduled-match-count]');
+        if (summary) {
+            summary.hidden = !scheduled;
+            summary.querySelector('strong').textContent = visible + scheduled;
+        }
+        content.querySelector('[data-edit-teacher-empty]').hidden = visible + scheduled > 0;
     }
 
     async function loadTeachers(saved, { assignmentSaved = false } = {}) {

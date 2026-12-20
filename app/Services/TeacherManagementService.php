@@ -7,6 +7,7 @@ use App\Models\EveningStudyPeriod;
 use App\Models\{ClassSession, Schedule, SchoolClass, Subject, User};
 use App\Support\{TeacherTimetable, TimetableConflicts};
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
 
 class TeacherManagementService
@@ -188,19 +189,19 @@ class TeacherManagementService
         }
     }
 
-    public function onDuty(User $teacher, string $day, string $start, string $end): bool
+    public function onDuty(User $teacher, string $day, string $start, string $end, ?Collection $periods = null): bool
     {
         if (self::minute($end) <= self::minute($start)) return false;
-        $periods = $this->periods($teacher)->where('weekday', $day);
+        $periods = ($periods ?? $this->periods($teacher))->where('weekday', $day);
         if (! $periods->contains(fn ($p) => ! $p->unavailable && self::minute($p->start_time) <= self::minute($start) && self::minute($p->end_time) >= self::minute($end))) return false;
         return ! $periods->contains(fn ($p) => $p->unavailable && self::overlaps($start, $end, $p->start_time, $p->end_time));
     }
 
-    public function canWorkAssignedSession(User $teacher, SchoolClass $class, string $day, string $start, string $end): bool
+    public function canWorkAssignedSession(User $teacher, SchoolClass $class, string $day, string $start, string $end, ?Collection $periods = null): bool
     {
         return in_array($day, self::DAYS, true)
             && app(\App\Support\TeacherSessionPrograms::class)->covers($teacher, $class, $start, $end)
-            && ! $this->periods($teacher)->contains(fn ($period) =>
+            && ! ($periods ?? $this->periods($teacher))->contains(fn ($period) =>
                 $period->weekday === $day && $period->unavailable && self::overlaps($start, $end, $period->start_time, $period->end_time));
     }
 
@@ -211,7 +212,7 @@ class TeacherManagementService
         return ! $this->periods($teacher)->contains(fn ($p) => $p->weekday === $day && $p->unavailable && self::overlaps($start, $end, $p->start_time, $p->end_time));
     }
 
-    public function canAddWeekendWork(User $teacher, SchoolClass $class, string $day, string $start, string $end): bool
+    public function canAddWeekendWork(User $teacher, SchoolClass $class, string $day, string $start, string $end, ?Collection $periods = null): bool
     {
         return in_array($day, self::WEEKEND_DAYS, true)
             && $class->program !== 'Khmer'
@@ -219,7 +220,7 @@ class TeacherManagementService
             && $teacher->status === 'active'
             && (($teacher->weekend_teaching ? ($teacher->weekend_teaching['program'] ?? null) : $teacher->program) === $class->program
                 || app(\App\Support\TeacherSessionPrograms::class)->covers($teacher, $class, $start, $end, true))
-            && ! $this->periods($teacher)->contains(fn ($period) =>
+            && ! ($periods ?? $this->periods($teacher))->contains(fn ($period) =>
                 $period->weekday === $day && $period->unavailable && self::overlaps($start, $end, $period->start_time, $period->end_time));
     }
 
@@ -296,10 +297,10 @@ class TeacherManagementService
         if ($this->lessons($teacher)->contains(fn ($s) => $s->day === $day && self::overlaps($start, $end, $s->starts_at, $s->ends_at))) $this->fail('This break overlaps a teaching lesson. No lesson has been removed.');
     }
 
-    public function validateEnglishSession(User $teacher, Schedule $lesson, \App\Models\SchoolClass $class): void
+    public function validateEnglishSession(User $teacher, Schedule $lesson, \App\Models\SchoolClass $class, ?Collection $others = null): void
     {
         if ($class->program !== 'English' || ! $class->session) return;
-        $others = Schedule::with('schoolClass')->where('teacher_id', $teacher->id)
+        $others ??= Schedule::with('schoolClass')->where('teacher_id', $teacher->id)
             ->where('entry_type', 'academic')->where('day', $lesson->day)
             ->whereHas('schoolClass', fn ($q) => $q->where('session', $class->session))
             ->when($lesson->id, fn ($q) => $q->where('id', '!=', $lesson->id))->get();

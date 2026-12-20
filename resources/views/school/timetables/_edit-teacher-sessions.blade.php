@@ -3,6 +3,7 @@
         ? collect($slots)->search(fn ($choices) => collect($choices)->contains('period', request()->integer('period_id')))
         : null;
     $splitPrograms = array_keys($slots['evening_2'] ?? []);
+    $findingWeekendTeacher = $weekend && $wholeClass && $swapSlots->isNotEmpty() && !$swapSlots->first()->teacher_id;
     $sessionLabel = fn ($slot) => __(str_starts_with($slot, 'evening_') ? 'Evening '.substr($slot, 8) : $slot);
 @endphp
 @foreach($classAssignments as $group)
@@ -57,14 +58,46 @@
         </select>
     </label>
 </div>
+@if($findingWeekendTeacher)
+    <p class="small mb-2" role="status">
+        <span data-scheduled-match-count hidden>{{ __('Search results') }} <strong></strong> · </span>
+        {{ __('Available for all weekend lessons') }}
+        <strong data-available-teacher-count>{{ $teachers->count() }}</strong>
+    </p>
+@endif
 <p data-edit-teacher-empty role="status" hidden>{{ $wholeClass && !$swapSlots->first()?->teacher_id ? __('No matching teachers are available for every lesson in this session.') : __('No teachers match your filters.') }}</p>
 <ul class="list-group">
+    @foreach($scheduledMatches as $teacher)
+        @php
+            $teacherLessons = $scheduledSessions->get($teacher->id);
+            $program = $swapSlots->first()->schoolClass->program;
+            $matchingLessons = $teacherLessons->where('session', $classSession)->where('program', $program);
+        @endphp
+        <li class="list-group-item py-3" data-scheduled-match="{{ $teacher->id }}" data-name="{{ $teacher->name }}" hidden>
+            <div class="d-flex align-items-center gap-2">
+                @include('school.partials.avatar', ['person' => $teacher, 'size' => 40, 'teacherIcon' => true])
+                <div>
+                    <strong>{{ $teacher->name }} #{{ $teacher->id }}</strong>
+                    <div>{{ __($classSession) }} · {{ __($program) }}</div>
+                </div>
+            </div>
+            <p class="small my-2">{{ __('Already teaching') }} ·
+                {{ $matchingLessons->map(fn ($lesson) => $lesson->class_name.($lesson->room ? ' · '.__('Room :number', ['number' => $lesson->room]) : ''))->unique()->join(', ') }}
+            </p>
+            @include('school.timetables._teacher-session-hours', ['assignment' => ['session' => $classSession, 'program' => $program, 'hours' => null]])
+            <p class="small mb-0">{{ __('Unavailable for the full class schedule.') }}</p>
+        </li>
+    @endforeach
     @foreach($teachers as $teacher)
         @php
             $exchanges = $exchangeOptions->get($teacher->id, collect());
             $teacherLessons = $scheduledSessions->get($teacher->id, collect());
             $sessions = $weekend ? ($teacher->weekend_teaching['sessions'] ?? []) : ($teacher->teacher_session_programs ?? []);
             $primary = $weekend ? ($teacher->weekend_teaching['program'] ?? null) : $teacher->program;
+            // The assignment rules use the regular program when no weekend profile exists.
+            if ($findingWeekendTeacher && !$teacher->weekend_teaching) {
+                $primary = $teacher->program;
+            }
             $configured = collect($sessions)->map(fn ($entry, $slot) => [
                 'session' => str_starts_with($slot, 'evening_') ? 'Evening' : $slot,
                 'label' => $slot === 'evening_1' && !in_array($entry['program'], $splitPrograms) ? __('Evening') : $sessionLabel($slot), 'program' => $entry['program'], 'slot' => $slot,
@@ -95,7 +128,7 @@
                 'evening_2' => 3,
                 default => 4,
             })->values();
-            if (!$showDays && $classDays && $assignments->isEmpty() && !$primary) continue;
+            if (!$findingWeekendTeacher && !$showDays && $classDays && $assignments->isEmpty() && !$primary) continue;
             if ($swapSlots->isNotEmpty()) {
                 $swapClass = $swapSlots->first()->schoolClass;
                 $assignments = $assignments->where('session', $classSession)->where('program', $swapClass->program)->values();
@@ -113,7 +146,13 @@
                 @include('school.partials.avatar', ['person' => $teacher, 'size' => 40, 'teacherIcon' => true])
                 <div>
                     <a class="fw-semibold" href="{{ route('teacher-management.show', $teacher) }}">{{ $teacher->name }}</a>
+                    <span class="small text-secondary">#{{ $teacher->id }}</span>
                     @if($primary)<div class="small text-secondary">{{ __($primary) }} {{ $primary !== 'Khmer' ? __('All subjects') : '' }}</div>@endif
+                    @if($showDays && $weekend && $teacherLessons->isNotEmpty())
+                        <div class="small text-secondary">{{ __('Weekend classes') }} · {{ $teacherLessons->pluck('class_name')->filter()->unique()->join(', ') }}</div>
+                    @elseif($weekend && !$teacher->weekend_teaching && $teacherLessons->isEmpty())
+                        <div class="small text-secondary">{{ __('No weekend assignments yet') }}</div>
+                    @endif
                     @if($primary === 'Khmer' && $teacherSubjects->isNotEmpty())
                         <div class="small text-secondary" data-teacher-qualifications>{{ $teacherSubjects->join(' · ') }}</div>
                     @endif

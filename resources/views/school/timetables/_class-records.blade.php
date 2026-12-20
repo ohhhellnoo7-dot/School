@@ -67,7 +67,7 @@
             <h3 class="h5 mb-0" id="teacher-actions-title"></h3>
             <button type="button" class="btn-close" data-close-actions aria-label="{{ __('Close') }}"></button>
         </div>
-        <p class="small mb-2">{{ $selectedClass->label }}</p>
+        <p class="small mb-2" data-stop-scope>{{ __($filters['class_days'] === 'weekend' ? 'Weekend' : 'Weekday') }} · {{ $selectedClass->label }} · {{ $filters['academic_year'] }}</p>
         <button type="button" class="btn btn-primary w-100" data-swap-current>
             <i class="bi bi-arrow-left-right me-2" aria-hidden="true"></i>{{ __('Swap teacher') }} · <span data-action-session>{{ __($selectedClass->session) }}</span>
         </button>
@@ -77,6 +77,7 @@
             <input type="hidden" name="academic_year" value="{{ $filters['academic_year'] }}">
             <input type="hidden" name="current_teacher">
             <input type="hidden" name="operation" value="stop_sessions">
+            <input type="hidden" name="class_days" value="{{ $filters['class_days'] }}">
             <fieldset hidden>
                 <legend class="fs-6">{{ __('Sessions to stop') }}</legend>
                 <div class="d-flex gap-3 mb-2" data-stop-options></div>

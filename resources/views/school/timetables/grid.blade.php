@@ -22,6 +22,9 @@
     $sessionIcons = ['Morning'=>'sunrise', 'Afternoon'=>'sun', 'Evening'=>'moon-stars'];
     $weekendCohort = $studentSession && $classes->firstWhere('id', $selected)?->classGroup?->class_days === 'weekend';
     [$weekendLessons, $outsideWeekdayLessons] = $outside->partition(fn ($lesson) => in_array($lesson->day, ['Saturday', 'Sunday'], true));
+    if (($view ?? null) === 'teachers') {
+        $weekendLessons = $weekendLessons->where('teacher_id', $selected);
+    }
 @endphp
 @unless($weekendCohort)
 <div class="panel timetable-scroll"><table class="shared-timetable weekday-timetable"><caption>{{ __('Weekly schedule — Monday–Friday') }}</caption><thead><tr><th scope="col"><i class="bi bi-clock" aria-hidden="true"></i> {{ __('Time') }}</th>@foreach(\App\Services\TeacherManagementService::DAYS as $day)<th scope="col" class="day-{{ strtolower($day) }}"><i class="bi bi-calendar2" aria-hidden="true"></i>

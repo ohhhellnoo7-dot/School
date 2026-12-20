@@ -79,6 +79,28 @@ class DashboardAjaxTest extends TestCase
             ->assertJsonPath('summary.studentCount', 0)->assertJsonPath('summary.subjectCount', 0);
     }
 
+    public function test_teacher_summary_groups_all_scheduled_subjects_by_program(): void
+    {
+        $teacher = User::factory()->create(['role' => 'teacher', 'program' => 'Khmer']);
+        foreach (['English' => ['Grammar', 'Listening', 'Reading'], 'Khmer' => ['History', 'Mathematics']] as $program => $names) {
+            $class = SchoolClass::create(['name' => 'Grade 1', 'section' => 'A', 'program' => $program, 'session' => 'Morning']);
+            foreach ($names as $index => $name) {
+                $subject = Subject::create(['name' => $program === 'English' ? 'English '.$name : $name,
+                    'code' => $program.$index, 'school_class_id' => $class->id]);
+                \Illuminate\Support\Facades\DB::table('schedules')->insert([
+                    'teacher_id' => $teacher->id, 'subject_id' => $subject->id, 'school_class_id' => $class->id,
+                    'day' => $program === 'English' ? 'Sunday' : 'Monday', 'room' => '7B',
+                    'starts_at' => sprintf('%02d:00', 7 + $index), 'ends_at' => sprintf('%02d:00', 8 + $index),
+                ]);
+            }
+        }
+        $this->actingAs($teacher)->get('/dashboard')->assertOk()
+            ->assertViewHas('teacherSessions', ['Weekday' => ['Morning'], 'Weekend' => ['Morning']])
+            ->assertSeeInOrder(['English · 3', 'Grammar, Listening, Reading', 'Khmer · 2', 'History, Mathematics']);
+        $html = $this->getJson('/dashboard/data?automatic=1')->assertOk()->assertJsonPath('summary.subjectCount', 5)->json('html');
+        $this->assertMatchesRegularExpression('~number-book.*?aria-hidden="false".*?English · 3.*?Grammar, Listening, Reading.*?aria-hidden="true".*?Khmer · 2.*?History, Mathematics~s', $html);
+    }
+
     public function test_teacher_dashboard_counts_each_assigned_program_once(): void
     {
         $teacher = User::factory()->create([
@@ -91,7 +113,7 @@ class DashboardAjaxTest extends TestCase
         ]);
         $this->actingAs($teacher);
         foreach ([$this->get('/dashboard')->assertOk()->getContent(), $this->getJson('/dashboard/data')->assertOk()->json('html')] as $html) {
-            $this->assertMatchesRegularExpression('~number-sessions.*?My sessions</span>\s*<strong>2</strong>\s*<small>Morning, Afternoon</small>~s', $html);
+            $this->assertMatchesRegularExpression('~number-sessions.*?My sessions</span>.*?Weekday · 2</b>\s*<div>Morning, Afternoon</div>~s', $html);
             $this->assertMatchesRegularExpression('~number-family.*?number-programs.*?My programs</span>\s*<strong>2</strong>\s*<small>Khmer, English</small>.*?number-book~s', $html);
         }
     }
@@ -104,7 +126,8 @@ class DashboardAjaxTest extends TestCase
                 'Afternoon' => ['program' => 'Chinese'], 'evening_2' => ['program' => 'Japan']]],
         ]);
         $html = $this->actingAs($teacher)->getJson('/dashboard/data')->assertOk()->json('html');
-        $this->assertMatchesRegularExpression('~My sessions</span>\s*<strong>3</strong>\s*<small>Morning, Afternoon, Evening</small>~s', $html);
+        $this->assertStringNotContainsString('number-week', $html);
+        $this->assertMatchesRegularExpression('~My sessions</span>.*?Weekday · 2</b>\s*<div>Morning, Evening</div>.*?Weekend · 3</b>\s*<div>Morning, Afternoon, Evening</div>~s', $html);
     }
 
     public function test_teacher_dashboard_shows_my_children_shortcut_only_for_linked_children(): void

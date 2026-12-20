@@ -15,7 +15,6 @@ use App\Models\Schedule;
 use App\Models\SchoolClass;
 use App\Models\Student;
 use App\Models\StudentExcuse;
-use App\Models\Subject;
 use App\Models\User;
 use App\Services\FamilyAnnouncementNotices;
 use App\Services\EmployeeSalaryAdvances;
@@ -288,7 +287,7 @@ class DashboardController extends Controller
             ? SchoolClass::scheduledForTeacher($user)->with('classGroup')->orderBy('name')->orderBy('section')->orderBy('session')->get()
             : collect();
         $teacherSessions = [];
-        $teacherWeek = [];
+        $subjectsByProgram = [];
         $teacherPrograms = [];
         $weekendLessons = [];
         if ($user->role === 'teacher') {
@@ -296,25 +295,28 @@ class DashboardController extends Controller
             $weekend = $user->weekend_teaching ?? [];
             $teacherPrograms = collect($user->allTeachingPrograms())
                 ->concat($attendanceClasses->pluck('program'))->filter()->unique()->values()->all();
-            $starts = (clone $timetable)->selectRaw("day, MIN(COALESCE(teacher_attendance_starts_on, '1900-01-01')) as first_date")
-                ->groupBy('day')->pluck('first_date', 'day');
-            $days = $starts->keys()->all();
-            $weekendLessons = $starts->only(TeacherManagementService::WEEKEND_DAYS)->all();
-            if ($user->teacher_session_programs || array_intersect($days, TeacherManagementService::DAYS)) {
-                $teacherWeek[] = 'Weekday';
+            $lessons = $timetable->with(['schoolClass:id,program,session', 'subject:id,name'])
+                ->get(['day', 'starts_at', 'teacher_attendance_starts_on', 'school_class_id', 'subject_id']);
+            $weekendLessons = $lessons->whereIn('day', TeacherManagementService::WEEKEND_DAYS)
+                ->groupBy('day')->map(fn ($rows) => $rows->min(fn ($row) => $row->teacher_attendance_starts_on ?? '1900-01-01'))->all();
+            foreach ([
+                'Weekday' => [TeacherManagementService::DAYS, $user->teacher_session_programs ?? []],
+                'Weekend' => [TeacherManagementService::WEEKEND_DAYS, $weekend['sessions'] ?? []],
+            ] as $week => [$days, $assignments]) {
+                $slots = $lessons->whereIn('day', $days)->map->dashboardSession()
+                    ->concat(array_keys($assignments))
+                    ->map(fn ($slot) => str_starts_with($slot, 'evening_') ? 'Evening' : $slot);
+                if ($slots->isNotEmpty() || ($week === 'Weekend' && !empty($weekend['program']))) {
+                    $teacherSessions[$week] = array_values(array_intersect(['Morning', 'Afternoon', 'Evening'], $slots->all()));
+                }
             }
-            if (!empty($weekend['program']) || !empty($weekend['sessions']) || $weekendLessons) {
-                $teacherWeek[] = 'Weekend';
-            }
-            $assigned = array_keys(($user->teacher_session_programs ?? []) + ($user->weekend_teaching['sessions'] ?? []));
-            $sessions = $attendanceClasses->pluck('session')->concat($assigned)
-                ->map(fn ($slot) => str_starts_with($slot ?? '', 'evening_') ? 'Evening' : $slot);
-            $teacherSessions = array_values(array_intersect(['Morning', 'Afternoon', 'Evening'], $sessions->all()));
+            $subjectsByProgram = $lessons->groupBy('schoolClass.program')->sortKeys()
+                ->map(fn ($rows) => $rows->pluck('subject.name')->filter()->unique()->sort()->values()->all())
+                ->filter()->all();
+            $subjectCount = $lessons->pluck('subject.name')->filter()->unique()->count();
+        } else {
+            $subjectCount = SchoolModules::subjects($user)->distinct()->count('name');
         }
-        $dashboardSubjects = $user->role === 'teacher'
-            ? Subject::whereIn('id', $timetable
-                ->whereNotNull('subject_id')->select('subject_id'))
-            : SchoolModules::subjects($user);
         $attendanceClassId = $this->attendanceClassId($request);
         $attendanceClass = $attendanceClassId === null ? null : $attendanceClasses->firstWhere('id', $attendanceClassId);
         abort_if($attendanceClassId !== null && $attendanceClass === null, 404);
@@ -373,7 +375,7 @@ class DashboardController extends Controller
             'attendanceSession' => $attendanceSession,
             'attendanceClasses' => $attendanceClasses,
             'teacherSessions' => $teacherSessions,
-            'teacherWeek' => $teacherWeek,
+            'teacherWeek' => array_keys($teacherSessions),
             'teacherPrograms' => $teacherPrograms,
             'weekendLessons' => $weekendLessons,
             'attendanceClass' => $attendanceClass,
@@ -390,9 +392,7 @@ class DashboardController extends Controller
                 ? \App\Models\TeacherExcuse::pending()->where('teacher_id', $user->id)->count()
                     + \App\Models\TeacherAdvanceRequest::pending()->where('teacher_id', $user->id)->count()
                 : 0,
-            'teacherSubjectNames' => $user->role === 'teacher'
-                ? (clone $dashboardSubjects)->distinct()->orderBy('name')->limit(2)->pluck('name')
-                : collect(),
+            'subjectsByProgram' => $subjectsByProgram,
             'paymentChildren' => $paymentChildren,
             'reportDate' => $reportDate,
             'programBreakdowns' => $programBreakdowns,
@@ -416,7 +416,7 @@ class DashboardController extends Controller
                 'teacher' => $attendanceClasses->count(),
                 default => SchoolClass::enrolledFor($user)->select('name', 'section')->distinct()->get()->count(),
             },
-            'subjectCount' => $dashboardSubjects->distinct()->count('name'),
+            'subjectCount' => $subjectCount,
             'presentCount' => $attendanceCounts->get('present', 0),
             'absentCount' => $attendanceCounts->get('absent', 0),
             'lateCount' => $attendanceCounts->get('late', 0),

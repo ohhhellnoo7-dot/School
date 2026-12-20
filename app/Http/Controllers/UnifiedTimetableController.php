@@ -57,6 +57,7 @@ class UnifiedTimetableController extends Controller
         }
         $swapSlots = collect();
         $swapErrors = [];
+        $weekendCandidates = collect();
         $exchangeOptions = collect();
         $programSubjects = collect($rules->programFormOptions())->map(fn ($options) => $options['subjects'])->all();
         $targetDay = $assignmentLesson?->day ?? data_get($classAssignments->first(), 'slots.0.day');
@@ -76,19 +77,27 @@ class UnifiedTimetableController extends Controller
                 $exchangeOptions = $lessons->exchangeOptions($owner, $data['academic_year'], $classDays, $data['period_id'] ?? null);
             }
             $teachers = $teachers->reject(fn ($teacher) => $teacher->id === (int) $data['swap_teacher']);
-            foreach ($teachers as $teacher) {
-                foreach ($swapSlots as $slot) {
-                    try {
-                        $lessons->checkUnassignedTeacher($slot, $teacher, $data['academic_year'], $swapSlots->modelKeys(), $wholeClass);
-                    } catch (ValidationException $exception) {
-                        $swapErrors[$teacher->id][$slot->id] = $exception->validator->errors()->first();
+            $findingTeacher = $wholeClass && !(int) $data['swap_teacher'];
+            if ($findingTeacher && $targetWeekend) $weekendCandidates = $teachers;
+            if ($findingTeacher && $owner->session !== 'Evening') {
+                $teachers = $lessons->availableClassTeachers($teachers, $swapSlots, $data['academic_year']);
+            } else {
+                $replacing = $swapSlots->modelKeys();
+                foreach ($teachers as $teacher) {
+                    foreach ($swapSlots as $slot) {
+                        try {
+                            $lessons->checkUnassignedTeacher($slot, $teacher, $data['academic_year'], $replacing, $wholeClass);
+                        } catch (ValidationException $exception) {
+                            $swapErrors[$teacher->id][$slot->id] = $exception->validator->errors()->first();
+                            if ($findingTeacher) break;
+                        }
                     }
                 }
+                if ($findingTeacher) {
+                    $teachers = $teachers->reject(fn ($teacher) => isset($swapErrors[$teacher->id]));
+                }
+                $teachers = $teachers->sortBy(fn ($teacher) => count($swapErrors[$teacher->id] ?? []));
             }
-            if ($wholeClass && !(int) $data['swap_teacher']) {
-                $teachers = $teachers->reject(fn ($teacher) => isset($swapErrors[$teacher->id]));
-            }
-            $teachers = $teachers->sortBy(fn ($teacher) => count($swapErrors[$teacher->id] ?? []));
         }
         $assignmentErrors = [];
         $assignmentVersion = null;
@@ -109,13 +118,17 @@ class UnifiedTimetableController extends Controller
         $scheduledSessions = DB::query()
             ->fromSub(Schedule::forAcademicYear($data['academic_year'])
                 ->where(fn ($query) => $query->whereNull('entry_type')->orWhere('entry_type', '!=', Schedule::TYPE_RELAXATION))
-                ->select('id', 'teacher_id', 'school_class_id', 'day', 'starts_at', 'ends_at')->toBase(), 'schedules')
+                ->select('id', 'teacher_id', 'school_class_id', 'day', 'starts_at', 'ends_at', 'room')->toBase(), 'schedules')
             ->when($showDays || $classDays, fn ($query) => $query->whereIn('schedules.day', $days))
-            ->whereIn('schedules.teacher_id', $teachers->modelKeys())
+            ->whereIn('schedules.teacher_id', ($weekendCandidates->isEmpty() ? $teachers : $weekendCandidates)->modelKeys())
             ->join('school_classes', 'school_classes.id', '=', 'schedules.school_class_id')
             ->whereNotNull('school_classes.session')->whereNotNull('school_classes.program')
-            ->select('schedules.id', 'schedules.teacher_id', 'schedules.school_class_id', 'school_classes.session', 'school_classes.program', 'schedules.day', 'schedules.starts_at', 'schedules.ends_at')
+            ->select('schedules.id', 'schedules.teacher_id', 'schedules.school_class_id', 'school_classes.name as class_name', 'school_classes.session', 'school_classes.program', 'schedules.day', 'schedules.starts_at', 'schedules.ends_at', 'schedules.room')
             ->distinct()->get()->groupBy('teacher_id');
+        // Keep teachers with existing lessons searchable without making them assignable.
+        $scheduledMatches = $weekendCandidates->diff($teachers)->filter(fn ($teacher) =>
+            $scheduledSessions->get($teacher->id, collect())->contains(fn ($lesson) =>
+                $lesson->program === $owner->program && $lesson->session === $owner->session));
         // Only offer exchanges that release the conflicting lessons on both sides.
         if ($exchangeOptions->isNotEmpty()) {
             $currentLessons = Schedule::forAcademicYear($data['academic_year'])
@@ -149,7 +162,7 @@ class UnifiedTimetableController extends Controller
         $classSession = $swapSlots->first()?->schoolClass->session ?? $assignmentLesson?->schoolClass->session ?? $data['class_session'] ?? null;
         return response()->view('school.timetables._edit-teacher-sessions', compact(
             'exchangeOptions', 'wholeClass', 'classDays', 'weekend', 'days', 'showDays', 'programSubjects', 'teachers', 'scheduledSessions', 'slots', 'programs', 'schoolPrograms', 'khmerSubjects', 'primaryQualifications',
-            'assignmentLesson', 'assignmentErrors', 'assignmentVersion', 'classSession', 'classAssignments', 'swapSlots', 'swapErrors',
+            'assignmentLesson', 'assignmentErrors', 'assignmentVersion', 'classSession', 'classAssignments', 'swapSlots', 'swapErrors', 'scheduledMatches',
         ))
             ->header('Cache-Control', 'private, no-store');
     }
@@ -161,9 +174,10 @@ class UnifiedTimetableController extends Controller
                 'academic_year' => 'required|regex:/^\d{4}-\d{4}$/',
                 'current_teacher' => 'required|integer|min:1',
                 'versions' => 'required|array|min:1|max:2',
+                'class_days' => 'sometimes|in:weekday,weekend',
                 'versions.*' => 'required|string|size:64',
             ]);
-            $lessons->stopClassSessions($subject, $data['academic_year'], (int) $data['current_teacher'], $data['versions']);
+            $lessons->stopClassSessions($subject, $data['academic_year'], (int) $data['current_teacher'], $data['versions'], $data['class_days'] ?? 'weekday');
 
             return response()->noContent();
         }
@@ -485,7 +499,7 @@ class UnifiedTimetableController extends Controller
             }
         }
         $teacherSessions = $selectedClass && !$classResetBatch && $weeklyTeacherCount && $headerTeachers->isEmpty()
-            ? app(LessonManagementService::class)->classTeacherSessions($selectedClass->timetableOwner(), $filters['academic_year'])
+            ? app(LessonManagementService::class)->classTeacherSessions($selectedClass->timetableOwner(), $filters['academic_year'], $week)
             : collect();
         $weeklySubjects = $weeklySubjects->map(fn ($subject) => array_replace($subject, [
             'teachers' => array_values(array_unique($subject['teachers'])),

@@ -70,22 +70,26 @@
     if (teacherEditor) {
         enableDragging(teacherEditor.querySelector('.modal-content'), teacherEditor.querySelector('.modal-header'), teacherEditor);
         function fitEditor() {
+            if (!teacherEditor.classList.contains('teacher-panel')) return;
             const box = dialog.getBoundingClientRect();
             const height = document.documentElement.clientHeight - box.bottom - 12;
-            const fits = dialog.open && subjectTeachers.open && box.width >= 600 && height >= 220
-                && box.left >= 0 && box.right <= document.documentElement.clientWidth
-                && subjectTeachers.getBoundingClientRect().left >= box.right;
+            const fits = dialog.open && subjectTeachers.open && window.matchMedia('(min-width: 1000px)').matches;
             teacherEditor.classList.toggle('below-schedule', fits);
             if (fits) {
                 teacherEditor.style.setProperty('--schedule-left', box.left + 'px');
                 teacherEditor.style.setProperty('--schedule-width', box.width + 'px');
-                teacherEditor.style.setProperty('--editor-height', height + 'px');
+                teacherEditor.style.setProperty('--editor-height', Math.max(0, height) + 'px');
             }
         }
-        teacherEditor.addEventListener('teacher-panel-opened', fitEditor);
-        window.addEventListener('resize', () => {
-            if (teacherEditor.classList.contains('teacher-panel')) fitEditor();
+        teacherEditor.addEventListener('teacher-panel-opened', () => {
+            // Discard drag offsets from the two-panel layout before measuring.
+            dialog.dispatchEvent(new Event('reset-panel-position'));
+            subjectTeachers.dispatchEvent(new Event('reset-panel-position'));
+            fitEditor();
         });
+        new ResizeObserver(fitEditor).observe(dialog);
+        subjectTeachers.addEventListener('close', fitEditor);
+        window.addEventListener('resize', fitEditor);
     }
 
     function refreshSubjectTeachers(refreshTeachers) {
@@ -444,6 +448,7 @@
             panel.style.inset = '';
         }
         (modal || panel).addEventListener(modal ? 'hidden.bs.modal' : 'close', resetPosition);
+        panel.addEventListener('reset-panel-position', resetPosition);
         modal?.addEventListener('teacher-panel-closed', resetPosition);
 
         return move;
@@ -889,7 +894,7 @@
         const subjectName = swapClass ? button.dataset.allLabel : button.dataset.subjectName;
         form.elements.operation.value = swapClass ? 'unassign' : 'stop_sessions';
         if (swapClass) panel.querySelector('[data-action-session]').textContent = sessionLabel;
-        panel.querySelector('h3').textContent = button.textContent.trim() + ' · ' + subjectName;
+        panel.querySelector('h3').textContent = button.textContent.trim() + ' (#' + teacher + ') · ' + subjectName;
         form.action = stopUrl;
         form.elements.current_teacher.value = teacher;
         form.querySelector('[role=alert]').textContent = '';
@@ -897,7 +902,7 @@
         form.querySelector('fieldset').hidden = entries.length <= 1;
         choices.replaceChildren();
         if (swapClass) {
-            const fields = {version, whole_class: '1', class_days: swapDays};
+            const fields = {version, whole_class: '1'};
             if (period) fields.period_id = period;
             for (const [name, value] of Object.entries(fields)) {
                 choices.append(Object.assign(document.createElement('input'), {type: 'hidden', name, value}));
@@ -917,7 +922,7 @@
         function updateStopLabel() {
             if (swapClass) {
                 stop.disabled = false;
-                stop.textContent = form.dataset.stopLabel + ' ? ' + sessionLabel;
+                stop.textContent = form.dataset.stopLabel + ' · ' + sessionLabel;
                 return;
             }
             const count = choices.querySelectorAll(':checked').length;
@@ -942,7 +947,8 @@
         const panel = form.closest('dialog');
         const labels = [...form.querySelectorAll(':checked')].map(input => input.parentElement.textContent.trim());
         if (form.elements.operation.value === 'unassign') labels.push(panel.querySelector('[data-action-session]').textContent);
-        if (saving || !labels.length || !window.confirm([form.dataset.stopConfirm, panel.querySelector('h3').textContent, labels.join(', ')].join('\n'))) return;
+        if (saving || !labels.length || !window.confirm([form.dataset.stopConfirm, panel.querySelector('h3').textContent,
+            panel.querySelector('[data-stop-scope]').textContent, labels.join(', ')].join('\n'))) return;
         saving = true;
         const button = form.querySelector('[type=submit]');
         button.disabled = true;

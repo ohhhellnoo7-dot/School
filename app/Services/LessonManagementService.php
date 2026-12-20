@@ -231,7 +231,7 @@ class LessonManagementService
         $this->validateTeacherAssignment($candidate, $lesson->schoolClass, $lesson->subject, teacher: $teacher, replacing: $replacing);
     }
 
-    public function classTeacherSessions(SchoolClass $owner, string $year): Collection
+    public function classTeacherSessions(SchoolClass $owner, string $year, string $days = 'weekday'): Collection
     {
         $ids = [$owner->id];
         if ($owner->class_group_id && in_array($owner->session, ['Morning', 'Afternoon'], true)) {
@@ -239,6 +239,7 @@ class LessonManagementService
                 ->whereIn('session', ['Morning', 'Afternoon'])->whereNull('shared_timetable_class_id')->pluck('id');
         }
         return Schedule::forAcademicYear($year)->whereIn('school_class_id', $ids)
+            ->whereIn('day', $days === 'weekend' ? TeacherManagementService::WEEKEND_DAYS : TeacherManagementService::DAYS)
             ->where('entry_type', Schedule::TYPE_ACADEMIC)->whereNotNull('teacher_id')->whereHas('subject')
             ->with(['subject', 'schoolClass'])->get()
             ->filter(fn ($slot) => $slot->schoolClass && $slot->subject->school_class_id === $slot->school_class_id)
@@ -249,15 +250,15 @@ class LessonManagementService
             ])));
     }
 
-    public function stopClassSessions(Subject $subject, string $year, int $teacher, array $versions): void
+    public function stopClassSessions(Subject $subject, string $year, int $teacher, array $versions, string $days = 'weekday'): void
     {
-        $this->rules->locked(function () use ($subject, $year, $teacher, $versions) {
-            $groups = $this->classTeacherSessions($subject->schoolClass, $year)->get($teacher)?->get($subject->name);
+        $this->rules->locked(function () use ($subject, $year, $teacher, $versions, $days) {
+            $groups = $this->classTeacherSessions($subject->schoolClass, $year, $days)->get($teacher)?->get($subject->name);
             if (!$groups?->has($subject->id) || !$groups->has(array_keys($versions))) {
                 $this->rules->fail('These teaching sessions changed. Reopen the class schedule.');
             }
             foreach ($versions as $id => $version) {
-                $this->changeClassTeacher(Subject::findOrFail($id), $year, $teacher, null, $version);
+                $this->changeClassTeacher(Subject::findOrFail($id), $year, $teacher, null, $version, $days);
             }
         });
     }
@@ -470,7 +471,58 @@ class LessonManagementService
         });
     }
 
-    private function validateTeacherAssignment(Schedule $lesson, SchoolClass $class, Subject $subject, bool $teacherRules = true, ?User $teacher = null, array $replacing = []): void
+    // Read-only preview for an entirely vacant, non-evening class. Saving still
+    // checks each lesson against current records inside the assignment lock.
+    public function availableClassTeachers(Collection $teachers, Collection $slots, string $year): Collection
+    {
+        $class = $slots->first()->schoolClass;
+        $ids = $teachers->modelKeys();
+        $days = $slots->pluck('day')->unique();
+        $overlaps = fn ($column) => function ($query) use ($column, $slots) {
+            foreach ($slots as $slot) {
+                $query->orWhere(fn ($time) => $time->where($column, $slot->day)
+                    ->where('starts_at', '<', $slot->ends_at)->where('ends_at', '>', $slot->starts_at));
+            }
+        };
+        $busy = Schedule::forAcademicYear($year)->whereIn('teacher_id', $ids)
+            ->where($overlaps('day'))->distinct()->pluck('teacher_id')
+            ->concat(ClassroomBooking::whereIn('teacher_id', $ids)->where($overlaps('day_of_week'))->distinct()->pluck('teacher_id'))
+            ->flip();
+        $teachers = $teachers->reject(fn ($teacher) => $busy->has($teacher->id));
+        $ids = $teachers->modelKeys();
+        $periods = DB::table('teacher_working_periods')->whereIn('teacher_id', $ids)
+            ->whereIn('weekday', $days)->get()->groupBy('teacher_id');
+        $breaks = DB::table('teacher_breaks')->join('teacher_break_plans', 'teacher_break_plans.id', '=', 'teacher_breaks.teacher_break_plan_id')
+            ->whereIn('teacher_id', $ids)->whereIn('weekday', $days)->get(['teacher_id', 'weekday', 'start_time', 'end_time'])->groupBy('teacher_id');
+        $sessions = $class->program === 'English' && $class->session
+            ? Schedule::with('schoolClass')->whereIn('teacher_id', $ids)->whereIn('day', $days)
+                ->where('entry_type', Schedule::TYPE_ACADEMIC)
+                ->whereHas('schoolClass', fn ($q) => $q->where('session', $class->session))
+                ->get()->groupBy(['teacher_id', 'day'])
+            : collect();
+
+        $replacing = $slots->modelKeys();
+        foreach ($slots as $slot) {
+            if ($teachers->isEmpty()) break;
+            $lesson = clone $slot;
+            $lesson->academic_year = $year;
+            $assigned = $this->subjectTeachers($lesson, $class, $slot->subject, $replacing)->distinct()->pluck('teacher_id');
+            $teachers = $teachers->filter(function ($teacher) use ($assigned, $lesson, $class, $periods, $breaks, $sessions) {
+                if ($assigned->contains(fn ($id) => $id != $teacher->id)) return false;
+                try {
+                    $this->validateTeacherEligibility($lesson, $class, $lesson->subject, $teacher,
+                        $periods->get($teacher->id, collect()), $breaks->get($teacher->id, collect()),
+                        $sessions->get($teacher->id)?->get($lesson->day) ?? collect());
+                    return true;
+                } catch (ValidationException) {
+                    return false;
+                }
+            });
+        }
+        return $teachers->values();
+    }
+
+    private function subjectTeachers(Schedule $lesson, SchoolClass $class, Subject $subject, array $replacing)
     {
         $weekend = in_array($lesson->day, TeacherManagementService::WEEKEND_DAYS, true);
         $days = $weekend ? TeacherManagementService::WEEKEND_DAYS : TeacherManagementService::DAYS;
@@ -479,17 +531,30 @@ class LessonManagementService
             ->whereNotIn('id', $replacing)
             ->whereIn('day', $days)
             ->whereHas('subject', fn ($query) => $query->where('name', $subject->name))
-            ->whereNotNull('teacher_id')->where('teacher_id', '!=', $lesson->teacher_id)
+            ->whereNotNull('teacher_id')
             ->when($lesson->id, fn ($query) => $query->where('id', '!=', $lesson->id))
             ->when($lesson->academic_year, fn ($query) => $query->where(fn ($year) => $year
                 ->where('academic_year', $lesson->academic_year)->orWhereNull('academic_year')));
         if ($class->program === 'Japan' && $studyPeriod) $otherTeachers->where('starts_at', '<', $studyPeriod->ends_at)->where('ends_at', '>', $studyPeriod->starts_at);
-        if ($lesson->teacher_id && $otherTeachers->exists()) {
+        return $otherTeachers;
+    }
+
+    private function validateTeacherAssignment(Schedule $lesson, SchoolClass $class, Subject $subject, bool $teacherRules = true, ?User $teacher = null, array $replacing = []): void
+    {
+        if ($lesson->teacher_id && $this->subjectTeachers($lesson, $class, $subject, $replacing)->where('teacher_id', '!=', $lesson->teacher_id)->exists()) {
+            $weekend = in_array($lesson->day, TeacherManagementService::WEEKEND_DAYS, true);
             $schedule = $weekend ? 'weekend' : 'weekday';
             $this->rules->fail('Each subject must have one teacher per '.$schedule.' timetable. Use the same teacher for all '.$schedule.' '.$subject->name.' lessons in this class, academic year, and study time, or reassign those lessons together.');
         }
         if (! $teacherRules) return;
         $teacher ??= User::findOrFail($lesson->teacher_id);
+        $this->validateTeacherEligibility($lesson, $class, $subject, $teacher);
+    }
+
+    private function validateTeacherEligibility(Schedule $lesson, SchoolClass $class, Subject $subject, User $teacher,
+        ?Collection $periods = null, ?Collection $breaks = null, ?Collection $sameSession = null): void
+    {
+        $weekend = in_array($lesson->day, TeacherManagementService::WEEKEND_DAYS, true);
         $sessions = app(\App\Support\TeacherSessionPrograms::class);
         $profile = $weekend ? $teacher->weekend_teaching : null;
         $primary = $profile ? ($profile['program'] ?? null) : $teacher->program;
@@ -501,13 +566,15 @@ class LessonManagementService
             || $this->rules->qualifications($teacher)->contains($subject->name)
             || $sessions->covers($teacher, $class, $lesson->starts_at, $lesson->ends_at, $weekend, $subject->name);
         if ($teacher->role !== 'teacher' || $teacher->status !== 'active' || ! $qualified) $this->rules->fail('Select an active qualified teacher.');
-        $this->rules->validateEnglishSession($teacher, $lesson, $class);
-        if (! $this->rules->onDuty($teacher, $lesson->day, $lesson->starts_at, $lesson->ends_at)
-            && ! $this->rules->canWorkAssignedSession($teacher, $class, $lesson->day, $lesson->starts_at, $lesson->ends_at)
-            && ! $this->rules->canAddWeekendWork($teacher, $class, $lesson->day, $lesson->starts_at, $lesson->ends_at)) $this->rules->fail('Teacher is unavailable during this lesson.');
-        if ($this->rules->breaks($teacher)->contains(fn ($b) => $b->weekday === $lesson->day && $this->rules::overlaps($lesson->starts_at, $lesson->ends_at, $b->start_time, $b->end_time))) $this->rules->fail('Teacher has a designated free period.');
+        $this->rules->validateEnglishSession($teacher, $lesson, $class, $sameSession);
+        $periods ??= $this->rules->periods($teacher);
+        if (! $this->rules->onDuty($teacher, $lesson->day, $lesson->starts_at, $lesson->ends_at, $periods)
+            && ! $this->rules->canWorkAssignedSession($teacher, $class, $lesson->day, $lesson->starts_at, $lesson->ends_at, $periods)
+            && ! $this->rules->canAddWeekendWork($teacher, $class, $lesson->day, $lesson->starts_at, $lesson->ends_at, $periods)) $this->rules->fail('Teacher is unavailable during this lesson.');
+        if (($breaks ?? $this->rules->breaks($teacher))->contains(fn ($b) => $b->weekday === $lesson->day && $this->rules::overlaps($lesson->starts_at, $lesson->ends_at, $b->start_time, $b->end_time))) $this->rules->fail('Teacher has a designated free period.');
+        if ($class->program !== 'Khmer') return;
         $others = Schedule::with('subject')->where('teacher_id', $teacher->id)->when($lesson->academic_year,fn ($q)=>$q->where(fn ($year)=>$year->where('academic_year',$lesson->academic_year)->orWhereNull('academic_year')))->when($lesson->id, fn ($q) => $q->where('id', '!=', $lesson->id))->get();
-        if ($class->program === 'Khmer' && $this->rules->exceedsSubjectLimit($teacher, $subject, $others)) $this->rules->fail('Khmer teacher exceeds the two-subject limit.');
+        if ($this->rules->exceedsSubjectLimit($teacher, $subject, $others)) $this->rules->fail('Khmer teacher exceeds the two-subject limit.');
     }
 
     public function saveRelaxation(array $data): Schedule

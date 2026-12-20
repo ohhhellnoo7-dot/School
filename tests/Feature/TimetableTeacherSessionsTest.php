@@ -11,6 +11,64 @@ class TimetableTeacherSessionsTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_find_teacher_checks_all_weekend_lessons_without_queries_per_candidate(): void
+    {
+        $this->actingAs(User::factory()->create(['role' => 'administrator']));
+        $class = SchoolClass::create(['name' => 'Grade 1', 'section' => 'A', 'program' => 'English', 'session' => 'Morning']);
+        $year = '2026-2027';
+        foreach (['Saturday', 'Sunday'] as $day) {
+            foreach ([7, 8, 9] as $hour) {
+                $subject = Subject::create(['name' => $day.$hour, 'code' => $day.$hour, 'school_class_id' => $class->id]);
+                DB::table('schedules')->insert(['academic_year' => $year, 'school_class_id' => $class->id,
+                    'subject_id' => $subject->id, 'day' => $day, 'entry_type' => 'academic', 'room' => '7B',
+                    'starts_at' => sprintf('%02d:00', $hour), 'ends_at' => sprintf('%02d:00', $hour + 1)]);
+            }
+        }
+        $profile = ['role' => 'teacher', 'status' => 'active', 'program' => 'Khmer', 'weekend_teaching' => ['program' => 'English']];
+        $busy = User::factory()->create($profile);
+        $other = SchoolClass::create(['name' => 'Grade 2', 'section' => 'A', 'program' => 'English', 'session' => 'Morning']);
+        $otherSubject = Subject::create(['name' => 'Reading', 'code' => 'READ2', 'school_class_id' => $other->id]);
+        DB::table('schedules')->insert(['school_class_id' => $other->id, 'teacher_id' => $busy->id,
+            'subject_id' => $otherSubject->id, 'entry_type' => 'academic',
+            'academic_year' => $year, 'day' => 'Sunday', 'starts_at' => '09:30', 'ends_at' => '10:30', 'room' => '8A']);
+        $url = route('timetables.teacher-sessions', ['academic_year' => $year, 'class_days' => 'weekend',
+            'class_id' => $class->id, 'swap_teacher' => 0, 'whole_class' => 1]);
+        $open = User::factory()->create($profile);
+        DB::enableQueryLog();
+        $this->assertSame([$open->id], $this->get($url)->assertOk()->viewData('teachers')->modelKeys());
+        $baseline = count(DB::getQueryLog());
+        User::factory()->count(15)->create($profile);
+        DB::flushQueryLog();
+        $this->get($url)->assertOk()->assertViewHas('teachers', fn ($choices) => $choices->count() === 16 && !$choices->contains($busy));
+        $queries = count(DB::getQueryLog());
+        DB::disableQueryLog();
+        $this->assertLessThanOrEqual($baseline + 2, $queries, "Two candidates: $baseline queries. Seventeen candidates: $queries.");
+
+        $regular = User::factory()->create(['role' => 'teacher', 'status' => 'active', 'program' => 'English']);
+        $different = User::factory()->create(['role' => 'teacher', 'status' => 'active', 'program' => 'English',
+            'weekend_teaching' => ['program' => 'Japan']]);
+        $panel = $this->get($url)->assertOk()->assertSee($regular->name)->assertSee($open->name)
+            ->assertDontSee($different->name)->assertSee($busy->name)
+            ->assertSee('data-scheduled-match="'.$busy->id.'"', false)->assertSee('Room 8A')
+            ->assertDontSee('data-edit-teacher="'.$busy->id.'"', false)->assertDontSee('Time conflict');
+        $this->assertSame(17, substr_count($panel->getContent(), 'data-edit-teacher='));
+        $panel->assertDontSee('data-include-new-weekend', false)->assertSee('#'.$regular->id)
+            ->assertSee('data-available-teacher-count>17</strong>', false);
+        $this->assertDoesNotMatchRegularExpression('/<li[^>]*data-edit-teacher=[^>]*\bhidden\b/', $panel->getContent());
+
+        // A different class in the same English session conflicts even outside the requested hours.
+        DB::table('schedules')->insert(['school_class_id' => $other->id, 'teacher_id' => $open->id,
+            'academic_year' => $year, 'entry_type' => 'academic', 'day' => 'Saturday',
+            'starts_at' => '10:00', 'ends_at' => '11:00', 'room' => '8A']);
+        $unavailable = User::factory()->create($profile);
+        DB::table('teacher_working_periods')->insert(['teacher_id' => $unavailable->id, 'weekday' => 'Sunday',
+            'start_time' => '08:00', 'end_time' => '09:00', 'unavailable' => true]);
+        $remaining = $this->get($url)->assertOk()->viewData('teachers');
+        $this->assertCount(16, $remaining);
+        $this->assertFalse($remaining->contains($open));
+        $this->assertFalse($remaining->contains($unavailable));
+    }
+
     public function test_evening_exchange_only_swaps_the_selected_period_and_can_be_undone(): void
     {
         $this->actingAs(User::factory()->create(['role' => 'administrator']));
@@ -322,6 +380,29 @@ class TimetableTeacherSessionsTest extends TestCase
     public static function stopChoices(): array
     {
         return [['Morning'], ['Afternoon'], ['Both']];
+    }
+
+    public function test_subject_stop_preserves_the_other_week_and_rejects_a_stale_selection(): void
+    {
+        $this->actingAs(User::factory()->create(['role' => 'administrator']));
+        $teacher = User::factory()->create(['role' => 'teacher', 'status' => 'active', 'program' => 'Khmer']);
+        $class = SchoolClass::create(['name' => 'Grade 1', 'section' => 'A', 'session' => 'Morning', 'program' => 'Khmer']);
+        $subject = Subject::create(['name' => 'Reading', 'code' => 'READ', 'school_class_id' => $class->id]);
+        foreach (['Monday', 'Saturday'] as $day) {
+            DB::table('schedules')->insert(['academic_year' => '2026-2027', 'school_class_id' => $class->id,
+                'subject_id' => $subject->id, 'teacher_id' => $teacher->id, 'day' => $day, 'entry_type' => 'academic',
+                'starts_at' => '07:00', 'ends_at' => '08:00', 'room' => '1A']);
+        }
+        $page = $this->get(route('timetables.class-records', ['academic_year' => '2026-2027',
+            'class' => $class->id, 'class_days' => 'weekend']))->assertOk()->assertSee('data-stop-scope', false);
+        $version = $page->viewData('teacherSessions')->get($teacher->id)->get('Reading')->get($subject->id)['version'];
+        $url = route('timetables.teacher-sessions.change-class', $subject);
+        $payload = ['academic_year' => '2026-2027', 'current_teacher' => $teacher->id, 'operation' => 'stop_sessions',
+            'versions' => [$subject->id => $version]];
+        $this->postJson($url, $payload + ['class_days' => 'weekday'])->assertUnprocessable();
+        $this->postJson($url, $payload + ['class_days' => 'weekend'])->assertNoContent();
+        $this->assertSame($teacher->id, $subject->schedules()->where('day', 'Monday')->sole()->teacher_id);
+        $this->assertNull($subject->schedules()->where('day', 'Saturday')->sole()->teacher_id);
     }
 
     #[\PHPUnit\Framework\Attributes\DataProvider('stopChoices')]
