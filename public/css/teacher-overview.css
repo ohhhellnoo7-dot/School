@@ -88,7 +88,7 @@
     & .teacher-number :is(span:not(.overview-art),a) { display:block; color:inherit; text-decoration:none }
     & .teacher-number strong { font-size:2.3em; font-weight:800; line-height:1.1; vertical-align:middle }
     & .teacher-number small { display:inline-block; max-width:75%; overflow-wrap:anywhere; font-size:.8em; line-height:1.25; padding:.15em .4em; background:var(--paper); border-radius:10px; vertical-align:middle }
-    & .number-week small { min-width:min-content; max-width:100%; overflow-wrap:normal; word-break:normal }
+    & :is(.number-week,.number-book) small { min-width:min-content; max-width:100%; overflow-wrap:normal; word-break:normal }
     & .dashboard-feature-row :is(.panel,.attendance-report-card) {
         border:1px solid var(--stroke)!important; border-radius:18px;
         background:linear-gradient(150deg,var(--surface),var(--paper))!important;
