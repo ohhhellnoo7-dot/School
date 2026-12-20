@@ -29,18 +29,39 @@ class TeachingAttendance
             ->orderBy('starts_at')->orderBy('id');
     }
 
+    public function dashboardAssignments(User $teacher, Carbon $date): array
+    {
+        if (!$date->isWeekend()) return $this->assignedSessionPrograms($teacher, $date);
+
+        $profile = $teacher->weekend_teaching ?? [];
+        $sessions = $profile['sessions'] ?? [];
+        if (!empty($profile['program']) && !in_array($profile['program'], array_column($sessions, 'program'), true)) {
+            // A primary program alone does not imply a morning or afternoon class.
+            $sessions['Weekend'] = ['program' => $profile['program']];
+        }
+        return $this->sessionDetails($teacher, $sessions, $date, null);
+    }
+
     public function assignedSessionPrograms(User $teacher, ?Carbon $date = null, ?string $academicYear = null): array
     {
-        $assignments = $teacher->teacher_session_programs ?? [];
+        return $this->sessionDetails($teacher, $teacher->teacher_session_programs ?? [], $date, $academicYear);
+    }
+
+    private function sessionDetails(User $teacher, array $assignments, ?Carbon $date, ?string $academicYear): array
+    {
         $programs = array_unique(array_column($assignments, 'program'));
         if ($programs === []) return [];
         $academicYear ??= $date ? $date->year.'-'.($date->year + 1) : \App\Support\AcademicYear::current();
 
         $teacherLessons = fn ($lessons) => $lessons->where('teacher_id', $teacher->id)
+            ->when($date, fn ($query) => $query->whereIn('day', $date->isWeekend() ? TeacherManagementService::WEEKEND_DAYS : TeacherManagementService::DAYS))
             ->whereNotNull('subject_id')->forAcademicYear($academicYear);
         $scheduled = $date ? SchoolClass::withoutGlobalScope('unmerged')->whereIn('program', $programs)
             ->whereHas('schedules', $teacherLessons)->distinct()->pluck('program')->flip() : collect();
         $assigned = $date ? SchoolClass::withoutGlobalScope('unmerged')->whereIn('program', $programs)
+            ->when($date->isWeekend(),
+                fn ($classes) => $classes->whereHas('classGroup', fn ($groups) => $groups->where('class_days', 'weekend')),
+                fn ($classes) => $classes->whereDoesntHave('classGroup', fn ($groups) => $groups->where('class_days', 'weekend')))
             ->where(fn ($classes) => $classes->where('teacher_id', $teacher->id)
                 ->orWhereHas('classGroup', fn ($groups) => $groups->where('teacher_id', $teacher->id))
                 ->orWhereHas('subjects', fn ($subjects) => $subjects->forTeaching()->where('teacher_id', $teacher->id))

@@ -7,7 +7,7 @@
     $sessionAssignments = collect($assignedSessionPrograms ?? []);
     $displayPeriods = $todayTeachingPeriods->concat($sessionAssignments->pluck('classLessons')->flatten(1))
         ->unique('id')->sortBy('starts_at')->values();
-    $weekendWithoutPeriods = $scheduleDate->isWeekend() && $displayPeriods->isEmpty();
+    $weekendWithoutPeriods = $scheduleDate->isWeekend() && $displayPeriods->isEmpty() && $sessionAssignments->isEmpty();
     $schedulePrograms = $programsForPeriods($displayPeriods)->merge($sessionAssignments->pluck('program'))->unique();
     $eveningPeriods = \App\Models\EveningStudyPeriod::whereIn('program', $schedulePrograms)
         ->orderBy('id')->get()->groupBy('program')->filter(fn ($rows) => $rows->count() > 1);
@@ -22,7 +22,7 @@
     $sessionPrograms = $periodGroups->map($programsForPeriods);
     $pendingSessions = $sessionAssignments->reject(fn ($assignment) => $assignment['classLessons']->isNotEmpty() || $todayTeachingPeriods->contains(
         fn ($period) => $classForPeriod($period)?->program === $assignment['program']
-            && $sessionForPeriod($period) === $assignment['session']
+            && ($assignment['slot'] === 'Weekend' || $sessionForPeriod($period) === $assignment['session'])
             && ($assignment['start'] === null || (substr($period->starts_at, 0, 5) < $assignment['end'] && substr($period->ends_at, 0, 5) > $assignment['start']))
     ));
     $plannerClasses = $displayPeriods->toBase()->map($classForPeriod)->filter()->unique('id');
@@ -57,9 +57,9 @@
     @endif
     @if($weekendWithoutPeriods && !$todayTeacherExcuse)
         @include('school.partials.teaching-weekend', ['sunday' => $scheduleDate->isSunday()])
-    @elseif($displayPeriods->isEmpty())
+    @elseif($displayPeriods->isEmpty() && $pendingSessions->isEmpty())
         <p class="empty-state p-3 mb-0">{{ $isSchedulePreview ? __('You have no teaching periods scheduled for this date.') : __('You have no teaching periods scheduled today.') }}</p>
-    @else
+    @elseif($displayPeriods->isNotEmpty())
         @php
             $schoolTime = now()->format('H:i:s');
             $withSeconds = fn ($time) => strlen($time) === 5 ? $time.':00' : $time;
@@ -137,7 +137,7 @@
             </section>
         @endforeach
     @endif
-    @foreach($weekendWithoutPeriods ? [] : $pendingSessions as $assignment)
+    @foreach($pendingSessions as $assignment)
         <div class="teacher-schedule-unscheduled">
             <strong><i class="bi bi-clock me-1" aria-hidden="true"></i>{{ $assignment['label'] }}</strong>
             <span class="teacher-schedule-program">{{ __(':program program', ['program' => __($assignment['program'])]) }}</span>
