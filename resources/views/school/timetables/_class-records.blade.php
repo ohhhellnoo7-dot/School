@@ -69,10 +69,10 @@
         </div>
         <p class="small mb-2">{{ $selectedClass->label }}</p>
         <button type="button" class="btn btn-primary w-100" data-swap-current>
-            <i class="bi bi-arrow-left-right me-2" aria-hidden="true"></i>{{ __('Swap teacher') }} · {{ $eveningRows->isEmpty() ? __($selectedClass->session) : $eveningRows->keys()->map(fn ($i) => __('Evening '.($i + 1)))->join(' & ') }}
+            <i class="bi bi-arrow-left-right me-2" aria-hidden="true"></i>{{ __('Swap teacher') }} · <span data-action-session>{{ __($selectedClass->session) }}</span>
         </button>
         <hr>
-        <form method="post" data-stop-sessions data-confirm="{{ __('Stop teaching these lessons? The time slots will stay open.') }}">
+        <form method="post" data-stop-sessions data-stop-label="{{ __('Stop teaching') }}" data-confirm="{{ __('Stop teaching these lessons? The time slots will stay open.') }}">
             @csrf
             <input type="hidden" name="academic_year" value="{{ $filters['academic_year'] }}">
             <input type="hidden" name="current_teacher">
@@ -90,7 +90,7 @@
     <div class="class-record-cohort">
         <h3>{{ $displayClass($selectedClass) }}</h3>
         @if($periodIndex !== null)
-            <small>{{ __('Weekly totals and whole-class teacher changes include all sessions.') }}</small>
+            <small>{{ __('Weekly totals include all sessions. Teacher actions apply to the selected session.') }}</small>
         @endif
         @if($classResetBatch)
             <span class="class-record-homeroom">
@@ -194,15 +194,18 @@
         <span>{{ trans_choice('{1} :count subject|[0,*] :count subjects', $subjectCount) }}</span>
         @if($headerTeachers->isNotEmpty())
             <div class="class-record-lead class-record-hour-teacher d-flex flex-wrap gap-2">
-                @foreach($headerTeachers as $teacherId => $lead)
+                @foreach($headerActions as $action)
                     <span>
-                        {{ __(ucfirst($filters['class_days'])) }}
-                        @if($headerTeachers->count() === 1)
-                            <button type="button" class="weekly-teacher" data-swap-class="{{ $teacherId }}"
+                        {{ __(ucfirst($filters['class_days'])) }} ? {{ $action['label'] }}
+                        @if($action['teachers']->count() === 1)
+                            <button type="button" class="weekly-teacher" data-swap-class="{{ $action['teachers']->keys()->first() }}"
                                 data-swap-days="{{ $filters['class_days'] }}" data-all-label="{{ __('All subjects') }}" aria-haspopup="dialog"
-                                title="{{ __('Replace teacher for all subjects') }}">{{ $lead }}</button>
+                                data-period="{{ $action['period'] }}" data-session-label="{{ $action['label'] }}"
+                                data-version="{{ $action['version'] }}" data-subject="{{ $action['subject'] }}"
+                                data-stop-url="{{ route('timetables.teacher-sessions.change-class', $action['subject'], false) }}"
+                                title="{{ __('Swap or stop teaching') }}">{{ $action['teachers']->first() }}</button>
                         @else
-                            <strong>{{ $lead }}</strong>
+                            <strong>{{ $action['teachers']->join(', ') }}</strong>
                         @endif
                     </span>
                 @endforeach

@@ -262,9 +262,15 @@ class LessonManagementService
         });
     }
 
-    public function classSwapSlots(SchoolClass $class, string $year, int $current, ?string $days, bool $lock = false): Collection
+    public function classSwapSlots(SchoolClass $class, string $year, int $current, ?string $days, bool $lock = false, ?int $periodId = null): Collection
     {
+        $period = $periodId ? \App\Models\EveningStudyPeriod::where('program', $class->program)->find($periodId) : null;
+        if ($periodId && (!$period || $class->session !== 'Evening')) {
+            $this->rules->fail('Choose an evening period for this program.');
+        }
         $slots = Schedule::forAcademicYear($year)->where('school_class_id', $class->id)
+            ->when($period, fn ($query) => $query->where('starts_at', '>=', substr($period->starts_at, 0, 5))
+                ->where('ends_at', '<=', substr($period->ends_at, 0, 5).':00'))
             ->where('entry_type', Schedule::TYPE_ACADEMIC)->whereNotNull('subject_id')
             ->when($days, fn ($query) => $query->whereIn('day', $days === 'weekend'
                 ? TeacherManagementService::WEEKEND_DAYS : TeacherManagementService::DAYS))
@@ -299,13 +305,13 @@ class LessonManagementService
         return $options->groupBy('teacher');
     }
 
-    public function swapClassTeacher(Subject $subject, string $year, int $current, User $replacement, string $version,
-        ?string $days, ?int $exchangeId = null, ?string $exchangeVersion = null): void
+    public function swapClassTeacher(Subject $subject, string $year, int $current, ?User $replacement, string $version,
+        ?string $days, ?int $exchangeId = null, ?string $exchangeVersion = null, ?int $periodId = null): void
     {
-        $this->rules->locked(function () use ($subject, $year, $current, $replacement, $version, $days, $exchangeId, $exchangeVersion) {
+        $this->rules->locked(function () use ($subject, $year, $current, $replacement, $version, $days, $exchangeId, $exchangeVersion, $periodId) {
             $class = $subject->schoolClass;
-            $slots = $this->classSwapSlots($class, $year, $current, $days, true);
-            if ($replacement->id === $current || !$slots->contains('subject_id', $subject->id)
+            $slots = $this->classSwapSlots($class, $year, $current, $days, true, $periodId);
+            if ($replacement?->id === $current || !$slots->contains('subject_id', $subject->id)
                 || !hash_equals($this->assignmentVersion($slots), $version)) {
                 $this->rules->fail('The assignment changed. Refresh the class schedule and try again.');
             }
@@ -325,7 +331,7 @@ class LessonManagementService
                 $snapshot['exchange'] = $this->assignWholeClass($otherSlots, $year, $replacement->id, User::findOrFail($current));
                 $snapshot['exchange_class'] = $other->id;
             }
-            $snapshot += $this->assignWholeClass($slots, $year, $current, User::findOrFail($replacement->id), $exchangeId === null);
+            $snapshot += $this->assignWholeClass($slots, $year, $current, $replacement ? User::findOrFail($replacement->id) : null, $exchangeId === null);
             DB::table('schedule_follow_changes')->insert([
                 'school_class_id' => $class->id, 'academic_year' => $year,
                 'snapshot' => json_encode($snapshot, JSON_THROW_ON_ERROR),
@@ -333,7 +339,7 @@ class LessonManagementService
         });
     }
 
-    private function assignWholeClass(Collection $slots, string $year, int $current, User $replacement, bool $wholeReplacement = false): array
+    private function assignWholeClass(Collection $slots, string $year, int $current, ?User $replacement, bool $wholeReplacement = false): array
     {
         $previous = $slots->pluck('teacher_attendance_starts_on', 'id')->all();
         $open = $slots->whereNull('teacher_id')->modelKeys();
@@ -342,7 +348,7 @@ class LessonManagementService
         foreach ($slots->pluck('subject')->unique('id') as $item) {
             if ($item->schedules()->whereNotIn('id', $slots->modelKeys())->exists()) continue;
             $defaults[$item->id] = $item->teacher_id;
-            Subject::whereKey($item->id)->update(['teacher_id' => $replacement->id]);
+            Subject::whereKey($item->id)->update(['teacher_id' => $replacement?->id]);
         }
 
         return [

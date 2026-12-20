@@ -4,6 +4,9 @@
 @endphp
 <form method="post" class="my-1" data-change-class-teacher
       action="{{ route('timetables.teacher-sessions.change-class', $first->subject_id, false) }}">
+    @if($wholeClass && request()->filled('period_id'))
+        <input type="hidden" name="period_id" value="{{ request('period_id') }}">
+    @endif
     @if($wholeClass)
         <input type="hidden" name="whole_class" value="1">
     @endif

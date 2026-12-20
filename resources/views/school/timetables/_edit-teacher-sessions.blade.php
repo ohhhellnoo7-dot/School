@@ -1,11 +1,14 @@
 @php
+    $chosenSlot = $wholeClass && request()->filled('period_id')
+        ? collect($slots)->search(fn ($choices) => collect($choices)->contains('period', request()->integer('period_id')))
+        : null;
     $splitPrograms = array_keys($slots['evening_2'] ?? []);
     $sessionLabel = fn ($slot) => __(str_starts_with($slot, 'evening_') ? 'Evening '.substr($slot, 8) : $slot);
 @endphp
 @foreach($classAssignments as $group)
     @php $first = $group['slots']->first(); @endphp
     <div class="border rounded-3 p-2 mb-2">
-        <div class="small text-secondary">{{ $first->schoolClass->label }} · {{ $wholeClass ? __('All subjects') : $first->subject->name }}</div>
+        <div class="small text-secondary">{{ $first->schoolClass->label }} · {{ $wholeClass ? __('All subjects') : $first->subject->name }} @if($chosenSlot) ? {{ $sessionLabel($chosenSlot) }} @endif</div>
         <div class="d-flex align-items-center justify-content-between gap-2 flex-wrap">
             <strong>{{ $first->teacher?->name ?? __('Unassigned') }}</strong>
             @if($first->teacher_id && $swapSlots->isEmpty())
@@ -43,7 +46,7 @@
     <label class="col-md">{{ __('Session') }}
         <select class="form-select" data-edit-teacher-session data-split-programs="{{ json_encode($splitPrograms) }}" @disabled($swapSlots->isNotEmpty())>
             <option value="">{{ __('All sessions') }}</option>
-            @foreach($splitPrograms && $swapSlots->isEmpty() ? ['Morning', 'Afternoon', 'Evening', 'Evening 1', 'Evening 2'] : ['Morning', 'Afternoon', 'Evening'] as $session)<option value="{{ $session }}" @selected($swapSlots->isNotEmpty() && $session === $classSession)>{{ $swapSlots->isNotEmpty() && $session === 'Evening' && in_array($swapSlots->first()->schoolClass->program, $splitPrograms) ? __('Evening 1 & 2') : __($session) }}</option>@endforeach
+            @foreach($splitPrograms && $swapSlots->isEmpty() ? ['Morning', 'Afternoon', 'Evening', 'Evening 1', 'Evening 2'] : ['Morning', 'Afternoon', 'Evening'] as $session)<option value="{{ $session }}" @selected($swapSlots->isNotEmpty() && $session === $classSession)>{{ $swapSlots->isNotEmpty() && $session === 'Evening' && in_array($swapSlots->first()->schoolClass->program, $splitPrograms) ? ($chosenSlot ? $sessionLabel($chosenSlot) : __('Evening 1 & 2')) : __($session) }}</option>@endforeach
         </select>
     </label>
 </div>

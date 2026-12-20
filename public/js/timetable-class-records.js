@@ -481,9 +481,11 @@
             if (teacherPicker.open && teacherSlot && ![...content.querySelectorAll('[data-teachers-url]')].some(slot =>
                 slot.dataset.teachersUrl === teacherSlot.url && slot.dataset.draftSubjectId === String(teacherSlot.subject))) teacherPicker.close();
             const classChanged = subjectClass !== classId;
-            if (swapTarget?.whole && (classChanged || swapTarget.days !== filters.dataset.classDays)) {
+            if (swapTarget?.whole && (classChanged || swapTarget.days !== filters.dataset.classDays ||
+                !Array.from(content.querySelectorAll('[data-swap-class]')).some(button =>
+                    button.dataset.period === swapTarget.period && button.dataset.swapClass === swapTarget.teacher))) {
                 const current = content.querySelector('.weekly-teacher[data-swap-class]');
-                swapTarget = current ? {teacher: current.dataset.swapClass, whole: true, days: current.dataset.swapDays} : null;
+                swapTarget = current ? {teacher: current.dataset.swapClass, whole: true, days: current.dataset.swapDays, period: current.dataset.period} : null;
                 selectedSubject = current?.dataset.allLabel || '';
                 selectedLesson = '';
             } else if (classChanged || (swapTarget && swapTarget.days !== filters.dataset.classDays)) {
@@ -875,14 +877,25 @@
         const panel = content.querySelector('[data-teacher-actions]');
         const form = panel.querySelector('[data-stop-sessions]');
         const choices = form.querySelector('[data-stop-options]');
-        const {teacher, subject, subjectName, sessions, stopUrl} = button.dataset;
+        const {subject, sessions, stopUrl, swapClass, swapDays, period, sessionLabel, version} = button.dataset;
+        const teacher = swapClass || button.dataset.teacher;
+        const subjectName = swapClass ? button.dataset.allLabel : button.dataset.subjectName;
+        form.elements.operation.value = swapClass ? 'unassign' : 'stop_sessions';
+        if (swapClass) panel.querySelector('[data-action-session]').textContent = sessionLabel;
         panel.querySelector('h3').textContent = button.textContent.trim() + ' · ' + subjectName;
         form.action = stopUrl;
         form.elements.current_teacher.value = teacher;
         form.querySelector('[role=alert]').textContent = '';
-        const entries = Object.entries(JSON.parse(sessions));
-        form.querySelector('fieldset').hidden = entries.length === 1;
+        const entries = swapClass ? [] : Object.entries(JSON.parse(sessions));
+        form.querySelector('fieldset').hidden = entries.length <= 1;
         choices.replaceChildren();
+        if (swapClass) {
+            const fields = {version, whole_class: '1', class_days: swapDays};
+            if (period) fields.period_id = period;
+            for (const [name, value] of Object.entries(fields)) {
+                choices.append(Object.assign(document.createElement('input'), {type: 'hidden', name, value}));
+            }
+        }
         for (const [id, entry] of entries) {
             const label = document.createElement('label');
             const input = document.createElement('input');
@@ -895,6 +908,11 @@
         }
         const stop = form.querySelector('[type=submit]');
         function updateStopLabel() {
+            if (swapClass) {
+                stop.disabled = false;
+                stop.textContent = form.dataset.stopLabel + ' ? ' + sessionLabel;
+                return;
+            }
             const count = choices.querySelectorAll(':checked').length;
             stop.disabled = count === 0;
             stop.textContent = entries.length === 1 ? stop.dataset.single : count === 2 ? stop.dataset.both : stop.dataset.one;
@@ -904,7 +922,7 @@
         panel.querySelector('[data-close-actions]').onclick = () => panel.close();
         panel.querySelector('[data-swap-current]').onclick = () => {
             panel.close();
-            swapTarget = {teacher, subject, days: content.querySelector('.class-record-filters')?.dataset.classDays};
+            swapTarget = swapClass ? {teacher, whole: true, days: swapDays, period} : {teacher, subject, days: content.querySelector('.class-record-filters')?.dataset.classDays};
             selectedSubject = subjectName;
             selectedLesson = '';
             if (subjectTeachers.open) syncSubjectChoice();
@@ -916,6 +934,7 @@
     async function stopSessions(form) {
         const panel = form.closest('dialog');
         const labels = [...form.querySelectorAll(':checked')].map(input => input.parentElement.textContent.trim());
+        if (form.elements.operation.value === 'unassign') labels.push(panel.querySelector('[data-action-session]').textContent);
         if (saving || !labels.length || !window.confirm([form.dataset.confirm, panel.querySelector('h3').textContent, labels.join(', ')].join('\n'))) return;
         saving = true;
         const button = form.querySelector('[type=submit]');
@@ -942,13 +961,7 @@
         const teacher = event.target.closest('.weekly-teacher');
         if (teacher) {
             event.preventDefault();
-            if (teacher.dataset.swapClass) {
-                swapTarget = {teacher: teacher.dataset.swapClass, whole: true, days: teacher.dataset.swapDays};
-                selectedSubject = teacher.dataset.allLabel;
-                selectedLesson = '';
-                if (subjectTeachers.open) syncSubjectChoice();
-                else openSubjectTeachers();
-            } else showTeacherActions(teacher);
+            showTeacherActions(teacher);
             return;
         }
         const homeroomSwap = event.target.closest('[data-homeroom-swap-options]');

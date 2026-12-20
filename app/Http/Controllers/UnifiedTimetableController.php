@@ -24,6 +24,7 @@ class UnifiedTimetableController extends Controller
             'swap_teacher' => 'nullable|integer',
             'swap_subject' => 'exclude_if:whole_class,1|required_with:swap_teacher|integer',
             'whole_class' => 'sometimes|in:1',
+            'period_id' => 'sometimes|integer|min:1',
         ]);
         $teachers = User::where('role', 'teacher')->where('status', 'active')->orderBy('name')->get();
         $assignmentLesson = isset($data['lesson']) ? Schedule::forAcademicYear($data['academic_year'])
@@ -42,7 +43,7 @@ class UnifiedTimetableController extends Controller
         if ($wholeClass) {
             abort_unless(isset($data['class_id'], $data['swap_teacher']), 422);
             $owner = SchoolClass::findOrFail($data['class_id'])->timetableOwner();
-            $all = $lessons->classSwapSlots($owner, $data['academic_year'], (int) $data['swap_teacher'], $classDays);
+            $all = $lessons->classSwapSlots($owner, $data['academic_year'], (int) $data['swap_teacher'], $classDays, periodId: $data['period_id'] ?? null);
             $classAssignments->put('all', ['slots' => $all, 'version' => $lessons->assignmentVersion($all)]);
         } elseif (isset($data['class_id'], $data['subject'])) {
             $owner = SchoolClass::findOrFail($data['class_id'])->timetableOwner();
@@ -71,7 +72,7 @@ class UnifiedTimetableController extends Controller
             $classAssignments = $classAssignments->only([$key]);
             $swapSlots = $classAssignments->first()['slots'];
             $assignmentLesson = null;
-            if ($wholeClass && $classDays) {
+            if ($wholeClass && $classDays && !isset($data['period_id'])) {
                 $exchangeOptions = $lessons->exchangeOptions($owner, $data['academic_year'], $classDays);
             }
             $teachers = $teachers->reject(fn ($teacher) => $teacher->id === (int) $data['swap_teacher']);
@@ -167,6 +168,7 @@ class UnifiedTimetableController extends Controller
             'version' => 'required|string|size:64',
             'current_teacher' => 'required|integer|min:0',
             'operation' => 'required|in:unassign,replace,exchange',
+            'period_id' => 'sometimes|integer|min:1|prohibited_if:operation,exchange',
             'exchange_class' => 'required_if:operation,exchange|integer|min:1',
             'exchange_version' => 'required_if:operation,exchange|string|size:64',
             'whole_class' => 'sometimes|in:1',
@@ -176,10 +178,11 @@ class UnifiedTimetableController extends Controller
         $exchange = $data['operation'] === 'exchange';
         if ($exchange) abort_unless(isset($data['whole_class'], $data['class_days']), 422);
         if (isset($data['whole_class'])) {
-            abort_unless($exchange || $data['operation'] === 'replace', 422);
+            abort_if($data['operation'] === 'unassign' && !isset($data['class_days']), 422);
             $lessons->swapClassTeacher($subject, $data['academic_year'], (int) $data['current_teacher'],
-                User::findOrFail($data['teacher_id']), $data['version'], $data['class_days'] ?? null,
-                $exchange ? (int) $data['exchange_class'] : null, $exchange ? $data['exchange_version'] : null);
+                $data['operation'] === 'unassign' ? null : User::findOrFail($data['teacher_id']),
+                $data['version'], $data['class_days'] ?? null, $exchange ? (int) $data['exchange_class'] : null,
+                $exchange ? $data['exchange_version'] : null, $data['period_id'] ?? null);
 
             return response()->noContent();
         }
@@ -413,7 +416,7 @@ class UnifiedTimetableController extends Controller
         $weeklyLessons = (isset($filters['classroom']) || $periodIndex !== null) && $selectedClass
             ? Schedule::forAcademicYear($filters['academic_year'])->whereIn('day', $days)
                 ->where('school_class_id', $selectedClass->timetableOwnerId())
-                ->with('teacher:id,name')->get(['day', 'subject_id', 'teacher_id', 'entry_type', 'starts_at', 'ends_at'])
+                ->with('teacher:id,name')->get()
             : $records->collapse();
         $original = $classReset ? $draft->originalLessons($classReset) : collect();
         $snapshot = $classReset ? json_decode($classReset->snapshot, true, flags: JSON_THROW_ON_ERROR) : [];
@@ -452,9 +455,29 @@ class UnifiedTimetableController extends Controller
                 || ($draftSlots->isNotEmpty() && isset($snapshot['draft_targets'][$id]))) : collect();
         $weeklyTeacherCount = $weeklySubjects->flatMap(fn ($subject) => array_keys($subject['teachers']))->unique()->count();
         $headerTeachers = collect();
+        $headerActions = collect();
         if ($selectedClass?->program && $selectedClass->program !== 'Khmer' && !$classResetBatch) {
             $teaching = $weeklyLessons->filter(fn ($lesson) => $lesson->subject_id && !$lesson->isRelaxation() && $lesson->teacher);
             $headerTeachers = $teaching->pluck('teacher.name', 'teacher_id');
+            $rows = $selectedClass->session === 'Evening' ? $evenings->get($selectedClass->program) : null;
+            $scopes = $rows ? ($periodIndex === null ? $rows : $rows->only([$periodIndex])) : collect([null]);
+            if ($rows && $periodIndex === null && $headerTeachers->count() === 1) {
+                $scopes = $scopes->concat([null]);
+            }
+            foreach ($scopes as $index => $period) {
+                $scope = $weeklyLessons->filter(fn ($lesson) => $lesson->entry_type === Schedule::TYPE_ACADEMIC && $lesson->subject_id
+                    && (!$period || (substr($lesson->starts_at, 0, 5) >= substr($period->starts_at, 0, 5)
+                        && substr($lesson->ends_at, 0, 5) <= substr($period->ends_at, 0, 5))));
+                $assigned = $scope->whereNotNull('teacher_id');
+                if ($assigned->isEmpty()) continue;
+                $lead = $assigned->first();
+                $headerActions->push([
+                    'label' => $period ? __('Evening '.($index + 1)) : ($rows ? __('All evening sessions') : __($selectedClass->session)),
+                    'period' => $period?->id, 'subject' => $lead->subject_id,
+                    'teachers' => $assigned->pluck('teacher.name', 'teacher_id'),
+                    'version' => app(LessonManagementService::class)->assignmentVersion($scope),
+                ]);
+            }
         }
         $teacherSessions = $selectedClass && !$classResetBatch && $weeklyTeacherCount && $headerTeachers->isEmpty()
             ? app(LessonManagementService::class)->classTeacherSessions($selectedClass->timetableOwner(), $filters['academic_year'])
@@ -490,7 +513,7 @@ class UnifiedTimetableController extends Controller
         $replacementOptions = $selectedClass && $draftSlots->isEmpty()
             ? $hours->replacementOptions($selectedClass, $weeklySubjects) : [];
         return response()->view('school.timetables._class-records', compact(
-            'followOptions', 'undoStep', 'undoRemainingMs', 'undoDeadline', 'replacementOptions', 'weeklyTeacherCount', 'scheduledTeachers', 'teacherSessions', 'headerTeachers',
+            'followOptions', 'undoStep', 'undoRemainingMs', 'undoDeadline', 'replacementOptions', 'weeklyTeacherCount', 'scheduledTeachers', 'teacherSessions', 'headerTeachers', 'headerActions',
             'evenings', 'periodIndex', 'sessionChoices', 'filters', 'classes', 'rooms', 'matching', 'selectedClass', 'records', 'days', 'homeroomTeachers', 'homeroomSubjects', 'classResetBatch', 'weeklySubjects', 'showStream', 'draftSlots', 'draftTeacherNames'
         ))->header('Cache-Control', 'private, no-store');
     }

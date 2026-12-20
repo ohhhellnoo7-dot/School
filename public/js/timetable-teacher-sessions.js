@@ -67,6 +67,7 @@ function setupTimetableTeacherSessions(modal) {
             url.searchParams.set('swap_teacher', swapTarget.teacher);
             if (swapTarget.whole) {
                 url.searchParams.set('whole_class', '1');
+                if (swapTarget.period) url.searchParams.set('period_id', swapTarget.period);
             } else url.searchParams.set('swap_subject', swapTarget.subject);
         }
         if (!saved && !assignmentSaved) content.replaceChildren();
