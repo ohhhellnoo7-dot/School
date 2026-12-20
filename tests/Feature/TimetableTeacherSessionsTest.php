@@ -11,6 +11,43 @@ class TimetableTeacherSessionsTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_evening_exchange_only_swaps_the_selected_period_and_can_be_undone(): void
+    {
+        $this->actingAs(User::factory()->create(['role' => 'administrator']));
+        $periods = \App\Models\EveningStudyPeriod::where('program', 'English')->orderBy('id')->get();
+        $year = '2026-2027';
+        foreach ([1, 2] as $grade) {
+            $teachers[$grade] = User::factory()->create(['role' => 'teacher', 'status' => 'active', 'program' => 'English',
+                'teacher_session_programs' => ['evening_1' => ['program' => 'English', 'period' => $periods[0]->id]]]);
+            $classes[$grade] = SchoolClass::create(['name' => 'Grade '.$grade, 'section' => 'A', 'program' => 'English', 'session' => 'Evening']);
+            foreach ($periods as $index => $period) {
+                $subject = Subject::create(['name' => 'Reading '.$index, 'code' => 'R'.$grade.$index, 'school_class_id' => $classes[$grade]->id]);
+                $ids[$grade][$index] = DB::table('schedules')->insertGetId(['academic_year' => $year, 'school_class_id' => $classes[$grade]->id,
+                    'teacher_id' => $teachers[$grade]->id, 'subject_id' => $subject->id, 'day' => 'Monday', 'entry_type' => 'academic',
+                    'room' => 'E0'.$grade, 'starts_at' => $period->starts_at, 'ends_at' => $period->ends_at]);
+            }
+        }
+        $base = ['academic_year' => $year, 'class_days' => 'weekday', 'whole_class' => 1, 'period_id' => $periods[0]->id];
+        $page = $this->get(route('timetables.teacher-sessions', $base + ['class_id' => $classes[1]->id,
+            'swap_teacher' => $teachers[1]->id]))->assertOk()->assertSee('Exchange classes')
+            ->assertSee('name="period_id" value="'.$periods[0]->id.'"', false);
+        $group = $page->viewData('classAssignments')->first();
+        $option = $page->viewData('exchangeOptions')->get($teachers[2]->id)->sole();
+        $url = route('timetables.teacher-sessions.change-class', $group['slots']->first()->subject_id);
+        $data = $base + ['operation' => 'exchange', 'current_teacher' => $teachers[1]->id, 'teacher_id' => $teachers[2]->id,
+            'version' => $group['version'], 'exchange_class' => $classes[2]->id, 'exchange_version' => $option['version']];
+        $this->postJson($url, ['period_id' => $periods[1]->id] + $data)->assertUnprocessable();
+        $this->postJson($url, $data)->assertNoContent();
+        foreach ([1, 2] as $grade) {
+            $this->assertDatabaseHas('schedules', ['id' => $ids[$grade][0], 'teacher_id' => $teachers[3 - $grade]->id]);
+            $this->assertDatabaseHas('schedules', ['id' => $ids[$grade][1], 'teacher_id' => $teachers[$grade]->id]);
+        }
+        app(\App\Services\ScheduleSubjectHours::class)->restoreFollow($year, $classes[1]);
+        foreach ([1, 2] as $grade) {
+            $this->assertDatabaseHas('schedules', ['id' => $ids[$grade][0], 'teacher_id' => $teachers[$grade]->id]);
+        }
+    }
+
     public function test_header_swap_and_stop_only_change_the_selected_evening_period(): void
     {
         $this->actingAs(User::factory()->create(['role' => 'administrator']));
@@ -45,6 +82,19 @@ class TimetableTeacherSessionsTest extends TestCase
         $this->postJson($save, $stop + ['version' => $current['version']])->assertNoContent();
         $this->assertDatabaseHas('schedules', ['starts_at' => '17:30', 'teacher_id' => null]);
         $this->assertDatabaseHas('schedules', ['starts_at' => '18:30', 'teacher_id' => $old->id]);
+        $this->get($url)->assertOk()->assertSee('Find teacher')->assertSee('data-stop-confirm', false)
+            ->assertDontSee('data-confirm="Stop teaching', false);
+        $other = SchoolClass::create(['name' => 'Grade 2', 'section' => 'B', 'program' => 'English', 'session' => 'Evening']);
+        DB::table('schedules')->insert(['academic_year' => $year, 'school_class_id' => $other->id,
+            'teacher_id' => $old->id, 'day' => 'Monday', 'room' => 'E02', 'starts_at' => '17:30', 'ends_at' => '18:30']);
+        $available = $this->get(route('timetables.teacher-sessions', $base + ['class_id' => $class->id, 'swap_teacher' => 0]))
+            ->assertOk()->assertSee($new->name)->assertDontSee($old->name)->assertSee('Assign teacher');
+        $assign = $base + ['operation' => 'replace', 'current_teacher' => 0,
+            'version' => $available->viewData('classAssignments')->first()['version']];
+        $this->postJson($save, $assign + ['teacher_id' => $old->id])->assertUnprocessable();
+        $this->postJson($save, $assign + ['teacher_id' => $new->id])->assertNoContent();
+        $this->assertDatabaseHas('schedules', ['school_class_id' => $class->id, 'starts_at' => '17:30', 'teacher_id' => $new->id]);
+        $this->get($url)->assertOk()->assertDontSee('Find teacher')->assertSee($new->name);
     }
 
     public function test_replacement_frees_the_old_teacher_across_both_evening_periods(): void

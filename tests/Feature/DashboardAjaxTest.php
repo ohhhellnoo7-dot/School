@@ -22,6 +22,20 @@ class DashboardAjaxTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_dashboard_identifies_evening_two_when_evening_one_is_open(): void
+    {
+        $first = \App\Models\EveningStudyPeriod::where('program', 'English')->orderBy('id')->firstOrFail();
+        $teacher = User::factory()->create(['role' => 'teacher', 'program' => 'Khmer',
+            'teacher_session_programs' => ['evening_1' => ['program' => 'English', 'period' => $first->id]]]);
+        $class = SchoolClass::create(['name' => 'Grade 1', 'section' => 'A', 'program' => 'English', 'session' => 'Evening']);
+        $subject = Subject::create(['school_class_id' => $class->id, 'name' => 'English Vocabulary', 'code' => 'VOC']);
+        Schedule::create(['teacher_id' => $teacher->id, 'school_class_id' => $class->id, 'subject_id' => $subject->id,
+            'day' => 'Tuesday', 'starts_at' => '18:30', 'ends_at' => '19:30', 'room' => 'E01', 'entry_type' => 'academic']);
+        $this->actingAs($teacher)->get('/dashboard/teaching-schedule?date=2026-11-03')
+            ->assertOk()->assertSeeInOrder(['Evening 2 Session', '18:30', 'English Vocabulary', 'Evening 1', '17:30'])
+            ->assertDontSee('Evening 1 Session');
+    }
+
     public function test_only_manual_dashboard_refresh_reconciles_teacher_scan_attendance(): void
     {
         $admin = User::factory()->create(['role' => 'administrator']);

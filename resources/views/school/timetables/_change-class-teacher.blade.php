@@ -1,6 +1,6 @@
 @php
     $currentName = $first->teacher?->name ?? __('Unassigned');
-    $actionLabel = $wholeClass ? __('Replace teacher for all subjects') : (!$replacement ? __('Unassign') : ($first->teacher_id ? __('Swap teacher') : __('Assign all open lessons')));
+    $actionLabel = $wholeClass ? ($first->teacher_id ? __('Replace teacher for all subjects') : __('Assign teacher')) : (!$replacement ? __('Unassign') : ($first->teacher_id ? __('Swap teacher') : __('Assign all open lessons')));
 @endphp
 <form method="post" class="my-1" data-change-class-teacher
       action="{{ route('timetables.teacher-sessions.change-class', $first->subject_id, false) }}">
@@ -19,7 +19,7 @@
         <i class="bi {{ $wholeClass ? 'bi-person-check' : ($replacement ? 'bi-arrow-left-right' : 'bi-person-dash') }} me-1" aria-hidden="true"></i>
         {{ $actionLabel }}@if($replacement && $first->teacher_id) · {{ $currentName }}@endif
     </button>
-    @if($wholeClass && $replacement)
+    @if($wholeClass && $replacement && $first->teacher_id)
         <p class="small mb-0">{{ __(':new takes these lessons. :old becomes free at these times.', ['new' => $replacement->name, 'old' => $currentName]) }}</p>
     @endif
     <p class="small text-danger mb-0" data-session-error role="alert"></p>

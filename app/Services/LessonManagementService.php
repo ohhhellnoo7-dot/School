@@ -264,19 +264,14 @@ class LessonManagementService
 
     public function classSwapSlots(SchoolClass $class, string $year, int $current, ?string $days, bool $lock = false, ?int $periodId = null): Collection
     {
-        $period = $periodId ? \App\Models\EveningStudyPeriod::where('program', $class->program)->find($periodId) : null;
-        if ($periodId && (!$period || $class->session !== 'Evening')) {
-            $this->rules->fail('Choose an evening period for this program.');
-        }
-        $slots = Schedule::forAcademicYear($year)->where('school_class_id', $class->id)
-            ->when($period, fn ($query) => $query->where('starts_at', '>=', substr($period->starts_at, 0, 5))
-                ->where('ends_at', '<=', substr($period->ends_at, 0, 5).':00'))
+        $slots = $this->classSessionLessons($class, $year, $periodId)->where('school_class_id', $class->id)
             ->where('entry_type', Schedule::TYPE_ACADEMIC)->whereNotNull('subject_id')
             ->when($days, fn ($query) => $query->whereIn('day', $days === 'weekend'
                 ? TeacherManagementService::WEEKEND_DAYS : TeacherManagementService::DAYS))
             ->with(['teacher', 'subject', 'schoolClass'])->when($lock, fn ($query) => $query->lockForUpdate())
             ->orderByDesc('teacher_id')->orderBy('id')->get();
-        if (!$class->program || $class->program === 'Khmer' || !$current || !$slots->contains('teacher_id', $current)
+        if (!$class->program || $class->program === 'Khmer' || $slots->isEmpty()
+            || ($current ? !$slots->contains('teacher_id', $current) : $slots->whereNotNull('teacher_id')->isNotEmpty())
             || $slots->contains(fn ($slot) => ($slot->teacher_id && $slot->teacher_id != $current)
                 || $slot->subject?->school_class_id != $class->id)) {
             $this->rules->fail('The class teacher changed. Reopen the class schedule.');
@@ -285,10 +280,24 @@ class LessonManagementService
         return $slots;
     }
 
-    public function exchangeOptions(SchoolClass $source, string $year, string $days): Collection
+    private function classSessionLessons(SchoolClass $class, string $year, ?int $periodId)
+    {
+        $query = Schedule::forAcademicYear($year);
+        if (!$periodId) return $query;
+
+        $period = \App\Models\EveningStudyPeriod::where('program', $class->program)->find($periodId);
+        if (!$period || $class->session !== 'Evening') {
+            $this->rules->fail('Choose an evening period for this program.');
+        }
+        return $query->where('starts_at', '>=', substr($period->starts_at, 0, 5))
+            ->where('ends_at', '<=', substr($period->ends_at, 0, 5).':00');
+    }
+
+    public function exchangeOptions(SchoolClass $source, string $year, string $days, ?int $periodId = null): Collection
     {
         $options = collect();
-        $classes = Schedule::forAcademicYear($year)->forProgram($source->program)
+        $classes = $this->classSessionLessons($source, $year, $periodId)->forProgram($source->program)
+            ->when($periodId, fn ($q) => $q->whereHas('schoolClass', fn ($class) => $class->where('session', 'Evening')))
             ->where('school_class_id', '!=', $source->id)
             ->whereIn('day', $days === 'weekend' ? TeacherManagementService::WEEKEND_DAYS : TeacherManagementService::DAYS)
             ->where('entry_type', Schedule::TYPE_ACADEMIC)->whereNotNull('subject_id')
@@ -298,7 +307,7 @@ class LessonManagementService
             $teachers = $slots->pluck('teacher_id')->filter()->unique();
             if ($teachers->count() !== 1) continue;
             $class = $slots->first()->schoolClass;
-            $options->push(['teacher' => $teachers->first(), 'class' => $class,
+            $options->push(['teacher' => $teachers->first(), 'class' => $class, 'slots' => $slots,
                 'version' => $this->assignmentVersion($slots)]);
         }
 
@@ -311,7 +320,7 @@ class LessonManagementService
         $this->rules->locked(function () use ($subject, $year, $current, $replacement, $version, $days, $exchangeId, $exchangeVersion, $periodId) {
             $class = $subject->schoolClass;
             $slots = $this->classSwapSlots($class, $year, $current, $days, true, $periodId);
-            if ($replacement?->id === $current || !$slots->contains('subject_id', $subject->id)
+            if ((!$current && (!$replacement || $exchangeId || !$days)) || $replacement?->id === $current || !$slots->contains('subject_id', $subject->id)
                 || !hash_equals($this->assignmentVersion($slots), $version)) {
                 $this->rules->fail('The assignment changed. Refresh the class schedule and try again.');
             }
@@ -322,7 +331,7 @@ class LessonManagementService
                 if (!$days || $other->timetableOwnerId() === $class->timetableOwnerId() || $other->program !== $class->program) {
                     $this->rules->fail('Choose a different class in the same program.');
                 }
-                $otherSlots = $this->classSwapSlots($other, $year, $replacement->id, $days, true);
+                $otherSlots = $this->classSwapSlots($other, $year, $replacement->id, $days, true, $periodId);
                 if (!hash_equals($this->assignmentVersion($otherSlots), $exchangeVersion ?? '')) {
                     $this->rules->fail('The other class changed. Reopen the class schedule.');
                 }
@@ -353,7 +362,7 @@ class LessonManagementService
 
         return [
             'changed_at' => now()->timestamp, 'class_assignment' => $previous,
-            'teacher' => $current, 'sync_default' => false, 'class_defaults' => $defaults, 'open_slots' => $open,
+            'teacher' => $current ?: null, 'sync_default' => false, 'class_defaults' => $defaults, 'open_slots' => $open,
             'version' => $this->assignmentVersion(Schedule::whereKey($slots->modelKeys())->get()),
         ];
     }

@@ -72,7 +72,7 @@
             <i class="bi bi-arrow-left-right me-2" aria-hidden="true"></i>{{ __('Swap teacher') }} · <span data-action-session>{{ __($selectedClass->session) }}</span>
         </button>
         <hr>
-        <form method="post" data-stop-sessions data-stop-label="{{ __('Stop teaching') }}" data-confirm="{{ __('Stop teaching these lessons? The time slots will stay open.') }}">
+        <form method="post" data-stop-sessions data-stop-label="{{ __('Stop teaching') }}" data-stop-confirm="{{ __('Stop teaching these lessons? The time slots will stay open.') }}">
             @csrf
             <input type="hidden" name="academic_year" value="{{ $filters['academic_year'] }}">
             <input type="hidden" name="current_teacher">
@@ -192,12 +192,19 @@
         <strong>{{ $draftSlots->isEmpty() ? __('Weekly hours') : __('Draft weekly hours') }} <span>{{ $formatProgress($weeklySubjects->sum('minutes'), $weeklySubjects->sum('target')) }}</span></strong>
         @php($subjectCount = $weeklySubjects->pluck('name')->unique()->count())
         <span>{{ trans_choice('{1} :count subject|[0,*] :count subjects', $subjectCount) }}</span>
-        @if($headerTeachers->isNotEmpty())
+        @if($headerActions->isNotEmpty())
             <div class="class-record-lead class-record-hour-teacher d-flex flex-wrap gap-2">
                 @foreach($headerActions as $action)
                     <span>
-                        {{ __(ucfirst($filters['class_days'])) }} ? {{ $action['label'] }}
-                        @if($action['teachers']->count() === 1)
+                        {{ $action['label'] }}
+                        @if($action['teachers']->isEmpty())
+                            <button type="button" class="btn btn-sm btn-outline-primary" data-find-session-teacher
+                                data-lesson-ids="{{ $action['lesson_ids']->toJson() }}"
+                                data-swap-days="{{ $filters['class_days'] }}" data-period="{{ $action['period'] }}"
+                                data-all-label="{{ __('All subjects') }}" aria-controls="class-subject-teachers">
+                                <i class="bi bi-person-plus" aria-hidden="true"></i> {{ __('Find teacher') }}
+                            </button>
+                        @elseif($action['teachers']->count() === 1)
                             <button type="button" class="weekly-teacher" data-swap-class="{{ $action['teachers']->keys()->first() }}"
                                 data-swap-days="{{ $filters['class_days'] }}" data-all-label="{{ __('All subjects') }}" aria-haspopup="dialog"
                                 data-period="{{ $action['period'] }}" data-session-label="{{ $action['label'] }}"

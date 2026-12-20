@@ -21,7 +21,7 @@ class UnifiedTimetableController extends Controller
             'lesson' => 'nullable|integer',
             'class_session' => 'nullable|in:Morning,Afternoon,Evening',
             'class_id' => 'nullable|integer',
-            'swap_teacher' => 'nullable|integer',
+            'swap_teacher' => 'nullable|integer|min:0',
             'swap_subject' => 'exclude_if:whole_class,1|required_with:swap_teacher|integer',
             'whole_class' => 'sometimes|in:1',
             'period_id' => 'sometimes|integer|min:1',
@@ -72,8 +72,8 @@ class UnifiedTimetableController extends Controller
             $classAssignments = $classAssignments->only([$key]);
             $swapSlots = $classAssignments->first()['slots'];
             $assignmentLesson = null;
-            if ($wholeClass && $classDays && !isset($data['period_id'])) {
-                $exchangeOptions = $lessons->exchangeOptions($owner, $data['academic_year'], $classDays);
+            if ($wholeClass && $classDays && $data['swap_teacher']) {
+                $exchangeOptions = $lessons->exchangeOptions($owner, $data['academic_year'], $classDays, $data['period_id'] ?? null);
             }
             $teachers = $teachers->reject(fn ($teacher) => $teacher->id === (int) $data['swap_teacher']);
             foreach ($teachers as $teacher) {
@@ -84,6 +84,9 @@ class UnifiedTimetableController extends Controller
                         $swapErrors[$teacher->id][$slot->id] = $exception->validator->errors()->first();
                     }
                 }
+            }
+            if ($wholeClass && !(int) $data['swap_teacher']) {
+                $teachers = $teachers->reject(fn ($teacher) => isset($swapErrors[$teacher->id]));
             }
             $teachers = $teachers->sortBy(fn ($teacher) => count($swapErrors[$teacher->id] ?? []));
         }
@@ -106,26 +109,27 @@ class UnifiedTimetableController extends Controller
         $scheduledSessions = DB::query()
             ->fromSub(Schedule::forAcademicYear($data['academic_year'])
                 ->where(fn ($query) => $query->whereNull('entry_type')->orWhere('entry_type', '!=', Schedule::TYPE_RELAXATION))
-                ->select('teacher_id', 'school_class_id', 'day', 'starts_at', 'ends_at')->toBase(), 'schedules')
+                ->select('id', 'teacher_id', 'school_class_id', 'day', 'starts_at', 'ends_at')->toBase(), 'schedules')
             ->when($showDays || $classDays, fn ($query) => $query->whereIn('schedules.day', $days))
             ->whereIn('schedules.teacher_id', $teachers->modelKeys())
             ->join('school_classes', 'school_classes.id', '=', 'schedules.school_class_id')
             ->whereNotNull('school_classes.session')->whereNotNull('school_classes.program')
-            ->select('schedules.teacher_id', 'schedules.school_class_id', 'school_classes.session', 'school_classes.program', 'schedules.day', 'schedules.starts_at', 'schedules.ends_at')
+            ->select('schedules.id', 'schedules.teacher_id', 'schedules.school_class_id', 'school_classes.session', 'school_classes.program', 'schedules.day', 'schedules.starts_at', 'schedules.ends_at')
             ->distinct()->get()->groupBy('teacher_id');
         // Only offer exchanges that release the conflicting lessons on both sides.
         if ($exchangeOptions->isNotEmpty()) {
             $currentLessons = Schedule::forAcademicYear($data['academic_year'])
-                ->where('teacher_id', $data['swap_teacher'])->where('school_class_id', '!=', $owner->id)
+                ->where('teacher_id', $data['swap_teacher'])->whereNotIn('id', $swapSlots->modelKeys())
                 ->get(['day', 'starts_at', 'ends_at']);
             $overlaps = fn ($a, $b) => $a->day === $b->day
                 && TeacherManagementService::overlaps($a->starts_at, $a->ends_at, $b->starts_at, $b->ends_at);
             $exchangeOptions = $exchangeOptions->map(function ($options, $id) use ($scheduledSessions, $swapSlots, $currentLessons, $overlaps, $days) {
                 $commitments = $scheduledSessions->get($id, collect())->whereIn('day', $days);
                 return $options->reject(function ($option) use ($commitments, $swapSlots, $currentLessons, $overlaps) {
-                    return $commitments->contains(fn ($lesson) => $lesson->school_class_id == $option['class']->id
-                        ? $currentLessons->contains(fn ($other) => $overlaps($lesson, $other))
-                        : $swapSlots->contains(fn ($target) => $overlaps($lesson, $target)));
+                    $destination = $option['slots'];
+                    return $destination->contains(fn ($lesson) => $currentLessons->contains(fn ($other) => $overlaps($lesson, $other)))
+                        || $commitments->whereNotIn('id', $destination->modelKeys())
+                            ->contains(fn ($lesson) => $swapSlots->contains(fn ($target) => $overlaps($lesson, $target)));
                 });
             });
         }
@@ -168,7 +172,7 @@ class UnifiedTimetableController extends Controller
             'version' => 'required|string|size:64',
             'current_teacher' => 'required|integer|min:0',
             'operation' => 'required|in:unassign,replace,exchange',
-            'period_id' => 'sometimes|integer|min:1|prohibited_if:operation,exchange',
+            'period_id' => 'sometimes|integer|min:1',
             'exchange_class' => 'required_if:operation,exchange|integer|min:1',
             'exchange_version' => 'required_if:operation,exchange|string|size:64',
             'whole_class' => 'sometimes|in:1',
@@ -469,11 +473,12 @@ class UnifiedTimetableController extends Controller
                     && (!$period || (substr($lesson->starts_at, 0, 5) >= substr($period->starts_at, 0, 5)
                         && substr($lesson->ends_at, 0, 5) <= substr($period->ends_at, 0, 5))));
                 $assigned = $scope->whereNotNull('teacher_id');
-                if ($assigned->isEmpty()) continue;
-                $lead = $assigned->first();
+                if ($scope->isEmpty()) continue;
+                $lead = $assigned->first() ?? $scope->first();
                 $headerActions->push([
                     'label' => $period ? __('Evening '.($index + 1)) : ($rows ? __('All evening sessions') : __($selectedClass->session)),
                     'period' => $period?->id, 'subject' => $lead->subject_id,
+                    'lesson_ids' => $scope->pluck('id')->values(),
                     'teachers' => $assigned->pluck('teacher.name', 'teacher_id'),
                     'version' => app(LessonManagementService::class)->assignmentVersion($scope),
                 ]);

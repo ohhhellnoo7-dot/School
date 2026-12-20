@@ -96,7 +96,9 @@
             ? selectedLesson || (matchingLessons.size === 1 ? matchingLessons.values().next().value : '')
             : '';
         for (const card of content.querySelectorAll('[data-record-lesson-id]')) {
-            const matchesLesson = swapTarget
+            const matchesLesson = swapTarget?.lessonIds
+                ? swapTarget.lessonIds.has(card.dataset.recordLessonId)
+                : swapTarget
                 ? card.dataset.assignmentTeacher === swapTarget.teacher && (swapTarget.whole || card.dataset.assignmentSubject === swapTarget.subject)
                 : card.dataset.recordLessonId === lesson;
             card.classList.toggle('timetable-slot-match', matchesLesson);
@@ -481,7 +483,12 @@
             if (teacherPicker.open && teacherSlot && ![...content.querySelectorAll('[data-teachers-url]')].some(slot =>
                 slot.dataset.teachersUrl === teacherSlot.url && slot.dataset.draftSubjectId === String(teacherSlot.subject))) teacherPicker.close();
             const classChanged = subjectClass !== classId;
-            if (swapTarget?.whole && (classChanged || swapTarget.days !== filters.dataset.classDays ||
+            if (swapTarget?.teacher === '0' && (classChanged || swapTarget.days !== filters.dataset.classDays ||
+                !Array.from(content.querySelectorAll('[data-find-session-teacher]')).some(button => button.dataset.period === swapTarget.period))) {
+                swapTarget = null;
+                selectedSubject = '';
+                selectedLesson = '';
+            } else if (swapTarget?.whole && swapTarget.teacher !== '0' && (classChanged || swapTarget.days !== filters.dataset.classDays ||
                 !Array.from(content.querySelectorAll('[data-swap-class]')).some(button =>
                     button.dataset.period === swapTarget.period && button.dataset.swapClass === swapTarget.teacher))) {
                 const current = content.querySelector('.weekly-teacher[data-swap-class]');
@@ -935,7 +942,7 @@
         const panel = form.closest('dialog');
         const labels = [...form.querySelectorAll(':checked')].map(input => input.parentElement.textContent.trim());
         if (form.elements.operation.value === 'unassign') labels.push(panel.querySelector('[data-action-session]').textContent);
-        if (saving || !labels.length || !window.confirm([form.dataset.confirm, panel.querySelector('h3').textContent, labels.join(', ')].join('\n'))) return;
+        if (saving || !labels.length || !window.confirm([form.dataset.stopConfirm, panel.querySelector('h3').textContent, labels.join(', ')].join('\n'))) return;
         saving = true;
         const button = form.querySelector('[type=submit]');
         button.disabled = true;
@@ -958,6 +965,18 @@
     }
 
     content.addEventListener('click', event => {
+        const find = event.target.closest('[data-find-session-teacher]');
+        if (find) {
+            swapTarget = {
+                teacher: '0', whole: true, days: find.dataset.swapDays, period: find.dataset.period,
+                lessonIds: new Set(JSON.parse(find.dataset.lessonIds).map(String)),
+            };
+            selectedSubject = find.dataset.allLabel;
+            selectedLesson = '';
+            if (subjectTeachers.open) syncSubjectChoice();
+            else openSubjectTeachers();
+            return;
+        }
         const teacher = event.target.closest('.weekly-teacher');
         if (teacher) {
             event.preventDefault();

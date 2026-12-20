@@ -9,7 +9,16 @@
         ->unique('id')->sortBy('starts_at')->values();
     $weekendWithoutPeriods = $scheduleDate->isWeekend() && $displayPeriods->isEmpty();
     $schedulePrograms = $programsForPeriods($displayPeriods)->merge($sessionAssignments->pluck('program'))->unique();
-    $periodGroups = $displayPeriods->groupBy($sessionForPeriod, true);
+    $eveningPeriods = \App\Models\EveningStudyPeriod::whereIn('program', $schedulePrograms)
+        ->orderBy('id')->get()->groupBy('program')->filter(fn ($rows) => $rows->count() > 1);
+    $periodGroups = $displayPeriods->groupBy(function ($period) use ($classForPeriod, $sessionForPeriod, $eveningPeriods) {
+        $session = $sessionForPeriod($period);
+        $rows = $eveningPeriods->get($classForPeriod($period)?->program);
+        if ($session !== 'Evening' || !$rows) return $session;
+        $numbers = $rows->filter(fn ($row) => substr($period->starts_at, 0, 5) < substr($row->ends_at, 0, 5)
+            && substr($period->ends_at, 0, 5) > substr($row->starts_at, 0, 5))->keys()->map(fn ($index) => $index + 1);
+        return $numbers->isEmpty() ? $session : 'Evening '.$numbers->join(' & ');
+    }, true);
     $sessionPrograms = $periodGroups->map($programsForPeriods);
     $pendingSessions = $sessionAssignments->reject(fn ($assignment) => $assignment['classLessons']->isNotEmpty() || $todayTeachingPeriods->contains(
         fn ($period) => $classForPeriod($period)?->program === $assignment['program']
@@ -76,7 +85,7 @@
         </div>
         @endif
         @foreach($periodGroups as $session => $periods)
-            <section data-session-block="{{ $session }}">
+            <section data-session-block="{{ str_starts_with($session, 'Evening ') ? 'Evening' : $session }}">
                 @include('school.partials.study-session-heading')
                 <ul class="study-list">
                     @foreach($periods as $index => $period)

@@ -8,7 +8,7 @@
 @foreach($classAssignments as $group)
     @php $first = $group['slots']->first(); @endphp
     <div class="border rounded-3 p-2 mb-2">
-        <div class="small text-secondary">{{ $first->schoolClass->label }} · {{ $wholeClass ? __('All subjects') : $first->subject->name }} @if($chosenSlot) ? {{ $sessionLabel($chosenSlot) }} @endif</div>
+        <div class="small text-secondary">{{ $first->schoolClass->label }} · {{ $wholeClass ? __('All subjects') : $first->subject->name }} @if($chosenSlot) &middot; {{ $sessionLabel($chosenSlot) }} @endif</div>
         <div class="d-flex align-items-center justify-content-between gap-2 flex-wrap">
             <strong>{{ $first->teacher?->name ?? __('Unassigned') }}</strong>
             @if($first->teacher_id && $swapSlots->isEmpty())
@@ -50,7 +50,7 @@
         </select>
     </label>
 </div>
-<p data-edit-teacher-empty role="status" hidden>{{ __('No teachers match your filters.') }}</p>
+<p data-edit-teacher-empty role="status" hidden>{{ $wholeClass && !$swapSlots->first()?->teacher_id ? __('No matching teachers are available for every lesson in this session.') : __('No teachers match your filters.') }}</p>
 <ul class="list-group">
     @foreach($teachers as $teacher)
         @php
@@ -118,6 +118,10 @@
                     <form method="post" class="my-2 p-2 border rounded-3" data-change-class-teacher
                         action="{{ route('timetables.teacher-sessions.change-class', $first->subject_id, false) }}">
                         <input type="hidden" name="operation" value="exchange">
+                        @if($chosenSlot)
+                            <input type="hidden" name="period_id" value="{{ request('period_id') }}">
+                            <strong>{{ $sessionLabel($chosenSlot) }}</strong>
+                        @endif
                         <input type="hidden" name="whole_class" value="1">
                         <input type="hidden" name="class_days" value="{{ $classDays }}">
                         <input type="hidden" name="current_teacher" value="{{ $first->teacher_id }}">
