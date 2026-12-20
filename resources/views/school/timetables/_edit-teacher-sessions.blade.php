@@ -27,10 +27,17 @@
     </p>
 @endif
 @if($showDays)
+    <p class="teacher-days-note small fw-semibold mb-2" role="status">
+        <i class="bi bi-calendar-week me-1" aria-hidden="true"></i>
+        {{ $weekend ? __('Editing weekend sessions (Saturday and Sunday)') : __('Editing weekday sessions (Monday to Friday)') }}
+    </p>
     <div class="btn-group w-100 mb-3" role="group" aria-label="{{ __('Class days') }}">
         @foreach(['weekday' => 'Weekday', 'weekend' => 'Weekend'] as $value => $label)
             <button type="button" data-teacher-days="{{ $value }}" aria-pressed="{{ $weekend === ($value === 'weekend') ? 'true' : 'false' }}"
-                @class(['btn btn-outline-primary', 'active' => $weekend === ($value === 'weekend')])>{{ __($label) }}</button>
+                @class(['btn btn-outline-primary', 'active' => $weekend === ($value === 'weekend')])>
+                @if($weekend === ($value === 'weekend'))<i class="bi bi-check-lg" aria-hidden="true"></i>@endif
+                {{ __($label) }}
+            </button>
         @endforeach
     </div>
 @endif

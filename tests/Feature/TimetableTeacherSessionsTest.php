@@ -177,7 +177,9 @@ class TimetableTeacherSessionsTest extends TestCase
                 'class_days' => $days, 'operation' => 'change-primary', 'program' => 'English',
             ])->assertNoContent();
             $this->get(route('timetables.teacher-sessions', ['academic_year' => '2026-2027', 'class_days' => $days]))
-                ->assertOk()->assertSee('Grammar, Listening');
+                ->assertOk()->assertSee('Grammar, Listening')
+                ->assertSee($days === 'weekend' ? 'Editing weekend sessions (Saturday and Sunday)' : 'Editing weekday sessions (Monday to Friday)')
+                ->assertSee('data-teacher-days="'.$days.'" aria-pressed="true"', false);
             $subjects = app(\App\Services\TeacherManagementService::class)->timetableSubjects(
                 $teacher->fresh(), $days === 'weekend', ['English' => ['Grammar', 'Listening'], 'Khmer' => ['Physics']]
             );

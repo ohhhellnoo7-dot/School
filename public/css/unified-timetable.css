@@ -325,6 +325,9 @@
 #edit-teacher-sessions .modal-header { padding: .4rem .9rem; }
 #edit-teacher-sessions .modal-body { padding: .65rem .85rem; container-type: inline-size; }
 #edit-teacher-sessions [data-teacher-session-status]:empty { display: none; }
+#edit-teacher-sessions .teacher-days-note {
+    grid-column: 1 / -1;
+}
 #edit-teacher-sessions [data-teacher-session-content] > :is(.btn-group, .row) {
     margin-bottom: .75rem !important;
     font-size: .8125rem;
