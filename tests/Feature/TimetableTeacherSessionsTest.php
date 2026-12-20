@@ -33,7 +33,8 @@ class TimetableTeacherSessionsTest extends TestCase
         foreach ([1 => '17:30', 2 => '18:30'] as $number => $start) {
             $records = $this->get(route('timetables.class-records', ['academic_year' => $base['academic_year'],
                 'class' => $class->id, 'program' => 'English', 'session' => 'Evening '.$number]))
-                ->assertOk()->assertSee('Evening 1')->assertSee('Evening 2');
+                ->assertOk()->assertSeeInOrder(['value="Morning"', 'value="Afternoon"', 'value="Evening 1"', 'value="Evening 2"'], false)
+                ->assertDontSee('value="Evening"', false);
             $this->assertSame($start, substr($records->viewData('records')->collapse()->sole()->starts_at, 0, 5));
             foreach (['students', 'teachers', 'classrooms'] as $view) {
                 $this->get(route('timetables.index', ['view' => $view, 'academic_year' => $base['academic_year'],

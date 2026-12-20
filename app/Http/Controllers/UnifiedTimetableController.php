@@ -350,14 +350,23 @@ class UnifiedTimetableController extends Controller
             return $entries ? $entries->whereIn('day', $days)->isNotEmpty() : $week === 'weekday';
         });
         $lessons->whereIn('day', $days);
-        $evenings = \App\Models\EveningStudyPeriod::orderBy('id')->get()->groupBy('program')
+        $evenings = \App\Models\EveningStudyPeriod::orderBy('id')->get()->toBase()->groupBy('program')
             ->filter(fn ($rows) => $rows->count() > 1);
-        $sessionChoices = $classes->when($filters['program'] ?? null, fn ($list, $program) => $list->where('program', $program))
-            ->flatMap(function ($class) use ($evenings) {
-                $rows = $evenings->get($class->program);
-                return $class->session === 'Evening' && $rows
-                    ? $rows->keys()->map(fn ($i) => 'Evening '.($i + 1))->all() : [$class->session];
-            })->filter()->unique()->sort();
+        $program = $filters['program'] ?? null;
+        $available = $program
+            ? collect(\App\Support\ProgramSessions::for($program))
+            : $classes->pluck('session')->unique();
+        $sessionChoices = collect(['Morning', 'Afternoon'])->intersect($available)->values();
+        if ($available->contains('Evening')) {
+            $programs = $program ? collect([$program]) : $classes->where('session', 'Evening')->pluck('program')->unique();
+            if ($programs->diff($evenings->keys())->isNotEmpty()) {
+                $sessionChoices->push('Evening');
+            }
+            $count = $evenings->only($programs->all())->max(fn ($rows) => $rows->count());
+            for ($i = 1; $i <= $count; $i++) {
+                $sessionChoices->push('Evening '.$i);
+            }
+        }
         $session = $filters['session'] ?? null;
         if ($session && !$sessionChoices->contains($session) && $session !== 'Evening') {
             unset($filters['session']);
