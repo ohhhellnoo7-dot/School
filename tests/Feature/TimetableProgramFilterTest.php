@@ -77,6 +77,10 @@ class TimetableProgramFilterTest extends TestCase
         $this->assertStringNotContainsString('All programs', $weekend);
         $this->assertStringNotContainsString('<option value="English"', $weekend);
         $this->assertStringContainsString('Grade Ten Lesson', $weekend);
+        $this->assertStringContainsString('class="day-saturday"', $weekend);
+        $this->assertStringContainsString('class="day-sunday"', $weekend);
+        $this->assertStringContainsString('timetable-session-heading session-afternoon', $weekend);
+        $this->assertStringContainsString('13:00&ndash;14:00', $weekend);
         $this->assertStringNotContainsString('Grade Seven Room', $weekend);
         $this->assertStringNotContainsString('weekday-timetable', $weekend);
 
@@ -91,6 +95,24 @@ class TimetableProgramFilterTest extends TestCase
         $html = $this->getJson($allWeek)->assertOk()->json('html');
         $this->assertStringContainsString('weekday-timetable', $html);
         $this->assertStringContainsString('weekend-timetable', $html);
+    }
+
+    public function test_evening_only_room_skips_empty_daytime_sessions_with_all_sessions_selected(): void
+    {
+        $room = Classroom::create(['name' => 'Evening Room', 'room_number' => 'E01']);
+        $class = SchoolClass::create(['name' => 'Grade 4', 'section' => 'A', 'program' => 'English', 'session' => 'Evening']);
+        DB::table('schedules')->insert([
+            'school_class_id' => $class->id, 'classroom_id' => $room->id, 'room' => $room->room_number,
+            'academic_year' => '2026-2027', 'entry_type' => 'relaxation', 'day' => 'Monday',
+            'starts_at' => '17:30', 'ends_at' => '18:30',
+        ]);
+        $html = $this->actingAs(User::factory()->create(['role' => 'administrator']))
+            ->getJson(route('timetables.data', [
+                'fragment' => 1, 'view' => 'classrooms', 'classroom' => $room->id, 'academic_year' => '2026-2027',
+            ]))->assertOk()->json('html');
+        $this->assertStringContainsString('Evening schedule', $html);
+        $this->assertStringNotContainsString('Morning schedule', $html);
+        $this->assertStringNotContainsString('Afternoon schedule', $html);
     }
 
     public function test_upper_grade_stream_filters_classes_and_keeps_saved_hours_after_reset(): void

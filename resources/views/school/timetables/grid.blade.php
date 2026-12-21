@@ -19,6 +19,14 @@
         $minute = \App\Services\TeacherManagementService::minute($period[0]);
         return $minute < 12 * 60 ? 'Morning' : ($minute < 17 * 60 ? 'Afternoon' : 'Evening');
     }, true);
+    if ($view === 'classrooms' && $lessons->isNotEmpty()) {
+        // Keep every slot in an occupied session, including multi-hour continuations.
+        $occupied = [];
+        foreach ($cells as $dayCells) {
+            $occupied += $dayCells;
+        }
+        $sessionGroups = $sessionGroups->filter(fn ($slots) => $slots->intersectByKeys($occupied)->isNotEmpty());
+    }
     $sessionIcons = ['Morning'=>'sunrise', 'Afternoon'=>'sun', 'Evening'=>'moon-stars'];
     $weekendCohort = ($view === 'classrooms' && (
         request('class_days') === 'weekend'
@@ -30,7 +38,7 @@
         $weekendLessons = $weekendLessons->where('teacher_id', $selected);
     }
 @endphp
-@unless($weekendCohort)
+@unless($weekendCohort || $sessionGroups->isEmpty())
 <div class="panel timetable-scroll"><table class="shared-timetable weekday-timetable"><caption>{{ __('Weekly schedule — Monday–Friday') }}</caption><thead><tr><th scope="col"><i class="bi bi-clock" aria-hidden="true"></i> {{ __('Time') }}</th>@foreach(\App\Services\TeacherManagementService::DAYS as $day)<th scope="col" class="day-{{ strtolower($day) }}"><i class="bi bi-calendar2" aria-hidden="true"></i>
     @if($parentSchedule ?? null)
         <span class="parent-timetable-day">

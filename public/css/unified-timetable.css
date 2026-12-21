@@ -157,7 +157,7 @@
 .timetable-hour-cell { position: relative; }
 /* Give single-card cells a definite height so the card can fill the table row. */
 @media screen {
-    .shared-timetable:not(.weekend-timetable) .timetable-hour-cell:has(> .shared-lesson:only-child) {
+    .shared-timetable .timetable-hour-cell:has(> .shared-lesson:only-child) {
         height: 1px;
     }
 }
@@ -894,12 +894,12 @@
     .class-record-filters:not(.class-record-filters-with-stream) label:last-child { grid-column: 1 / -1; }
 }
 @media screen {
-    :root:root:root:root .timetable-workspace:not(.parent-timetable) .weekday-timetable thead th {
+    :root:root:root:root .timetable-workspace:not(.parent-timetable) :is(.weekday-timetable, .weekend-timetable) thead th {
         padding: 5px 10px;
         border-block-end: 2px solid color-mix(in srgb, var(--day-accent, var(--primary)) 40%, var(--border-color));
         background: color-mix(in srgb, var(--day-accent, var(--primary)) 8%, var(--surface));
     }
-    .timetable-workspace:not(.parent-timetable) .weekday-timetable thead th > i {
+    .timetable-workspace:not(.parent-timetable) :is(.weekday-timetable, .weekend-timetable) thead th > i {
         display: inline-grid;
         place-items: center;
         width: 22px;
@@ -1298,7 +1298,9 @@
 
 .timetable-workspace .shared-timetable.weekend-timetable { min-width: 420px; }
 .weekend-timetable .shared-lesson + .shared-lesson { margin-top: 5px; }
-:root:root:root:root .timetable-workspace .weekend-timetable .shared-lesson { height: auto; }
+.timetable-workspace .day-saturday { --day-accent: color-mix(in srgb, #03a1da 70%, var(--primary)); }
+.timetable-workspace .day-sunday { --day-accent: color-mix(in srgb, #9063ef 70%, var(--primary)); }
+:root:root:root:root .timetable-workspace .weekend-timetable .shared-lesson:not(:only-child) { height: auto; }
 @media print { .timetable-workspace .shared-timetable.weekend-timetable { min-width: 0; } }
 #teacher-slot-dialog { width: min(42rem, calc(100% - 2rem)); max-height: 85vh; overflow: auto; color: var(--text-primary); background: var(--surface); }
 #teacher-slot-dialog::backdrop { background: #0e203866; }
