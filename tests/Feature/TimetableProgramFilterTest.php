@@ -53,6 +53,7 @@ class TimetableProgramFilterTest extends TestCase
             'classroom' => $oldRoom->id, 'academic_year' => '2026-2027',
         ]))->assertOk()->json('html');
         $this->assertStringContainsString('<dt>Grade</dt><dd>7</dd>', $html);
+        $this->assertStringContainsString('<dt>Session</dt><dd>Afternoon</dd>', $html);
         $this->assertStringContainsString('<dt>Program</dt><dd>Khmer</dd>', $html);
         $this->assertStringContainsString('name="class_days"', $html);
         $this->assertStringContainsString('name="grade"', $html);
