@@ -486,10 +486,11 @@ class UnifiedTimetableController extends Controller
         $weeklySubjects = $selectedClass ? Subject::where(fn ($subjects) => $subjects
             ->where('school_class_id', $selectedClass->timetableOwnerId())
             ->orWhereIn('id', $scheduledMinutes->keys()->merge($savedMinutes->keys())->unique()))
-            ->orderBy('name')->get(['id', 'name', 'required_weekly_minutes'])
-            ->mapWithKeys(function (Subject $subject) use ($draft, $draftSlots, $snapshot, $scheduledMinutes, $savedMinutes, $scheduledTeachers, $weekendTargets) {
+            ->orderBy('name')->get(['id', 'name', 'required_weekly_minutes', 'schedule_targets'])
+            ->mapWithKeys(function (Subject $subject) use ($draft, $draftSlots, $snapshot, $scheduledMinutes, $savedMinutes, $scheduledTeachers, $weekendTargets, $filters, $week) {
                 $minutes = $scheduledMinutes->get($subject->id, 0);
-                $target = $draft->target($subject, $savedMinutes, $draftSlots->isEmpty() ? [] : $snapshot, $minutes, $weekendTargets);
+                $target = $subject->scheduleTarget($filters['academic_year'], $week)
+                    ?? $draft->target($subject, $savedMinutes, $draftSlots->isEmpty() ? [] : $snapshot, $minutes, $weekendTargets);
 
                 return [$subject->id => [
                     'name' => $subject->name, 'minutes' => $minutes, 'target' => (int) $target,
@@ -596,6 +597,24 @@ class UnifiedTimetableController extends Controller
                 : collect($groups)->flatMap(fn ($group) => $group['allocations']->keys())->unique()->sort(SORT_NATURAL),
             'academicYear' => $data['academic_year'],
         ])->header('Cache-Control', 'private, no-store');
+    }
+
+    public function changeProgramSubject(Request $request, \App\Services\ScheduleSubjectHours $hours)
+    {
+        $data = $request->validate([
+            'academic_year' => 'required|regex:/^[0-9]{4}-[0-9]{4}$/',
+            'program' => ['required', 'string', \Illuminate\Validation\Rule::in(array_diff(Program::names(), ['Khmer']))],
+            'class_days' => 'required|in:weekday,weekend',
+            'operation' => 'required|in:add,stop',
+            'name' => 'required|string|max:100',
+            'grade' => 'required|in:all,'.implode(',', range(1, 12)),
+            'session' => 'required|in:all,Morning,Afternoon,Evening',
+            'hours' => 'required_if:operation,add|integer|min:1|max:40',
+            'confirm' => 'required_if:operation,stop|accepted_if:operation,stop',
+        ]);
+        $hours->changeProgramSubject($data);
+
+        return $this->scheduleSettings($request, $hours);
     }
 
     public function addScheduleSubject(Request $request, \App\Services\ScheduleSubjectHours $hours, TeacherManagementService $teachers)

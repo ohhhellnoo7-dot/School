@@ -60,6 +60,7 @@ Route::middleware(['auth', 'role:administrator,teacher,student,parent', \App\Htt
         Route::get('/class-records', [\App\Http\Controllers\UnifiedTimetableController::class, 'classRecords'])->name('timetables.class-records');
         Route::post('/class-records/transfer', [\App\Http\Controllers\UnifiedTimetableController::class, 'transferClassHour'])->name('timetables.class-transfer');
         Route::get('/schedule-settings', [\App\Http\Controllers\UnifiedTimetableController::class, 'scheduleSettings'])->name('timetables.schedule-settings');
+        Route::post('/schedule-settings/program-subject', [\App\Http\Controllers\UnifiedTimetableController::class, 'changeProgramSubject'])->name('timetables.schedule-settings.program-subject');
         Route::post('/schedule-settings/subjects', [\App\Http\Controllers\UnifiedTimetableController::class, 'addScheduleSubject'])->name('timetables.schedule-settings.subjects.store');
         Route::post('/schedule-settings/transfer-hour', [\App\Http\Controllers\UnifiedTimetableController::class, 'transferScheduleSubjectHour'])->name('timetables.schedule-settings.transfer-hour');
         Route::post('/schedule-settings/restore-hours', [\App\Http\Controllers\UnifiedTimetableController::class, 'restoreScheduleSubjectHours'])->name('timetables.schedule-settings.restore-hours');

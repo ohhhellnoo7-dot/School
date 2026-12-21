@@ -8,6 +8,14 @@ class Subject extends Model
 {
     protected $guarded = [];
 
+    protected $casts = ['schedule_targets' => 'array'];
+
+    // Null keeps the original curriculum. Zero explicitly stops this offering.
+    public function scheduleTarget(string $year, string $week): ?int
+    {
+        return $this->schedule_targets[$year][$week] ?? $this->schedule_targets['default'] ?? null;
+    }
+
     public function scopeForTeaching($query)
     {
         return $query->where(fn ($q) => $q->whereNull('required_weekly_minutes')->orWhere('required_weekly_minutes', '>', 0));

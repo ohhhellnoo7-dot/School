@@ -181,6 +181,10 @@ class LessonManagementService
         if ($weekend && $class->program === 'English' && $subjectLimit === 0) {
             $subjectLimit = null;
         }
+        $subjectLimit = $subject->scheduleTarget((string) $lesson->academic_year, $weekend ? 'weekend' : 'weekday') ?? $subjectLimit;
+        if ($subjectLimit === 0 && $subject->schedule_targets) {
+            $this->rules->fail('This subject is not active for the selected academic year and week.');
+        }
         if ($subjectLimit !== null) {
             $usedMinutes = Schedule::where('school_class_id', $class->id)->where('subject_id', $subject->id)
                 ->whereIn('day', $days)
