@@ -29,7 +29,8 @@ class TimetableTeacherSessionsTest extends TestCase
         $filters = ['class_days' => 'weekend', 'academic_year' => $year];
         $records = route('timetables.class-records', $filters + ['class' => $classes[1]->id]);
         $this->get($records)->assertOk()
-            ->assertSeeInOrder(['data-find-session-teacher', '<template data-weekend-picker>', 'data-edit-teacher-search',
+            ->assertDontSee('<template data-weekend-picker>&lt;', false)
+            ->assertSeeInOrder(['data-find-session-teacher', '<template data-weekend-picker><div', '<input type="search" class="form-control" data-edit-teacher-search',
                 'data-scheduled-match="'.$busy->id.'"', 'data-edit-teacher="'.$cover->id.'"', '</template>'], false)
             ->assertDontSee($weekday->name);
         $this->get(route('timetables.teacher-sessions', $filters))->assertOk()->assertSee($busy->name)
@@ -38,7 +39,10 @@ class TimetableTeacherSessionsTest extends TestCase
         $url = route('timetables.teacher-sessions.change-class', $subjects[1]);
         foreach ([0, $cover->id] as $choice) {
             $panel = $this->get(route('timetables.teacher-sessions', $filters + ['class_id' => $classes[1]->id,
-                'whole_class' => 1, 'swap_teacher' => 0]))->assertOk()->assertSee('Exchange teacher')->assertDontSee($weekday->name);
+                'whole_class' => 1, 'swap_teacher' => 0]))->assertOk()->assertSee('Exchange teacher')->assertDontSee($weekday->name)
+                ->assertSee('type="hidden" name="cover_teacher" value="0"', false)
+                ->assertSee('type="hidden" name="confirm_vacancy" value="1"', false)
+                ->assertSee('will be unassigned.')->assertDontSee('Choose an option');
             $data = $filters + ['operation' => 'exchange', 'whole_class' => 1, 'current_teacher' => 0,
                 'teacher_id' => $busy->id, 'exchange_class' => $classes[5]->id,
                 'version' => $panel->viewData('classAssignments')->first()['version'],

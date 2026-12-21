@@ -302,7 +302,7 @@ class LessonManagementService
             ->where('school_class_id', '!=', $source->id)
             ->whereIn('day', $days === 'weekend' ? TeacherManagementService::WEEKEND_DAYS : TeacherManagementService::DAYS)
             ->where('entry_type', Schedule::TYPE_ACADEMIC)->whereNotNull('subject_id')
-            ->with('schoolClass')->get()->groupBy('school_class_id');
+            ->with('schoolClass.classGroup')->get()->groupBy('school_class_id');
 
         foreach ($classes as $slots) {
             $teachers = $slots->pluck('teacher_id')->filter()->unique();
@@ -478,25 +478,17 @@ class LessonManagementService
         });
     }
 
-    // Read-only preview for an entirely vacant, non-evening class. Saving still
-    // checks each lesson against current records inside the assignment lock.
-    public function availableClassTeachers(Collection $teachers, Collection $slots, string $year): Collection
+    // Read-only preview. Saving still checks each lesson inside the assignment lock.
+    public function classTeacherErrors(Collection $teachers, Collection $slots, string $year, bool $firstOnly): array
     {
         $class = $slots->first()->schoolClass;
         $ids = $teachers->modelKeys();
         $days = $slots->pluck('day')->unique();
-        $overlaps = fn ($column) => function ($query) use ($column, $slots) {
-            foreach ($slots as $slot) {
-                $query->orWhere(fn ($time) => $time->where($column, $slot->day)
-                    ->where('starts_at', '<', $slot->ends_at)->where('ends_at', '>', $slot->starts_at));
-            }
-        };
-        $busy = Schedule::forAcademicYear($year)->whereIn('teacher_id', $ids)
-            ->where($overlaps('day'))->distinct()->pluck('teacher_id')
-            ->concat(ClassroomBooking::whereIn('teacher_id', $ids)->where($overlaps('day_of_week'))->distinct()->pluck('teacher_id'))
-            ->flip();
-        $teachers = $teachers->reject(fn ($teacher) => $busy->has($teacher->id));
-        $ids = $teachers->modelKeys();
+        $busy = Schedule::forAcademicYear($year)->whereIn('teacher_id', $ids)->whereIn('day', $days)
+            ->toBase()->get(['teacher_id', 'day', 'starts_at', 'ends_at'])
+            ->concat(ClassroomBooking::whereIn('teacher_id', $ids)->whereIn('day_of_week', $days)
+                ->toBase()->get(['teacher_id', 'day_of_week as day', 'starts_at', 'ends_at']))
+            ->groupBy(['teacher_id', 'day']);
         $periods = DB::table('teacher_working_periods')->whereIn('teacher_id', $ids)
             ->whereIn('weekday', $days)->get()->groupBy('teacher_id');
         $breaks = DB::table('teacher_breaks')->join('teacher_break_plans', 'teacher_break_plans.id', '=', 'teacher_breaks.teacher_break_plan_id')
@@ -509,24 +501,38 @@ class LessonManagementService
             : collect();
 
         $replacing = $slots->modelKeys();
+        $errors = [];
+        $subjectOwners = [];
+        $empty = collect();
         foreach ($slots as $slot) {
-            if ($teachers->isEmpty()) break;
             $lesson = clone $slot;
             $lesson->academic_year = $year;
-            $assigned = $this->subjectTeachers($lesson, $class, $slot->subject, $replacing)->distinct()->pluck('teacher_id');
-            $teachers = $teachers->filter(function ($teacher) use ($assigned, $lesson, $class, $periods, $breaks, $sessions) {
-                if ($assigned->contains(fn ($id) => $id != $teacher->id)) return false;
+            $week = in_array($slot->day, TeacherManagementService::WEEKEND_DAYS, true) ? 'weekend' : 'weekday';
+            $assigned = $subjectOwners[$week][$slot->subject_id] ??= $this->subjectTeachers($lesson, $class, $slot->subject, $replacing)
+                ->distinct()->pluck('teacher_id');
+            foreach ($teachers as $teacher) {
+                $id = $teacher->id;
+                if ($firstOnly && isset($errors[$id])) continue;
+                $commitments = $busy->get($id)?->get($slot->day);
+                if ($commitments?->contains(fn ($other) => TeacherManagementService::overlaps(
+                    $slot->starts_at, $slot->ends_at, $other->starts_at, $other->ends_at))) {
+                    $errors[$id][$slot->id] = 'Teacher is busy during this lesson.';
+                    continue;
+                }
+                if ($assigned->contains(fn ($owner) => $owner != $id)) {
+                    $errors[$id][$slot->id] = 'Another teacher is assigned to this subject.';
+                    continue;
+                }
                 try {
                     $this->validateTeacherEligibility($lesson, $class, $lesson->subject, $teacher,
-                        $periods->get($teacher->id, collect()), $breaks->get($teacher->id, collect()),
-                        $sessions->get($teacher->id)?->get($lesson->day) ?? collect());
-                    return true;
-                } catch (ValidationException) {
-                    return false;
+                        $periods->get($id, $empty), $breaks->get($id, $empty),
+                        $sessions->get($id)?->get($lesson->day) ?? $empty);
+                } catch (ValidationException $exception) {
+                    $errors[$id][$slot->id] = $exception->validator->errors()->first();
                 }
-            });
+            }
         }
-        return $teachers->values();
+        return $errors;
     }
 
     private function subjectTeachers(Schedule $lesson, SchoolClass $class, Subject $subject, array $replacing)

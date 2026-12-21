@@ -206,7 +206,8 @@
                                 <i class="bi bi-person-plus" aria-hidden="true"></i> {{ __('Find teacher') }}
                             </button>
                             @if($weekendPicker)
-                                <template data-weekend-picker>{{ $weekendPicker }}</template>
+                                {{-- Laravel renders the nested Blade view before this template runs. --}}
+                                <template data-weekend-picker>{!! $weekendPicker !!}</template>
                             @endif
                         @elseif($action['teachers']->count() === 1)
                             <button type="button" class="weekly-teacher" data-swap-class="{{ $action['teachers']->keys()->first() }}"

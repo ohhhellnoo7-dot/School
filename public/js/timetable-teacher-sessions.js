@@ -316,10 +316,6 @@ function setupTimetableTeacherSessions(modal) {
         const error = form.querySelector('[data-session-error]');
         const save = event.submitter ?? form.querySelector('[type="submit"]');
         const body = new FormData(form, save);
-        if (classChange && body.get('cover_teacher') === '0') {
-            if (!window.confirm(form.elements.cover_teacher.dataset.vacancyWarning)) return;
-            body.set('confirm_vacancy', '1');
-        }
         const requestedLesson = lesson;
         if (assigning) body.set('academic_year', academicYear);
         saving = true;

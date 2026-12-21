@@ -20,16 +20,9 @@
     @if($first->teacher_id)
         <div class="small">{{ $first->teacher->name }} → {{ $destination->label }}</div>
     @else
-        <label class="small w-100">{{ __('Choose a teacher for :class', ['class' => $destination->label]) }}
-            <select name="cover_teacher" class="form-select form-select-sm" required
-                data-vacancy-warning="{{ __('Move :teacher to :target and leave :source without a teacher for these weekend lessons?', ['teacher' => $teacher->name, 'target' => $first->schoolClass->label, 'source' => $destination->label]) }}">
-                <option value="">{{ __('Choose an option') }}</option>
-                @foreach($teachers as $cover)
-                    <option value="{{ $cover->id }}">{{ $cover->name }}</option>
-                @endforeach
-                <option value="0">{{ __('Leave :class unassigned', ['class' => $destination->name]) }}</option>
-            </select>
-        </label>
+        <input type="hidden" name="cover_teacher" value="0">
+        <input type="hidden" name="confirm_vacancy" value="1">
+        <div class="small fw-semibold">{{ __(':class will be unassigned.', ['class' => $destination->label]) }}</div>
     @endif
     <button class="btn btn-sm btn-primary mt-2" type="submit">
         <i class="bi bi-arrow-left-right" aria-hidden="true"></i> {{ __('Exchange teacher') }}

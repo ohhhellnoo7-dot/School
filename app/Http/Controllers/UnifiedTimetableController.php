@@ -96,8 +96,8 @@ class UnifiedTimetableController extends Controller
             $teachers = $teachers->reject(fn ($teacher) => $teacher->id === (int) $data['swap_teacher']);
             $findingTeacher = $wholeClass && !(int) $data['swap_teacher'];
             if ($findingTeacher && $targetWeekend) $weekendCandidates = $teachers;
-            if ($findingTeacher && $owner->session !== 'Evening') {
-                $teachers = $lessons->availableClassTeachers($teachers, $swapSlots, $data['academic_year']);
+            if ($wholeClass && $owner->session !== 'Evening') {
+                $swapErrors = $lessons->classTeacherErrors($teachers, $swapSlots, $data['academic_year'], $findingTeacher);
             } else {
                 $replacing = $swapSlots->modelKeys();
                 foreach ($teachers as $teacher) {
@@ -110,11 +110,10 @@ class UnifiedTimetableController extends Controller
                         }
                     }
                 }
-                if ($findingTeacher) {
-                    $teachers = $teachers->reject(fn ($teacher) => isset($swapErrors[$teacher->id]));
-                }
-                $teachers = $teachers->sortBy(fn ($teacher) => count($swapErrors[$teacher->id] ?? []));
             }
+            $teachers = $findingTeacher
+                ? $teachers->reject(fn ($teacher) => isset($swapErrors[$teacher->id]))->values()
+                : $teachers->sortBy(fn ($teacher) => count($swapErrors[$teacher->id] ?? []));
         }
         $assignmentErrors = [];
         $assignmentVersion = null;
