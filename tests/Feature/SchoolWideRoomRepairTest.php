@@ -72,6 +72,13 @@ class SchoolWideRoomRepairTest extends TestCase
         $this->assertCount(2,$scan['manual_review']);
         $this->assertStringContainsString('reserved',$scan['records'][1]['reason']);
         $this->assertSame(0,Schedule::whereNotNull('classroom_id')->count());
+
+        // A visible physical room must still match a hidden legacy lesson by label.
+        DB::table('schedules')->where('id', $a['id'])->update(['classroom_id' => $a['room']->id]);
+        $visible = Schedule::whereKey($a['id'])->get();
+        $issues = app(SchoolRoomAssignmentRepair::class)->describeTimetable($visible);
+        $this->assertSame([$a['id']], array_keys($issues));
+        $this->assertStringContainsString('Lesson conflicts', $issues[$a['id']]['reason']);
     }
 
     public function test_different_years_do_not_conflict_and_one_shared_lesson_filters_consistently(): void

@@ -11,23 +11,63 @@ class SchoolRoomAssignmentRepair
 {
     private ?Collection $rooms = null;
     private ?Collection $bookings = null;
-    private ?Collection $lessons = null;
-    private ?Collection $candidateIds = null;
+    private Collection $lessonsByRoomDay;
+    private Collection $bookingsByRoomDay;
+    private Collection $bookingsByGroupDay;
+    private array $studentCounts = [];
 
-    private function load(): void
+    public function describeTimetable(Collection $visible): array
     {
-        $this->rooms ??= Classroom::all();
-        $this->bookings ??= ClassroomBooking::with('classSession')->get();
-        $this->lessons ??= Schedule::with(['schoolClass', 'subject', 'teacher'])->get();
-        if ($this->candidateIds === null) $this->candidateIds = $this->lessons->mapWithKeys(function ($lesson) {
-            if ($lesson->classroom_id && $this->rooms->contains('id',$lesson->classroom_id)) return [$lesson->id=>$lesson->classroom_id];
+        if ($visible->isEmpty()) return [];
+
+        // Keep the narrowed conflict index isolated from full repair scans.
+        $lookup = new self();
+        $lookup->load($visible);
+        return $visible->mapWithKeys(fn ($lesson) => [$lesson->id => $lookup->describe($lesson)])->all();
+    }
+
+    private function load(?Collection $visible = null): void
+    {
+        if (isset($this->lessonsByRoomDay)) return;
+
+        $this->rooms = Classroom::all()->keyBy('id');
+        $bookings = ClassroomBooking::with('classSession');
+        $lessons = Schedule::query();
+        if ($visible !== null) {
+            $days = $visible->pluck('day')->unique();
+            $bookings->whereIn('day_of_week', $days);
+            $lessons->whereIn('day', $days);
+            $roomIds = $visible->pluck('classroom_id')->unique();
+            // Legacy references can resolve to any room via a label or booking.
+            if ($roomIds->every(fn ($id) => $this->rooms->has($id))) {
+                $lessons->where(fn ($q) => $q->whereIn('classroom_id', $roomIds)
+                    ->orWhereNull('classroom_id')->orWhereNotIn('classroom_id', $this->rooms->keys()));
+            }
+        }
+        $this->bookings = $bookings->get();
+        $this->bookingsByRoomDay = $this->bookings->groupBy(['classroom_id', 'day_of_week']);
+        $this->bookingsByGroupDay = $this->bookings->groupBy(['class_group_id', 'day_of_week']);
+        $entries = $lessons->get(['id', 'school_class_id', 'classroom_id', 'room', 'day', 'starts_at', 'ends_at', 'academic_year']);
+        $entries->reject(fn ($lesson) => $this->rooms->has($lesson->classroom_id))->load('schoolClass');
+        $this->lessonsByRoomDay = $entries->groupBy([function ($lesson) {
+            if ($this->rooms->has($lesson->classroom_id)) return $lesson->classroom_id;
             $key = RoomLessonService::roomKey($lesson->room);
-            $matches = $key === '' ? collect() : $this->rooms->filter(fn ($room)=>in_array($key,[RoomLessonService::roomKey($room->room_number),RoomLessonService::roomKey($room->name)],true));
-            if ($matches->count() > 1) return [$lesson->id=>null];
-            if ($matches->count() === 1) return [$lesson->id=>$matches->first()->id];
-            $rooms = $this->bookings->filter(fn ($b)=>$lesson->schoolClass?->class_group_id && $b->class_group_id === $lesson->schoolClass->class_group_id && $b->classSession?->session === $lesson->schoolClass->session && $b->day_of_week === $lesson->day && TeacherManagementService::overlaps($b->starts_at,$b->ends_at,$lesson->starts_at,$lesson->ends_at))->pluck('classroom_id')->unique();
-            return [$lesson->id=>$rooms->count() === 1 ? $rooms->first() : null];
-        });
+            $matches = $this->rooms->has($lesson->classroom_id) || $key === '' ? collect() : $this->rooms->filter(fn ($room)=>in_array($key,[RoomLessonService::roomKey($room->room_number),RoomLessonService::roomKey($room->name)],true));
+            if ($matches->count() > 1) return null;
+            if ($matches->count() === 1) return $matches->first()->id;
+            $rooms = $this->ownBookings($lesson)->pluck('classroom_id')->unique();
+            return $rooms->count() === 1 ? $rooms->first() : null;
+        }, 'day']);
+    }
+
+    private function ownBookings(Schedule $lesson): Collection
+    {
+        $class = $lesson->schoolClass;
+        if (!$class?->class_group_id) return collect();
+
+        $bookings = $this->bookingsByGroupDay->get($class->class_group_id)?->get($lesson->day) ?? collect();
+        return $bookings->filter(fn ($booking) => $booking->classSession?->session === $class->session
+            && TeacherManagementService::overlaps($booking->starts_at, $booking->ends_at, $lesson->starts_at, $lesson->ends_at));
     }
 
     public function describe(Schedule $lesson): array
@@ -35,18 +75,18 @@ class SchoolRoomAssignmentRepair
         $this->load();
         $class = $lesson->schoolClass;
         $key = RoomLessonService::roomKey($lesson->room);
-        $matches = $key === '' ? collect() : $this->rooms->filter(fn ($room) => in_array($key, [RoomLessonService::roomKey($room->room_number), RoomLessonService::roomKey($room->name)], true));
-        $own = $this->bookings->filter(fn ($b) => $class && $class->class_group_id && $b->class_group_id === $class->class_group_id && $b->classSession?->session === $class->session && $b->day_of_week === $lesson->day && TeacherManagementService::overlaps($b->starts_at, $b->ends_at, $lesson->starts_at, $lesson->ends_at));
+        $matches = $this->rooms->has($lesson->classroom_id) || $key === '' ? collect() : $this->rooms->filter(fn ($room) => in_array($key, [RoomLessonService::roomKey($room->room_number), RoomLessonService::roomKey($room->name)], true));
+        $own = $this->ownBookings($lesson);
         $covering = $own->filter(fn ($b) => TeacherManagementService::minute($b->starts_at) <= TeacherManagementService::minute($lesson->starts_at) && TeacherManagementService::minute($b->ends_at) >= TeacherManagementService::minute($lesson->ends_at))->pluck('classroom_id')->unique();
-        $physical = $this->rooms->firstWhere('id', $lesson->classroom_id);
+        $physical = $this->rooms->get($lesson->classroom_id);
         $root = $physical ? 'valid_reference' : ($lesson->classroom_id ? 'invalid_classroom_id' : 'missing_classroom_id');
         $issues = [];
         $candidate = $physical;
         if (! $physical) {
             if ($matches->count() > 1) $issues[] = 'Recorded room name is ambiguous.';
             elseif ($matches->count() === 1) $candidate = $matches->first();
-            elseif ($covering->count() === 1) $candidate = $this->rooms->firstWhere('id', $covering->first());
-            elseif ($own->pluck('classroom_id')->unique()->count() === 1) $candidate = $this->rooms->firstWhere('id',$own->first()->classroom_id);
+            elseif ($covering->count() === 1) $candidate = $this->rooms->get($covering->first());
+            elseif ($own->pluck('classroom_id')->unique()->count() === 1) $candidate = $this->rooms->get($own->first()->classroom_id);
             else $issues[] = $key === '' ? 'Classroom assignment is missing.' : 'Physical classroom not found; no unique explicit reservation resolves the recorded room.';
         }
         if ($candidate) {
@@ -63,16 +103,16 @@ class SchoolRoomAssignmentRepair
     public function candidateIssues(Schedule $lesson, int $roomId, array $ignoreLessons = []): array
     {
         $this->load();
-        $room = $this->rooms->firstWhere('id',$roomId);
+        $room = $this->rooms->get($roomId);
         if (! $room) return ['Physical classroom not found.'];
         $issues = [];
         if (! $lesson->cancelled_at && $room->status !== 'active') $issues[] = 'Physical classroom is out of service.';
-        if (! $lesson->cancelled_at && $lesson->schoolClass && $room->capacity < $lesson->schoolClass->students()->where('status','active')->count()) $issues[] = 'Physical classroom capacity is insufficient.';
+        if (! $lesson->cancelled_at && $lesson->schoolClass && $room->capacity < ($this->studentCounts[$lesson->school_class_id] ??= $lesson->schoolClass->students()->where('status','active')->count())) $issues[] = 'Physical classroom capacity is insufficient.';
         if ($lesson->cancelled_at) return $issues;
         $class = $lesson->schoolClass;
-        if ($this->bookings->contains(fn ($b) => $b->classroom_id === $roomId && (! $class || $b->class_group_id !== $class->class_group_id || $b->classSession?->session !== $class->session) && $b->day_of_week === $lesson->day && TeacherManagementService::overlaps($b->starts_at,$b->ends_at,$lesson->starts_at,$lesson->ends_at))) $issues[] = 'Room is already reserved for another student cohort.';
-        if ($this->lessons->contains(fn ($other) => $other->id !== $lesson->id && ! in_array($other->id,$ignoreLessons,true) && $this->candidateIds->get($other->id) === $roomId && $other->day === $lesson->day && AcademicYear::overlaps($other->academic_year,$lesson->academic_year) && TeacherManagementService::overlaps($other->starts_at,$other->ends_at,$lesson->starts_at,$lesson->ends_at))) $issues[] = 'Lesson conflicts with another class in this physical classroom.';
-        $own = $this->bookings->filter(fn ($b) => $class && $class->class_group_id && $b->class_group_id === $class->class_group_id && $b->classSession?->session === $class->session && $b->day_of_week === $lesson->day && TeacherManagementService::overlaps($b->starts_at,$b->ends_at,$lesson->starts_at,$lesson->ends_at));
+        if ($this->bookingsByRoomDay->get($roomId)?->get($lesson->day)?->contains(fn ($b) => (! $class || $b->class_group_id !== $class->class_group_id || $b->classSession?->session !== $class->session) && TeacherManagementService::overlaps($b->starts_at,$b->ends_at,$lesson->starts_at,$lesson->ends_at))) $issues[] = 'Room is already reserved for another student cohort.';
+        if ($this->lessonsByRoomDay->get($roomId)?->get($lesson->day)?->contains(fn ($other) => $other->id !== $lesson->id && ! in_array($other->id,$ignoreLessons,true) && AcademicYear::overlaps($other->academic_year,$lesson->academic_year) && TeacherManagementService::overlaps($other->starts_at,$other->ends_at,$lesson->starts_at,$lesson->ends_at))) $issues[] = 'Lesson conflicts with another class in this physical classroom.';
+        $own = $this->ownBookings($lesson);
         if ($own->contains('classroom_id',$roomId) && ! $own->contains(fn ($b) => $b->classroom_id === $roomId && TeacherManagementService::minute($b->starts_at) <= TeacherManagementService::minute($lesson->starts_at) && TeacherManagementService::minute($b->ends_at) >= TeacherManagementService::minute($lesson->ends_at))) $issues[] = 'Lesson extends outside its reserved session times. Review the lesson time before assigning this room.';
         elseif ($own->isNotEmpty() && ! $own->contains('classroom_id',$roomId) && ! $lesson->room_change_reason) $issues[] = 'Classroom assignment differs from its reservation; an approved room change is required.';
         return array_values(array_unique($issues));
@@ -80,7 +120,8 @@ class SchoolRoomAssignmentRepair
 
     public function scan(): array
     {
-        $this->rooms = $this->bookings = $this->lessons = $this->candidateIds = null;
+        unset($this->lessonsByRoomDay);
+        $this->studentCounts = [];
         $this->load();
         $records = Schedule::withoutGlobalScope('active')->with(['schoolClass','teacher'])->orderBy('id')->get();
         $descriptions = $records->mapWithKeys(fn ($lesson)=>[$lesson->id=>$this->describe($lesson)]);

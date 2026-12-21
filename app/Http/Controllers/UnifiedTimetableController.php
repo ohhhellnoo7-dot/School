@@ -1017,7 +1017,7 @@ class UnifiedTimetableController extends Controller
         }
         $breaks = $view === 'teachers' && $selected ? app(TeacherManagementService::class)->breaks(User::findOrFail($selected)) : collect();
         $repair = app(\App\Services\SchoolRoomAssignmentRepair::class);
-        $roomIssues = $restricted ? [] : $lessons->mapWithKeys(fn ($entry)=>[$entry->id=>$repair->describe($entry)])->all();
+        $roomIssues = $restricted ? [] : $repair->describeTimetable($gridLessons);
         $curriculum = null;
         if (! $restricted && ! $teacherId && $view === 'students' && ($cohort = $classes->firstWhere('id',$selected))) {
             $subjects = $cohort->timetableOwner()->subjects;
