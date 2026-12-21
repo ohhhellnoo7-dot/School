@@ -40,17 +40,74 @@ class ScheduleSubjectHours
             $all = $lessons->get($id, collect());
             $matching = $all->whereIn('day', $days);
             $type = $class->classGroup?->class_days;
-            if ($type ? $type !== $week : ($matching->isEmpty() && ($week === 'weekend' || $all->isNotEmpty()))) continue;
+            $classSubjects = $subjects->get($id, collect());
+            $configured = $classSubjects->contains(fn ($subject) => isset($subject->schedule_targets[$year][$week]));
+            if ($type ? $type !== $week : (!$configured && $matching->isEmpty() && ($week === 'weekend' || $all->isNotEmpty()))) continue;
 
             $minutes = $draft->minutesBySubject($matching);
             $weekend = $draft->usesWeekendTargets($class, collect(), $week);
-            $allocations = $subjects->get($id, collect())->mapWithKeys(fn ($subject) => [
-                $subject->name => $draft->target($subject, $minutes, [], weekendTargets: $weekend) / 60,
+            $allocations = $classSubjects->mapWithKeys(fn ($subject) => [
+                $subject->name => ($subject->scheduleTarget($year, $week)
+                    ?? $draft->target($subject, $minutes, [], weekendTargets: $weekend)) / 60,
             ])->filter();
-            $groups[] = ['heading' => $class->label, 'allocations' => $allocations, 'configured' => false];
+            $groups[] = ['heading' => $class->label, 'allocations' => $allocations, 'configured' => false,
+                'owner' => $id, 'grade' => $class->timetableGrade(), 'session' => $class->session];
         }
 
         return $groups;
+    }
+
+    public function changeProgramSubject(array $data): void
+    {
+        app(TeacherManagementService::class)->locked(function () use ($data) {
+            $year = $data['academic_year'];
+            $week = $data['class_days'];
+            $name = Str::squish($data['name']);
+            $key = Str::lower($name);
+            $stop = $data['operation'] === 'stop';
+            $groups = collect($this->programHours($year, $data['program'], $week))
+                ->filter(fn ($group) => ($data['grade'] === 'all' || $group['grade'] === (int) $data['grade'])
+                    && ($data['session'] === 'all' || $group['session'] === $data['session']));
+            if ($groups->isEmpty() || $name === '') {
+                throw ValidationException::withMessages(['name' => __('Enter a subject and select a matching class.')]);
+            }
+            $owners = $groups->pluck('owner');
+            if (DB::table('timetable_class_resets')->where('academic_year', $year)->whereIn('timetable_owner_id', $owners)->exists()) {
+                throw ValidationException::withMessages(['name' => __('Finish or restore the class schedule draft before changing subjects.')]);
+            }
+            $existing = Subject::whereIn('school_class_id', $owners)->lockForUpdate()->get()
+                ->filter(fn ($subject) => Str::lower(Str::squish($subject->name)) === $key)->groupBy('school_class_id');
+            $changed = 0;
+            foreach ($groups as $group) {
+                $matches = $existing->get($group['owner'], collect());
+                $active = $group['allocations']->keys()->contains(fn ($label) => Str::lower(Str::squish($label)) === $key);
+                if ($active !== $stop) continue;
+                $subject = $matches->first() ?? new Subject([
+                    'school_class_id' => $group['owner'], 'name' => $name,
+                    'code' => 'SCH-'.Str::uuid(), 'schedule_targets' => ['default' => 0],
+                ]);
+                foreach ($stop ? $matches : [$subject] as $item) {
+                    $targets = $item->schedule_targets ?? [];
+                    $targets[$year][$week] = $stop ? 0 : (int) $data['hours'] * 60;
+                    $item->schedule_targets = $targets;
+                    $item->save();
+                    $changed++;
+                }
+            }
+            if (!$changed) {
+                throw ValidationException::withMessages(['name' => $stop
+                    ? __('This subject is not active in the selected classes.')
+                    : __('This subject already exists in all selected classes.')]);
+            }
+            if ($stop) {
+                $lessons = Schedule::forAcademicYear($year)->whereIn('subject_id', $existing->flatten(1)->pluck('id'))
+                    ->whereIn('day', $week === 'weekend' ? TeacherManagementService::WEEKEND_DAYS : TeacherManagementService::DAYS);
+                if ((clone $lessons)->whereNull('academic_year')->exists()) {
+                    throw ValidationException::withMessages(['name' => __('Assign an academic year to the matching lessons before stopping this subject.')]);
+                }
+                $lessons->update(['cancelled_at' => now()]);
+            }
+        });
     }
 
     public function forAcademicYear(string $year): array
