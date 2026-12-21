@@ -11,6 +11,25 @@ class TimetableProgramFilterTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_class_records_select_only_programs_available_for_the_week(): void
+    {
+        $this->actingAs(User::factory()->create(['role' => 'administrator']));
+        $params = ['academic_year' => '2026-2027', 'class_days' => 'weekend'];
+        foreach (['Khmer' => 'weekday', 'English' => 'weekend', 'Chinese' => 'weekend'] as $program => $days) {
+            $group = ClassGroup::create(['name' => $program, 'program' => $program, 'grade' => 4, 'status' => 'active', 'class_days' => $days]);
+            SchoolClass::create(['name' => $program, 'section' => 'A', 'program' => $program, 'session' => 'Morning', 'class_group_id' => $group->id]);
+            if ($program === 'English') {
+                $this->get(route('timetables.class-records', $params + ['program' => 'Khmer']))
+                    ->assertOk()->assertDontSee('All programs')
+                    ->assertSee('value="English" selected', false)
+                    ->assertViewHas('weekPrograms', fn ($options) => $options->all() === ['English']);
+            }
+        }
+        $this->get(route('timetables.class-records', $params + ['program' => 'Chinese']))
+            ->assertOk()->assertViewHas('weekPrograms', fn ($options) => $options->all() === ['Chinese', 'English'])
+            ->assertViewHas('selectedClass', fn ($class) => $class->program === 'Chinese');
+    }
+
     public function test_classroom_fragment_filters_rooms_and_lessons_by_grade_and_session(): void
     {
         $oldRoom = Classroom::create(['name' => 'Grade Ten Room', 'room_number' => '10A']);

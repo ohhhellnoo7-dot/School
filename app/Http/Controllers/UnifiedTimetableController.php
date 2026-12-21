@@ -392,6 +392,11 @@ class UnifiedTimetableController extends Controller
             return $entries ? $entries->whereIn('day', $days)->isNotEmpty() : $week === 'weekday';
         });
         $lessons->whereIn('day', $days);
+        $weekPrograms = $classes->pluck('program')->filter()->unique()->sort()->values();
+        if (!$weekPrograms->containsStrict($filters['program'] ?? null)) {
+            $filters['program'] = $weekPrograms->containsStrict($requested?->program)
+                ? $requested->program : $weekPrograms->first();
+        }
         $evenings = \App\Models\EveningStudyPeriod::orderBy('id')->get()->toBase()->groupBy('program')
             ->filter(fn ($rows) => $rows->count() > 1);
         $program = $filters['program'] ?? null;
@@ -566,6 +571,7 @@ class UnifiedTimetableController extends Controller
             }
         }
         return response()->view('school.timetables._class-records', compact(
+            'weekPrograms',
             'weekendPicker',
             'followOptions', 'undoStep', 'undoRemainingMs', 'undoDeadline', 'replacementOptions', 'weeklyTeacherCount', 'scheduledTeachers', 'teacherSessions', 'headerTeachers', 'headerActions',
             'evenings', 'periodIndex', 'sessionChoices', 'filters', 'classes', 'rooms', 'matching', 'selectedClass', 'records', 'days', 'homeroomTeachers', 'homeroomSubjects', 'classResetBatch', 'weeklySubjects', 'showStream', 'draftSlots', 'draftTeacherNames'

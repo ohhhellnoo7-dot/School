@@ -10,13 +10,15 @@
         </select>
     </label>
     @foreach([
-        'program' => [__('Program'), __('All programs'), $classes->pluck('program')->filter()->unique()->sort()],
+        'program' => [__('Program'), __('No programs'), $weekPrograms],
         'grade' => [__('Grade'), __('All grades'), $classes->pluck('classGroup.grade')->filter()->unique()->sort(SORT_NATURAL)],
         'session' => [__('Session'), __('All sessions'), $sessionChoices],
     ] as $name => [$label, $placeholder, $choices])
         <label>{{ $label }}
             <select name="{{ $name }}" class="form-select">
-                <option value="">{{ $placeholder }}</option>
+                @if($name !== 'program' || $choices->isEmpty())
+                    <option value="">{{ $placeholder }}</option>
+                @endif
                 @foreach($choices as $choice)
                     <option value="{{ $choice }}" @selected(($filters[$name] ?? '') === (string) $choice)>{{ __((string) $choice) }}</option>
                 @endforeach
