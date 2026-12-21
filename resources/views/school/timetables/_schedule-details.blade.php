@@ -35,6 +35,9 @@
             <div><dt>{{ __('Class') }}</dt><dd>{{ collect([$detailClass->name, $detailClass->section])->filter()->join(' · ') }}</dd></div>
         @endif
         @unless(auth()->user()->role === 'parent')
+            @if($selectedStudent ?? null)
+                <div><dt>{{ __('Student name') }}</dt><dd>{{ $selectedStudent->name }}</dd></div>
+            @endif
             <div><dt>{{ __('Grade') }}</dt><dd>{{ $detailClass->classGroup?->grade ?: __('Not set') }}</dd></div>
         @endunless
         <div><dt>{{ __('Program / Session') }}</dt><dd>{{ __($detailClass->program) }} · {{ $detailClass->session === 'Evening' && !empty($eveningLabels) ? (in_array(request('session'), $eveningLabels) ? __(request('session')) : __('Evening 1 & 2')) : __($detailClass->session) }}</dd></div>

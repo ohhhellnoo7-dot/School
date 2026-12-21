@@ -28,9 +28,11 @@ class TimetableProgramFilterTest extends TestCase
         $this->assertStringContainsString('Ben Adam', $surname);
         $this->assertStringNotContainsString('Amy Lee', $surname);
         $this->assertStringContainsString('Afternoon schedule', $html);
+        $this->assertStringContainsString('<dt>Student name</dt><dd>anna Chan</dd>', $html);
         $this->assertStringContainsString('name="student_search"', $html);
         $prefix = $this->getJson(route('timetables.data', ['student_search' => 'An'] + $params))->assertOk()->json('html');
         $this->assertStringContainsString('anna Chan', $prefix);
+        $this->assertStringNotContainsString('<dt>Student name</dt>', $prefix);
         $this->assertStringNotContainsString('Amy Lee', $prefix);
         $html = $this->getJson(route('timetables.data', $params + ['session' => 'Morning']))->assertOk()->json('html');
         $this->assertStringContainsString('Amy Lee', $html);
