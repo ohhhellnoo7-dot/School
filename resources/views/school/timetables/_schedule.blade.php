@@ -41,7 +41,18 @@
     <input type="hidden" name="program" value="{{ $timetableProgram }}">
     @endif
 @else
-<label><span class="timetable-filter-label"><i class="bi bi-layers" aria-hidden="true"></i>{{ __('Program') }}</span><select class="form-select" name="program"><option value="">{{ __('All programs') }}</option>@foreach($programs as $program)<option value="{{ $program }}" @selected($timetableProgram === $program)>{{ __($program) }}</option>@endforeach</select></label>
+<label><span class="timetable-filter-label"><i class="bi bi-layers" aria-hidden="true"></i>{{ __('Program') }}</span>
+    <select class="form-select" name="program">
+        @unless($view === 'classrooms' && request('class_days') === 'weekend')
+            <option value="">{{ __('All programs') }}</option>
+        @endunless
+        @forelse($filterPrograms as $program)
+            <option value="{{ $program }}" @selected($timetableProgram === $program)>{{ __($program) }}</option>
+        @empty
+            <option value="">{{ __('No programs') }}</option>
+        @endforelse
+    </select>
+</label>
 @endif
 @if($showTeacherSearch)
 <label><span class="timetable-filter-label"><i class="bi bi-search" aria-hidden="true"></i>{{ __('Teacher name') }}</span><input type="search" class="form-control" name="teacher_search" value="{{ $teacherSearch }}" maxlength="150" placeholder="{{ __('Search by name') }}"></label>

@@ -756,6 +756,20 @@ class UnifiedTimetableController extends Controller
         if ($teacherId && $user->teacher_session_programs && $timetableProgram) {
             $query->whereHas('schoolClass', fn ($classes) => $classes->where('program', $timetableProgram));
         }
+        $filterPrograms = $programs;
+        if ($view === 'classrooms' && !$teacherId && $request->input('class_days') === 'weekend') {
+            $weekendLessons = (clone $query)->whereIn('day', TeacherManagementService::WEEKEND_DAYS)
+                ->whereIn('classroom_id', Classroom::select('id'));
+            if ($restricted) {
+                $weekendLessons->whereIn('school_class_id', $classes->map->timetableOwnerId()->unique());
+            }
+            $scheduledPrograms = SchoolClass::whereIn('id', $weekendLessons->select('school_class_id'))
+                ->distinct()->pluck('program');
+            $filterPrograms = array_values(array_intersect($programs, $scheduledPrograms->all()));
+            if (!in_array($timetableProgram, $filterPrograms, true)) {
+                $timetableProgram = $filterPrograms[0] ?? null;
+            }
+        }
         $teacherProgram = $view === 'teachers' ? $timetableProgram : null;
         $showTeacherSearch = $view === 'teachers' && $user->role === 'administrator';
         $request->validate(['subject' => 'nullable|string|max:255', 'teacher_search' => 'nullable|string|max:150']);
@@ -1105,7 +1119,7 @@ class UnifiedTimetableController extends Controller
             ? $eveningPeriods->mapWithKeys(fn ($row, $i) => [substr($row->starts_at, 0, 5) => 'Evening '.($i + 1)])->all() : [];
         $splitPrograms = \App\Models\EveningStudyPeriod::select('program')->groupBy('program')
             ->havingRaw('COUNT(*) > 1')->pluck('program')->all();
-        return compact('splitPrograms', 'eveningLabels', 'sessionOptions', 'scheduledTeacherIds', 'showTeacherSearch', 'teacherSearch', 'subjectSearch', 'subjectChoices', 'programs', 'timetableProgram', 'view', 'classes', 'teachers', 'rooms', 'selected', 'lessons', 'periods', 'breaks','roomIssues','curriculum','academicYear','studentClasses','teacherProgram','teacherSession','availableTeacherSessions','teacherId', 'parentSchedule', 'parentChildren', 'selectedChild', 'weeklyTeachingMinutes', 'unassignedTeachers', 'khmerTeacherSubjects', 'classTimetableLessonIds', 'pendingTeacherSessions', 'previousSubjects', 'classDraftSlots', 'classDraftSubjects', 'classDraftTeachers') + $grid;
+        return compact('filterPrograms', 'splitPrograms', 'eveningLabels', 'sessionOptions', 'scheduledTeacherIds', 'showTeacherSearch', 'teacherSearch', 'subjectSearch', 'subjectChoices', 'programs', 'timetableProgram', 'view', 'classes', 'teachers', 'rooms', 'selected', 'lessons', 'periods', 'breaks','roomIssues','curriculum','academicYear','studentClasses','teacherProgram','teacherSession','availableTeacherSessions','teacherId', 'parentSchedule', 'parentChildren', 'selectedChild', 'weeklyTeachingMinutes', 'unassignedTeachers', 'khmerTeacherSubjects', 'classTimetableLessonIds', 'pendingTeacherSessions', 'previousSubjects', 'classDraftSlots', 'classDraftSubjects', 'classDraftTeachers') + $grid;
     }
 
     public function index(Request $request)

@@ -68,11 +68,14 @@ class TimetableProgramFilterTest extends TestCase
 
         DB::table('schedules')->where('id', $lessonIds['Grade Ten Lesson'])->update(['day' => 'Saturday']);
         $weekend = $this->getJson(route('timetables.data', [
-            'fragment' => 1, 'view' => 'classrooms', 'class_days' => 'weekend',
+            'fragment' => 1, 'view' => 'classrooms', 'class_days' => 'weekend', 'program' => 'English',
             'classroom' => $matchingRoom->id, 'academic_year' => '2026-2027',
         ]))->assertOk()->json('html');
         $this->assertStringContainsString('<dt>Grade</dt><dd>10</dd>', $weekend);
         $this->assertStringContainsString('<dt>Week</dt><dd>Weekend</dd>', $weekend);
+        $this->assertStringContainsString('value="Khmer" selected', $weekend);
+        $this->assertStringNotContainsString('All programs', $weekend);
+        $this->assertStringNotContainsString('<option value="English"', $weekend);
         $this->assertStringContainsString('Grade Ten Lesson', $weekend);
         $this->assertStringNotContainsString('Grade Seven Room', $weekend);
         $this->assertStringNotContainsString('weekday-timetable', $weekend);

@@ -382,6 +382,9 @@
     function applyFilters(form, field) {
         if (!form.reportValidity()) return;
         const filters = new URLSearchParams(new FormData(form));
+        if (field?.name === 'class_days' && field.value === 'weekend') {
+            filters.delete('subject');
+        }
         if (field?.name === 'program') {
             for (const name of ['teacher', 'class', 'classroom', 'session', 'grade', 'subject']) filters.delete(name);
         }
