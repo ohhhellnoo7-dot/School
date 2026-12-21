@@ -58,6 +58,10 @@
     @if($view === 'classrooms')
         @php
             $roomGrades = $lessons->map(fn ($lesson) => $lesson->schoolClass?->timetableGrade())->filter()->unique()->sort();
+            $roomWeeks = collect([
+                'Weekday' => \App\Services\TeacherManagementService::DAYS,
+                'Weekend' => \App\Services\TeacherManagementService::WEEKEND_DAYS,
+            ])->filter(fn ($days) => $lessons->whereIn('day', $days)->isNotEmpty())->keys();
             $roomSessions = $lessons->map(fn ($lesson) => $eveningLabels[substr($lesson->starts_at, 0, 5)] ?? $lesson->schoolClass?->session)
                 ->filter()->unique()->sortBy(fn ($session) => match ($session) {
                     'Morning' => 0, 'Afternoon' => 1, 'Evening', 'Evening 1' => 2, default => 3,
@@ -65,6 +69,7 @@
         @endphp
         <div><dt>{{ __('Grade') }}</dt><dd>{{ $roomGrades->join(', ') ?: __('Not set') }}</dd></div>
         <div><dt>{{ __('Session') }}</dt><dd>{{ $roomSessions->map(fn ($session) => __($session))->join(', ') ?: __('Not set') }}</dd></div>
+        <div><dt>{{ __('Week') }}</dt><dd>{{ $roomWeeks->map(fn ($week) => __($week))->join(', ') ?: __('Not set') }}</dd></div>
         @php($roomPrograms = $lessons->pluck('schoolClass.program')->filter()->unique()->sort())
         <div><dt>{{ __('Program') }}</dt><dd>{{ $roomPrograms->map(fn ($program) => __($program))->join(', ') ?: __('Not set') }}</dd></div>
     @endif
