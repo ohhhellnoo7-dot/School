@@ -88,7 +88,29 @@
 <label><span class="timetable-filter-label"><i class="bi bi-mortarboard" aria-hidden="true"></i>{{ __('Grade') }}</span><select class="form-select" name="grade"><option value="">{{ __('All grades') }}</option>@foreach(range(1, 12) as $grade)<option value="{{ $grade }}" @selected(request('grade') == $grade)>{{ $grade }}</option>@endforeach</select></label>
 <label><span class="timetable-filter-label"><i class="bi bi-clock" aria-hidden="true"></i>{{ __('Session') }}</span><select class="form-select" name="session"><option value="">{{ __('All sessions') }}</option>@foreach($sessionOptions as $session)<option value="{{ $session }}" @selected(request('session') === $session)>{{ __($session) }}</option>@endforeach</select></label>
 <label><span class="timetable-filter-label"><i class="bi bi-building" aria-hidden="true"></i>{{ __('Physical classroom') }}</span><select class="form-select" name="classroom">@forelse($rooms as $room)<option value="{{ $room->id }}" @selected($selected === $room->id)>{{ $room->room_number }} — {{ $room->name }}</option>@empty<option value="">{{ request()->anyFilled(['grade', 'session', 'subject', 'class_days']) ? __('No classrooms match these filters') : __('No classrooms in this program') }}</option>@endforelse</select></label>
-@else<label><span class="timetable-filter-label"><i class="bi bi-mortarboard" aria-hidden="true"></i>{{ __('Grade') }}</span><select class="form-select" name="grade"><option value="">{{ __('All grades') }}</option>@foreach(range(1,12) as $grade)<option @selected(request('grade') == $grade)>{{ $grade }}</option>@endforeach</select></label><label><span class="timetable-filter-label"><i class="bi bi-people" aria-hidden="true"></i>{{ __('Class and cohort') }}</span><select class="form-select" name="class">@foreach($studentClasses ?? $classes as $class)<option value="{{ $class->id }}" @selected($selected === $class->id)>{{ $class->label }}</option>@endforeach</select></label><label><span class="timetable-filter-label"><i class="bi bi-clock" aria-hidden="true"></i>{{ __('Session') }}</span><select class="form-select" name="session"><option value="">{{ __('All sessions') }}</option>@foreach($sessionOptions as $session)<option @selected(request('session') === $session)>{{ $session }}</option>@endforeach</select></label>@endif</form>
+@else<label><span class="timetable-filter-label"><i class="bi bi-mortarboard" aria-hidden="true"></i>{{ __('Grade') }}</span><select class="form-select" name="grade"><option value="">{{ __('All grades') }}</option>@foreach(range(1,12) as $grade)<option @selected(request('grade') == $grade)>{{ $grade }}</option>@endforeach</select></label><label><span class="timetable-filter-label"><i class="bi bi-people" aria-hidden="true"></i>{{ __('Class and cohort') }}</span><select class="form-select" name="class">@foreach($studentClasses ?? $classes as $class)<option value="{{ $class->id }}" @selected($selected === $class->id)>{{ $class->label }}</option>@endforeach</select></label><label><span class="timetable-filter-label"><i class="bi bi-clock" aria-hidden="true"></i>{{ __('Session') }}</span><select class="form-select" name="session"><option value="">{{ __('All sessions') }}</option>@foreach($sessionOptions as $session)<option @selected(request('session') === $session)>{{ $session }}</option>@endforeach</select></label>@endif
+@if($view === 'students' && auth()->user()->role === 'administrator')
+    <label>
+        <span class="timetable-filter-label"><i class="bi bi-search" aria-hidden="true"></i>{{ __('Student name') }}</span>
+        <input class="form-control" type="search" name="student_search" maxlength="150" autocomplete="off"
+            placeholder="{{ __('First or last name') }}" value="{{ $studentSearch }}" aria-controls="student-matches">
+    </label>
+    <div id="student-matches" class="w-100" aria-live="polite" @if($studentSearch === '') hidden @endif>
+        @if($studentSearch !== '')
+            @if($studentMatches->isEmpty())
+                <p role="status" class="small mb-0 mt-2">{{ __('No students match these filters.') }}</p>
+            @else
+                <select name="student_id" aria-label="{{ __('Select a student') }}" size="{{ min(5, $studentMatches->count() + 1) }}" class="form-control mt-2">
+                    <option value="" @selected(!$selectedStudent)>{{ __('Select a student') }} ({{ $studentMatches->count() }})</option>
+                    @foreach($studentMatches as $match)
+                        <option value="{{ $match->id }}" @selected($selectedStudent?->is($match))>{{ $match->name }} &middot; {{ $match->student_number }}</option>
+                    @endforeach
+                </select>
+            @endif
+        @endif
+    </div>
+@endif
+</form>
 @endunless
 @if(auth()->user()->role === 'parent')
     @include('school.timetables._parent-metrics')

@@ -11,6 +11,37 @@ class TimetableProgramFilterTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_student_search_lists_matching_names_and_opens_the_selected_cohort(): void
+    {
+        $first = SchoolClass::create(['name' => 'Grade 1', 'section' => 'A', 'program' => 'English', 'session' => 'Morning']);
+        $second = SchoolClass::create(['name' => 'Grade 2', 'section' => 'B', 'program' => 'English', 'session' => 'Afternoon']);
+        \App\Models\Student::factory()->create(['name' => 'Amy Lee', 'school_class_id' => $first->id]);
+        $student = \App\Models\Student::factory()->create(['name' => 'anna Chan', 'school_class_id' => $second->id]);
+        \App\Models\Student::factory()->create(['name' => 'Ben Adam', 'school_class_id' => $first->id]);
+        $this->actingAs(User::factory()->create(['role' => 'administrator']));
+        $params = ['view' => 'students', 'fragment' => 1, 'student_search' => 'A', 'class' => $first->id];
+        $html = $this->getJson(route('timetables.data', $params + ['student_id' => $student->id]))->assertOk()->json('html');
+        $this->assertStringContainsString('Amy Lee', $html);
+        $this->assertStringContainsString('anna Chan', $html);
+        $this->assertStringContainsString('Ben Adam', $html);
+        $surname = $this->getJson(route('timetables.data', ['student_search' => 'ad'] + $params))->assertOk()->json('html');
+        $this->assertStringContainsString('Ben Adam', $surname);
+        $this->assertStringNotContainsString('Amy Lee', $surname);
+        $this->assertStringContainsString('Afternoon schedule', $html);
+        $this->assertStringContainsString('name="student_search"', $html);
+        $prefix = $this->getJson(route('timetables.data', ['student_search' => 'An'] + $params))->assertOk()->json('html');
+        $this->assertStringContainsString('anna Chan', $prefix);
+        $this->assertStringNotContainsString('Amy Lee', $prefix);
+        $html = $this->getJson(route('timetables.data', $params + ['session' => 'Morning']))->assertOk()->json('html');
+        $this->assertStringContainsString('Amy Lee', $html);
+        $this->assertStringNotContainsString('anna Chan', $html);
+        $this->actingAs(User::factory()->create(['role' => 'student']));
+        unset($params['class']);
+        $html = $this->getJson(route('timetables.data', $params))->assertOk()->json('html');
+        $this->assertStringNotContainsString('Amy Lee', $html);
+        $this->assertStringNotContainsString('name="student_search"', $html);
+    }
+
     public function test_class_records_select_only_programs_available_for_the_week(): void
     {
         $this->actingAs(User::factory()->create(['role' => 'administrator']));

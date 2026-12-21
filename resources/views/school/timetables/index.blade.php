@@ -299,7 +299,7 @@
     const dataUrl = @json(route('timetables.data'));
     let pending;
     let refresh;
-    let teacherSearchTimer;
+    let nameSearchTimer;
     const teacherLists = new WeakMap();
 
     function displayedScheduleQuery() {
@@ -308,8 +308,8 @@
     }
 
     async function loadSchedule(url, field, timeoutMs) {
-        window.clearTimeout(teacherSearchTimer);
-        teacherSearchTimer = undefined;
+        window.clearTimeout(nameSearchTimer);
+        nameSearchTimer = undefined;
         pending?.abort();
         refresh?.abort();
         const request = new AbortController();
@@ -332,15 +332,15 @@
 
             const restoreFocus = field && document.activeElement === field;
             const filterSelector = field?.form?.matches('[data-parent-cohort]') ? '[data-parent-cohort]' : '.timetable-filters';
-            const teacherSearch = schedule.querySelector('.timetable-filters [name="teacher_search"]');
-            const preserveSearch = teacherSearch && url.searchParams.get('teacher_search') === teacherSearch.value;
-            const searchHadFocus = preserveSearch && document.activeElement === teacherSearch;
-            const selection = searchHadFocus ? [teacherSearch.selectionStart, teacherSearch.selectionEnd, teacherSearch.selectionDirection] : null;
+            const searchInput = schedule.querySelector('.timetable-filters input[type="search"]');
+            const preserveSearch = searchInput && url.searchParams.get(searchInput.name) === searchInput.value;
+            const searchHadFocus = preserveSearch && document.activeElement === searchInput;
+            const selection = searchHadFocus ? [searchInput.selectionStart, searchInput.selectionEnd, searchInput.selectionDirection] : null;
             schedule.innerHTML = html;
-            const nextSearch = schedule.querySelector('.timetable-filters [name="teacher_search"]');
-            if (preserveSearch && nextSearch) {
-                nextSearch.value = teacherSearch.value;
-                if (field === teacherSearch && teacherLists.has(field)) {
+            const nextSearch = schedule.querySelector('.timetable-filters input[type="search"]');
+            if (preserveSearch && nextSearch?.name === searchInput.name) {
+                nextSearch.value = searchInput.value;
+                if (field === searchInput && teacherLists.has(field)) {
                     teacherLists.set(nextSearch, teacherLists.get(field));
                 }
             }
@@ -460,32 +460,37 @@
         return chosen.value === select.dataset.current;
     }
 
-    function queueTeacherSearch(event) {
+    function queueNameSearch(event) {
         const field = event.target;
-        if (!field.matches('.timetable-filters [name="teacher_search"]')) return;
+        if (!field.matches('.timetable-filters :is([name="teacher_search"], [name="student_search"])')) return;
         pending?.abort();
         refresh?.abort();
-        window.clearTimeout(teacherSearchTimer);
-        teacherSearchTimer = undefined;
+        window.clearTimeout(nameSearchTimer);
+        nameSearchTimer = undefined;
         if (event.isComposing) return;
-        const alreadyDisplayed = previewTeachers(field);
+        if (field.name === 'student_search') {
+            const matches = field.form.querySelector('#student-matches');
+            matches.replaceChildren();
+            matches.hidden = true;
+        }
+        const alreadyDisplayed = field.name === 'teacher_search' && previewTeachers(field);
         if (alreadyDisplayed && !pending && !status.textContent) {
             const url = new URL(field.form.action);
             url.search = displayedScheduleQuery();
             history.replaceState(history.state, '', url);
             return;
         }
-        teacherSearchTimer = window.setTimeout(() => {
-            teacherSearchTimer = undefined;
+        nameSearchTimer = window.setTimeout(() => {
+            nameSearchTimer = undefined;
             if (field.form) applyFilters(field.form, field);
         }, 120);
     }
-    schedule.addEventListener('input', queueTeacherSearch);
-    schedule.addEventListener('compositionend', queueTeacherSearch);
+    schedule.addEventListener('input', queueNameSearch);
+    schedule.addEventListener('compositionend', queueNameSearch);
 
     schedule.addEventListener('change', event => {
         const field = event.target;
-        if (field.name === 'teacher_search') return;
+        if (field.name === 'teacher_search' || field.name === 'student_search') return;
         if (field.form?.matches('.timetable-filters, [data-parent-cohort]')) applyFilters(field.form, field);
     });
 
@@ -555,7 +560,7 @@
     });
 
     setInterval(async () => {
-        if (!schedule.isConnected || document.hidden || pending || refresh || teacherSearchTimer) return;
+        if (!schedule.isConnected || document.hidden || pending || refresh || nameSearchTimer) return;
         const request = new AbortController();
         refresh = request;
         try {

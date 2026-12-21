@@ -126,6 +126,8 @@
 .timetable-filter-label > i { font-size: 18px; color: var(--primary); }
 .timetable-workspace .timetable-filters :is(.form-control, .form-select) { min-height: 44px; border-radius: 15px; font-size: 12px; font-weight: 500; }
 .timetable-filters :is(.form-control, .form-select, .btn) { --control-radius: 15px; }
+.timetable-workspace #student-matches select[size] { height: auto; padding: 4px; }
+#student-matches option { padding: 5px 10px; }
 .timetable-workspace .timetable-filters > button { min-height: 44px; min-width: 148px; border-radius: 15px; font-size: 11px; }
 .timetable-filters > button > i { margin-right: 6px; font-size: 16px; }
 .timetable-calendar { min-width: 0; background: var(--surface); border: 1px solid var(--border-color); border-radius: 26px; overflow: hidden; box-shadow: 0 9px 28px var(--shadow-color); }
