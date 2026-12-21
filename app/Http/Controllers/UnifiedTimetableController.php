@@ -871,15 +871,16 @@ class UnifiedTimetableController extends Controller
             }
             if ($request->filled('grade')) {
                 $grade = $request->integer('grade');
-                $classIds = $classes->loadMissing('classGroup')->filter(function (SchoolClass $class) use ($grade) {
-                    $classGrade = $class->classGroup?->grade;
-                    if ($classGrade === null && preg_match('/^(?:Grade\s+)?(\d{1,2})(?:[A-Z]?\b)/i', $class->name, $match)) {
-                        $classGrade = $match[1];
-                    }
-
-                    return (int) $classGrade === $grade;
-                })->map->timetableOwnerId()->unique()->values();
+                $classIds = $classes->loadMissing('classGroup')->filter(fn (SchoolClass $class) => $class->timetableGrade() === $grade)->map->timetableOwnerId()->unique()->values();
                 $query->whereIn('school_class_id', $classIds);
+            }
+            $roomDays = match ($request->input('class_days')) {
+                'weekday' => TeacherManagementService::DAYS,
+                'weekend' => TeacherManagementService::WEEKEND_DAYS,
+                default => null,
+            };
+            if ($roomDays) {
+                $query->whereIn('day', $roomDays);
             }
             if ($classroomSession) {
                 $query->whereHas('schoolClass', fn ($classes) => $classes->where('session', $classroomSession));
@@ -887,7 +888,7 @@ class UnifiedTimetableController extends Controller
             if ($subjectSearch && !$teacherId) {
                 $query->whereHas('subject', fn ($subjects) => $subjects->where('name', $subjectSearch));
             }
-            if ($request->filled('grade') || $classroomSession || $subjectSearch) {
+            if ($request->filled('grade') || $classroomSession || $subjectSearch || $roomDays) {
                 $rooms = $rooms->whereIn('id', (clone $query)->distinct()->pluck('classroom_id'));
             }
             $selected = $rooms->contains('id', $requestedRoom) ? $requestedRoom : $rooms->first()?->id;

@@ -67,9 +67,16 @@
 <noscript><button type="submit" class="btn btn-outline-secondary">{{ __('Search') }}</button></noscript>
 @endif
 @elseif($view === 'classrooms')
+<label><span class="timetable-filter-label"><i class="bi bi-calendar-week" aria-hidden="true"></i>{{ __('Week') }}</span>
+    <select class="form-select" name="class_days">
+        <option value="">{{ __('All week') }}</option>
+        <option value="weekday" @selected(request('class_days') === 'weekday')>{{ __('Weekday') }}</option>
+        <option value="weekend" @selected(request('class_days') === 'weekend')>{{ __('Weekend') }}</option>
+    </select>
+</label>
 <label><span class="timetable-filter-label"><i class="bi bi-mortarboard" aria-hidden="true"></i>{{ __('Grade') }}</span><select class="form-select" name="grade"><option value="">{{ __('All grades') }}</option>@foreach(range(1, 12) as $grade)<option value="{{ $grade }}" @selected(request('grade') == $grade)>{{ $grade }}</option>@endforeach</select></label>
 <label><span class="timetable-filter-label"><i class="bi bi-clock" aria-hidden="true"></i>{{ __('Session') }}</span><select class="form-select" name="session"><option value="">{{ __('All sessions') }}</option>@foreach($sessionOptions as $session)<option value="{{ $session }}" @selected(request('session') === $session)>{{ __($session) }}</option>@endforeach</select></label>
-<label><span class="timetable-filter-label"><i class="bi bi-building" aria-hidden="true"></i>{{ __('Physical classroom') }}</span><select class="form-select" name="classroom">@forelse($rooms as $room)<option value="{{ $room->id }}" @selected($selected === $room->id)>{{ $room->room_number }} — {{ $room->name }}</option>@empty<option value="">{{ request()->anyFilled(['grade', 'session', 'subject']) ? __('No classrooms match these filters') : __('No classrooms in this program') }}</option>@endforelse</select></label>
+<label><span class="timetable-filter-label"><i class="bi bi-building" aria-hidden="true"></i>{{ __('Physical classroom') }}</span><select class="form-select" name="classroom">@forelse($rooms as $room)<option value="{{ $room->id }}" @selected($selected === $room->id)>{{ $room->room_number }} — {{ $room->name }}</option>@empty<option value="">{{ request()->anyFilled(['grade', 'session', 'subject', 'class_days']) ? __('No classrooms match these filters') : __('No classrooms in this program') }}</option>@endforelse</select></label>
 @else<label><span class="timetable-filter-label"><i class="bi bi-mortarboard" aria-hidden="true"></i>{{ __('Grade') }}</span><select class="form-select" name="grade"><option value="">{{ __('All grades') }}</option>@foreach(range(1,12) as $grade)<option @selected(request('grade') == $grade)>{{ $grade }}</option>@endforeach</select></label><label><span class="timetable-filter-label"><i class="bi bi-people" aria-hidden="true"></i>{{ __('Class and cohort') }}</span><select class="form-select" name="class">@foreach($studentClasses ?? $classes as $class)<option value="{{ $class->id }}" @selected($selected === $class->id)>{{ $class->label }}</option>@endforeach</select></label><label><span class="timetable-filter-label"><i class="bi bi-clock" aria-hidden="true"></i>{{ __('Session') }}</span><select class="form-select" name="session"><option value="">{{ __('All sessions') }}</option>@foreach($sessionOptions as $session)<option @selected(request('session') === $session)>{{ $session }}</option>@endforeach</select></label>@endif</form>
 @endunless
 @if(auth()->user()->role === 'parent')
@@ -96,7 +103,7 @@
     <div class="parent-timetable-board">
 @endif
 <section class="timetable-calendar" aria-label="{{ __('Weekly timetable') }}">
-    <header class="timetable-calendar-toolbar{{ $parentSchedule ? '' : ' timetable-calendar-overview' }}"><div><span class="timetable-calendar-icon"><i class="bi bi-calendar3" aria-hidden="true"></i></span><div><h2>{{ __('Weekly schedule') }}</h2><p>{{ __('Monday–Friday') }} <span>·</span> {{ $academicYear }}</p></div></div>@include('school.timetables._schedule-details')<div class="timetable-calendar-tools">@if($parentSchedule)
+    <header class="timetable-calendar-toolbar{{ $parentSchedule ? '' : ' timetable-calendar-overview' }}"><div><span class="timetable-calendar-icon"><i class="bi bi-calendar3" aria-hidden="true"></i></span><div><h2>{{ __('Weekly schedule') }}</h2><p>{{ __($view === 'classrooms' ? match (request('class_days')) { 'weekend' => 'Weekend', 'weekday' => 'Weekday', default => 'All week' } : 'Monday–Friday') }} <span>·</span> {{ $academicYear }}</p></div></div>@include('school.timetables._schedule-details')<div class="timetable-calendar-tools">@if($parentSchedule)
             <span class="timetable-refresh-note" data-parent-timetable-updated><span aria-hidden="true"></span>{{ __('Updated') }} <time datetime="{{ now()->toIso8601String() }}">{{ now('Asia/Phnom_Penh')->format('H:i') }}</time></span>
         @else
             <span class="timetable-refresh-note"><span></span>{{ __('Updates every 30 seconds') }}</span>

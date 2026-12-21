@@ -71,6 +71,16 @@ class SchoolClass extends Model
         return $this->belongsTo(User::class, 'teacher_id');
     }
 
+    public function timetableGrade(): ?int
+    {
+        $grade = $this->classGroup?->grade;
+        if ($grade === null && preg_match('/^(?:Grade\s+)?(\d{1,2})(?:[A-Z]?\b)/i', $this->name, $match)) {
+            $grade = $match[1];
+        }
+
+        return $grade === null ? null : (int) $grade;
+    }
+
     public function getGradeSectionAttribute(): string
     {
         $name = trim($this->name);

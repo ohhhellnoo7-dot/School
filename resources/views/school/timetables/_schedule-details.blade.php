@@ -55,6 +55,10 @@
             @endif
         </dd>
     </div>
+    @if($view === 'classrooms')
+        @php($roomGrades = $lessons->map(fn ($lesson) => $lesson->schoolClass?->timetableGrade())->filter()->unique()->sort())
+        <div><dt>{{ __('Grade') }}</dt><dd>{{ $roomGrades->join(', ') ?: __('Not set') }}</dd></div>
+    @endif
     <div><dt>{{ __('Building') }}</dt><dd>{{ $detailBuildings->join(', ') ?: __('Not assigned') }}</dd></div>
     @if($weeklyTeachingMinutes !== null)
         <div>

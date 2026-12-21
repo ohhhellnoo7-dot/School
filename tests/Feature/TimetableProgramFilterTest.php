@@ -33,6 +33,8 @@ class TimetableProgramFilterTest extends TestCase
             'fragment' => 1, 'view' => 'classrooms', 'program' => 'Khmer', 'grade' => 7, 'session' => 'Afternoon',
             'classroom' => $oldRoom->id, 'academic_year' => '2026-2027',
         ]))->assertOk()->json('html');
+        $this->assertStringContainsString('<dt>Grade</dt><dd>7</dd>', $html);
+        $this->assertStringContainsString('name="class_days"', $html);
         $this->assertStringContainsString('name="grade"', $html);
         $this->assertStringContainsString('name="session"', $html);
         $this->assertStringContainsString('value="'.$matchingRoom->id.'" selected>7A', $html);
@@ -41,6 +43,16 @@ class TimetableProgramFilterTest extends TestCase
         $this->assertStringNotContainsString('Morning schedule', $html);
         $this->assertStringContainsString(route('timetables.lessons.edit', $lessonIds['Grade Seven Afternoon Lesson']), $html);
         $this->assertStringNotContainsString(route('timetables.lessons.edit', $lessonIds['Grade Seven Morning Lesson']), $html);
+
+        DB::table('schedules')->where('id', $lessonIds['Grade Ten Lesson'])->update(['day' => 'Saturday']);
+        $weekend = $this->getJson(route('timetables.data', [
+            'fragment' => 1, 'view' => 'classrooms', 'class_days' => 'weekend',
+            'classroom' => $matchingRoom->id, 'academic_year' => '2026-2027',
+        ]))->assertOk()->json('html');
+        $this->assertStringContainsString('<dt>Grade</dt><dd>10</dd>', $weekend);
+        $this->assertStringContainsString('Grade Ten Lesson', $weekend);
+        $this->assertStringNotContainsString('Grade Seven Room', $weekend);
+        $this->assertStringNotContainsString('weekday-timetable', $weekend);
     }
 
     public function test_upper_grade_stream_filters_classes_and_keeps_saved_hours_after_reset(): void

@@ -20,7 +20,8 @@
         return $minute < 12 * 60 ? 'Morning' : ($minute < 17 * 60 ? 'Afternoon' : 'Evening');
     }, true);
     $sessionIcons = ['Morning'=>'sunrise', 'Afternoon'=>'sun', 'Evening'=>'moon-stars'];
-    $weekendCohort = $studentSession && $classes->firstWhere('id', $selected)?->classGroup?->class_days === 'weekend';
+    $weekendCohort = ($view === 'classrooms' && request('class_days') === 'weekend')
+        || ($studentSession && $classes->firstWhere('id', $selected)?->classGroup?->class_days === 'weekend');
     [$weekendLessons, $outsideWeekdayLessons] = $outside->partition(fn ($lesson) => in_array($lesson->day, ['Saturday', 'Sunday'], true));
     if (($view ?? null) === 'teachers') {
         $weekendLessons = $weekendLessons->where('teacher_id', $selected);
