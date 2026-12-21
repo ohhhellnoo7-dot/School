@@ -76,6 +76,18 @@ class TimetableProgramFilterTest extends TestCase
         $this->assertStringContainsString('Grade Ten Lesson', $weekend);
         $this->assertStringNotContainsString('Grade Seven Room', $weekend);
         $this->assertStringNotContainsString('weekday-timetable', $weekend);
+
+        $allWeek = route('timetables.data', [
+            'fragment' => 1, 'view' => 'classrooms', 'classroom' => $oldRoom->id, 'academic_year' => '2026-2027',
+        ]);
+        $html = $this->getJson($allWeek)->assertOk()->json('html');
+        $this->assertStringContainsString('weekend-timetable', $html);
+        $this->assertStringNotContainsString('weekday-timetable', $html);
+
+        DB::table('schedules')->where('id', $lessonIds['Grade Seven Morning Lesson'])->update(['classroom_id' => $oldRoom->id]);
+        $html = $this->getJson($allWeek)->assertOk()->json('html');
+        $this->assertStringContainsString('weekday-timetable', $html);
+        $this->assertStringContainsString('weekend-timetable', $html);
     }
 
     public function test_upper_grade_stream_filters_classes_and_keeps_saved_hours_after_reset(): void
