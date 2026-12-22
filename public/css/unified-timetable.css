@@ -361,6 +361,12 @@
     gap: .4rem;
 }
 
+@media screen {
+    #class-subject-teachers :is([data-edit-teacher], [data-scheduled-match]) {
+        content-visibility: auto;
+        contain-intrinsic-block-size: auto 480px;
+    }
+}
 #edit-teacher-sessions [data-edit-teacher] {
     min-width: 0;
     padding: .4rem .6rem !important;

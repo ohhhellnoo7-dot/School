@@ -27,21 +27,40 @@ function setupTimetableTeacherSessions(modal) {
     let pendingLoad;
     let saving = false;
 
+    const teacherIndex = new WeakMap();
+    function teacherMatch(row) {
+        if (teacherIndex.has(row)) return teacherIndex.get(row);
+        const programs = new Set(JSON.parse(row.dataset.programs));
+        const sessions = new Map();
+        for (const entry of JSON.parse(row.dataset.assignments)) {
+            programs.add(entry.program);
+            for (const key of [entry.session, entry.slot || entry.filter]) {
+                if (!key) continue;
+                if (!sessions.has(key)) sessions.set(key, new Set());
+                sessions.get(key).add(entry.program);
+            }
+        }
+        const match = { name: row.dataset.name.toLocaleLowerCase(), programs, sessions };
+        teacherIndex.set(row, match);
+        return match;
+    }
+
     function applyFilters() {
         const [searchField, programField, field] = filters.map(selector => content.querySelector(selector));
         const search = searchField.value;
         const program = programField.value;
         const session = filterTimetableEveningOptions(field, program);
         const query = search.trim().toLocaleLowerCase();
+        const slot = session.toLowerCase().replace(' ', '_');
         let visible = 0;
         for (const row of content.querySelectorAll('[data-edit-teacher]')) {
-            const assignments = JSON.parse(row.dataset.assignments);
-            const programs = JSON.parse(row.dataset.programs);
+            const match = teacherMatch(row);
             const matchesAssignment = session
-                ? assignments.some(assignment => (assignment.session === session || (assignment.slot || assignment.filter) === session.toLowerCase().replace(' ', '_')) && (!program || assignment.program === program))
-                : !program || programs.includes(program) || assignments.some(assignment => assignment.program === program);
-            row.hidden = !row.dataset.name.toLocaleLowerCase().includes(query) || !matchesAssignment;
-            if (!row.hidden) visible++;
+                ? [session, slot].some(key => program ? match.sessions.get(key)?.has(program) : match.sessions.has(key))
+                : !program || match.programs.has(program);
+            const hide = !matchesAssignment || !match.name.includes(query);
+            if (row.hidden !== hide) row.hidden = hide;
+            if (!hide) visible++;
         }
         const count = content.querySelector('[data-available-teacher-count]');
         if (count) count.textContent = visible;

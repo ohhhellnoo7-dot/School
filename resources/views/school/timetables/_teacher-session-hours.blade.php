@@ -2,8 +2,11 @@
     $session = $assignment['session'];
     $program = $assignment['program'];
     $service = \App\Services\TeacherManagementService::class;
-    $sessionLessons = $teacherLessons->where('session', $session)->where('program', $program);
+    $isSwap = $swapSlots->isNotEmpty();
     $hours = $assignment['hours'];
+    if ($hours === null || (!$isSwap && !$showDays && !$classDays)) {
+        $sessionLessons = $teacherLessons->where('session', $session)->where('program', $program);
+    }
     if ($hours === null) {
         $defaults = config("classrooms.program_session_hours.$program.$session", config("classrooms.sessions.$session", [
             'starts_at' => $sessionLessons->min('starts_at'),
@@ -16,12 +19,12 @@
     }
     $start = $service::minute($hours['start']);
     $end = $service::minute($hours['end']);
-    $isSwap = $swapSlots->isNotEmpty();
     $timeRows = \App\Support\TeacherSessionPrograms::sessionTimeRows(
         $start, $end, $isSwap ? $teacherLessons->concat($swapSlots) : []
     );
     $clock = fn ($minute) => sprintf('%02d:%02d', intdiv($minute, 60), $minute % 60);
-    $lessonsByDay = $teacherLessons->groupBy('day');
+    $busyCells = \App\Support\TeacherSessionPrograms::gridMatches($timeRows, $teacherLessons);
+    $targetCells = \App\Support\TeacherSessionPrograms::gridMatches($timeRows, $swapSlots);
     $gridDays = $days;
     if (!$showDays && !$classDays) {
         $gridDays = $service::DAYS;
@@ -59,8 +62,8 @@
                         @endforeach
                     @endif{{ $from }}–{{ $to }}</th>
                     @foreach($gridDays as $day)
-                        @php($busy = $lessonsByDay->get($day, collect())->contains(fn ($lesson) => $service::overlaps($from, $to, $lesson->starts_at, $lesson->ends_at)))
-                        @php($target = $swapSlots->first(fn ($slot) => $slot->day === $day && $service::overlaps($from, $to, $slot->starts_at, $slot->ends_at)))
+                        @php($busy = isset($busyCells[$minute][$day]))
+                        @php($target = $targetCells[$minute][$day] ?? null)
                         @php($matchesLesson = $target || ($assignmentLesson && $assignment['session'] === $classSession && $assignmentLesson->day === $day
                             && $service::overlaps($from, $to, $assignmentLesson->starts_at, $assignmentLesson->ends_at)))
                         @php($availableMatch = $target && !$busy && !isset($swapErrors[$teacher->id][$target->id]))

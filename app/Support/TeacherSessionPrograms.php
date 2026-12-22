@@ -43,6 +43,23 @@ class TeacherSessionPrograms
         return $rows;
     }
 
+    /** Index the first overlapping lesson by row start and day, including partial hours. */
+    public static function gridMatches(array $rows, iterable $lessons): array
+    {
+        $matches = [];
+        foreach ($lessons as $lesson) {
+            $from = TeacherManagementService::minute($lesson->starts_at);
+            $to = TeacherManagementService::minute($lesson->ends_at);
+            $day = $lesson->day;
+            foreach ($rows as [$start, $end]) {
+                if ($start >= $to) break;
+                if ($end > $from) $matches[$start][$day] ??= $lesson;
+            }
+        }
+
+        return $matches;
+    }
+
     public function slots(): array
     {
         $slots = ['Morning' => [], 'Afternoon' => [], 'evening_1' => [], 'evening_2' => []];
