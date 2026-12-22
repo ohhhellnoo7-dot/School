@@ -3,6 +3,7 @@
     data-class-session="{{ $selectedClass?->session }}"
     data-class-grade="{{ $selectedClass?->timetableGrade() }}"
     data-timetable-owner="{{ $selectedClass?->timetableOwnerId() }}"
+    data-period-index="{{ $periodIndex ?? '' }}"
     @if($undoStep !== null) data-can-restore-follow="{{ $undoStep }}" data-undo-remaining="{{ $undoRemainingMs }}" data-undo-deadline="{{ $undoDeadline }}" @endif>
     <input type="hidden" name="academic_year" value="{{ $filters['academic_year'] }}">
     <label>{{ __('Week') }}
@@ -103,7 +104,7 @@
         @if(!$cohortGrade || !preg_match('/\bGrade\s+0*'.$cohortGrade.'\b/i', $selectedClass->name))
             <span class="badge bg-primary-subtle text-primary-emphasis">{{ $cohortGrade ? __('Grade :grade', ['grade' => $cohortGrade]) : __('Grade not set') }}</span>
         @endif
-        @if($periodIndex !== null)
+        @if($periodIndex !== null && $classResetBatch)
             <small>{{ __('Weekly totals include all sessions. Teacher actions apply to the selected session.') }}</small>
         @endif
         @if($classResetBatch)
@@ -215,8 +216,13 @@
     @endphp
     <section class="class-record-hours" aria-label="{{ __('Weekly hours by subject') }}"
         @if($allocationLessons->isNotEmpty() || $eveningPlacement) data-hour-drop="{{ $selectedClass->program }}" @endif>
-        <strong>{{ $draftSlots->isEmpty() ? __('Weekly hours') : __('Draft weekly hours') }} <span data-week-minutes="{{ $weeklySubjects->sum('minutes') }}" data-target="{{ $weeklySubjects->sum('target') }}">{{ $formatProgress($weeklySubjects->sum('minutes'), $weeklySubjects->sum('target')) }}</span></strong>
-        @php($subjectCount = $weeklySubjects->pluck('name')->unique()->count())
+        @if($periodMinutes !== null)
+            <strong>{{ __('Weekly hours') }} <span data-week-minutes="{{ $periodMinutes->sum() }}">{{ $formatMinutes($periodMinutes->sum()) }}</span></strong>
+            @php($subjectCount = $periodMinutes->count())
+        @else
+            <strong>{{ $draftSlots->isEmpty() ? __('Weekly hours') : __('Draft weekly hours') }} <span data-week-minutes="{{ $weeklySubjects->sum('minutes') }}" data-target="{{ $weeklySubjects->sum('target') }}">{{ $formatProgress($weeklySubjects->sum('minutes'), $weeklySubjects->sum('target')) }}</span></strong>
+            @php($subjectCount = $weeklySubjects->pluck('name')->unique()->count())
+        @endif
         <span>{{ trans_choice('{1} :count subject|[0,*] :count subjects', $subjectCount) }}</span>
         @if($headerActions->isNotEmpty())
             <div class="class-record-lead class-record-hour-teacher d-flex flex-wrap gap-2">
@@ -249,6 +255,13 @@
             </div>
         @else
             <span>&middot; {{ trans_choice('{1} :count teacher|[0,*] :count teachers', $weeklyTeacherCount) }}</span>
+        @endif
+        @if($periodMinutes?->isNotEmpty())
+            <ul>
+                @foreach($periodMinutes->sort() as $id => $minutes)
+                    <li>{{ $weeklySubjects[$id]['name'] }} <strong>{{ $formatMinutes($minutes) }}</strong></li>
+                @endforeach
+            </ul>
         @endif
         @if($weeklySubjects->isEmpty())
             <p class="text-secondary mb-0">{{ __('No subject hours scheduled') }}</p>
@@ -493,7 +506,9 @@
                                     @else
                                         <strong>{{ $subject }}</strong>
                                     @endif
-                                    @if(! $record->isRelaxation() && ($hours = $weeklySubjects->get($record->subject_id)))
+                                    @if(!$record->isRelaxation() && $periodMinutes?->has($record->subject_id))
+                                        <span class="class-record-lesson-hours" title="{{ __('Weekly hours in this session') }}">{{ $formatMinutes($periodMinutes[$record->subject_id]) }}</span>
+                                    @elseif(! $record->isRelaxation() && ($hours = $weeklySubjects->get($record->subject_id)))
                                         <span class="class-record-lesson-hours" title="{{ __('Scheduled / target weekly hours') }}">{{ $formatProgress($hours['minutes'], $hours['target']) }}</span>
                                     @endif
                                 </div>

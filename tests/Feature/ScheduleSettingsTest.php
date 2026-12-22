@@ -329,7 +329,18 @@ class ScheduleSettingsTest extends TestCase
         $this->get($url)->assertOk()->assertSee('Japan · Evening 1')->assertDontSee('Evening 2');
         $this->get($url.'&class_days=weekend')->assertOk()->assertSee('Japan · Evening 2');
         DB::table('schedules')->insert($lesson + ['day' => 'Tuesday', 'starts_at' => '18:30', 'ends_at' => '19:30']);
-        $this->get($url)->assertOk()->assertSee('Japan · Evening 1 / Evening 2');
+        $this->get($url)->assertOk()->assertDontSee('Evening 1 / Evening 2')
+            ->assertSeeInOrder(['Japan · Evening 1', '1 h study', 'Reading', 'Japan · Evening 2', '1 h study', 'Reading']);
+        $writing = Subject::create(['name' => 'Writing', 'code' => 'WRITE', 'school_class_id' => $class->id]);
+        DB::table('schedules')->insert(['subject_id' => $writing->id, 'day' => 'Friday',
+            'starts_at' => '18:30', 'ends_at' => '19:30'] + $lesson);
+        foreach ([1 => 60, 2 => 120] as $number => $minutes) {
+            $this->get(route('timetables.class-records', $scope + ['class' => $class->id, 'session' => 'Evening '.$number]))
+                ->assertOk()->assertSee('data-week-minutes="'.$minutes.'"', false)
+                ->assertSee('Reading <strong>1 h</strong>', false)
+                ->assertDontSee('Weekly totals include all sessions')
+                ->assertViewHas('periodMinutes', fn ($values) => $values->count() === $number);
+        }
     }
 
     public function test_evening_placement_fills_only_the_chosen_day(): void

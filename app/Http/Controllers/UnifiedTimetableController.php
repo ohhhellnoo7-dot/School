@@ -568,6 +568,7 @@ class UnifiedTimetableController extends Controller
             ->where('timetable_owner_id', $selectedClass->timetableOwnerId())
             ->where('academic_year', $filters['academic_year'])->first() : null;
         $classResetBatch = $classReset?->batch;
+        $periodMinutes = null;
         $emptySlots = $selectedClass && !$classResetBatch && $selectedClass->program !== 'Khmer'
             ? $vacancies->where('school_class_id', $selectedClass->timetableOwnerId())
                 ->orderBy('day')->orderBy('starts_at')->get()
@@ -583,6 +584,9 @@ class UnifiedTimetableController extends Controller
                 ->with('teacher:id,name')->get()
             : $records->collapse();
         $original = $classReset ? $draft->originalLessons($classReset) : collect();
+        if ($selectedClass && !$classResetBatch && $periodIndex !== null) {
+            $periodMinutes = $hours->periodMinutes($weeklyLessons, $evenings[$selectedClass->program][$periodIndex]);
+        }
         $snapshot = $classReset ? json_decode($classReset->snapshot, true, flags: JSON_THROW_ON_ERROR) : [];
         $draftSlots = $classReset ? $draft->availableSlots($classReset, $snapshot, $original) : collect();
         $original = $original->whereIn('day', $days);
@@ -693,7 +697,7 @@ class UnifiedTimetableController extends Controller
             'weekPrograms', 'emptySlots',
             'weekendPicker',
             'followOptions', 'undoStep', 'undoRemainingMs', 'undoDeadline', 'replacementOptions', 'weeklyTeacherCount', 'scheduledTeachers', 'teacherSessions', 'headerTeachers', 'headerActions',
-            'evenings', 'classPeriods', 'periodIndex', 'sessionChoices', 'filters', 'classes', 'rooms', 'matching', 'selectedClass', 'records', 'days', 'homeroomTeachers', 'homeroomSubjects', 'classResetBatch', 'weeklySubjects', 'showStream', 'draftSlots', 'draftTeacherNames'
+            'evenings', 'classPeriods', 'periodIndex', 'periodMinutes', 'sessionChoices', 'filters', 'classes', 'rooms', 'matching', 'selectedClass', 'records', 'days', 'homeroomTeachers', 'homeroomSubjects', 'classResetBatch', 'weeklySubjects', 'showStream', 'draftSlots', 'draftTeacherNames'
         ))->header('Cache-Control', 'private, no-store');
     }
 

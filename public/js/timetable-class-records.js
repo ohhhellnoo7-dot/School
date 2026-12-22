@@ -426,10 +426,11 @@
         submit.querySelector('span').textContent = count;
     });
 
-    function prioritizeClassHours(owner) {
+    function prioritizeClassHours(owner, periodIndex) {
         const rows = [...settingsContent.querySelectorAll('[data-settings-owners]')];
         const current = rows.find(row => row.hasAttribute('aria-current'));
-        const selected = rows.find(row => owner && row.dataset.settingsOwners.split(',').includes(owner));
+        const matches = rows.filter(row => owner && row.dataset.settingsOwners.split(',').includes(owner));
+        const selected = matches.find(row => row.dataset.periodIndex === periodIndex) ?? matches[0];
         if (current === selected) return;
         if (current) {
             current.removeAttribute('aria-current');
@@ -448,7 +449,7 @@
         const filters = content.querySelector('.class-record-filters');
         if (!filters) return;
         if (filters.dataset.classProgram !== settingsProgram.value || filters.dataset.classDays !== settingsWeek.value) return;
-        prioritizeClassHours(filters.dataset.timetableOwner);
+        prioritizeClassHours(filters.dataset.timetableOwner, filters.dataset.periodIndex);
         if (!form) return;
         for (const [key, value] of [['session', filters.dataset.classSession], ['grade', filters.dataset.classGrade]]) {
             const field = form.elements.namedItem(key);
@@ -1282,7 +1283,8 @@
             total.dataset.weekMinutes = weekly;
             button.closest('li').hidden = minutes >= Number(button.dataset.target);
             button.querySelector('strong').textContent = minutes ? `${minutes / 60}/${button.dataset.target / 60} h` : '';
-            total.textContent = `${weekly / 60}/${total.dataset.target / 60} h`;
+            total.textContent = total.dataset.target === undefined
+                ? `${weekly / 60} h` : `${weekly / 60}/${total.dataset.target / 60} h`;
         }
         updateMinutes(duration);
         try {

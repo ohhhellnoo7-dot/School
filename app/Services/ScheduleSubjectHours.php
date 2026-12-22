@@ -24,6 +24,20 @@ class ScheduleSubjectHours
             ->unique(fn (string $name) => Str::lower($name))->sort(SORT_NATURAL | SORT_FLAG_CASE);
     }
 
+    public function periodMinutes(Collection $lessons, \App\Models\EveningStudyPeriod $period): Collection
+    {
+        $minutes = [];
+        foreach ($lessons as $lesson) {
+            if (!$lesson->subject_id || $lesson->isRelaxation()) continue;
+            $duration = TeacherManagementService::duration(
+                max(substr($lesson->starts_at, 0, 5), substr($period->starts_at, 0, 5)),
+                min(substr($lesson->ends_at, 0, 5), substr($period->ends_at, 0, 5))
+            );
+            if ($duration) $minutes[$lesson->subject_id] = ($minutes[$lesson->subject_id] ?? 0) + $duration;
+        }
+        return collect($minutes);
+    }
+
     public function programHours(string $year, string $program, string $week, bool $labelEvenings = false): array
     {
         if ($program === 'Khmer') {
@@ -64,23 +78,33 @@ class ScheduleSubjectHours
                     ? $subject->schedule_targets['settings'][$year][$week] / 60
                     : $classHours[$subject->name],
             ])->filter();
-            $heading = $class->label;
-            if ($class->session === 'Evening' && $periods->count() > 1) {
-                // Weekly targets are shared. Only label periods with matching lessons.
-                $labels = $periods->filter(fn ($period) => $matching->contains(fn ($lesson) =>
-                    !$lesson->isRelaxation() && substr($lesson->starts_at, 0, 5) < substr($period->ends_at, 0, 5)
-                    && substr($lesson->ends_at, 0, 5) > substr($period->starts_at, 0, 5)))
-                    ->keys()->map(fn ($index) => __('Evening '.($index + 1)));
-                if ($labels->isNotEmpty()) {
-                    $heading = preg_replace('/\bEvening\b(?= |$)/u', $labels->join(' / '), $heading);
-                }
-            }
-            $groups[] = ['heading' => $heading, 'allocations' => $allocations, 'configured' => false,
+            $group = ['heading' => $class->label, 'allocations' => $allocations, 'configured' => false,
                 'classHours' => $classHours->filter(),
                 'catalog' => $allocations->keys()->merge($classSubjects
                     ->filter(fn ($subject) => $subject->schedule_targets['catalog'][$year][$week] ?? false)
                     ->pluck('name'))->unique()->values(),
                 'owner' => $id, 'grade' => $class->timetableGrade(), 'session' => $class->session];
+            if ($class->session !== 'Evening' || $periods->count() < 2) {
+                $groups[] = $group;
+                continue;
+            }
+            // Targets belong to the whole week. Count only scheduled minutes inside each period.
+            $names = $classSubjects->pluck('name', 'id');
+            $teaching = $matching->reject(fn ($lesson) => $lesson->isRelaxation());
+            $before = count($groups);
+            foreach ($periods as $index => $period) {
+                $minutes = $this->periodMinutes($teaching, $period)
+                    ->filter(fn ($value, $id) => $names->has($id))
+                    ->mapWithKeys(fn ($value, $id) => [$names[$id] => $value]);
+                if ($minutes->isEmpty() && $teaching->isNotEmpty()) continue;
+                $groups[] = [
+                    'heading' => preg_replace('/\bEvening\b(?= |$)/u', __('Evening '.($index + 1)), $class->label),
+                    'periodIndex' => $index,
+                    'classHours' => $minutes->sortKeys()->map(fn ($value) => $value / 60),
+                ] + $group;
+            }
+            // Keep legacy schedules outside the configured period times accessible.
+            if (count($groups) === $before) $groups[] = $group;
         }
 
         return $groups;
