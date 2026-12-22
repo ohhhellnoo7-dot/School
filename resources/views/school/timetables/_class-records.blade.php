@@ -215,6 +215,7 @@
         }
     @endphp
     <section class="class-record-hours" aria-label="{{ __('Weekly hours by subject') }}"
+        data-weekly-subjects="{{ ($periodMinutes === null ? $weeklySubjects : $weeklySubjects->only($periodMinutes->keys()->all()))->pluck('name')->values()->toJson() }}"
         @if($allocationLessons->isNotEmpty() || $eveningPlacement) data-hour-drop="{{ $selectedClass->program }}" @endif>
         @if($periodMinutes !== null)
             <strong>{{ __('Weekly hours') }} <span data-week-minutes="{{ $periodMinutes->sum() }}">{{ $formatMinutes($periodMinutes->sum()) }}</span></strong>

@@ -134,7 +134,8 @@
     @if($subjectNames->isNotEmpty())
         <ul>
             @foreach($subjectNames as $name)
-                <li>
+                <li data-settings-subject="{{ $name }}">
+                    <span class="visually-hidden" data-missing-label hidden>{{ __('Missing from weekly hours') }}</span>
                     @if($program !== 'Khmer')
                         <button type="button" class="catalog-hour-source" draggable="true" data-catalog-subject="{{ $name }}"
                             data-program="{{ $program }}" data-week="{{ $week }}" data-unavailable="{{ __('Choose a matching class with available hours or drag onto an empty period.') }}"

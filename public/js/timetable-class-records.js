@@ -469,8 +469,17 @@
     function syncSubjectScope() {
         const form = settingsContent.querySelector('[data-evening-stop]')?.form;
         const filters = content.querySelector('.class-record-filters');
-        if (!filters) return;
-        if (filters.dataset.classProgram !== settingsProgram.value || filters.dataset.classDays !== settingsWeek.value) return;
+        const matchesClass = filters && filters.dataset.classProgram === settingsProgram.value
+            && filters.dataset.classDays === settingsWeek.value;
+        const weekly = matchesClass && content.querySelector('[data-weekly-subjects]');
+        const normalize = name => name.trim().replace(/\s+/g, ' ').toLowerCase();
+        const assigned = weekly && new Set(JSON.parse(weekly.dataset.weeklySubjects).map(normalize));
+        for (const item of settingsContent.querySelectorAll('[data-settings-subject]')) {
+            const missing = !!assigned && !assigned.has(normalize(item.dataset.settingsSubject));
+            item.classList.toggle('missing-subject', missing);
+            item.querySelector('[data-missing-label]').hidden = !missing;
+        }
+        if (!matchesClass) return;
         prioritizeClassHours(filters.dataset.timetableOwner, filters.dataset.periodIndex);
         if (!form) return;
         for (const [key, value] of [['session', filters.dataset.classSession], ['grade', filters.dataset.classGrade]]) {
