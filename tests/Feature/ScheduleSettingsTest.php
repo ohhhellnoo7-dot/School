@@ -89,6 +89,16 @@ class ScheduleSettingsTest extends TestCase
         $this->assertSame(60, $from->fresh()->scheduleTarget($year, 'weekend'));
         $this->assertSame(120, $tests['B']->fresh()->scheduleTarget($year, 'weekday'));
         $this->assertSame(['Saturday'], $from->schedules()->pluck('day')->all());
+        $hours = app(\App\Services\ScheduleSubjectHours::class);
+        $settings = fn () => collect($hours->programHours($year, 'English', 'weekday'))
+            ->firstWhere('owner', $classes['A']->id)['allocations']->all();
+        $this->assertEquals(['Test' => 2, 'Speaking' => 3], $settings());
+        $hours->changeProgramSubject([
+            'academic_year' => $year, 'program' => 'English', 'class_days' => 'weekday',
+            'operation' => 'stop', 'name' => 'Test', 'grade' => 'all', 'session' => 'all',
+        ]);
+        $this->assertEquals(['Speaking' => 3], $settings());
+        $this->assertSame(300, $to->fresh()->scheduleTarget($year, 'weekday'));
         $this->assertEqualsCanonicalizing(['Tuesday', 'Friday'], $to->schedules()->where('teacher_id', $teacher->id)
             ->where('classroom_id', $room->id)->pluck('day')->all());
     }

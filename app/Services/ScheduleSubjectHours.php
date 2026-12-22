@@ -52,11 +52,17 @@ class ScheduleSubjectHours
 
             $minutes = $draft->minutesBySubject($matching);
             $weekend = $draft->usesWeekendTargets($class, collect(), $week);
-            $allocations = $classSubjects->mapWithKeys(fn ($subject) => [
+            $classHours = $classSubjects->mapWithKeys(fn ($subject) => [
                 $subject->name => ($subject->scheduleTarget($year, $week)
                     ?? $draft->target($subject, $minutes, [], weekendTargets: $weekend)) / 60,
+            ]);
+            $allocations = $classSubjects->mapWithKeys(fn ($subject) => [
+                $subject->name => isset($subject->schedule_targets['settings'][$year][$week])
+                    ? $subject->schedule_targets['settings'][$year][$week] / 60
+                    : $classHours[$subject->name],
             ])->filter();
             $groups[] = ['heading' => $class->label, 'allocations' => $allocations, 'configured' => false,
+                'classHours' => $classHours->filter(),
                 'owner' => $id, 'grade' => $class->timetableGrade(), 'session' => $class->session];
         }
 
@@ -99,6 +105,7 @@ class ScheduleSubjectHours
                 }
                 foreach ($items as $item) {
                     $targets = $item->schedule_targets ?? [];
+                    unset($targets['settings'][$year][$week]);
                     $targets[$year][$week] = $stop ? 0 : (int) $data['hours'] * 60;
                     $item->schedule_targets = $targets;
                     $item->save();
@@ -161,13 +168,13 @@ class ScheduleSubjectHours
             $subject = $class->subjects()->where('name', $name)->lockForUpdate()->first();
             $used = app(ClassResetDraft::class)->minutesBySubject(Schedule::forAcademicYear($year)
                 ->where('school_class_id', $class->id)->whereIn('day', $days)->get());
-            $target = (int) round($group['allocations']->get($name, 0) * 60);
+            $target = (int) round($group['classHours']->get($name, 0) * 60);
             if ($target) {
                 if (!$subject || !$slot || $used->get($subject->id, 0) + $minutes > $target) {
                     throw ValidationException::withMessages(['name' => __('This subject already has weekly hours. Use its remaining hours or choose another subject.')]);
                 }
             } else {
-                $reserved = max(0, (int) round($group['allocations']->sum() * 60) - $used->sum());
+                $reserved = max(0, (int) round($group['classHours']->sum() * 60) - $used->sum());
                 if ($minutes + $reserved > $empty->sum($duration)) {
                     throw ValidationException::withMessages(['hours' => __('These periods are already reserved for other weekly subjects.')]);
                 }
@@ -466,6 +473,12 @@ class ScheduleSubjectHours
                 || $moving->whereNull('academic_year')->isNotEmpty()
                 || $used->sum() > $targets->sum()) throw $invalid();
 
+            // Preserve the original settings across successive class-only transfers.
+            foreach ($subjects as $subject) {
+                $values = $subject->schedule_targets ?? [];
+                $values['settings'][$year][$week] ??= $targets[$subject->id];
+                $subject->schedule_targets = $values;
+            }
             $this->setClassTarget($from, $year, $week, 0);
             $this->setClassTarget($to, $year, $week, $targets->sum());
             $this->reassignLessons($moving, $to);
@@ -498,7 +511,7 @@ class ScheduleSubjectHours
             $groups = collect($this->programHours($year, $class->program, 'weekday'));
             $group = $groups->firstWhere('owner', $class->id);
             if (!$group || !$groups->contains(fn ($row) => $row['allocations']->has($name))) throw $invalid();
-            $targets = $group['allocations']->map(fn ($hours) => (int) round(60 * $hours));
+            $targets = $group['classHours']->map(fn ($hours) => (int) round(60 * $hours));
             $lessons = Schedule::forAcademicYear($year)->where('school_class_id', $class->id)
                 ->whereIn('day', TeacherManagementService::DAYS)->where('entry_type', Schedule::TYPE_ACADEMIC)
                 ->whereNotNull('subject_id')->lockForUpdate()->get()->keyBy('id');
