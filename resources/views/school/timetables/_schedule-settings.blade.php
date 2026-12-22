@@ -46,12 +46,14 @@
         </details>
         @elseif($program !== 'Khmer' && $groups)
             @php
-                $eveningGrades = collect($groups)->where('session', 'Evening')
-                    ->flatMap(fn ($group) => $group['allocations']->keys()->map(fn ($name) => ['name' => $name, 'grade' => $group['grade']]))
+                $subjectScopes = collect($groups)
+                    ->flatMap(fn ($group) => $group['allocations']->keys()->map(fn ($name) => ['name' => $name, 'grade' => $group['grade'], 'session' => $group['session']]))
                     ->groupBy('name');
+                $sessions = collect($groups)->pluck('session')->filter()->unique();
+                $defaultSession = $sessions->count() === 1 ? $sessions->first() : null;
             @endphp
             @foreach(['add', 'stop'] as $operation)
-                @php($bulkStop = $operation === 'stop' && $eveningGrades->isNotEmpty())
+                @php($bulkStop = $operation === 'stop' && $subjectScopes->isNotEmpty())
                 @continue($operation === 'stop' && $subjectNames->isEmpty())
                 <details class="schedule-subject-add" name="program-subject-action">
                     <summary class="btn btn-sm {{ $operation === 'stop' ? 'btn-outline-danger' : 'btn-primary' }}">
@@ -91,7 +93,7 @@
                                     <option value="">{{ __('Choose session') }}</option>
                                     <option value="all">{{ __('All sessions') }}</option>
                                     @foreach(collect($groups)->pluck('session')->filter()->unique() as $session)
-                                        <option value="{{ $session }}" @selected($bulkStop && $session === 'Evening')>{{ __($session) }}</option>
+                                        <option value="{{ $session }}" @selected($bulkStop && $session === $defaultSession)>{{ __($session) }}</option>
                                     @endforeach
                                 </select>
                             </label>
@@ -104,15 +106,15 @@
                         @if($operation === 'stop')
                             @if($bulkStop)
                                 <fieldset class="evening-stop-list mt-2" data-evening-stop>
-                                    <legend class="fs-6 mb-1">{{ __('Evening subjects') }}</legend>
+                                    <legend class="fs-6 mb-1">{{ __('Subjects') }}</legend>
                                     <label><input type="checkbox" data-check-all> {{ __('Select all') }}</label>
                                     <div>
-                                        @foreach($eveningGrades->sortKeys(SORT_NATURAL) as $name => $entries)
+                                        @foreach($subjectScopes->sortKeys(SORT_NATURAL) as $name => $entries)
                                             <label><input type="checkbox" name="names[]" value="{{ $name }}"
-                                                data-grades="{{ $entries->pluck('grade')->unique()->join(',') }}"> {{ $name }}</label>
+                                                data-grades="{{ $entries->groupBy('session')->map(fn ($rows) => $rows->pluck('grade')->unique()->values())->toJson() }}"> {{ $name }}</label>
                                         @endforeach
                                     </div>
-                                    <small>{{ __('Applies to all evening classes in the selected grade range, including both evening sessions.') }}</small>
+                                    <small>{{ __('Applies to all matching classes. Evening includes both evening sessions.') }}</small>
                                 </fieldset>
                             @endif
                             <label class="small mt-2"><input type="checkbox" name="confirm" value="1" required>

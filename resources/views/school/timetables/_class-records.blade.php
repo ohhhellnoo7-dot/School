@@ -1,6 +1,7 @@
 <form @class(['class-record-filters', 'class-record-filters-with-stream' => $showStream]) @if($classResetBatch) data-restore-batch="{{ $classResetBatch }}" @endif
     data-class-program="{{ $selectedClass?->program }}" data-class-days="{{ $filters['class_days'] }}"
     data-class-session="{{ $selectedClass?->session }}"
+    data-class-grade="{{ $selectedClass?->timetableGrade() }}"
     @if($undoStep !== null) data-can-restore-follow="{{ $undoStep }}" data-undo-remaining="{{ $undoRemainingMs }}" data-undo-deadline="{{ $undoDeadline }}" @endif>
     <input type="hidden" name="academic_year" value="{{ $filters['academic_year'] }}">
     <label>{{ __('Week') }}
@@ -315,6 +316,7 @@
                                 @if($canRemove)
                                     <form data-remove-class-subject action="{{ route('timetables.class-records.remove-subject', [], false) }}"
                                         data-subject="{{ $subjectId }}" data-minutes="{{ $subject['target'] }}"
+                                        data-unassigned="{{ __('Subject removed and hours transferred. Lessons needing a teacher: :count. Open Subject teachers to assign them.') }}"
                                         data-success="{{ __('Subject removed and hours transferred.') }}">
                                         <label>{{ __('Give all :hours to', ['hours' => $formatMinutes($subject['target'])]) }}
                                             <select class="form-select form-select-sm" name="recipient" required>

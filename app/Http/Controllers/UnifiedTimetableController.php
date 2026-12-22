@@ -357,7 +357,7 @@ class UnifiedTimetableController extends Controller
 
     public function removeClassSubject(Request $request, \App\Services\ScheduleSubjectHours $hours)
     {
-        $hours->removeClassSubject($request->validate([
+        $unassigned = $hours->removeClassSubject($request->validate([
             'academic_year' => 'required|regex:/^[0-9]{4}-[0-9]{4}$/',
             'class' => 'required|integer|min:1',
             'class_days' => 'required|in:weekday,weekend',
@@ -367,7 +367,7 @@ class UnifiedTimetableController extends Controller
             'recipient_minutes' => 'required|integer|min:1',
         ]));
 
-        return response()->noContent();
+        return response()->noContent()->header('X-Unassigned-Lessons', (string) $unassigned);
     }
 
     public function allocateSubject(Request $request, \App\Services\ScheduleSubjectHours $hours)
@@ -521,24 +521,26 @@ class UnifiedTimetableController extends Controller
             });
         }
         $vacancies = (clone $lessons)->vacatedSlots();
-        $roomLessons = (clone $lessons)->withoutGlobalScope('active')
-            ->where(fn ($q) => $q->whereNull('cancelled_at')->orWhereIn('id', (clone $vacancies)->select('id')))
-            ->whereIn('school_class_id', $matching->map->timetableOwnerId()->unique()->values());
-        $rooms = Classroom::whereIn('id', (clone $roomLessons)->select('classroom_id'))->orderBy('room_number')->get();
+        // Match active and vacant slots within the same class/day constraints.
+        $visibleSlots = fn ($q) => $q->whereNull('cancelled_at')->orWhere(fn ($slot) => $slot->vacatedSlots());
+        $roomOwners = (clone $lessons)->withoutGlobalScope('active')->where($visibleSlots)
+            ->whereIn('school_class_id', $matching->map->timetableOwnerId()->unique()->values())
+            ->whereNotNull('classroom_id')->distinct()->toBase()->get(['classroom_id', 'school_class_id'])
+            ->groupBy('classroom_id');
+        $rooms = Classroom::whereIn('id', $roomOwners->keys())->orderBy('room_number')->get();
         $roomId = (int) ($filters['classroom'] ?? 0);
         if ($rooms->contains('id', $roomId)) {
             $lessons->where('classroom_id', $roomId);
             $vacancies->where('classroom_id', $roomId);
-            $owners = $roomLessons->where('classroom_id', $roomId)->distinct()->pluck('school_class_id')->flip();
+            $owners = $roomOwners[$roomId]->pluck('school_class_id')->flip();
             $matching = $matching->filter(fn (SchoolClass $class) => $owners->has($class->timetableOwnerId()));
         } else {
             unset($filters['classroom']);
         }
 
         $eveningClasses = $matching->where('session', 'Evening')->filter(fn ($class) => $evenings->has($class->program));
-        $weekVacancies = (clone $weekQuery)->vacatedSlots();
-        $times = $weekQuery->withoutGlobalScope('active')
-            ->where(fn ($q) => $q->whereNull('cancelled_at')->orWhereIn('id', $weekVacancies->select('id')))
+        $times = $eveningClasses->isEmpty() ? collect() : $weekQuery->withoutGlobalScope('active')
+            ->where($visibleSlots)
             ->whereIn('school_class_id', $eveningClasses->map->timetableOwnerId())
             ->when(isset($filters['classroom']), fn ($q) => $q->where('classroom_id', $roomId))
             ->distinct()->get(['school_class_id', 'starts_at', 'ends_at'])->groupBy('school_class_id');
@@ -724,7 +726,7 @@ class UnifiedTimetableController extends Controller
             'class_days' => 'required|in:weekday,weekend',
             'operation' => 'required|in:add,stop',
             'name' => 'required_without:names|prohibits:names|string|max:100',
-            'names' => 'prohibited_unless:operation,stop|prohibited_unless:session,Evening|array|min:1|max:500',
+            'names' => 'prohibited_unless:operation,stop|prohibited_unless:session,Morning,Afternoon,Evening|array|min:1|max:500',
             'names.*' => 'required|string|max:100|distinct:ignore_case',
             'grade' => 'required|in:all,'.implode(',', range(1, 12)),
             'session' => 'required|in:all,Morning,Afternoon,Evening',

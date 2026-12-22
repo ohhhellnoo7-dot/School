@@ -443,9 +443,9 @@ class ScheduleSubjectHours
         $subject->save();
     }
 
-    public function removeClassSubject(array $data): void
+    public function removeClassSubject(array $data): int
     {
-        app(TeacherManagementService::class)->locked(function () use ($data) {
+        return app(TeacherManagementService::class)->locked(function () use ($data) {
             $class = SchoolClass::findOrFail($data['class'])->timetableOwner();
             $year = $data['academic_year'];
             $week = $data['class_days'];
@@ -481,18 +481,44 @@ class ScheduleSubjectHours
             }
             $this->setClassTarget($from, $year, $week, 0);
             $this->setClassTarget($to, $year, $week, $targets->sum());
-            $this->reassignLessons($moving, $to);
+            $teacherId = $lessons->where('subject_id', $to->id)->pluck('teacher_id')->filter()->first();
+            $this->reassignLessons($moving, $to, $teacherId);
+            return $moving->whereNull('teacher_id')->count();
         });
     }
 
-    private function reassignLessons(Collection $selected, Subject $recipient): void
+    private function reassignLessons(Collection $selected, Subject $recipient, ?int $teacherId = null): void
     {
-        // Keep the room, class teacher and time of each chosen lesson.
+        // Apply the whole transfer before validating the resulting weekly timetable.
+        $teacher = $teacherId ? \App\Models\User::findOrFail($teacherId) : null;
         Schedule::whereKey($selected->pluck('id')->all())->update(['subject_id' => $recipient->id]);
-        $rules = app(LessonManagementService::class);
         foreach ($selected as $lesson) {
             $lesson->subject_id = $recipient->id;
-            $rules->validate($lesson, teacherRules: false);
+            if ($teacher && $lesson->teacher_id != $teacherId) {
+                $lesson->teacher_id = $teacherId;
+                $lesson->teacher_attendance_starts_on = app(\App\Support\TeacherSessionPrograms::class)
+                    ->attendanceStartForLesson($teacher, $lesson);
+                Schedule::whereKey($lesson->id)->update([
+                    'teacher_id' => $teacherId,
+                    'teacher_attendance_starts_on' => $lesson->teacher_attendance_starts_on,
+                ]);
+            }
+        }
+        $rules = app(LessonManagementService::class);
+        foreach ($selected as $lesson) {
+            $changedTeacher = $lesson->isDirty('teacher_id');
+            try {
+                $rules->validate($lesson, teacherRules: $changedTeacher);
+            } catch (ValidationException $error) {
+                if (!$changedTeacher) throw $error;
+                // Retry without a teacher. Class, room and curriculum errors still abort the transfer.
+                $lesson->teacher_id = null;
+                $lesson->teacher_attendance_starts_on = null;
+                $rules->validate($lesson, teacherRules: false);
+                Schedule::whereKey($lesson->id)->update([
+                    'teacher_id' => null, 'teacher_attendance_starts_on' => null,
+                ]);
+            }
         }
     }
 

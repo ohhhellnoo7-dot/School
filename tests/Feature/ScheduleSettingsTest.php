@@ -81,9 +81,21 @@ class ScheduleSettingsTest extends TestCase
         $url = route('timetables.class-records.remove-subject');
         $payload = $scope + ['subject' => $from->id, 'minutes' => 120, 'recipient' => $to->id, 'recipient_minutes' => 180];
         $this->putJson($url, ['recipient' => $tests['B']->id] + $payload)->assertJsonValidationErrors('subject');
-        $this->putJson($url, $payload)->assertNoContent();
+        $recipientTeacher = User::factory()->create(['role' => 'teacher', 'program' => 'English', 'status' => 'active']);
+        foreach (['Monday', 'Tuesday', 'Friday'] as $day) {
+            DB::table('teacher_working_periods')->insert(['teacher_id' => $recipientTeacher->id,
+                'weekday' => $day, 'start_time' => '07:00', 'end_time' => '11:00', 'unavailable' => $day === 'Tuesday']);
+        }
+        DB::table('schedules')->insert(['school_class_id' => $classes['A']->id, 'classroom_id' => $room->id,
+            'subject_id' => $to->id, 'teacher_id' => $recipientTeacher->id, 'entry_type' => 'academic',
+            'academic_year' => $year, 'day' => 'Monday', 'starts_at' => '07:00', 'ends_at' => '08:00', 'room' => 'A']);
+        $this->putJson($url, $payload)->assertNoContent()->assertHeader('X-Unassigned-Lessons', '1');
+        $this->assertDatabaseHas('schedules', [
+            'subject_id' => $to->id, 'day' => 'Tuesday', 'starts_at' => '07:00', 'classroom_id' => $room->id,
+            'teacher_id' => null, 'teacher_attendance_starts_on' => null, 'cancelled_at' => null,
+        ]);
         $this->putJson($url, $payload)->assertJsonValidationErrors('subject');
-        $this->get($records)->assertOk()->assertDontSee('Remove Test')->assertSee('2/5 h');
+        $this->get($records)->assertOk()->assertDontSee('Remove Test')->assertSee('3/5 h');
         $this->assertSame(0, $from->fresh()->scheduleTarget($year, 'weekday'));
         $this->assertSame(300, $to->fresh()->scheduleTarget($year, 'weekday'));
         $this->assertSame(60, $from->fresh()->scheduleTarget($year, 'weekend'));
@@ -99,7 +111,7 @@ class ScheduleSettingsTest extends TestCase
         ]);
         $this->assertEquals(['Speaking' => 3], $settings());
         $this->assertSame(300, $to->fresh()->scheduleTarget($year, 'weekday'));
-        $this->assertEqualsCanonicalizing(['Tuesday', 'Friday'], $to->schedules()->where('teacher_id', $teacher->id)
+        $this->assertEqualsCanonicalizing(['Monday', 'Friday'], $to->schedules()->where('teacher_id', $recipientTeacher->id)
             ->where('classroom_id', $room->id)->pluck('day')->all());
     }
 
@@ -189,6 +201,28 @@ class ScheduleSettingsTest extends TestCase
         $this->actingAs(User::factory()->create(['role' => 'administrator']))
             ->get(route('timetables.class-records', ['academic_year' => '2026-2027', 'class' => $class->id]))
             ->assertOk()->assertSeeInOrder(['class-record-cohort', 'C01', 'Grade 1', 'Weekly hours']);
+    }
+
+    public function test_stop_checklist_includes_class_removed_afternoon_subjects(): void
+    {
+        $this->actingAs(User::factory()->create(['role' => 'administrator']));
+        $year = '2026-2027';
+        $scope = ['academic_year' => $year, 'program' => 'English', 'class_days' => 'weekday'];
+        $group = ClassGroup::create(['name' => 'Grade 2', 'grade' => 2, 'program' => 'English', 'class_days' => 'weekday', 'status' => 'active']);
+        foreach (['Afternoon', 'Evening'] as $session) {
+            $class = SchoolClass::create(['name' => 'Grade 2', 'section' => $session[0], 'class_group_id' => $group->id,
+                'program' => 'English', 'session' => $session]);
+            $subjects[$session] = Subject::create(['name' => 'Test', 'code' => 'Test-'.$session, 'school_class_id' => $class->id,
+                'schedule_targets' => $session === 'Afternoon'
+                    ? [$year => ['weekday' => 0], 'settings' => [$year => ['weekday' => 60]]]
+                    : [$year => ['weekday' => 60]]]);
+        }
+        $this->get(route('timetables.schedule-settings', $scope))->assertOk()
+            ->assertSee('name="names[]" value="Test"', false)->assertSee('"Afternoon":[2]');
+        $this->postJson(route('timetables.schedule-settings.program-subject'), $scope + [
+            'operation' => 'stop', 'names' => ['Test'], 'session' => 'Afternoon', 'grade' => '2', 'confirm' => 1,
+        ])->assertOk()->assertDontSee('"Afternoon":[2]');
+        $this->assertSame(60, $subjects['Evening']->fresh()->scheduleTarget($year, 'weekday'));
     }
 
     public function test_bulk_stop_preserves_unchecked_subjects_other_grades_and_history(): void

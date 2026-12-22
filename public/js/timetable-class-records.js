@@ -270,11 +270,10 @@
                 settingsStatus.textContent = settings.dataset.loading;
                 restoreHours.form.hidden = saveHours.hidden = true;
                 settingsProgram.disabled = filters.elements.program.disabled = true;
-            } else {
-                syncSettings(filters, true);
             }
         }
         load(params, filters.elements.namedItem(field));
+        if (field === 'program') syncSettings(filters, true);
     }
 
     async function loadSettings() {
@@ -425,6 +424,18 @@
         submit.querySelector('span').textContent = count;
     });
 
+    settings.addEventListener('toggle', event => {
+        if (!event.target.open || !event.target.matches('details')) return;
+        const form = event.target.querySelector('[data-evening-stop]')?.form;
+        const filters = content.querySelector('.class-record-filters');
+        if (!form || !filters) return;
+        for (const [key, value] of [['session', filters.dataset.classSession], ['grade', filters.dataset.classGrade]]) {
+            const field = form.elements.namedItem(key);
+            if (value && [...field.options].some(option => option.value === value)) field.value = value;
+        }
+        form.elements.session.dispatchEvent(new Event('change', { bubbles: true }));
+    }, true);
+
     settings.addEventListener('change', event => {
         const form = event.target.closest('[data-program-subject]');
         const list = form?.querySelector('[data-evening-stop]');
@@ -433,13 +444,16 @@
         const submit = form.querySelector('[type="submit"]');
         const all = list.querySelector('[data-check-all]');
         const grade = form.elements.grade.value;
-        const evening = form.elements.session.value === 'Evening';
+        const session = form.elements.session.value;
+        const bulk = session !== 'all';
         const scopeChanged = ['session', 'grade'].includes(event.target.name);
-        single.disabled = single.parentElement.hidden = evening;
-        list.disabled = list.hidden = !evening;
+        single.disabled = single.parentElement.hidden = bulk;
+        list.disabled = list.hidden = !bulk;
         const choices = [...list.querySelectorAll('[data-grades]')];
         for (const choice of choices) {
-            choice.disabled = choice.parentElement.hidden = grade && grade !== 'all' && !choice.dataset.grades.split(',').includes(grade);
+            const scopes = JSON.parse(choice.dataset.grades);
+            const grades = session ? (scopes[session] ?? []) : Object.values(scopes).flat();
+            choice.disabled = choice.parentElement.hidden = !grades.length || (!!grade && grade !== 'all' && !grades.map(String).includes(grade));
             if (event.target.name === 'session' || choice.disabled) choice.checked = false;
             if (event.target === all) choice.checked = all.checked && !choice.disabled;
         }
@@ -449,8 +463,8 @@
         all.disabled = !available.length;
         all.checked = count > 0 && count === available.length;
         all.indeterminate = count > 0 && count < available.length;
-        submit.disabled = evening && !count;
-        submit.textContent = evening ? `${submit.dataset.bulkLabel} (${count})` : submit.dataset.singleLabel;
+        submit.disabled = bulk && !count;
+        submit.textContent = bulk ? `${submit.dataset.bulkLabel} (${count})` : submit.dataset.singleLabel;
     });
 
     settings.addEventListener('submit', async event => {
@@ -593,8 +607,19 @@
         return move;
     }
 
+    // Keep exact filter matches only within a short, read-only browsing session.
+    const recordIndex = new Map();
+    function recordKey(params) {
+        const key = new URLSearchParams(params);
+        key.sort();
+        return key.toString();
+    }
+    workspace.addEventListener('submit', () => recordIndex.clear(), true);
+    dialog.addEventListener('close', () => recordIndex.clear());
+
     async function load(params, changedField, { assignmentSaved = false, placement = null } = {}) {
         pending?.abort();
+        if (!changedField) recordIndex.clear();
         if (!placement) {
             resetButton().disabled = true;
             actions.querySelector('[data-restore-selected-class]').hidden = true;
@@ -607,10 +632,17 @@
         if (!placement) status.textContent = dialog.dataset.loading;
         content.setAttribute('aria-busy', 'true');
         try {
-            const response = await fetch(url, { signal: request.signal });
-            if (!response.ok || response.redirected) throw new Error('Schedule records unavailable');
-            const receivedAt = Date.now();
-            const html = await response.text();
+            const key = recordKey(params);
+            let match = recordIndex.get(key);
+            if (!match || Date.now() - match.receivedAt > 15000) {
+                const response = await fetch(url, { signal: request.signal });
+                if (!response.ok || response.redirected) throw new Error('Schedule records unavailable');
+                match = { receivedAt: Date.now(), html: await response.text() };
+            } else {
+                // Let the scope handler sync the settings panel before replacing its source form.
+                await Promise.resolve();
+            }
+            const { receivedAt, html } = match;
             if (request.signal.aborted) return;
             if (placement && (placement.pending || placement.version !== placement.refreshVersion)) return;
             if (placement && (catalogDrag || draggedLesson || draggedSubject || selectedEveningSubject())) {
@@ -622,6 +654,9 @@
             const picker = content.querySelector('[data-weekend-picker]');
             if (picker) picker.dataset.loadedAt = String(receivedAt);
             const filters = content.querySelector('.class-record-filters');
+            recordIndex.set(key, match);
+            recordIndex.set(recordKey(new FormData(filters)), match);
+            while (recordIndex.size > 24) recordIndex.delete(recordIndex.keys().next().value);
             const resolvingWeek = settingsProgram.disabled;
             settingsProgram.disabled = false;
             syncSettings(filters, resolvingWeek);
@@ -969,7 +1004,8 @@
             recipient_minutes: recipient.selectedOptions[0].dataset.minutes,
         }, form.querySelector('[type="submit"]'), null, form.querySelector('[role="alert"]'));
         if (saved) {
-            status.textContent = form.dataset.success;
+            const count = Number(saved.headers.get('X-Unassigned-Lessons'));
+            status.textContent = count ? form.dataset.unassigned.replace(':count', count) : form.dataset.success;
             if (settings.open) await loadSettings();
         }
     }
@@ -1239,6 +1275,7 @@
     }
 
     function putScheduleChange(url, payload) {
+        recordIndex.clear();
         return fetch(url, {
             method: 'PUT',
             headers: {
@@ -1271,7 +1308,7 @@
                     if (focusSelector) content.querySelector(focusSelector)?.focus({ preventScroll: true });
                 }
             }
-            return true;
+            return response;
         } catch {
             feedback.textContent = status.dataset.actionError;
         } finally {
