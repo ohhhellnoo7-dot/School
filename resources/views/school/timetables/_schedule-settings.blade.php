@@ -157,7 +157,8 @@
 @foreach($groups as $group)
     @php($weeklyHours = $group['classHours'] ?? $group['allocations'])
     @php($headingId = 'schedule-settings-grade-'.$loop->index)
-    <section class="class-record-hours schedule-settings-hours" aria-labelledby="{{ $headingId }}">
+    <section class="class-record-hours schedule-settings-hours" aria-labelledby="{{ $headingId }}"
+        data-settings-owners="{{ implode(',', $group['ownerIds'] ?? [$group['owner']]) }}" data-settings-order="{{ $loop->index }}">
         <div class="d-flex align-items-center flex-wrap gap-2">
         <h3 id="{{ $headingId }}" tabindex="-1">
             @if(isset($group['heading']))

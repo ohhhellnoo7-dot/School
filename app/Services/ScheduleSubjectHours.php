@@ -24,7 +24,7 @@ class ScheduleSubjectHours
             ->unique(fn (string $name) => Str::lower($name))->sort(SORT_NATURAL | SORT_FLAG_CASE);
     }
 
-    public function programHours(string $year, string $program, string $week): array
+    public function programHours(string $year, string $program, string $week, bool $labelEvenings = false): array
     {
         if ($program === 'Khmer') {
             return $week === 'weekday' ? $this->forAcademicYear($year) : [];
@@ -34,6 +34,9 @@ class ScheduleSubjectHours
             ->reject(fn ($class) => $class->classGroup?->status === 'inactive')
             ->sortBy('label', SORT_NATURAL)->unique(fn ($class) => $class->timetableOwnerId());
         $owners = $classes->map->timetableOwnerId()->values();
+        $periods = $labelEvenings && $classes->contains('session', 'Evening')
+            ? \App\Models\EveningStudyPeriod::where('program', $program)->orderBy('id')->get()
+            : collect();
         $lessons = Schedule::forAcademicYear($year)->whereIn('school_class_id', $owners)
             ->whereNotNull('subject_id')->get(['school_class_id', 'subject_id', 'day', 'entry_type', 'starts_at', 'ends_at'])
             ->groupBy('school_class_id');
@@ -61,7 +64,18 @@ class ScheduleSubjectHours
                     ? $subject->schedule_targets['settings'][$year][$week] / 60
                     : $classHours[$subject->name],
             ])->filter();
-            $groups[] = ['heading' => $class->label, 'allocations' => $allocations, 'configured' => false,
+            $heading = $class->label;
+            if ($class->session === 'Evening' && $periods->count() > 1) {
+                // Weekly targets are shared. Only label periods with matching lessons.
+                $labels = $periods->filter(fn ($period) => $matching->contains(fn ($lesson) =>
+                    !$lesson->isRelaxation() && substr($lesson->starts_at, 0, 5) < substr($period->ends_at, 0, 5)
+                    && substr($lesson->ends_at, 0, 5) > substr($period->starts_at, 0, 5)))
+                    ->keys()->map(fn ($index) => __('Evening '.($index + 1)));
+                if ($labels->isNotEmpty()) {
+                    $heading = preg_replace('/\bEvening\b(?= |$)/u', $labels->join(' / '), $heading);
+                }
+            }
+            $groups[] = ['heading' => $heading, 'allocations' => $allocations, 'configured' => false,
                 'classHours' => $classHours->filter(),
                 'catalog' => $allocations->keys()->merge($classSubjects
                     ->filter(fn ($subject) => $subject->schedule_targets['catalog'][$year][$week] ?? false)
@@ -307,6 +321,7 @@ class ScheduleSubjectHours
                 }
                 $groups[] = [
                     'grade' => $grade, 'stream' => $label, 'stream_key' => $stream,
+                    'ownerIds' => $owners->values()->all(),
                     'subjects' => $totals, 'allocations' => $allocations, 'configured' => $configured,
                 ];
             }
@@ -455,7 +470,7 @@ class ScheduleSubjectHours
             $year = $data['academic_year'];
             $week = $data['class_days'];
             $invalid = fn () => ValidationException::withMessages(['subject' => __('Check the class and weekly hours. Reload the schedule and try again.')]);
-            if (!$class->program || $class->program === 'Khmer' || $class->session === 'Evening'
+            if (!$class->program || $class->program === 'Khmer' || ($class->session === 'Evening' && isset($data['recipient']))
                 || $class->classGroup?->status === 'inactive'
                 || ($class->classGroup?->class_days && $class->classGroup->class_days !== $week)
                 || DB::table('timetable_class_resets')->where('timetable_owner_id', $class->id)->where('academic_year', $year)->exists()) {

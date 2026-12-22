@@ -309,6 +309,29 @@ class ScheduleSettingsTest extends TestCase
         $this->assertSame(['Friday'], \App\Models\Schedule::where('school_class_id', '!=', $class->id)->pluck('day')->all());
     }
 
+    public function test_settings_label_evening_periods_using_the_selected_weeks_lessons(): void
+    {
+        $this->actingAs(User::factory()->create(['role' => 'administrator']));
+        $program = 'Japan';
+        \App\Models\Program::firstOrCreate(['name' => $program], ['sessions' => ['Evening']]);
+        foreach (['17:30' => '18:30', '18:30' => '19:30'] as $start => $end) {
+            \App\Models\EveningStudyPeriod::firstOrCreate(['program' => $program, 'starts_at' => $start, 'ends_at' => $end],
+                ['label' => $start === '17:30' ? 'Evening 1' : 'Evening 2']);
+        }
+        $class = SchoolClass::create(['name' => 'C01', 'section' => '', 'program' => $program, 'session' => 'Evening']);
+        $subject = Subject::create(['name' => 'Reading', 'code' => 'READ', 'school_class_id' => $class->id]);
+        $scope = ['academic_year' => '2026-2027', 'program' => $program];
+        $lesson = ['school_class_id' => $class->id, 'subject_id' => $subject->id, 'academic_year' => $scope['academic_year'],
+            'entry_type' => 'academic', 'room' => 'A'];
+        DB::table('schedules')->insert($lesson + ['day' => 'Monday', 'starts_at' => '17:30', 'ends_at' => '18:30']);
+        DB::table('schedules')->insert($lesson + ['day' => 'Saturday', 'starts_at' => '18:30', 'ends_at' => '19:30']);
+        $url = route('timetables.schedule-settings', $scope);
+        $this->get($url)->assertOk()->assertSee('Japan · Evening 1')->assertDontSee('Evening 2');
+        $this->get($url.'&class_days=weekend')->assertOk()->assertSee('Japan · Evening 2');
+        DB::table('schedules')->insert($lesson + ['day' => 'Tuesday', 'starts_at' => '18:30', 'ends_at' => '19:30']);
+        $this->get($url)->assertOk()->assertSee('Japan · Evening 1 / Evening 2');
+    }
+
     public function test_evening_placement_fills_only_the_chosen_day(): void
     {
         $this->actingAs(User::factory()->create(['role' => 'administrator']));
@@ -319,20 +342,29 @@ class ScheduleSettingsTest extends TestCase
         $year = '2026-2027';
         $subject = Subject::create(['name' => 'Reading', 'code' => 'READ', 'school_class_id' => $class->id,
             'schedule_targets' => [$year => ['weekday' => 60]]]);
+        $unused = Subject::create(['name' => 'test1', 'code' => 'UNUSED', 'school_class_id' => $class->id,
+            'schedule_targets' => [$year => ['weekday' => 60]]]);
+        $scope = ['academic_year' => $year, 'class_days' => 'weekday', 'class' => $class->id];
+        $records = route('timetables.class-records', $scope);
+        $remove = route('timetables.class-records.remove-subject');
+        $this->get($records)->assertOk()->assertSee('Remove test1')->assertDontSee('Give all');
+        $this->putJson($remove, $scope + ['subject' => $unused->id, 'minutes' => 60])->assertNoContent();
+        $this->get($records)->assertOk()->assertDontSee('Remove test1');
+        $this->assertSame(0, $unused->fresh()->scheduleTarget($year, 'weekday'));
+        $this->assertSame(60, $subject->fresh()->scheduleTarget($year, 'weekday'));
         foreach (['Tuesday', 'Thursday', 'Friday', 'Monday'] as $day) {
             $ids[$day] = DB::table('schedules')->insertGetId(['school_class_id' => $class->id, 'classroom_id' => $room->id,
                 'subject_id' => $subject->id, 'entry_type' => 'academic', 'academic_year' => $year, 'day' => $day,
                 'starts_at' => '17:30', 'ends_at' => '18:30', 'room' => 'A', 'cancelled_at' => now(), 'vacated_by_subject_stop' => true]);
         }
-        $scope = ['academic_year' => $year, 'class_days' => 'weekday', 'class' => $class->id];
-        $records = route('timetables.class-records', $scope);
-        $this->get($records)->assertOk()->assertSee('data-evening-subject="'.$subject->id.'"', false)->assertDontSee('data-fill-stopped');
+        $this->get($records)->assertOk()->assertSee('data-evening-subject="'.$subject->id.'"', false)->assertSee('Remove Reading')->assertDontSee('data-fill-stopped');
         $fill = route('timetables.class-records.fill');
         $payload = $scope + ['subject' => $subject->id];
         $this->putJson($fill, $payload + ['slots' => array_values($ids)])->assertJsonValidationErrors('slots');
         $payload['slots'] = [$ids['Thursday']];
         $this->putJson($fill, $payload)->assertNoContent();
         $this->assertSame(['Thursday'], $subject->schedules()->pluck('day')->all());
+        $this->putJson($remove, $scope + ['subject' => $subject->id, 'minutes' => 60])->assertJsonValidationErrors('subject');
         $this->get($records)->assertOk()->assertSee('data-evening-slot="'.$ids['Tuesday'].'"', false)
             ->assertDontSee('data-evening-subject="'.$subject->id.'"', false)
             ->assertDontSee('data-evening-slot="'.$ids['Thursday'].'"', false);

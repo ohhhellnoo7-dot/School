@@ -707,7 +707,7 @@ class UnifiedTimetableController extends Controller
         $program = $data['program'] ?? 'Khmer';
         $week = $data['class_days'] ?? 'weekday';
         $editable = $program === 'Khmer' && $week === 'weekday';
-        $groups = $hours->programHours($data['academic_year'], $program, $week);
+        $groups = $hours->programHours($data['academic_year'], $program, $week, labelEvenings: true);
 
         return response()->view('school.timetables._schedule-settings', [
             'groups' => $groups, 'program' => $program, 'week' => $week, 'editable' => $editable,

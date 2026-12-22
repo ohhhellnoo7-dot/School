@@ -2,6 +2,7 @@
     data-class-program="{{ $selectedClass?->program }}" data-class-days="{{ $filters['class_days'] }}"
     data-class-session="{{ $selectedClass?->session }}"
     data-class-grade="{{ $selectedClass?->timetableGrade() }}"
+    data-timetable-owner="{{ $selectedClass?->timetableOwnerId() }}"
     @if($undoStep !== null) data-can-restore-follow="{{ $undoStep }}" data-undo-remaining="{{ $undoRemainingMs }}" data-undo-deadline="{{ $undoDeadline }}" @endif>
     <input type="hidden" name="academic_year" value="{{ $filters['academic_year'] }}">
     <label>{{ __('Week') }}
@@ -194,7 +195,7 @@
     @php
         $transferSlots = [];
         $removalChoices = !$classResetBatch && $selectedClass->program && $selectedClass->program !== 'Khmer'
-            && $selectedClass->session !== 'Evening' ? $weeklySubjects->where('target', '>', 0) : collect();
+            ? $weeklySubjects->where('target', '>', 0) : collect();
         $allocationLessons = !$classResetBatch && $selectedClass->program !== 'Khmer'
             && $selectedClass->session !== 'Evening' && $filters['class_days'] === 'weekday'
             ? $records->flatten(1)->filter(fn ($lesson) => $lesson->subject && !$lesson->isRelaxation()
@@ -258,8 +259,8 @@
                     <li>
                         @php($availableDonors = $donors->except($subjectId))
                         @php($needsTransfer = $subject['minutes'] > 0)
-                        @php($canRemove = $removalChoices->has($subjectId) && (!$needsTransfer || $removalChoices->count() > 1))
-                        @php($canTake = $subject['target'] && array_diff(array_keys($transferSlots), [$subjectId]))
+                        @php($canRemove = $removalChoices->has($subjectId) && (!$needsTransfer || (!$eveningSchedule && $removalChoices->count() > 1)))
+                        @php($canTake = (!$eveningSchedule || $needsTransfer) && $subject['target'] && array_diff(array_keys($transferSlots), [$subjectId]))
                         @if($eveningPlacement)
                             <button type="button" class="btn btn-sm btn-primary" draggable="true" aria-pressed="false"
                                 data-evening-subject="{{ $subjectId }}" data-url="{{ route('timetables.class-records.fill', [], false) }}"
@@ -270,6 +271,14 @@
                                 {{ $subject['name'] }}
                                 <strong>@if($subject['minutes'] > 0){{ $formatProgress($subject['minutes'], $subject['target']) }}@endif</strong>
                             </button>
+                            @if($canRemove)
+                                <form class="d-inline" data-remove-class-subject action="{{ route('timetables.class-records.remove-subject', [], false) }}"
+                                    data-subject="{{ $subjectId }}" data-minutes="{{ $subject['target'] }}"
+                                    data-success="{{ __('Subject removed from this class.') }}">
+                                    <button type="submit" class="btn btn-sm btn-outline-danger">{{ __('Remove :subject', ['subject' => $subject['name']]) }}</button>
+                                    <span class="text-danger" role="alert"></span>
+                                </form>
+                            @endif
                         @elseif($emptySlots->isNotEmpty() && $subject['canFill'] && !$canRemove)
                             <button type="button" class="btn btn-sm btn-primary" data-fill-stopped="{{ $subjectId }}"
                                 data-url="{{ route('timetables.class-records.fill', [], false) }}"

@@ -426,11 +426,30 @@
         submit.querySelector('span').textContent = count;
     });
 
+    function prioritizeClassHours(owner) {
+        const rows = [...settingsContent.querySelectorAll('[data-settings-owners]')];
+        const current = rows.find(row => row.hasAttribute('aria-current'));
+        const selected = rows.find(row => owner && row.dataset.settingsOwners.split(',').includes(owner));
+        if (current === selected) return;
+        if (current) {
+            current.removeAttribute('aria-current');
+            const next = rows.find(row => Number(row.dataset.settingsOrder) > Number(current.dataset.settingsOrder));
+            current.parentElement.insertBefore(current, next ?? null);
+        }
+        if (selected) {
+            selected.setAttribute('aria-current', 'true');
+            settingsContent.querySelector('[data-settings-owners]').before(selected);
+            settingsContent.closest('[data-record-content]').scrollTop = 0;
+        }
+    }
+
     function syncSubjectScope() {
         const form = settingsContent.querySelector('[data-evening-stop]')?.form;
         const filters = content.querySelector('.class-record-filters');
-        if (!form || !filters) return;
+        if (!filters) return;
         if (filters.dataset.classProgram !== settingsProgram.value || filters.dataset.classDays !== settingsWeek.value) return;
+        prioritizeClassHours(filters.dataset.timetableOwner);
+        if (!form) return;
         for (const [key, value] of [['session', filters.dataset.classSession], ['grade', filters.dataset.classGrade]]) {
             const field = form.elements.namedItem(key);
             field.value = value && [...field.options].some(option => option.value === value) ? value : '';
@@ -825,6 +844,7 @@
             refreshTimetable(params);
             actions.open = false;
             await load(params);
+            if (settings.open && settingsProgram.value !== 'Khmer') await loadSettings();
             if (!status.textContent) status.textContent = form.dataset.success;
             if (!undoing) {
                 (content.querySelector('[data-follow-hours]:not([hidden]) summary')
