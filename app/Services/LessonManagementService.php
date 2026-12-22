@@ -12,6 +12,47 @@ class LessonManagementService
 {
     public function __construct(private TeacherManagementService $rules) {}
 
+    public function swapSubjects(array $data): void
+    {
+        $this->rules->locked(function () use ($data) {
+            $class = SchoolClass::findOrFail($data['class'])->timetableOwner();
+            $year = $data['academic_year'];
+            $days = $data['class_days'] === 'weekend' ? TeacherManagementService::WEEKEND_DAYS : TeacherManagementService::DAYS;
+            if (!$class->program || $class->program === 'Khmer' || $class->classGroup?->status === 'inactive'
+                || DB::table('timetable_class_resets')->where('academic_year', $year)->where('timetable_owner_id', $class->id)->exists()) {
+                throw ValidationException::withMessages(['lessons' => __('This class cannot swap subjects.')]);
+            }
+            $expected = collect($data['lessons'])->keyBy('id');
+            $slots = Schedule::forAcademicYear($year)->where('school_class_id', $class->id)
+                ->whereIn('day', $days)->where('entry_type', Schedule::TYPE_ACADEMIC)
+                ->whereKey($expected->keys()->all())->with('subject')->lockForUpdate()->get();
+            if ($slots->count() !== 2 || $slots->contains(fn ($slot) =>
+                $slot->subject?->school_class_id != $class->id || $slot->subject_id != $expected[$slot->id]['subject']
+                || $slot->day !== $expected[$slot->id]['day'])) {
+                throw ValidationException::withMessages(['lessons' => __('The lessons changed. Refresh the schedule and try again.')]);
+            }
+            [$a, $b] = $slots->all();
+            if ($a->academic_year !== $b->academic_year ||
+                TeacherManagementService::duration($a->starts_at, $a->ends_at) !== TeacherManagementService::duration($b->starts_at, $b->ends_at)) {
+                throw ValidationException::withMessages(['lessons' => __('Choose lessons of equal length in the same academic year.')]);
+            }
+            if ($class->session === 'Evening') {
+                $periods = \App\Models\EveningStudyPeriod::where('program', $class->program)->get();
+                $period = fn ($slot) => $periods->first(fn ($row) => substr($row->starts_at, 0, 5) <= substr($slot->starts_at, 0, 5)
+                    && substr($row->ends_at, 0, 5) >= substr($slot->ends_at, 0, 5))?->id;
+                if ($period($a) !== $period($b)) {
+                    throw ValidationException::withMessages(['lessons' => __('Choose lessons in the same evening session.')]);
+                }
+            }
+            // Only the subjects change. Each slot keeps its teacher, room and time.
+            foreach ([[$a, $b->subject], [$b, $a->subject]] as [$slot, $subject]) {
+                $slot->subject_id = $subject->id;
+                $this->validateTeacherAssignment($slot, $class, $subject, false, replacing: $slots->modelKeys());
+                Schedule::whereKey($slot->id)->update(['subject_id' => $subject->id]);
+            }
+        });
+    }
+
     public function version(Schedule $lesson): string
     {
         return hash('sha256', json_encode($lesson->getAttributes(), JSON_THROW_ON_ERROR));

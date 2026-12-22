@@ -16,7 +16,10 @@
                 @include('school.timetables._change-class-teacher', ['replacement' => null])
             @endif
         </div>
-        <div class="small">{{ $group['slots']->map(fn ($slot) => __($slot->day).' '.substr($slot->starts_at, 0, 5).'–'.substr($slot->ends_at, 0, 5))->join(' · ') }}</div>
+        <details class="small">
+            <summary>{{ __('Schedule times') }}</summary>
+            <div>{{ $group['slots']->map(fn ($slot) => __($slot->day).' '.substr($slot->starts_at, 0, 5).'–'.substr($slot->ends_at, 0, 5))->join(' · ') }}</div>
+        </details>
     </div>
 @endforeach
 @if($assignmentLesson)

@@ -38,11 +38,9 @@
     @php
         $periodsFor = fn ($class) => $class?->session === 'Evening' ? $evenings->get($class->program, collect()) : collect();
         $eveningRows = $periodsFor($selectedClass);
-        $displayClass = function ($class) use ($periodsFor, $periodIndex) {
-            $rows = $periodsFor($class);
-            if ($rows->isEmpty()) return $class->label;
-            $numbers = $periodIndex === null ? $rows->keys()->map(fn ($i) => $i + 1)->join(' & ') : $periodIndex + 1;
-            return preg_replace('/\bEvening\b(?= ? |$)/u', 'Evening '.$numbers, $class->label);
+        $displayClass = function ($class, $index) {
+            if ($index === null) return $class->label;
+            return preg_replace('/\bEvening\b(?= |$)/u', 'Evening '.($index + 1), $class->label);
         };
     @endphp
     <label>{{ __('Classroom') }}
@@ -56,7 +54,12 @@
     <label>{{ __('Class and cohort') }}
         <select name="class" class="form-select" @disabled($matching->isEmpty())>
             @forelse($matching as $class)
-                <option value="{{ $class->id }}" @selected($selectedClass->is($class))>{{ $displayClass($class) }}</option>
+                @foreach($classPeriods->get($class->id) ?: [] as $index)
+                    <option value="{{ $class->id }}" data-session="Evening {{ $index + 1 }}" @selected($selectedClass->is($class) && $periodIndex === $index)>{{ $displayClass($class, $index) }}</option>
+                @endforeach
+                @if(!$classPeriods->get($class->id)?->count())
+                    <option value="{{ $class->id }}" @selected($selectedClass->is($class))>{{ $displayClass($class, null) }}</option>
+                @endif
             @empty
                 <option value="">{{ __('No matching classes') }}</option>
             @endforelse
@@ -91,7 +94,13 @@
     </dialog>
     <div hidden data-record-teacher-subjects="{{ $weeklySubjects->pluck('name')->concat($replacementOptions['recipients'] ?? [])->unique()->values()->toJson() }}"></div>
     <div class="class-record-cohort">
-        <h3>{{ $displayClass($selectedClass) }}</h3>
+        <h3>{{ $displayClass($selectedClass, $periodIndex) }}</h3>
+        @php
+            $cohortGrade = $selectedClass->timetableGrade();
+        @endphp
+        @if(!$cohortGrade || !preg_match('/\bGrade\s+0*'.$cohortGrade.'\b/i', $selectedClass->name))
+            <span class="badge bg-primary-subtle text-primary-emphasis">{{ $cohortGrade ? __('Grade :grade', ['grade' => $cohortGrade]) : __('Grade not set') }}</span>
+        @endif
         @if($periodIndex !== null)
             <small>{{ __('Weekly totals include all sessions. Teacher actions apply to the selected session.') }}</small>
         @endif
@@ -169,7 +178,10 @@
         }
         $boundaries = collect(range($minuteOf($sessionStart), $minuteOf($sessionEnd), 60))
             ->map($clock)->push($sessionEnd);
-        foreach ($records->flatten(1) as $record) {
+        $eveningSchedule = $selectedClass->session === 'Evening' && $selectedClass->program !== 'Khmer' && !$classResetBatch;
+        $eveningPlacement = $eveningSchedule && $emptySlots->isNotEmpty();
+        $emptyMinutes = $emptySlots->sum(fn ($slot) => \App\Services\TeacherManagementService::duration($slot->starts_at, $slot->ends_at));
+        foreach ($records->flatten(1)->concat($emptySlots) as $record) {
             $boundaries->push(substr($record->starts_at, 0, 5), substr($record->ends_at, 0, 5));
         }
         foreach ($draftSlots as $slot) {
@@ -180,6 +192,14 @@
     @endphp
     @php
         $transferSlots = [];
+        $removalChoices = !$classResetBatch && $selectedClass->program && $selectedClass->program !== 'Khmer'
+            && $selectedClass->session !== 'Evening' ? $weeklySubjects->where('target', '>', 0) : collect();
+        $allocationLessons = !$classResetBatch && $selectedClass->program !== 'Khmer'
+            && $selectedClass->session !== 'Evening' && $filters['class_days'] === 'weekday'
+            ? $records->flatten(1)->filter(fn ($lesson) => $lesson->subject && !$lesson->isRelaxation()
+                && $lesson->academic_year === $filters['academic_year'] && $lesson->classroom_id)
+                ->sortBy(fn ($lesson) => array_search($lesson->day, $days).' '.$lesson->starts_at)
+            : collect();
         if (!$classResetBatch && $weeklySubjects->sum('target') <= 1200 && $weeklySubjects->sum('minutes') <= 1200) {
             foreach ($records->flatten(1) as $entry) {
                 $source = $weeklySubjects->get($entry->subject_id);
@@ -191,8 +211,9 @@
             }
         }
     @endphp
-    <section class="class-record-hours" aria-label="{{ __('Weekly hours by subject') }}">
-        <strong>{{ $draftSlots->isEmpty() ? __('Weekly hours') : __('Draft weekly hours') }} <span>{{ $formatProgress($weeklySubjects->sum('minutes'), $weeklySubjects->sum('target')) }}</span></strong>
+    <section class="class-record-hours" aria-label="{{ __('Weekly hours by subject') }}"
+        @if($allocationLessons->isNotEmpty() || $eveningPlacement) data-hour-drop="{{ $selectedClass->program }}" @endif>
+        <strong>{{ $draftSlots->isEmpty() ? __('Weekly hours') : __('Draft weekly hours') }} <span data-week-minutes="{{ $weeklySubjects->sum('minutes') }}" data-target="{{ $weeklySubjects->sum('target') }}">{{ $formatProgress($weeklySubjects->sum('minutes'), $weeklySubjects->sum('target')) }}</span></strong>
         @php($subjectCount = $weeklySubjects->pluck('name')->unique()->count())
         <span>{{ trans_choice('{1} :count subject|[0,*] :count subjects', $subjectCount) }}</span>
         @if($headerActions->isNotEmpty())
@@ -232,13 +253,41 @@
         @else
             <ul>
                 @foreach($weeklySubjects->sortBy('target') as $subjectId => $subject)
+                    @continue($eveningSchedule && $subject['minutes'] >= $subject['target'])
                     <li>
                         @php($availableDonors = $donors->except($subjectId))
-                        @if($subject['target'] && array_diff(array_keys($transferSlots), [$subjectId]))
+                        @php($canRemove = $removalChoices->count() > 1 && $removalChoices->has($subjectId))
+                        @php($canTake = $subject['target'] && array_diff(array_keys($transferSlots), [$subjectId]))
+                        @if($eveningPlacement)
+                            <button type="button" class="btn btn-sm btn-primary" draggable="true" aria-pressed="false"
+                                data-evening-subject="{{ $subjectId }}" data-url="{{ route('timetables.class-records.fill', [], false) }}"
+                                data-name="{{ $subject['name'] }}" data-minutes="{{ $subject['minutes'] }}" data-target="{{ $subject['target'] }}"
+                                data-saving="{{ __('Saving…') }}"
+                                title="{{ __('Drag to an empty day, or select this subject and then an empty day.') }}"
+                                data-success="{{ __('Lesson scheduled.') }}">
+                                {{ $subject['name'] }}
+                                <strong>@if($subject['minutes'] > 0){{ $formatProgress($subject['minutes'], $subject['target']) }}@endif</strong>
+                            </button>
+                        @elseif($emptySlots->isNotEmpty() && $subject['canFill'] && !$canRemove)
+                            <button type="button" class="btn btn-sm btn-primary" data-fill-stopped="{{ $subjectId }}"
+                                data-url="{{ route('timetables.class-records.fill', [], false) }}"
+                                data-slots="{{ $emptySlots->pluck('id')->toJson() }}"
+                                data-success="{{ __('Empty periods filled.') }}"
+                                title="{{ __('Fill all :count empty periods', ['count' => $emptySlots->count()]) }}@if($subject['minutes'] + $emptyMinutes > $subject['target']) · {{ __('New weekly target') }} {{ $formatMinutes($subject['minutes'] + $emptyMinutes) }}@endif">
+                                {{ $subject['name'] }}
+                            </button>
+                        @elseif($canTake || $canRemove)
                             <details class="class-record-hour-transfer" name="class-hour-choice">
                                 <summary>{{ $subject['name'] }} <strong>{{ $formatProgress($subject['minutes'], $subject['target']) }}</strong>
                                     @include('school.timetables._weekly-teachers')
                                 </summary>
+                                @if($emptySlots->isNotEmpty() && $subject['canFill'])
+                                    <button type="button" class="btn btn-sm btn-primary" data-fill-stopped="{{ $subjectId }}"
+                                        data-url="{{ route('timetables.class-records.fill', [], false) }}"
+                                        data-slots="{{ $emptySlots->pluck('id')->toJson() }}" data-success="{{ __('Empty periods filled.') }}">
+                                        {{ __('Fill all :count empty periods', ['count' => $emptySlots->count()]) }}
+                                    </button>
+                                @elseif($canTake)
                                 <form method="post" action="{{ route('timetables.class-transfer', [], false) }}" data-class-transfer
                                     data-error="{{ __('Could not transfer the hour. Reload and try again.') }}"
                                     data-success="{{ __('Hour transferred. Check the new lesson for any unassigned teacher.') }}">
@@ -262,6 +311,24 @@
                                     </label>
                                     <button type="submit" class="btn btn-sm btn-primary">{{ __('Add 1 hour') }} · {{ $subject['name'] }} → {{ $formatMinutes($subject['target'] + 60) }}</button>
                                 </form>
+                                @endif
+                                @if($canRemove)
+                                    <form data-remove-class-subject action="{{ route('timetables.class-records.remove-subject', [], false) }}"
+                                        data-subject="{{ $subjectId }}" data-minutes="{{ $subject['target'] }}"
+                                        data-success="{{ __('Subject removed and hours transferred.') }}">
+                                        <label>{{ __('Give all :hours to', ['hours' => $formatMinutes($subject['target'])]) }}
+                                            <select class="form-select form-select-sm" name="recipient" required>
+                                                <option value="">{{ __('Choose subject') }}</option>
+                                                @foreach($removalChoices->except($subjectId) as $id => $choice)
+                                                    <option value="{{ $id }}" data-minutes="{{ $choice['target'] }}">{{ $choice['name'] }} · {{ $formatMinutes($choice['target']) }} → {{ $formatMinutes($choice['target'] + $subject['target']) }}</option>
+                                                @endforeach
+                                            </select>
+                                        </label>
+                                        <button type="submit" class="btn btn-sm btn-outline-danger">{{ __('Remove :subject', ['subject' => $subject['name']]) }}</button>
+                                        <small class="w-100">{{ __('Replaces every :subject lesson on this class timetable for the selected week type.', ['subject' => $subject['name']]) }}</small>
+                                        <span class="text-danger" role="alert"></span>
+                                    </form>
+                                @endif
                             </details>
                         @elseif($availableDonors->isNotEmpty())
                             <details class="class-record-hour-transfer" data-transfer-subject="{{ $subjectId }}">
@@ -288,6 +355,57 @@
                 @endforeach
             </ul>
         @endif
+        @if($eveningPlacement)
+            @php($freeHours = max(0, intdiv($emptyMinutes - max(0, $weeklySubjects->sum('target') - $weeklySubjects->sum('minutes')), 60)))
+            <form hidden class="catalog-hour-form" data-evening-hours action="{{ route('timetables.class-records.catalog', [], false) }}"
+                data-success="{{ __('Weekly hours added. Drag the subject to an empty day.') }}"
+                data-full="{{ __('No unallocated hours remain. Drag a subject from Weekly hours to an empty day.') }}">
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <strong data-recipient></strong>
+                    <label>{{ __('Hours to assign') }}
+                        <input type="number" class="form-control form-control-sm d-inline-block" style="width: 5rem" name="hours" min="1" max="{{ $freeHours }}" value="1" required>
+                    </label>
+                    <small>{{ __('Available') }} {{ $freeHours }} h</small>
+                    <button type="button" class="btn btn-sm btn-outline-secondary ms-auto" data-cancel-hours>{{ __('Cancel') }}</button>
+                    <button type="submit" class="btn btn-sm btn-primary">{{ __('Apply hours') }}</button>
+                </div>
+                <div role="alert" class="text-danger"></div>
+            </form>
+        @elseif($allocationLessons->isNotEmpty())
+            <form hidden class="catalog-hour-form" data-allocate-hours action="{{ route('timetables.class-records.allocate', [], false) }}"
+                data-excess="{{ max(0, $weeklySubjects->sum('target') - 1200) }}"
+                data-unfilled="{{ $weeklySubjects->mapWithKeys(fn ($item) => [$item['name'] => $item['target'] - $item['minutes']])->toJson() }}"
+                data-success="{{ __('Weekly hours updated.') }}" data-limit="{{ __('Choose a subject with unscheduled hours to bring the plan back to 20 hours.') }}">
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <strong data-recipient></strong>
+                    <label>{{ __('Hours to assign') }}
+                        <input type="number" name="hours" min="1" max="20" step="1" value="1" required
+                            class="form-control form-control-sm d-inline-block" style="width: 5rem">
+                        <small>{{ __('Available') }} <span data-available-hours></span> h</small>
+                    </label>
+                    <span class="ms-auto">{{ __('Weekly total') }} <strong>{{ min(1200, $weeklySubjects->sum('target')) / 60 }} h</strong></span>
+                </div>
+                <fieldset>
+                    <legend class="fs-6 mb-1">{{ __('Choose lessons to replace') }}</legend>
+                    <div class="catalog-hour-choices">
+                        @foreach($allocationLessons as $lesson)
+                            <label>
+                                <input type="checkbox" value="{{ $lesson->id }}" data-name="{{ $lesson->subject->name }}"
+                                    data-version="{{ app(\App\Services\LessonManagementService::class)->version($lesson) }}"
+                                    data-duration="{{ $minuteOf($lesson->ends_at) - $minuteOf($lesson->starts_at) }}">
+                                <span>{{ __($lesson->day) }} {{ substr($lesson->starts_at, 0, 5) }}–{{ substr($lesson->ends_at, 0, 5) }} · {{ $lesson->subject->name }}</span>
+                            </label>
+                        @endforeach
+                    </div>
+                </fieldset>
+                <div class="d-flex align-items-center gap-2">
+                    <span data-chosen aria-live="polite"></span>
+                    <button type="button" class="btn btn-sm btn-outline-secondary ms-auto" data-cancel-hours>{{ __('Cancel') }}</button>
+                    <button type="submit" class="btn btn-sm btn-primary" disabled>{{ __('Apply hours') }}</button>
+                </div>
+                <div role="alert" class="text-danger"></div>
+            </form>
+        @endif
     </section>
     <div class="class-record-week" style="--class-record-days: {{ count($days) }}"
         @if($draftSlots->isNotEmpty()) data-draft-url="{{ route('timetables.reset-class.draft', $classResetBatch, false) }}" @endif>
@@ -301,6 +419,20 @@
             @php($dayColumn = $index + 2)
             <section class="class-record-day" aria-labelledby="class-record-{{ $day }}">
                 <h4 id="class-record-{{ $day }}" class="class-record-week-heading" style="grid-area: 1 / {{ $dayColumn }}">{{ __($day) }}</h4>
+                @foreach($emptySlots->where('day', $day) as $vacancy)
+                    @if($eveningPlacement)
+                        <button type="button" class="class-record-vacancy" data-evening-slot="{{ $vacancy->id }}" data-catalog-slot="{{ $vacancy->id }}"
+                            data-duration="{{ $minuteOf($vacancy->ends_at) - $minuteOf($vacancy->starts_at) }}" data-room="{{ $vacancy->room }}"
+                            aria-label="{{ __($day) }} {{ substr($vacancy->starts_at, 0, 5) }} · {{ __('No subject') }}"
+                            style="grid-area: {{ $columns[substr($vacancy->starts_at, 0, 5)] + 2 }} / {{ $dayColumn }} / {{ $columns[substr($vacancy->ends_at, 0, 5)] + 2 }}">
+                            {{ __('No subject') }}
+                        </button>
+                    @else
+                    <div class="class-record-vacancy" data-catalog-slot="{{ $vacancy->id }}" data-duration="{{ $minuteOf($vacancy->ends_at) - $minuteOf($vacancy->starts_at) }}" data-room="{{ $vacancy->room }}" style="grid-area: {{ $columns[substr($vacancy->starts_at, 0, 5)] + 2 }} / {{ $dayColumn }} / {{ $columns[substr($vacancy->ends_at, 0, 5)] + 2 }}">
+                        {{ __('No subject') }}
+                    </div>
+                    @endif
+                @endforeach
                     @foreach($draftSlots->where('day', $day) as $slot)
                         @php($choice = $weeklySubjects->get($slot['subject_id']))
                         <div class="class-record-draft-slot" style="grid-area: {{ $columns[$slot['from']] + 2 }} / {{ $dayColumn }} / {{ $columns[$slot['to']] + 2 }}"
@@ -329,6 +461,11 @@
                         @php($duration = \App\Services\TeacherManagementService::duration($record->starts_at, $record->ends_at))
                         @php($twoHour = ! $record->isRelaxation() && $duration === 120)
                         <article @class(['class-record-lesson', 'class-record-lesson-two-hour' => $twoHour]) style="grid-area: {{ $columns[substr($record->starts_at, 0, 5)] + 2 }} / {{ $dayColumn }} / {{ $columns[substr($record->ends_at, 0, 5)] + 2 }}"
+                            @if(!$classResetBatch && $selectedClass->program && $selectedClass->program !== 'Khmer' && $record->subject && !$record->isRelaxation())
+                                draggable="true" data-subject-swap="{{ route('timetables.class-records.swap', [], false) }}"
+                                data-day="{{ $day }}" data-duration="{{ $duration }}" data-success="{{ __('Subjects swapped.') }}"
+                                data-saving="{{ __('Saving…') }}" title="{{ __('Drag onto another lesson of the same length to swap subjects.') }}"
+                            @endif
                             data-record-lesson-id="{{ $record->id }}" data-assignment-teacher="{{ $record->teacher_id }}" data-assignment-subject="{{ $record->subject_id }}">
                             <div class="class-record-lesson-details">
                                 @php($subject = $record->isRelaxation() ? __('Relaxation Period') : ($record->subject?->name ?? __('Missing subject')))

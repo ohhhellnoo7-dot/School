@@ -67,6 +67,30 @@
     let lastSavedGroup;
     let settingsRequest;
     const moveDialog = enableDragging(dialog, header);
+    // Measure before the browser expands the first subject. Switching subjects
+    // keeps that height until the last one closes or the records are replaced.
+    content.addEventListener('click', event => {
+        if (!event.target.closest('.class-record-hour-transfer > summary') ||
+            content.querySelector('.class-record-hour-transfer[open]')) return;
+        dialog.style.setProperty('--records-collapsed-height', dialog.getBoundingClientRect().height + 'px');
+    }, true);
+    new ResizeObserver(() => {
+        if (dialog.open) moveDialog();
+    }).observe(dialog);
+    // Non-modal panels must be inside the modal records dialog to stay interactive.
+    dialog.append(settings);
+    const moveSettings = enableDragging(settings, settings);
+    new ResizeObserver(() => {
+        if (settings.open) moveSettings();
+    }).observe(settings);
+    for (const panel of [settings, subjectTeachers]) {
+        const raise = () => {
+            settings.classList.toggle('panel-in-front', panel === settings);
+            subjectTeachers.classList.toggle('panel-in-front', panel === subjectTeachers);
+        };
+        panel.addEventListener('pointerdown', raise, true);
+        panel.addEventListener('focusin', raise);
+    }
     enableDragging(teacherPicker, teacherPicker.querySelector(':scope > header'));
     enableDragging(subjectTeachers, subjectTeachers.querySelector(':scope > header'));
     const teacherEditor = document.getElementById('edit-teacher-sessions');
@@ -200,19 +224,67 @@
     const settingsFilters = settings.querySelector('[data-settings-filters]');
     const settingsProgram = settingsFilters.elements.namedItem('program');
     const settingsWeek = settingsFilters.elements.namedItem('class_days');
-    header.querySelector('[data-open-schedule-settings]').addEventListener('click', () => {
+    const settingsButton = header.querySelector('[data-open-schedule-settings]');
+    function syncSettings(filters, force = false) {
+        if (!settings.open || !filters) return;
+        const program = filters.elements.namedItem('program');
+        const week = filters.elements.namedItem('class_days').value;
+        const changed = settingsProgram.value !== program.value || settingsWeek.value !== week;
+        settingsProgram.replaceChildren(...Array.from(program.options, option => option.cloneNode(true)));
+        settingsProgram.value = program.value;
+        settingsWeek.value = week;
+        if (changed || force) loadSettings();
+    }
+    settingsButton.setAttribute('aria-controls', settings.id);
+    settingsButton.setAttribute('aria-expanded', 'false');
+    settingsButton.addEventListener('click', () => {
+        if (settings.open) {
+            settings.dispatchEvent(new Event('reset-panel-position'));
+            settingsProgram.focus({ preventScroll: true });
+            return;
+        }
         const filters = content.querySelector('.class-record-filters');
-        settingsProgram.value = filters?.dataset.classProgram || filters?.elements.program.value || 'Khmer';
-        if (!settingsProgram.value) settingsProgram.selectedIndex = 0;
-        settingsWeek.value = filters?.dataset.classDays || 'weekday';
         actions.open = false;
-        settings.showModal();
-        loadSettings();
+        settings.show();
+        settingsButton.setAttribute('aria-expanded', 'true');
+        dialog.dispatchEvent(new Event('reset-panel-position'));
+        settingsProgram.focus({ preventScroll: true });
+        syncSettings(filters, true);
     });
-    settingsFilters.addEventListener('change', loadSettings);
+    settingsFilters.addEventListener('change', event => {
+        const filters = content.querySelector('.class-record-filters');
+        if (!filters) return;
+        filters.elements.namedItem(event.target.name).value = event.target.value;
+        changeRecordScope(filters, event.target.name);
+    });
+
+    function changeRecordScope(filters, field) {
+        const params = new URLSearchParams(new FormData(filters));
+        for (const key of ['grade', 'stream', 'session', 'classroom', 'class']) params.delete(key);
+        if (settings.open) {
+            if (field === 'class_days') {
+                // Wait for the server to resolve the programs available in the new week.
+                settingsRequest?.abort();
+                settingsWeek.value = filters.elements.class_days.value;
+                settingsContent.replaceChildren();
+                settingsStatus.textContent = settings.dataset.loading;
+                restoreHours.form.hidden = saveHours.hidden = true;
+                settingsProgram.disabled = filters.elements.program.disabled = true;
+            } else {
+                syncSettings(filters, true);
+            }
+        }
+        load(params, filters.elements.namedItem(field));
+    }
 
     async function loadSettings() {
         settingsRequest?.abort();
+        if (!settingsProgram.value) {
+            settingsContent.replaceChildren();
+            settingsStatus.textContent = settingsProgram.selectedOptions[0]?.textContent || '';
+            restoreHours.form.hidden = saveHours.hidden = true;
+            return;
+        }
         const request = new AbortController();
         settingsRequest = request;
         const url = new URL(settings.dataset.url, window.location.href);
@@ -287,7 +359,18 @@
         }
     }
 
+    settings.addEventListener('keydown', event => {
+        if (event.key !== 'Escape' || event.defaultPrevented) return;
+        event.preventDefault();
+        event.stopPropagation();
+        settings.close();
+    });
     settings.addEventListener('close', () => {
+        settingsButton.setAttribute('aria-expanded', 'false');
+        if (dialog.open) {
+            moveDialog();
+            settingsButton.focus({ preventScroll: true });
+        }
         settingsRequest?.abort();
         transfers = [];
         updatePendingHours();
@@ -328,9 +411,51 @@
             button.disabled = !donor.value || button.value.toLowerCase() === donor.value.toLowerCase();
         }
     });
+    settings.addEventListener('change', event => {
+        const form = event.target.closest('[data-remove-catalog]');
+        if (!form) return;
+        const all = form.querySelector('[data-select-unused]');
+        const choices = [...form.querySelectorAll('input[name="names[]"]:enabled')];
+        if (event.target === all) choices.forEach(choice => choice.checked = all.checked);
+        const count = choices.filter(choice => choice.checked).length;
+        all.checked = count > 0 && count === choices.length;
+        all.indeterminate = count > 0 && count < choices.length;
+        const submit = form.querySelector('[type="submit"]');
+        submit.disabled = !count;
+        submit.querySelector('span').textContent = count;
+    });
+
+    settings.addEventListener('change', event => {
+        const form = event.target.closest('[data-program-subject]');
+        const list = form?.querySelector('[data-evening-stop]');
+        if (!list) return;
+        const single = form.querySelector('select[name="name"]');
+        const submit = form.querySelector('[type="submit"]');
+        const all = list.querySelector('[data-check-all]');
+        const grade = form.elements.grade.value;
+        const evening = form.elements.session.value === 'Evening';
+        const scopeChanged = ['session', 'grade'].includes(event.target.name);
+        single.disabled = single.parentElement.hidden = evening;
+        list.disabled = list.hidden = !evening;
+        const choices = [...list.querySelectorAll('[data-grades]')];
+        for (const choice of choices) {
+            choice.disabled = choice.parentElement.hidden = grade && grade !== 'all' && !choice.dataset.grades.split(',').includes(grade);
+            if (event.target.name === 'session' || choice.disabled) choice.checked = false;
+            if (event.target === all) choice.checked = all.checked && !choice.disabled;
+        }
+        if (scopeChanged || list.contains(event.target)) form.elements.confirm.checked = false;
+        const available = choices.filter(choice => !choice.disabled);
+        const count = available.filter(choice => choice.checked).length;
+        all.disabled = !available.length;
+        all.checked = count > 0 && count === available.length;
+        all.indeterminate = count > 0 && count < available.length;
+        submit.disabled = evening && !count;
+        submit.textContent = evening ? `${submit.dataset.bulkLabel} (${count})` : submit.dataset.singleLabel;
+    });
+
     settings.addEventListener('submit', async event => {
         const form = event.target;
-        if (!form.matches('[data-schedule-subject-form]')) return;
+        if (!form.matches('[data-schedule-subject-form], [data-program-subject]')) return;
         event.preventDefault();
         const submit = event.submitter;
         if (!submit || submit.disabled || settings.getAttribute('aria-busy') === 'true') return;
@@ -345,6 +470,10 @@
         if (form.dataset.restoreConfirm && !window.confirm(form.dataset.restoreConfirm)) return;
         const body = new FormData(form, submit);
         const error = form.querySelector('[data-subject-error]') ?? settingsStatus;
+        if (form.hasAttribute('data-remove-catalog') && transfers.some(change => body.getAll('names[]').includes(change.name))) {
+            error.textContent = pendingHours.dataset.pending;
+            return;
+        }
         if (form.dataset.restoreConfirm) {
             body.set('confirm', '1');
             body.set('academic_year', academicYear);
@@ -375,7 +504,7 @@
             settingsContent.innerHTML = html;
             settingsContent.querySelectorAll('[data-stage-transfer]').forEach(previewHours);
             if (form.dataset.success) settingsStatus.textContent = form.dataset.success;
-            if (form.dataset.restoreConfirm) {
+            if (form.dataset.restoreConfirm || form.hasAttribute('data-program-subject')) {
                 lastSavedGroup = undefined;
                 const filters = content.querySelector('.class-record-filters');
                 if (filters && dialog.open) {
@@ -419,7 +548,12 @@
         }
 
         titleBar.addEventListener('pointerdown', event => {
-            if (!event.isPrimary || event.button !== 0 || event.target.closest('button, a, details')) return;
+            if (!event.isPrimary || event.button !== 0 || event.target.closest('button, a, input, select, textarea, label, summary, [contenteditable]')) return;
+            if (panel === settings) {
+                // Keep touch scrolling and the native scrollbar available inside the list.
+                const list = event.target.closest('[data-record-content]');
+                if (list && (event.pointerType === 'touch' || event.clientX >= list.getBoundingClientRect().left + list.clientWidth)) return;
+            } else if (event.target.closest('details')) return;
             drag = { id: event.pointerId, x: event.clientX, y: event.clientY };
             titleBar.setPointerCapture(drag.id);
             titleBar.classList.add('is-dragging');
@@ -459,16 +593,18 @@
         return move;
     }
 
-    async function load(params, changedField, { assignmentSaved = false } = {}) {
+    async function load(params, changedField, { assignmentSaved = false, placement = null } = {}) {
         pending?.abort();
-        resetButton().disabled = true;
-        actions.querySelector('[data-restore-selected-class]').hidden = true;
-        hideUndo();
+        if (!placement) {
+            resetButton().disabled = true;
+            actions.querySelector('[data-restore-selected-class]').hidden = true;
+            hideUndo();
+        }
         const request = new AbortController();
         pending = request;
         const url = new URL(dialog.dataset.url);
         url.search = params.toString();
-        status.textContent = dialog.dataset.loading;
+        if (!placement) status.textContent = dialog.dataset.loading;
         content.setAttribute('aria-busy', 'true');
         try {
             const response = await fetch(url, { signal: request.signal });
@@ -476,11 +612,19 @@
             const receivedAt = Date.now();
             const html = await response.text();
             if (request.signal.aborted) return;
+            if (placement && (placement.pending || placement.version !== placement.refreshVersion)) return;
+            if (placement && (catalogDrag || draggedLesson || draggedSubject || selectedEveningSubject())) {
+                schedulePlacementRefresh(placement);
+                return;
+            }
             const restoreFocus = document.activeElement === changedField;
             content.innerHTML = html;
             const picker = content.querySelector('[data-weekend-picker]');
             if (picker) picker.dataset.loadedAt = String(receivedAt);
             const filters = content.querySelector('.class-record-filters');
+            const resolvingWeek = settingsProgram.disabled;
+            settingsProgram.disabled = false;
+            syncSettings(filters, resolvingWeek);
             const classId = filters.elements.namedItem('class').value;
             const followForm = content.querySelector('[data-follow-picker]');
             if (followForm) {
@@ -522,9 +666,18 @@
             resetButton().disabled = Boolean(batch) || !content.querySelector('select[name="class"]')?.value;
             moveDialog();
             if (restoreFocus) content.querySelector('form').elements.namedItem(changedField.name)?.focus();
-            status.textContent = '';
+            status.textContent = placement?.error || placement?.success || '';
         } catch (error) {
-            if (!request.signal.aborted) status.textContent = dialog.dataset.error;
+            if (!request.signal.aborted) {
+                status.textContent = dialog.dataset.error;
+                if (settingsProgram.disabled) {
+                    settingsProgram.disabled = false;
+                    const filters = content.querySelector('.class-record-filters');
+                    filters.elements.program.disabled = false;
+                    filters.elements.class_days.value = filters.dataset.classDays;
+                    syncSettings(filters, true);
+                }
+            }
         } finally {
             if (pending === request) content.removeAttribute('aria-busy');
         }
@@ -572,11 +725,14 @@
             return;
         }
         if (!event.target.matches('.class-record-filters select')) return;
+        if (['program', 'class_days'].includes(event.target.name)) {
+            changeRecordScope(event.target.form, event.target.name);
+            return;
+        }
         if (event.target.name === 'class') followClassChosen = event.target.value;
         const params = new URLSearchParams(new FormData(event.target.form));
-        if (event.target.name === 'class_days') {
-            // A weekday-only program or room must not hide the weekend choices.
-            for (const key of ['program', 'grade', 'stream', 'session', 'classroom']) params.delete(key);
+        if (event.target.name === 'class' && event.target.selectedOptions[0]?.dataset.session) {
+            params.set('session', event.target.selectedOptions[0].dataset.session);
         }
         load(params, event.target);
     });
@@ -653,6 +809,447 @@
         }
     }
 
+    let catalogDrag = null;
+    function matchingCatalog(source) {
+        const filters = content.querySelector('.class-record-filters');
+        return source && filters && filters.dataset.classProgram === source.dataset.program &&
+            filters.dataset.classDays === source.dataset.week;
+    }
+    function hourDrop(source) {
+        return matchingCatalog(source) ? content.querySelector('[data-hour-drop]') : null;
+    }
+    function weeklyButton(source) {
+        return [...content.querySelectorAll('[data-evening-subject]')].find(button =>
+            button.dataset.name === source.dataset.catalogSubject && !button.closest('li').hidden);
+    }
+    function highlightHourChoices(form, changed) {
+        const selected = new Set();
+        if (!form.hidden) {
+            form.querySelectorAll('[data-version]:checked').forEach(item => selected.add(item.value));
+        }
+        for (const card of content.querySelectorAll('[data-record-lesson-id]')) {
+            const id = card.dataset.recordLessonId;
+            card.classList.toggle('hour-selected', selected.has(id));
+            if (changed?.checked && changed.value === id) {
+                card.scrollIntoView({ block: 'nearest', inline: 'nearest',
+                    behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+            }
+        }
+    }
+    function updateHourSelection(form, changed) {
+        highlightHourChoices(form, changed);
+        const choices = [...form.querySelectorAll('[data-version]')];
+        const hours = form.elements.hours;
+        const target = hours.validity.valid ? hours.valueAsNumber * 60 : 0;
+        const used = choices.reduce((sum, item) => sum + (item.checked ? Number(item.dataset.duration) : 0), 0);
+        for (const item of choices) {
+            item.disabled = !item.checked && used + Number(item.dataset.duration) > target;
+        }
+        form.querySelector('[data-chosen]').textContent = target ? `${used / 60} / ${target / 60} h` : hours.validationMessage;
+        form.querySelector('[type="submit"]').disabled = !target || used !== target;
+    }
+    function chooseCatalogHours(source) {
+        if (saving) return;
+        const zone = hourDrop(source);
+        if (!zone) {
+            settingsStatus.textContent = source.dataset.unavailable;
+            return;
+        }
+        const name = source.dataset.catalogSubject;
+        const evening = zone.querySelector('[data-evening-hours]');
+        if (evening) {
+            evening.hidden = true;
+            const existing = weeklyButton(source);
+            selectEveningSubject(existing);
+            settingsStatus.textContent = '';
+            if (existing) return existing.focus();
+            if (!Number(evening.elements.hours.max)) {
+                settingsStatus.textContent = evening.dataset.full;
+                return;
+            }
+            evening.reset();
+            evening.dataset.subject = name;
+            evening.querySelector('[data-recipient]').textContent = name;
+            evening.querySelector('[role="alert"]').textContent = '';
+            evening.hidden = false;
+            evening.elements.hours.focus();
+            evening.elements.hours.select();
+            return;
+        }
+        const form = zone.querySelector('[data-allocate-hours]');
+        const unfilled = JSON.parse(form.dataset.unfilled);
+        if (Number(form.dataset.excess) > (unfilled[name] ?? 0)) {
+            form.hidden = true;
+            highlightHourChoices(form);
+            settingsStatus.textContent = form.dataset.limit;
+            return;
+        }
+        settingsStatus.textContent = '';
+        form.reset();
+        form.dataset.subject = name;
+        form.querySelector('[data-recipient]').textContent = name;
+        form.querySelector('[role="alert"]').textContent = '';
+        let available = 0;
+        for (const item of form.querySelectorAll('[data-version]')) {
+            item.closest('label').hidden = item.dataset.name === name;
+            if (item.dataset.name !== name) available += Number(item.dataset.duration);
+        }
+        form.elements.hours.max = Math.min(20, Math.floor(available / 60));
+        form.querySelector('[data-available-hours]').textContent = form.elements.hours.max;
+        form.hidden = false;
+        updateHourSelection(form);
+        form.elements.hours.focus();
+        form.elements.hours.select();
+    }
+    settingsContent.addEventListener('dragstart', event => {
+        const source = event.target.closest('[data-catalog-subject]');
+        if (!source) return;
+        catalogDrag = source;
+        event.dataTransfer.effectAllowed = 'copy';
+        event.dataTransfer.setData('text/plain', source.dataset.catalogSubject);
+        hourDrop(source)?.classList.add('hour-drop-ready');
+        if (matchingCatalog(source)) {
+            selectEveningSubject(null);
+            content.querySelectorAll('[data-catalog-slot]').forEach(slot => slot.classList.add('ready'));
+        }
+    });
+    function clearCatalogDrag() {
+        hourDrop(catalogDrag)?.classList.remove('hour-drop-ready');
+        content.querySelectorAll('[data-catalog-slot]').forEach(slot => slot.classList.remove('ready', 'over'));
+        catalogDrag = null;
+    }
+    settingsContent.addEventListener('dragend', () => {
+        if (catalogDrag) clearCatalogDrag();
+    });
+    settingsContent.addEventListener('click', event => {
+        const source = event.target.closest('[data-catalog-subject]');
+        if (source) chooseCatalogHours(source);
+    });
+    content.addEventListener('dragover', event => {
+        if (!matchingCatalog(catalogDrag) || saving) return;
+        const slot = event.target.closest('[data-catalog-slot]');
+        if (!slot && !hourDrop(catalogDrag)?.contains(event.target)) return;
+        slot?.classList.add('over');
+        event.preventDefault();
+        event.dataTransfer.dropEffect = 'copy';
+    });
+    content.addEventListener('drop', event => {
+        if (!matchingCatalog(catalogDrag) || saving) return;
+        const slot = event.target.closest('[data-catalog-slot]');
+        if (!slot && !hourDrop(catalogDrag)?.contains(event.target)) return;
+        event.preventDefault();
+        const source = catalogDrag;
+        clearCatalogDrag();
+        if (!slot) return chooseCatalogHours(source);
+        const editor = content.querySelector('[data-evening-hours]');
+        if (editor) editor.hidden = true;
+        placeEveningLesson(weeklyButton(source) ?? source, slot);
+    });
+    content.addEventListener('input', event => {
+        const form = event.target.closest('[data-allocate-hours]');
+        if (!form) return;
+        updateHourSelection(form, event.target);
+    });
+    content.addEventListener('click', event => {
+        if (!event.target.closest('[data-cancel-hours]')) return;
+        const form = event.target.closest('form');
+        form.hidden = true;
+        highlightHourChoices(form);
+    });
+    async function removeClassSubject(form) {
+        const filters = content.querySelector('.class-record-filters');
+        const recipient = form.elements.recipient;
+        const saved = await saveDraftChange(form.action, {
+            class: filters.elements.namedItem('class').value,
+            academic_year: filters.elements.academic_year.value,
+            class_days: filters.elements.class_days.value,
+            subject: form.dataset.subject,
+            minutes: form.dataset.minutes,
+            recipient: recipient.value,
+            recipient_minutes: recipient.selectedOptions[0].dataset.minutes,
+        }, form.querySelector('[type="submit"]'), null, form.querySelector('[role="alert"]'));
+        if (saved) {
+            status.textContent = form.dataset.success;
+            if (settings.open) await loadSettings();
+        }
+    }
+
+    async function allocateHours(form) {
+        const filters = content.querySelector('.class-record-filters');
+        const saved = await saveDraftChange(form.action, {
+            class: filters.elements.namedItem('class').value,
+            academic_year: filters.elements.academic_year.value,
+            program: filters.dataset.classProgram,
+            name: form.dataset.subject,
+            class_days: filters.dataset.classDays,
+            hours: Number(form.elements.hours.value),
+            slots: [...form.querySelectorAll('[data-version]:checked')].map(item => ({
+                id: Number(item.value), version: item.dataset.version,
+            })),
+        }, form.querySelector('[type="submit"]'), null, form.querySelector('[role="alert"]'));
+        if (saved) {
+            status.textContent = form.dataset.success;
+            if (settings.open) await loadSettings();
+        }
+    }
+
+    let draggedLesson = null;
+    function clearLessonDrag() {
+        draggedLesson?.classList.remove('swap-source');
+        draggedLesson = null;
+        content.querySelector('.swap-over')?.classList.remove('swap-over');
+    }
+    content.addEventListener('dragstart', event => {
+        const card = event.target.closest('[data-subject-swap]');
+        if (!card || saving || card.dataset.swapping || event.target.closest('[data-follow-form]')) return;
+        selectEveningSubject(null);
+        draggedLesson = card;
+        event.dataTransfer.effectAllowed = 'move';
+        event.dataTransfer.setData('text/plain', card.querySelector('.class-record-lesson-heading button').textContent);
+        card.classList.add('swap-source');
+    });
+    function swapDestination(event) {
+        const card = event.target.closest('[data-subject-swap]');
+        if (!card || !content.contains(draggedLesson) || card.dataset.swapping || saving) return;
+        if (card.dataset.duration === draggedLesson.dataset.duration &&
+            card.dataset.assignmentSubject !== draggedLesson.dataset.assignmentSubject) return card;
+    }
+    content.addEventListener('dragover', event => {
+        if (!draggedLesson) return;
+        const card = swapDestination(event);
+        const previous = content.querySelector('.swap-over');
+        if (previous !== card) previous?.classList.remove('swap-over');
+        if (!card) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = 'move';
+        card.classList.add('swap-over');
+    });
+    content.addEventListener('dragend', clearLessonDrag);
+    content.addEventListener('drop', event => {
+        const target = swapDestination(event);
+        if (!target) return;
+        event.preventDefault();
+        const source = draggedLesson;
+        clearLessonDrag();
+        swapLessons(source, target);
+    });
+
+    function exchangeSubjects(a, b) {
+        const headings = [a, b].map(card => card.querySelector('.class-record-lesson-heading'));
+        const names = headings.map(heading => heading.querySelector('button').textContent);
+        const hours = headings.map(heading => heading.querySelector('.class-record-lesson-hours'));
+        [a.dataset.assignmentSubject, b.dataset.assignmentSubject] = [b.dataset.assignmentSubject, a.dataset.assignmentSubject];
+        headings.forEach((heading, index) => {
+            const card = index ? b : a;
+            const name = names[1 - index];
+            heading.querySelector('button').textContent = name;
+            card.querySelectorAll('[data-record-lesson-subject]').forEach(el => el.dataset.recordLessonSubject = name);
+            if (hours[index]) headings[1 - index].append(hours[index]);
+        });
+    }
+
+    async function swapLessons(source, target) {
+        const form = content.querySelector('.class-record-filters');
+        const params = new URLSearchParams(new FormData(form));
+        const batch = beginPlacement(form, params, source);
+        const lessons = [source, target].map(({dataset}) => ({
+            id: dataset.recordLessonId, subject: dataset.assignmentSubject, day: dataset.day,
+        }));
+        source.dataset.swapping = target.dataset.swapping = 'true';
+        exchangeSubjects(source, target);
+        status.textContent = source.dataset.saving;
+        try {
+            const response = await putScheduleChange(source.dataset.subjectSwap, {
+                academic_year: params.get('academic_year'), class_days: params.get('class_days'),
+                class: params.get('class'), lessons,
+            });
+            if (response.status !== 204) {
+                const result = await response.json();
+                batch.error = Object.values(result.errors ?? {}).flat()[0] || status.dataset.actionError;
+                throw new Error('Swap rejected');
+            }
+        } catch {
+            exchangeSubjects(source, target);
+            batch.error ||= status.dataset.actionError;
+        } finally {
+            delete source.dataset.swapping;
+            delete target.dataset.swapping;
+            finishPlacement(batch, source);
+        }
+    }
+
+    let draggedSubject = null;
+    const selectedEveningSubject = () => content.querySelector('[data-evening-subject][aria-pressed="true"]');
+    function selectEveningSubject(button) {
+        selectedEveningSubject()?.setAttribute('aria-pressed', 'false');
+        button?.setAttribute('aria-pressed', 'true');
+        content.querySelectorAll('[data-evening-slot]').forEach(slot => slot.classList.toggle('ready', !!button));
+    }
+    content.addEventListener('dragstart', event => {
+        const button = event.target.closest('[data-evening-subject]');
+        if (!button || saving) return;
+        draggedSubject = button;
+        event.dataTransfer.effectAllowed = 'copy';
+        event.dataTransfer.setData('text/plain', button.textContent.trim());
+        selectEveningSubject(button);
+    });
+    content.addEventListener('dragover', event => {
+        const slot = event.target.closest('[data-evening-slot]');
+        if (!slot || !content.contains(draggedSubject) || saving) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = 'copy';
+        slot.classList.add('over');
+    });
+    content.addEventListener('dragleave', event => event.target.closest('[data-catalog-slot]')?.classList.remove('over'));
+    function endEveningDrag() {
+        draggedSubject = null;
+        selectEveningSubject(null);
+        content.querySelectorAll('[data-evening-slot].over').forEach(slot => slot.classList.remove('over'));
+    }
+    content.addEventListener('dragend', () => {
+        if (draggedSubject) endEveningDrag();
+    });
+    content.addEventListener('drop', event => {
+        const slot = event.target.closest('[data-evening-slot]');
+        if (!slot || !content.contains(draggedSubject)) return;
+        event.preventDefault();
+        const button = draggedSubject;
+        endEveningDrag();
+        placeEveningLesson(button, slot);
+    });
+    content.addEventListener('click', event => {
+        if (saving) return;
+        const subject = event.target.closest('[data-evening-subject]');
+        if (subject) {
+            selectEveningSubject(selectedEveningSubject() === subject ? null : subject);
+            return;
+        }
+        const slot = event.target.closest('[data-evening-slot]');
+        const selected = selectedEveningSubject();
+        if (slot && selected) {
+            selectEveningSubject(null);
+            placeEveningLesson(selected, slot);
+            return;
+        }
+        const button = event.target.closest('[data-fill-stopped]');
+        if (button) fillPeriods(button, JSON.parse(button.dataset.slots));
+    });
+
+    const placementBatches = new WeakMap();
+    function schedulePlacementRefresh(batch) {
+        clearTimeout(batch.timer);
+        batch.timer = setTimeout(async () => {
+            if (batch.pending) return;
+            if (dialog.open && content.contains(batch.form)) {
+                if (catalogDrag || draggedLesson || draggedSubject || selectedEveningSubject()) return schedulePlacementRefresh(batch);
+                batch.refreshVersion = batch.version;
+                await load(batch.params, null, { placement: batch });
+            }
+            if (!batch.pending && batch.refreshVersion === batch.version) refreshTimetable(batch.params);
+            if (batch.refreshSettings && !batch.pending && settings.open) loadSettings();
+        }, 350);
+    }
+
+    function beginPlacement(form, params, button) {
+        const batch = placementBatches.get(form) ?? { form, params, pending: 0, version: 0 };
+        placementBatches.set(form, batch);
+        clearTimeout(batch.timer);
+        if (!batch.pending) batch.error = '';
+        batch.pending++;
+        batch.version++;
+        batch.success = button.dataset.success;
+        return batch;
+    }
+    function finishPlacement(batch, button) {
+        batch.pending--;
+        if (content.contains(batch.form)) status.textContent = batch.error || (batch.pending ? button.dataset.saving : batch.success);
+        if (!batch.pending) schedulePlacementRefresh(batch);
+    }
+
+    async function placeEveningLesson(button, slot) {
+        const catalog = button.hasAttribute('data-catalog-subject');
+        if (saving || !(catalog ? settingsContent : content).contains(button) || !content.contains(slot)) return;
+        const form = content.querySelector('.class-record-filters');
+        const params = new URLSearchParams(new FormData(form));
+        const total = content.querySelector('[data-week-minutes]');
+        const duration = Number(slot.dataset.duration);
+        const batch = beginPlacement(form, params, button);
+        const preview = document.createElement('article');
+        preview.className = 'class-record-lesson';
+        preview.style.gridArea = slot.style.gridArea;
+        const details = document.createElement('div');
+        details.className = 'class-record-lesson-details';
+        const name = document.createElement('strong');
+        name.textContent = button.dataset.catalogSubject ?? button.dataset.name;
+        const room = document.createElement('small');
+        room.className = 'text-secondary d-block';
+        room.textContent = button.dataset.saving;
+        details.append(name, room);
+        preview.append(details);
+        slot.replaceWith(preview);
+
+        // Apply deltas so a failed save only rolls back its own day.
+        function updateMinutes(delta) {
+            if (catalog) return;
+            const minutes = Number(button.dataset.minutes) + delta;
+            const weekly = Number(total.dataset.weekMinutes) + delta;
+            button.dataset.minutes = minutes;
+            total.dataset.weekMinutes = weekly;
+            button.closest('li').hidden = minutes >= Number(button.dataset.target);
+            button.querySelector('strong').textContent = minutes ? `${minutes / 60}/${button.dataset.target / 60} h` : '';
+            total.textContent = `${weekly / 60}/${total.dataset.target / 60} h`;
+        }
+        updateMinutes(duration);
+        try {
+            const response = await putScheduleChange(button.dataset.url, {
+                academic_year: params.get('academic_year'), class_days: params.get('class_days'),
+                class: params.get('class'),
+                ...(catalog ? { program: button.dataset.program, name: button.dataset.catalogSubject, slot: Number(slot.dataset.catalogSlot) }
+                    : { subject: button.dataset.eveningSubject, slots: [Number(slot.dataset.eveningSlot)] }),
+            });
+            if (response.status !== 204) {
+                const result = await response.json();
+                batch.error = Object.values(result.errors ?? {}).flat()[0] || status.dataset.actionError;
+                throw new Error('Placement rejected');
+            }
+            room.textContent = slot.dataset.room;
+            if (catalog) batch.refreshSettings = true;
+        } catch {
+            preview.replaceWith(slot);
+            updateMinutes(-duration);
+            batch.error ||= status.dataset.actionError;
+        } finally {
+            finishPlacement(batch, button);
+        }
+    }
+
+    async function fillPeriods(button, slots) {
+        if (saving) return;
+        const filters = content.querySelector('.class-record-filters').elements;
+        const saved = await saveDraftChange(button.dataset.url, {
+            academic_year: filters.academic_year.value,
+            class_days: filters.class_days.value,
+            class: filters.namedItem('class').value,
+            subject: button.dataset.fillStopped,
+            slots,
+        }, button);
+        if (!saved) return;
+        if (!status.textContent) status.textContent = button.dataset.success;
+        if (settings.open) await loadSettings();
+    }
+
+    function putScheduleChange(url, payload) {
+        return fetch(url, {
+            method: 'PUT',
+            headers: {
+                Accept: 'application/json',
+                'Content-Type': 'application/json',
+                'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
+            },
+            body: JSON.stringify(payload),
+        });
+    }
+
     async function saveDraftChange(url, payload, control, focusSelector, feedback = status) {
         if (saving) return;
         const filters = content.querySelector('.class-record-filters');
@@ -660,15 +1257,7 @@
         control.disabled = true;
         feedback.textContent = '';
         try {
-            const response = await fetch(url, {
-                method: 'PUT',
-                headers: {
-                    Accept: 'application/json',
-                    'Content-Type': 'application/json',
-                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
-                },
-                body: JSON.stringify(payload),
-            });
+            const response = await putScheduleChange(url, payload);
             if (!response.ok) {
                 const result = await response.json();
                 feedback.textContent = Object.values(result.errors ?? {}).flat()[0] ?? status.dataset.actionError;
@@ -1022,6 +1611,8 @@
         event.preventDefault();
         const form = event.target;
         if (form.matches('[data-stop-sessions]')) return stopSessions(form);
+        if (form.matches('[data-allocate-hours], [data-evening-hours]')) return allocateHours(form);
+        if (form.matches('[data-remove-class-subject]')) return removeClassSubject(form);
         if (form.matches('[data-homeroom-swap]')) {
             swapHomeroom(form);
             return;
@@ -1190,6 +1781,7 @@
         confirmation.querySelector('.schedule-reset-close').focus();
     }
     dialog.addEventListener('close', () => {
+        if (settings.open) settings.close();
         if (subjectTeachers.open) subjectTeachers.close();
         if (teacherPicker.open) teacherPicker.close();
         pending?.abort();

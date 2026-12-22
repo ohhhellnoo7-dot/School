@@ -52,7 +52,7 @@
 @php
     $plannerClasses = $classes->map(fn ($class) => ['id' => $class->id, 'program' => $class->program, 'label' => $class->label, 'hours' => $class->sessionHours()]);
     $subjects->loadMissing('schoolClass');
-    $plannerSubjects = $subjects->map(fn ($subject) => array_merge($subject->only(['id','name','school_class_id','lesson_minutes','required_weekly_minutes']), ['lesson_minutes' => $subject->schoolClass?->program === 'Khmer' ? \App\Support\KhmerLessonDuration::minutes($subject) : $subject->lesson_minutes]));
+    $plannerSubjects = $subjects->map(fn ($subject) => array_merge($subject->only(['id','name','school_class_id','lesson_minutes','required_weekly_minutes','schedule_targets']), ['lesson_minutes' => $subject->schoolClass?->program === 'Khmer' ? \App\Support\KhmerLessonDuration::minutes($subject) : $subject->lesson_minutes]));
     $savedLessons = \App\Models\Schedule::whereIn('subject_id', $subjects->modelKeys())->get(['subject_id','academic_year','starts_at','ends_at']);
     $previewTeacherList = \App\Models\User::where('role', 'teacher')->orderBy('name')->get(['id', 'name', 'program']);
 @endphp
@@ -60,7 +60,8 @@
 (() => {
     const form = document.querySelector('#week-planner');
     const classes = @json($plannerClasses);
-    const subjects = @json($plannerSubjects);
+    const catalog = @json($plannerSubjects);
+    let subjects = catalog;
     const savedLessons = @json($savedLessons);
     const restored = @json(old('slots', []));
     const previewTeachers = @json($previewTeacherList);
@@ -147,6 +148,16 @@
     }
     function render() {
         const current = ++revision;
+        const year = form.elements.academic_year.value;
+        subjects = catalog.map(item => ({
+            ...item,
+            required_weekly_minutes: item.schedule_targets?.[year]?.weekday ?? item.schedule_targets?.default ?? item.required_weekly_minutes,
+        })).filter(item => item.required_weekly_minutes !== 0);
+        for (const slot of Object.values(plans).flat()) {
+            if (slot.subject_id && !subjects.some(item => String(item.id) === String(slot.subject_id))) {
+                slot.subject_id = slot.teacher_id = slot.classroom_id = '';
+            }
+        }
         host.replaceChildren(); updateDays();
         const weeklyHours = form.querySelector('[data-weekly-hours]'); weeklyHours.replaceChildren();
         subjects.filter(subject => String(subject.school_class_id) === form.elements.school_class_id.value).forEach(subject => {

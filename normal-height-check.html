@@ -1,0 +1,93 @@
+﻿<!doctype html><link rel="stylesheet" href="public/css/unified-timetable.css">
+<dialog class="class-records-dialog" id="class-records-dialog"><header>Records</header><div data-record-content><details class="class-record-hour-transfer" name="subject"><summary>Listening</summary><div style="height:370px"></div></details><details class="class-record-hour-transfer" name="subject"><summary>Speaking</summary><div style="height:300px"></div></details><div style="height:320px"></div></div><dialog class="class-records-dialog schedule-settings-dialog"><div style="height:900px"></div></dialog></dialog>
+<script>
+const dialog=document.querySelector('dialog'),header=document.querySelector('header'),content=document.querySelector('[data-record-content]'),settings=dialog.querySelector('dialog');
+function enableDragging(panel, titleBar, modal = null) {
+        let drag;
+        let frame;
+        function paintDrag() {
+            frame = null;
+            if (!drag) return;
+            move(drag.nextX - drag.x, drag.nextY - drag.y);
+            drag.x = drag.nextX;
+            drag.y = drag.nextY;
+        }
+        let offsetX = 0;
+        let offsetY = 0;
+
+        function move(deltaX = 0, deltaY = 0) {
+            const bounds = panel.getBoundingClientRect();
+            const viewport = document.documentElement;
+            offsetX += Math.max(-bounds.left, Math.min(deltaX, viewport.clientWidth - bounds.right));
+            offsetY += Math.max(-bounds.top, Math.min(deltaY, viewport.clientHeight - bounds.bottom));
+            if (panel === dialog) {
+                panel.style.inset = `${offsetY}px ${-offsetX}px ${-offsetY}px ${offsetX}px`;
+            } else {
+                panel.style.translate = `${offsetX}px ${offsetY}px`;
+            }
+        }
+
+        titleBar.addEventListener('pointerdown', event => {
+            if (!event.isPrimary || event.button !== 0 || event.target.closest('button, a, input, select, textarea, label, summary, [contenteditable]')) return;
+            if (panel === settings) {
+                // Keep touch scrolling and the native scrollbar available inside the list.
+                const list = event.target.closest('[data-record-content]');
+                if (list && (event.pointerType === 'touch' || event.clientX >= list.getBoundingClientRect().left + list.clientWidth)) return;
+            } else if (event.target.closest('details')) return;
+            drag = { id: event.pointerId, x: event.clientX, y: event.clientY };
+            titleBar.setPointerCapture(drag.id);
+            titleBar.classList.add('is-dragging');
+            event.preventDefault();
+        });
+        titleBar.addEventListener('pointermove', event => {
+            if (drag?.id !== event.pointerId) return;
+            drag.nextX = event.clientX;
+            drag.nextY = event.clientY;
+            if (!frame) frame = requestAnimationFrame(paintDrag);
+        });
+        titleBar.addEventListener('lostpointercapture', () => {
+            if (frame) {
+                cancelAnimationFrame(frame);
+                paintDrag();
+            }
+            drag = null;
+            titleBar.classList.remove('is-dragging');
+        });
+        window.addEventListener('resize', () => {
+            if (panel.open || modal?.classList.contains('show')) requestAnimationFrame(() => move());
+        });
+        function resetPosition() {
+            if (drag && titleBar.hasPointerCapture(drag.id)) titleBar.releasePointerCapture(drag.id);
+            cancelAnimationFrame(frame);
+            frame = null;
+            drag = null;
+            offsetX = 0;
+            offsetY = 0;
+            panel.style.translate = '';
+            panel.style.inset = '';
+        }
+        (modal || panel).addEventListener(modal ? 'hidden.bs.modal' : 'close', resetPosition);
+        panel.addEventListener('reset-panel-position', resetPosition);
+        modal?.addEventListener('teacher-panel-closed', resetPosition);
+
+        return move;
+    }
+
+    const moveDialog = enableDragging(dialog, header);
+    // Measure before the browser expands the first subject. Switching subjects
+    // keeps that height until the last one closes or the records are replaced.
+    content.addEventListener('click', event => {
+        if (!event.target.closest('.class-record-hour-transfer > summary') ||
+            content.querySelector('.class-record-hour-transfer[open]')) return;
+        dialog.style.setProperty('--records-collapsed-height', dialog.getBoundingClientRect().height + 'px');
+    }, true);
+    new ResizeObserver(() => {
+        if (dialog.open) moveDialog();
+    }).observe(dialog);
+    dialog.showModal();
+const [a,b]=content.querySelectorAll('summary');
+const check=()=>{moveDialog(0,-200);const original=dialog.getBoundingClientRect();
+for(const item of [a,b,b]){item.click();const now=dialog.getBoundingClientRect();if(now.top<0||now.top!==original.top||now.height!==original.height||header.getBoundingClientRect().top<0)return false;}
+return true;};
+const single=check();settings.show();dialog.dispatchEvent(new Event('reset-panel-position'));const paired=check();document.body.textContent=JSON.stringify({single,paired});
+</script>

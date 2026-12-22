@@ -2,7 +2,7 @@
     <div class="d-flex align-items-center flex-wrap gap-2">
         <h3 id="schedule-settings-subjects" tabindex="-1">{{ __('All subjects') }} <span>({{ $subjectNames->count() }})</span></h3>
         @if($editable)
-        <details class="schedule-subject-add">
+        <details class="schedule-subject-add" name="khmer-catalog">
             <summary class="btn btn-sm btn-outline-secondary">{{ __('Add subject') }}</summary>
             <form method="post" action="{{ route('timetables.schedule-settings.subjects.store', [], false) }}"
                 data-schedule-subject-form data-error="{{ __('Could not add the subject. Try again.') }}">
@@ -16,12 +16,131 @@
                 <p class="text-danger mb-0" role="alert" data-subject-error></p>
             </form>
         </details>
+        <details class="schedule-subject-add" name="khmer-catalog">
+            <summary class="btn btn-sm btn-outline-danger">{{ __('Remove subject') }}</summary>
+            <form method="post" action="{{ route('timetables.schedule-settings.subjects.remove', [], false) }}"
+                data-schedule-subject-form data-remove-catalog data-error="{{ __('Could not remove subjects. Try again.') }}"
+                data-success="{{ __('Selected subjects removed from the Khmer catalog.') }}">
+                @csrf
+                <input type="hidden" name="academic_year" value="{{ $academicYear }}">
+                <fieldset class="evening-stop-list">
+                    <legend class="fs-6 mb-1">{{ __('Khmer subjects') }}</legend>
+                    <label><input type="checkbox" data-select-unused @disabled($subjectNames->count() <= $assignedKeys->count())> {{ __('Select all unused subjects') }}</label>
+                    <div>
+                        @forelse($subjectNames as $name)
+                            @php
+                                $inUse = $assignedKeys->has(\Illuminate\Support\Str::lower(\Illuminate\Support\Str::squish($name)));
+                            @endphp
+                            <label><input type="checkbox" name="names[]" value="{{ $name }}" @disabled($inUse)>
+                                {{ $name }} @if($inUse)<small class="text-secondary">{{ __('In use') }}</small>@endif
+                            </label>
+                        @empty
+                            <span>{{ __('No subjects available.') }}</span>
+                        @endforelse
+                    </div>
+                    <small>{{ __('Subjects assigned to grades are protected. Removing unused subjects affects the catalog across academic years.') }}</small>
+                </fieldset>
+                <p class="text-danger mb-0" role="alert" data-subject-error></p>
+                <button type="submit" class="btn btn-sm btn-danger mt-2" disabled>{{ __('Remove selected') }} (<span>0</span>)</button>
+            </form>
+        </details>
+        @elseif($program !== 'Khmer' && $groups)
+            @php
+                $eveningGrades = collect($groups)->where('session', 'Evening')
+                    ->flatMap(fn ($group) => $group['allocations']->keys()->map(fn ($name) => ['name' => $name, 'grade' => $group['grade']]))
+                    ->groupBy('name');
+            @endphp
+            @foreach(['add', 'stop'] as $operation)
+                @php($bulkStop = $operation === 'stop' && $eveningGrades->isNotEmpty())
+                @continue($operation === 'stop' && $subjectNames->isEmpty())
+                <details class="schedule-subject-add" name="program-subject-action">
+                    <summary class="btn btn-sm {{ $operation === 'stop' ? 'btn-outline-danger' : 'btn-primary' }}">
+                        {{ $operation === 'add' ? __('Add subject') : __('Stop subject') }}
+                    </summary>
+                    <form method="post" action="{{ route('timetables.schedule-settings.program-subject', [], false) }}"
+                        data-program-subject data-error="{{ __('Could not update the subject. Try again.') }}"
+                        data-success="{{ $operation === 'add' ? __('Subject added. Use Add lesson to schedule it.') : __('Selected subjects stopped. Previous records are preserved.') }}">
+                        @csrf
+                        <input type="hidden" name="academic_year" value="{{ $academicYear }}">
+                        <input type="hidden" name="program" value="{{ $program }}">
+                        <input type="hidden" name="class_days" value="{{ $week }}">
+                        <input type="hidden" name="operation" value="{{ $operation }}">
+                        <p class="small fw-semibold mb-2">{{ __($program) }} &middot; {{ __(ucfirst($week)) }} &middot; {{ $academicYear }}</p>
+                        <div class="row g-2 align-items-end">
+                            <label class="col-md-4" @if($bulkStop) hidden @endif>{{ __('Subject name') }}
+                                @if($operation === 'add')
+                                    <input name="name" class="form-control" maxlength="100" required>
+                                @else
+                                    <select class="form-select" name="name" required @disabled($bulkStop)>
+                                        <option value="">{{ __('Select a subject') }}</option>
+                                        @foreach($subjectNames as $name)<option>{{ $name }}</option>@endforeach
+                                    </select>
+                                @endif
+                            </label>
+                            <label class="col-md-3">{{ __('Grade') }}
+                                <select class="form-select" name="grade" required>
+                                    <option value="">{{ __('Choose grade') }}</option>
+                                    <option value="all">{{ __('All grades') }}</option>
+                                    @foreach(collect($groups)->pluck('grade')->filter()->unique()->sort() as $grade)
+                                        <option value="{{ $grade }}">{{ __('Grade :grade', ['grade' => $grade]) }}</option>
+                                    @endforeach
+                                </select>
+                            </label>
+                            <label class="col-md-3">{{ __('Session') }}
+                                <select class="form-select" name="session" required>
+                                    <option value="">{{ __('Choose session') }}</option>
+                                    <option value="all">{{ __('All sessions') }}</option>
+                                    @foreach(collect($groups)->pluck('session')->filter()->unique() as $session)
+                                        <option value="{{ $session }}" @selected($bulkStop && $session === 'Evening')>{{ __($session) }}</option>
+                                    @endforeach
+                                </select>
+                            </label>
+                            @if($operation === 'add')
+                                <label class="col-md-2">{{ __('Hours / week') }}
+                                    <input class="form-control" type="number" name="hours" value="1" min="1" max="40" required>
+                                </label>
+                            @endif
+                        </div>
+                        @if($operation === 'stop')
+                            @if($bulkStop)
+                                <fieldset class="evening-stop-list mt-2" data-evening-stop>
+                                    <legend class="fs-6 mb-1">{{ __('Evening subjects') }}</legend>
+                                    <label><input type="checkbox" data-check-all> {{ __('Select all') }}</label>
+                                    <div>
+                                        @foreach($eveningGrades->sortKeys(SORT_NATURAL) as $name => $entries)
+                                            <label><input type="checkbox" name="names[]" value="{{ $name }}"
+                                                data-grades="{{ $entries->pluck('grade')->unique()->join(',') }}"> {{ $name }}</label>
+                                        @endforeach
+                                    </div>
+                                    <small>{{ __('Applies to all evening classes in the selected grade range, including both evening sessions.') }}</small>
+                                </fieldset>
+                            @endif
+                            <label class="small mt-2"><input type="checkbox" name="confirm" value="1" required>
+                                {{ __('Cancel matching lessons for this academic year and week. Keep the lesson history.') }}
+                            </label>
+                        @endif
+                        <p class="text-danger mb-0" role="alert" data-subject-error></p>
+                        <button type="submit" data-single-label="{{ __('Stop subject') }}" data-bulk-label="{{ __('Stop selected') }}" @disabled($bulkStop) class="btn btn-sm mt-2 {{ $operation === 'add' ? 'btn-primary' : 'btn-danger' }}">
+                            {{ $bulkStop ? __('Stop selected').' (0)' : ($operation === 'add' ? __('Apply subject') : __('Stop subject')) }}
+                        </button>
+                    </form>
+                </details>
+            @endforeach
         @endif
     </div>
     @if($subjectNames->isNotEmpty())
         <ul>
             @foreach($subjectNames as $name)
-                <li>{{ $name }}</li>
+                <li>
+                    @if($program !== 'Khmer')
+                        <button type="button" class="catalog-hour-source" draggable="true" data-catalog-subject="{{ $name }}"
+                            data-program="{{ $program }}" data-week="{{ $week }}" data-unavailable="{{ __('Choose a matching class with available hours or drag onto an empty period.') }}"
+                            data-url="{{ route('timetables.class-records.catalog', [], false) }}" data-saving="{{ __('Saving…') }}" data-success="{{ __('Lesson scheduled.') }}"
+                            title="{{ __('Drag to Weekly hours or to an empty day.') }}">{{ $name }}</button>
+                    @else
+                        {{ $name }}
+                    @endif
+                </li>
             @endforeach
         </ul>
     @else
@@ -45,6 +164,12 @@
             @endif
             <span class="text-secondary fw-normal">&middot; {{ __(':hours h study', ['hours' => $group['allocations']->sum()]) }}</span>
         </h3>
+        @if(isset($group['owner']) && $group['allocations']->isNotEmpty())
+            <a class="btn btn-sm btn-outline-secondary ms-auto" href="{{ route('timetables.lessons.create', [
+                'single' => 1, 'school_class_id' => $group['owner'], 'academic_year' => $academicYear,
+                'day' => $week === 'weekend' ? 'Saturday' : 'Monday',
+            ]) }}">{{ __('Add lesson') }}</a>
+        @endif
         @if($group['configured'])
             <details class="schedule-subject-add">
                 <summary class="btn btn-sm btn-outline-secondary">{{ __('Add subject') }}</summary>

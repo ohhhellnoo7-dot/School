@@ -355,6 +355,81 @@ class UnifiedTimetableController extends Controller
         return response()->noContent();
     }
 
+    public function removeClassSubject(Request $request, \App\Services\ScheduleSubjectHours $hours)
+    {
+        $hours->removeClassSubject($request->validate([
+            'academic_year' => 'required|regex:/^[0-9]{4}-[0-9]{4}$/',
+            'class' => 'required|integer|min:1',
+            'class_days' => 'required|in:weekday,weekend',
+            'subject' => 'required|integer|min:1',
+            'recipient' => 'required|integer|min:1|different:subject',
+            'minutes' => 'required|integer|min:1',
+            'recipient_minutes' => 'required|integer|min:1',
+        ]));
+
+        return response()->noContent();
+    }
+
+    public function allocateSubject(Request $request, \App\Services\ScheduleSubjectHours $hours)
+    {
+        $hours->allocateSubject($request->validate([
+            'academic_year' => 'required|regex:/^[0-9]{4}-[0-9]{4}$/',
+            'class' => 'required|integer|min:1',
+            'program' => 'required|string|max:100',
+            'name' => 'required|string|max:100',
+            'hours' => 'required|integer|between:1,20',
+            'slots' => 'required|array|min:1|max:20',
+            'slots.*.id' => 'required|integer|distinct',
+            'slots.*.version' => 'required|string|size:64',
+        ]));
+
+        return response()->noContent();
+    }
+
+    public function swapSubjects(Request $request, LessonManagementService $lessons)
+    {
+        $lessons->swapSubjects($request->validate([
+            'academic_year' => 'required|regex:/^[0-9]{4}-[0-9]{4}$/',
+            'class' => 'required|integer|min:1',
+            'class_days' => 'required|in:weekday,weekend',
+            'lessons' => 'required|array|size:2',
+            'lessons.*.id' => 'required|integer|distinct',
+            'lessons.*.subject' => 'required|integer|distinct',
+            'lessons.*.day' => 'required|string',
+        ]));
+
+        return response()->noContent();
+    }
+
+    public function placeCatalogSubject(Request $request, \App\Services\ScheduleSubjectHours $hours)
+    {
+        $hours->placeCatalogSubject($request->validate([
+            'academic_year' => 'required|regex:/^[0-9]{4}-[0-9]{4}$/',
+            'class' => 'required|integer|min:1',
+            'program' => 'required|string|max:100',
+            'class_days' => 'required|in:weekday,weekend',
+            'name' => 'required|string|max:100',
+            'hours' => 'required_without:slot|prohibits:slot|integer|between:1,40',
+            'slot' => 'required_without:hours|integer|min:1',
+        ]));
+
+        return response()->noContent();
+    }
+
+    public function fillStoppedSlots(Request $request, \App\Services\ScheduleSubjectHours $hours)
+    {
+        $hours->fillStoppedSlots($request->validate([
+            'academic_year' => 'required|regex:/^[0-9]{4}-[0-9]{4}$/',
+            'class_days' => 'required|in:weekday,weekend',
+            'class' => 'required|integer|min:1',
+            'subject' => 'required|integer|min:1',
+            'slots' => 'required|array|min:1|max:100',
+            'slots.*' => 'required|integer|min:1|distinct',
+        ]));
+
+        return response()->noContent();
+    }
+
     public function classRecords(Request $request, ClassResetDraft $draft, \App\Services\ScheduleSubjectHours $hours)
     {
         $filters = $request->validate([
@@ -377,17 +452,25 @@ class UnifiedTimetableController extends Controller
         $legacy = $classes->filter(fn ($class) => ! $class->classGroup?->class_days);
         $scheduledDays = (clone $lessons)->whereIn('school_class_id', $legacy->map->timetableOwnerId()->unique()->values())
             ->distinct()->get(['school_class_id', 'day'])->groupBy('school_class_id');
+        // A legacy class can still have a weekend curriculum after its last lesson is stopped.
+        $legacyTargets = Subject::whereIn('school_class_id', $legacy->map->timetableOwnerId()->unique())
+            ->whereNotNull('schedule_targets')->get(['school_class_id', 'schedule_targets'])
+            ->groupBy('school_class_id')->map(fn ($items) => $items->flatMap(
+                fn ($item) => array_keys($item->schedule_targets[$filters['academic_year']] ?? [])
+            )->unique());
         $requested = $classes->firstWhere('id', (int) ($filters['class'] ?? 0));
         $week = $filters['class_days'] ?? $requested?->classGroup?->class_days;
         if (!$week) {
             $entries = $scheduledDays->get($requested?->timetableOwnerId());
-            $week = $entries && $entries->whereIn('day', TeacherManagementService::DAYS)->isEmpty()
+            $targets = $legacyTargets->get($requested?->timetableOwnerId(), collect());
+            $week = !$targets->contains('weekday') && ($entries ? $entries->whereIn('day', TeacherManagementService::DAYS)->isEmpty() : $targets->contains('weekend'))
                 ? 'weekend' : 'weekday';
         }
         $filters['class_days'] = $week;
         $days = $week === 'weekend' ? TeacherManagementService::WEEKEND_DAYS : TeacherManagementService::DAYS;
-        $classes = $classes->filter(function ($class) use ($week, $days, $scheduledDays) {
+        $classes = $classes->filter(function ($class) use ($week, $days, $scheduledDays, $legacyTargets) {
             if ($type = $class->classGroup?->class_days) return $type === $week;
+            if ($legacyTargets->get($class->timetableOwnerId())?->contains($week)) return true;
             $entries = $scheduledDays->get($class->timetableOwnerId());
             return $entries ? $entries->whereIn('day', $days)->isNotEmpty() : $week === 'weekday';
         });
@@ -427,6 +510,7 @@ class UnifiedTimetableController extends Controller
                 : $class->session === 'Evening' && isset($evenings[$class->program][$periodIndex])))
             && (empty($filters['stream']) || $class->classGroup?->stream === $filters['stream'])
         );
+        $weekQuery = clone $lessons;
         if ($periodIndex !== null) {
             $lessons->where(function ($query) use ($matching, $evenings, $periodIndex) {
                 foreach ($matching->groupBy('program') as $program => $group) {
@@ -436,22 +520,56 @@ class UnifiedTimetableController extends Controller
                 }
             });
         }
-        $roomLessons = (clone $lessons)->whereIn('school_class_id', $matching->map->timetableOwnerId()->unique()->values());
-        $rooms = Classroom::whereIn('id', $roomLessons->select('classroom_id'))->orderBy('room_number')->get();
+        $vacancies = (clone $lessons)->vacatedSlots();
+        $roomLessons = (clone $lessons)->withoutGlobalScope('active')
+            ->where(fn ($q) => $q->whereNull('cancelled_at')->orWhereIn('id', (clone $vacancies)->select('id')))
+            ->whereIn('school_class_id', $matching->map->timetableOwnerId()->unique()->values());
+        $rooms = Classroom::whereIn('id', (clone $roomLessons)->select('classroom_id'))->orderBy('room_number')->get();
         $roomId = (int) ($filters['classroom'] ?? 0);
         if ($rooms->contains('id', $roomId)) {
             $lessons->where('classroom_id', $roomId);
-            $owners = (clone $lessons)->distinct()->pluck('school_class_id')->flip();
+            $vacancies->where('classroom_id', $roomId);
+            $owners = $roomLessons->where('classroom_id', $roomId)->distinct()->pluck('school_class_id')->flip();
             $matching = $matching->filter(fn (SchoolClass $class) => $owners->has($class->timetableOwnerId()));
         } else {
             unset($filters['classroom']);
         }
 
+        $eveningClasses = $matching->where('session', 'Evening')->filter(fn ($class) => $evenings->has($class->program));
+        $weekVacancies = (clone $weekQuery)->vacatedSlots();
+        $times = $weekQuery->withoutGlobalScope('active')
+            ->where(fn ($q) => $q->whereNull('cancelled_at')->orWhereIn('id', $weekVacancies->select('id')))
+            ->whereIn('school_class_id', $eveningClasses->map->timetableOwnerId())
+            ->when(isset($filters['classroom']), fn ($q) => $q->where('classroom_id', $roomId))
+            ->distinct()->get(['school_class_id', 'starts_at', 'ends_at'])->groupBy('school_class_id');
+        $classPeriods = $eveningClasses->mapWithKeys(function ($class) use ($times, $evenings) {
+            $slots = $times->get($class->timetableOwnerId(), collect());
+            return [$class->id => $evenings[$class->program]->filter(fn ($period) =>
+                $slots->contains(fn ($slot) => substr($slot->starts_at, 0, 5) < substr($period->ends_at, 0, 5)
+                    && substr($slot->ends_at, 0, 5) > substr($period->starts_at, 0, 5)))->keys()];
+        });
+        if ($periodIndex !== null) {
+            $matching = $matching->filter(fn ($class) => $classPeriods[$class->id]->isEmpty()
+                || $classPeriods[$class->id]->contains($periodIndex));
+            $classPeriods = $matching->mapWithKeys(fn ($class) => [$class->id => collect([$periodIndex])]);
+        }
         $selectedClass = $matching->firstWhere('id', (int) ($filters['class'] ?? 0)) ?? $matching->first();
+        $defaultPeriod = $classPeriods->get($selectedClass?->id)?->first();
+        if ($periodIndex === null && $defaultPeriod !== null) {
+            $periodIndex = $defaultPeriod;
+            $period = $evenings[$selectedClass->program][$periodIndex];
+            foreach ([$lessons, $vacancies] as $query) {
+                $query->where('starts_at', '<', $period->ends_at)->where('ends_at', '>', $period->starts_at);
+            }
+        }
         $classReset = $selectedClass ? DB::table('timetable_class_resets')
             ->where('timetable_owner_id', $selectedClass->timetableOwnerId())
             ->where('academic_year', $filters['academic_year'])->first() : null;
         $classResetBatch = $classReset?->batch;
+        $emptySlots = $selectedClass && !$classResetBatch && $selectedClass->program !== 'Khmer'
+            ? $vacancies->where('school_class_id', $selectedClass->timetableOwnerId())
+                ->orderBy('day')->orderBy('starts_at')->get()
+            : collect();
         $records = $selectedClass
             ? $lessons->where('school_class_id', $selectedClass->timetableOwnerId())
                 ->with(['subject', 'teacher', 'classroom'])->orderBy('starts_at')->orderBy('id')->get()->groupBy('day')
@@ -494,6 +612,7 @@ class UnifiedTimetableController extends Controller
 
                 return [$subject->id => [
                     'name' => $subject->name, 'minutes' => $minutes, 'target' => (int) $target,
+                    'canFill' => $subject->scheduleTarget($filters['academic_year'], $week) > 0,
                     'teachers' => $scheduledTeachers->get($subject->id, []),
                 ]];
             })->filter(fn ($subject, $id) => $subject['minutes'] || $subject['target']
@@ -506,9 +625,6 @@ class UnifiedTimetableController extends Controller
             $headerTeachers = $teaching->pluck('teacher.name', 'teacher_id');
             $rows = $selectedClass->session === 'Evening' ? $evenings->get($selectedClass->program) : null;
             $scopes = $rows ? ($periodIndex === null ? $rows : $rows->only([$periodIndex])) : collect([null]);
-            if ($rows && $periodIndex === null && $headerTeachers->count() === 1) {
-                $scopes = $scopes->concat([null]);
-            }
             foreach ($scopes as $index => $period) {
                 $scope = $weeklyLessons->filter(fn ($lesson) => $lesson->entry_type === Schedule::TYPE_ACADEMIC && $lesson->subject_id
                     && (!$period || (substr($lesson->starts_at, 0, 5) >= substr($period->starts_at, 0, 5)
@@ -517,7 +633,7 @@ class UnifiedTimetableController extends Controller
                 if ($scope->isEmpty()) continue;
                 $lead = $assigned->first() ?? $scope->first();
                 $headerActions->push([
-                    'label' => $period ? __('Evening '.($index + 1)) : ($rows ? __('All evening sessions') : __($selectedClass->session)),
+                    'label' => $period ? __('Evening '.($index + 1)) : __($selectedClass->session),
                     'period' => $period?->id, 'subject' => $lead->subject_id,
                     'lesson_ids' => $scope->pluck('id')->values(),
                     'teachers' => $assigned->pluck('teacher.name', 'teacher_id'),
@@ -572,10 +688,10 @@ class UnifiedTimetableController extends Controller
             }
         }
         return response()->view('school.timetables._class-records', compact(
-            'weekPrograms',
+            'weekPrograms', 'emptySlots',
             'weekendPicker',
             'followOptions', 'undoStep', 'undoRemainingMs', 'undoDeadline', 'replacementOptions', 'weeklyTeacherCount', 'scheduledTeachers', 'teacherSessions', 'headerTeachers', 'headerActions',
-            'evenings', 'periodIndex', 'sessionChoices', 'filters', 'classes', 'rooms', 'matching', 'selectedClass', 'records', 'days', 'homeroomTeachers', 'homeroomSubjects', 'classResetBatch', 'weeklySubjects', 'showStream', 'draftSlots', 'draftTeacherNames'
+            'evenings', 'classPeriods', 'periodIndex', 'sessionChoices', 'filters', 'classes', 'rooms', 'matching', 'selectedClass', 'records', 'days', 'homeroomTeachers', 'homeroomSubjects', 'classResetBatch', 'weeklySubjects', 'showStream', 'draftSlots', 'draftTeacherNames'
         ))->header('Cache-Control', 'private, no-store');
     }
 
@@ -593,6 +709,7 @@ class UnifiedTimetableController extends Controller
 
         return response()->view('school.timetables._schedule-settings', [
             'groups' => $groups, 'program' => $program, 'week' => $week, 'editable' => $editable,
+            'assignedKeys' => $editable ? $hours->assignedSubjectKeys($groups) : collect(),
             'subjectNames' => $editable ? $hours->subjectNames($groups)
                 : collect($groups)->flatMap(fn ($group) => $group['allocations']->keys())->unique()->sort(SORT_NATURAL),
             'academicYear' => $data['academic_year'],
@@ -606,13 +723,35 @@ class UnifiedTimetableController extends Controller
             'program' => ['required', 'string', \Illuminate\Validation\Rule::in(array_diff(Program::names(), ['Khmer']))],
             'class_days' => 'required|in:weekday,weekend',
             'operation' => 'required|in:add,stop',
-            'name' => 'required|string|max:100',
+            'name' => 'required_without:names|prohibits:names|string|max:100',
+            'names' => 'prohibited_unless:operation,stop|prohibited_unless:session,Evening|array|min:1|max:500',
+            'names.*' => 'required|string|max:100|distinct:ignore_case',
             'grade' => 'required|in:all,'.implode(',', range(1, 12)),
             'session' => 'required|in:all,Morning,Afternoon,Evening',
             'hours' => 'required_if:operation,add|integer|min:1|max:40',
             'confirm' => 'required_if:operation,stop|accepted_if:operation,stop',
         ]);
         $hours->changeProgramSubject($data);
+
+        return $this->scheduleSettings($request, $hours);
+    }
+
+    public function removeScheduleSubjects(Request $request, \App\Services\ScheduleSubjectHours $hours, TeacherManagementService $teachers)
+    {
+        $data = $request->validate([
+            'academic_year' => 'required|regex:/^[0-9]{4}-[0-9]{4}$/',
+            'names' => 'required|array|min:1|max:500',
+            'names.*' => 'required|string|max:100|distinct:ignore_case',
+        ]);
+        $teachers->locked(function () use ($data, $hours) {
+            $assigned = $hours->assignedSubjectKeys($hours->forAcademicYear($data['academic_year']));
+            $keys = collect($data['names'])->map(fn ($name) => Str::lower(Str::squish($name)));
+            $catalog = DB::table('schedule_catalog_subjects')->whereIn('name_key', $keys);
+            if ($keys->intersect($assigned->keys())->isNotEmpty() || (clone $catalog)->count() !== $keys->count()) {
+                throw ValidationException::withMessages(['names' => __('A selected subject is in use or no longer available. Reopen Schedule settings.')]);
+            }
+            $catalog->delete();
+        });
 
         return $this->scheduleSettings($request, $hours);
     }
@@ -1075,6 +1214,20 @@ class UnifiedTimetableController extends Controller
         $curriculum = null;
         if (! $restricted && ! $teacherId && $view === 'students' && ($cohort = $classes->firstWhere('id',$selected))) {
             $subjects = $cohort->timetableOwner()->subjects;
+            foreach ($subjects as $subject) {
+                if (!$subject->schedule_targets) continue;
+                $weeks = $cohort->classGroup?->class_days ? [$cohort->classGroup->class_days] : ['weekday', 'weekend'];
+                $target = 0;
+                foreach ($weeks as $week) {
+                    $days = $week === 'weekend' ? TeacherManagementService::WEEKEND_DAYS : TeacherManagementService::DAYS;
+                    $entries = $lessons->where('subject_id', $subject->id)->whereIn('day', $days);
+                    $minutes = $subject->scheduleTarget($academicYear, $week);
+                    if ($minutes === null && $entries->isEmpty() && count($weeks) > 1) continue;
+                    $target += $minutes ?? $subject->required_weekly_minutes
+                        ?? $entries->sum(fn ($entry) => TeacherManagementService::duration($entry->starts_at, $entry->ends_at));
+                }
+                $subject->required_weekly_minutes = $target;
+            }
             $unknown = $subjects->isEmpty() || $subjects->contains(fn ($s)=>$s->required_weekly_minutes === null);
             $missing = $subjects->filter(fn ($s)=>$s->required_weekly_minutes !== null && $lessons->where('subject_id',$s->id)->sum(fn ($entry)=>TeacherManagementService::duration($entry->starts_at,$entry->ends_at)) < $s->required_weekly_minutes)->pluck('name')->all();
             $excess = $subjects->filter(fn ($s)=>$s->required_weekly_minutes !== null && $lessons->where('subject_id',$s->id)->sum(fn ($entry)=>TeacherManagementService::duration($entry->starts_at,$entry->ends_at)) > $s->required_weekly_minutes)->pluck('name')->all();
@@ -1361,7 +1514,7 @@ class UnifiedTimetableController extends Controller
 
     public function form(Request $request, ?Schedule $lesson = null)
     {
-        if (! $lesson) {
+        if (! $lesson && !$request->boolean('single')) {
             return view('school.timetables.week-planner', ['classes' => SchoolClass::with('classGroup.sessions')->orderBy('name')->get(), 'subjects' => Subject::where(fn ($q) => $q->whereNull('required_weekly_minutes')->orWhere('required_weekly_minutes', '>', 0))->orderBy('name')->get()]);
         }
         return view('school.timetables.lesson-form', ['lesson' => $lesson, 'classes' => SchoolClass::with('classGroup.sessions')->orderBy('name')->get(), 'subjects' => Subject::where(fn ($q) => $q->whereNull('required_weekly_minutes')->orWhere('required_weekly_minutes', '>', 0))->orderBy('name')->get(), 'teachers' => User::where('role', 'teacher')->where('status', 'active')->get(), 'rooms' => Classroom::where('status', 'active')->get()]);

@@ -70,6 +70,20 @@ class Schedule extends Model
         return $query->whereHas('schoolClass', fn ($classes) => $classes->where('program', $program));
     }
 
+    public function scopeVacatedSlots($query)
+    {
+        return $query->withoutGlobalScope('active')->whereNotNull('cancelled_at')
+            ->where('vacated_by_subject_stop', true)
+            ->whereNotExists(fn ($busy) => $busy->selectRaw('1')->from('schedules as busy')
+                ->whereNull('busy.cancelled_at')
+                ->whereColumn('busy.school_class_id', 'schedules.school_class_id')
+                ->whereColumn('busy.day', 'schedules.day')
+                ->where(fn ($year) => $year->whereNull('busy.academic_year')
+                    ->orWhereColumn('busy.academic_year', 'schedules.academic_year'))
+                ->whereColumn('busy.starts_at', '<', 'schedules.ends_at')
+                ->whereColumn('busy.ends_at', '>', 'schedules.starts_at'));
+    }
+
     public function scopeForAcademicYear($query, string $year)
     {
         return $query->where(fn ($lessons) => $lessons->where('academic_year', $year)->orWhereNull('academic_year'));

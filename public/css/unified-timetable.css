@@ -774,12 +774,59 @@
 .class-record-hours > strong span { color: var(--text-secondary); }
 .class-record-hours ul { display: flex; flex-wrap: wrap; gap: 3px; min-width: 0; list-style: none; margin: 0; padding: 0; }
 .class-record-hours li { padding: 1px 5px; border-radius: 5px; background: var(--surface-tint); overflow-wrap: anywhere; }
-.class-records-dialog.schedule-settings-dialog { width: min(900px, calc(100% - 20px)); }
+#class-records-dialog .schedule-settings-dialog {
+    position: fixed;
+    inset: 10px 10px auto auto;
+    margin: 0;
+    width: min(900px, calc(100vw - 20px));
+    max-height: min(82dvh, 820px);
+    z-index: 26;
+    cursor: grab;
+}
+#class-records-dialog .panel-in-front { z-index: 27; }
+#class-records-dialog .schedule-settings-dialog.is-dragging,
+#class-records-dialog .schedule-settings-dialog.is-dragging > header { cursor: grabbing; }
+.schedule-settings-dialog :is(button, select, summary, label, a) { cursor: pointer; }
+.schedule-settings-dialog input:not([type="checkbox"]) { cursor: text; }
+#class-records-dialog:has(.class-record-hour-transfer[open]) {
+    height: var(--records-collapsed-height, auto);
+}
+@media (min-width: 1100px) {
+    #class-records-dialog:has(.schedule-settings-dialog[open]) {
+        --settings-width: clamp(460px, 43vw, 900px);
+        width: min(1080px, calc(100vw - var(--settings-width) - 30px));
+        margin-inline-start: 10px;
+    }
+    #class-records-dialog .schedule-settings-dialog { width: var(--settings-width); }
+}
+@media (max-width: 1099px) {
+    #class-records-dialog:has(.schedule-settings-dialog[open]) {
+        margin-block: 8px auto;
+        max-height: calc(50dvh - 12px);
+    }
+    #class-records-dialog .schedule-settings-dialog {
+        inset: auto 10px 8px auto;
+        max-height: calc(50dvh - 12px);
+    }
+}
 .schedule-settings-hours { display: grid; gap: 6px; padding: 8px 10px; }
 .schedule-settings-hours h3 { margin: 0; font-size: 14px; }
+.catalog-hour-source { border: 0; padding: 0; font: inherit; background: transparent; color: inherit; cursor: grab; }
+.catalog-hour-source:hover { text-decoration: underline; }
+.hour-drop-ready { outline: 2px dashed #087d87; background: var(--surface-tint); }
+.catalog-hour-form:not([hidden]) { display: grid; flex: 1 0 100%; gap: 8px; padding: 10px; border-radius: 8px; background: var(--surface-tint); }
+.catalog-hour-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); gap: 5px; max-height: 180px; overflow: auto; }
+.catalog-hour-choices label:not([hidden]) { display: flex; gap: 7px; align-items: center; padding: 6px; background: var(--surface); border-radius: 6px; cursor: pointer; }
+.catalog-hour-choices input { accent-color: #087d87; }
+.catalog-hour-choices label:has(:disabled) { opacity: .55; cursor: default; }
+.catalog-hour-choices label:has(:checked) { box-shadow: inset 0 0 0 1px #087d87; }
 .schedule-subject-hour-row { display: grid; grid-template-columns: 3ch minmax(0, 1fr); align-items: baseline; gap: 8px; }
 .schedule-subject-add[open] { flex-basis: 100%; }
 .schedule-subject-add form { margin-top: 8px; }
+.evening-stop-list { padding: 10px; border: 1px solid var(--border-color); border-radius: 10px; }
+.evening-stop-list > div { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 6px; margin: 8px 0; max-height: 210px; overflow: auto; }
+.evening-stop-list label:not([hidden]) { display: flex; align-items: center; gap: 7px; cursor: pointer; }
+.evening-stop-list input { accent-color: #087d87; width: 16px; height: 16px; flex-shrink: 0; }
 .schedule-subject-available { color: var(--bs-blue); }
 .btn.schedule-subject-available {
     --bs-btn-color: var(--bs-blue);
@@ -814,6 +861,23 @@
     overflow-x: auto;
 }
 .class-record-day { display: contents; }
+[data-subject-swap], [data-subject-swap] .class-record-lesson-heading button { cursor: grab; }
+[data-subject-swap].swap-source { opacity: .55; }
+[data-subject-swap].swap-over { outline: 2px solid #087d87; background: #e1f6f5; }
+[data-evening-subject] { cursor: grab; touch-action: manipulation; }
+[data-evening-subject][aria-pressed="true"] { outline: 2px solid #087d87; outline-offset: 2px; }
+.class-record-vacancy.ready { border-color: #087d87; color: #07656d; background: #e1f6f5; cursor: pointer; }
+.class-record-vacancy.ready:is(.over, :hover, :focus-visible) { background: #087d87; color: white; }
+.class-record-vacancy {
+    display: grid;
+    place-items: center;
+    min-height: 56px;
+    border: 1px dashed var(--border-color);
+    border-radius: 8px;
+    color: var(--text-secondary);
+    background: var(--surface);
+    font-size: 12px;
+}
 .class-record-week-heading, .class-record-week-time {
     display: grid;
     place-items: center;
@@ -873,6 +937,18 @@
     font-size: 12px;
     line-height: 1.3;
     overflow-wrap: anywhere;
+}
+.class-record-lesson.hour-selected {
+    border-color: #087d87;
+    background: color-mix(in srgb, #14b8a6 16%, var(--surface));
+    box-shadow: inset 0 0 0 1px #087d87;
+    scroll-margin: 6px;
+}
+@media (prefers-reduced-motion: no-preference) {
+    .class-record-lesson.hour-selected { animation: lesson-selection-pulse 1.5s ease-in-out infinite; }
+    @keyframes lesson-selection-pulse {
+        40% { box-shadow: inset 0 0 0 2px #087d87, 0 0 0 4px rgb(20 184 166 / 32%); background-color: color-mix(in srgb, #14b8a6 35%, var(--surface)); }
+    }
 }
 .class-record-lesson-details { display: contents; }
 .class-record-lesson-two-hour { grid-template-rows: repeat(2, 1fr); padding: 0; }

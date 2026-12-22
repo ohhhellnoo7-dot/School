@@ -58,10 +58,16 @@ Route::middleware(['auth', 'role:administrator,teacher,student,parent', \App\Htt
     Route::get('/school/timetables/data', [\App\Http\Controllers\UnifiedTimetableController::class, 'data'])->name('timetables.data');
     Route::middleware('role:administrator')->prefix('school/timetables')->group(function () {
         Route::get('/class-records', [\App\Http\Controllers\UnifiedTimetableController::class, 'classRecords'])->name('timetables.class-records');
+        Route::put('/class-records/fill', [\App\Http\Controllers\UnifiedTimetableController::class, 'fillStoppedSlots'])->name('timetables.class-records.fill');
+        Route::put('/class-records/catalog', [\App\Http\Controllers\UnifiedTimetableController::class, 'placeCatalogSubject'])->name('timetables.class-records.catalog');
+        Route::put('/class-records/swap', [\App\Http\Controllers\UnifiedTimetableController::class, 'swapSubjects'])->name('timetables.class-records.swap');
+        Route::put('/class-records/allocate', [\App\Http\Controllers\UnifiedTimetableController::class, 'allocateSubject'])->name('timetables.class-records.allocate');
+        Route::put('/class-records/remove-subject', [\App\Http\Controllers\UnifiedTimetableController::class, 'removeClassSubject'])->name('timetables.class-records.remove-subject');
         Route::post('/class-records/transfer', [\App\Http\Controllers\UnifiedTimetableController::class, 'transferClassHour'])->name('timetables.class-transfer');
         Route::get('/schedule-settings', [\App\Http\Controllers\UnifiedTimetableController::class, 'scheduleSettings'])->name('timetables.schedule-settings');
         Route::post('/schedule-settings/program-subject', [\App\Http\Controllers\UnifiedTimetableController::class, 'changeProgramSubject'])->name('timetables.schedule-settings.program-subject');
         Route::post('/schedule-settings/subjects', [\App\Http\Controllers\UnifiedTimetableController::class, 'addScheduleSubject'])->name('timetables.schedule-settings.subjects.store');
+        Route::post('/schedule-settings/subjects/remove', [\App\Http\Controllers\UnifiedTimetableController::class, 'removeScheduleSubjects'])->name('timetables.schedule-settings.subjects.remove');
         Route::post('/schedule-settings/transfer-hour', [\App\Http\Controllers\UnifiedTimetableController::class, 'transferScheduleSubjectHour'])->name('timetables.schedule-settings.transfer-hour');
         Route::post('/schedule-settings/restore-hours', [\App\Http\Controllers\UnifiedTimetableController::class, 'restoreScheduleSubjectHours'])->name('timetables.schedule-settings.restore-hours');
         Route::post('/schedule-settings/save-hours', [\App\Http\Controllers\UnifiedTimetableController::class, 'saveScheduleSubjectHours'])->name('timetables.schedule-settings.save-hours');

@@ -11,6 +11,12 @@ use Illuminate\Validation\ValidationException;
 
 class ScheduleSubjectHours
 {
+    public function assignedSubjectKeys(array $groups): Collection
+    {
+        return collect($groups)->flatMap(fn ($group) => array_keys($group['subjects']))
+            ->map(fn ($name) => Str::lower(Str::squish($name)))->flip();
+    }
+
     public function subjectNames(array $groups): Collection
     {
         return collect($groups)->flatMap(fn ($group) => array_keys($group['subjects']))
@@ -62,13 +68,13 @@ class ScheduleSubjectHours
         app(TeacherManagementService::class)->locked(function () use ($data) {
             $year = $data['academic_year'];
             $week = $data['class_days'];
-            $name = Str::squish($data['name']);
-            $key = Str::lower($name);
+            $names = collect($data['names'] ?? [$data['name']])->map(fn ($name) => Str::squish($name));
+            $keys = $names->map(fn ($name) => Str::lower($name))->flip();
             $stop = $data['operation'] === 'stop';
             $groups = collect($this->programHours($year, $data['program'], $week))
                 ->filter(fn ($group) => ($data['grade'] === 'all' || $group['grade'] === (int) $data['grade'])
                     && ($data['session'] === 'all' || $group['session'] === $data['session']));
-            if ($groups->isEmpty() || $name === '') {
+            if ($groups->isEmpty() || $keys->has('')) {
                 throw ValidationException::withMessages(['name' => __('Enter a subject and select a matching class.')]);
             }
             $owners = $groups->pluck('owner');
@@ -76,21 +82,27 @@ class ScheduleSubjectHours
                 throw ValidationException::withMessages(['name' => __('Finish or restore the class schedule draft before changing subjects.')]);
             }
             $existing = Subject::whereIn('school_class_id', $owners)->lockForUpdate()->get()
-                ->filter(fn ($subject) => Str::lower(Str::squish($subject->name)) === $key)->groupBy('school_class_id');
+                ->filter(fn ($subject) => $keys->has(Str::lower(Str::squish($subject->name))))->groupBy('school_class_id');
             $changed = 0;
+            $stoppedIds = [];
             foreach ($groups as $group) {
                 $matches = $existing->get($group['owner'], collect());
-                $active = $group['allocations']->keys()->contains(fn ($label) => Str::lower(Str::squish($label)) === $key);
-                if ($active !== $stop) continue;
-                $subject = $matches->first() ?? new Subject([
-                    'school_class_id' => $group['owner'], 'name' => $name,
-                    'code' => 'SCH-'.Str::uuid(), 'schedule_targets' => ['default' => 0],
-                ]);
-                foreach ($stop ? $matches : [$subject] as $item) {
+                $active = $group['allocations']->keys()->map(fn ($label) => Str::lower(Str::squish($label)))->flip();
+                if ($stop) {
+                    $items = $matches->filter(fn ($item) => $active->has(Str::lower(Str::squish($item->name))));
+                } else {
+                    if ($active->has(Str::lower($names->first()))) continue;
+                    $items = [$matches->first() ?? new Subject([
+                        'school_class_id' => $group['owner'], 'name' => $names->first(),
+                        'code' => 'SCH-'.Str::uuid(), 'schedule_targets' => ['default' => 0],
+                    ])];
+                }
+                foreach ($items as $item) {
                     $targets = $item->schedule_targets ?? [];
                     $targets[$year][$week] = $stop ? 0 : (int) $data['hours'] * 60;
                     $item->schedule_targets = $targets;
                     $item->save();
+                    if ($stop) $stoppedIds[] = $item->id;
                     $changed++;
                 }
             }
@@ -100,13 +112,138 @@ class ScheduleSubjectHours
                     : __('This subject already exists in all selected classes.')]);
             }
             if ($stop) {
-                $lessons = Schedule::forAcademicYear($year)->whereIn('subject_id', $existing->flatten(1)->pluck('id'))
+                $lessons = Schedule::forAcademicYear($year)->whereIn('subject_id', $stoppedIds)
                     ->whereIn('day', $week === 'weekend' ? TeacherManagementService::WEEKEND_DAYS : TeacherManagementService::DAYS);
                 if ((clone $lessons)->whereNull('academic_year')->exists()) {
                     throw ValidationException::withMessages(['name' => __('Assign an academic year to the matching lessons before stopping this subject.')]);
                 }
-                $lessons->update(['cancelled_at' => now()]);
+                // A manually scheduled replacement may itself be stopped later.
+                // Retire the earlier marker before releasing that time again.
+                $prior = Schedule::withoutGlobalScope('active')->where('vacated_by_subject_stop', true)
+                    ->where('academic_year', $year)->whereIn('school_class_id', $owners)->get();
+                if ($prior->isNotEmpty()) {
+                    $occupied = (clone $lessons)->get()->groupBy('school_class_id');
+                    $superseded = $prior->filter(fn ($slot) => $occupied->get($slot->school_class_id)?->contains(
+                        fn ($entry) => $entry->day === $slot->day && TeacherManagementService::overlaps(
+                            $entry->starts_at, $entry->ends_at, $slot->starts_at, $slot->ends_at
+                        )
+                    ));
+                    Schedule::withoutGlobalScope('active')->whereKey($superseded->modelKeys())->update(['vacated_by_subject_stop' => false]);
+                }
+                $lessons->update(['cancelled_at' => now(), 'vacated_by_subject_stop' => true]);
             }
+        });
+    }
+
+    public function placeCatalogSubject(array $data): void
+    {
+        app(TeacherManagementService::class)->locked(function () use ($data) {
+            $class = SchoolClass::findOrFail($data['class'])->timetableOwner();
+            $year = $data['academic_year'];
+            $week = $data['class_days'];
+            $days = $week === 'weekend' ? TeacherManagementService::WEEKEND_DAYS : TeacherManagementService::DAYS;
+            $name = $data['name'];
+            $invalid = fn () => ValidationException::withMessages(['name' => __('Choose a subject and an available period in the same program and week.')]);
+            if ($class->program === 'Khmer' || $class->program !== $data['program']
+                || (!isset($data['slot']) && $class->session !== 'Evening')
+                || DB::table('timetable_class_resets')->where('academic_year', $year)->where('timetable_owner_id', $class->id)->exists()) {
+                throw $invalid();
+            }
+            $groups = collect($this->programHours($year, $class->program, $week));
+            $group = $groups->firstWhere('owner', $class->id);
+            if (!$group || !$groups->contains(fn ($row) => $row['allocations']->has($name))) throw $invalid();
+            $empty = Schedule::vacatedSlots()->where('school_class_id', $class->id)->where('academic_year', $year)
+                ->whereIn('day', $days)->lockForUpdate()->get();
+            $slot = isset($data['slot']) ? $empty->find($data['slot']) : null;
+            if ($empty->isEmpty() || (isset($data['slot']) && !$slot)) throw $invalid();
+            $duration = fn ($lesson) => TeacherManagementService::duration($lesson->starts_at, $lesson->ends_at);
+            $minutes = $slot ? $duration($slot) : $data['hours'] * 60;
+            $subject = $class->subjects()->where('name', $name)->lockForUpdate()->first();
+            $used = app(ClassResetDraft::class)->minutesBySubject(Schedule::forAcademicYear($year)
+                ->where('school_class_id', $class->id)->whereIn('day', $days)->get());
+            $target = (int) round($group['allocations']->get($name, 0) * 60);
+            if ($target) {
+                if (!$subject || !$slot || $used->get($subject->id, 0) + $minutes > $target) {
+                    throw ValidationException::withMessages(['name' => __('This subject already has weekly hours. Use its remaining hours or choose another subject.')]);
+                }
+            } else {
+                $reserved = max(0, (int) round($group['allocations']->sum() * 60) - $used->sum());
+                if ($minutes + $reserved > $empty->sum($duration)) {
+                    throw ValidationException::withMessages(['hours' => __('These periods are already reserved for other weekly subjects.')]);
+                }
+                $subject ??= new Subject(['school_class_id' => $class->id, 'name' => $name,
+                    'code' => 'SCH-'.Str::uuid(), 'schedule_targets' => ['default' => 0]]);
+                $this->setClassTarget($subject, $year, $week, $minutes);
+            }
+            if ($slot) {
+                $this->fillStoppedSlots($data + ['subject' => $subject->id, 'slots' => [$slot->id]]);
+            }
+        });
+    }
+
+    public function fillStoppedSlots(array $data): void
+    {
+        app(TeacherManagementService::class)->locked(function () use ($data) {
+            $class = SchoolClass::findOrFail($data['class'])->timetableOwner();
+            $year = $data['academic_year'];
+            $week = $data['class_days'];
+            $days = $week === 'weekend' ? TeacherManagementService::WEEKEND_DAYS : TeacherManagementService::DAYS;
+            $subject = Subject::where('school_class_id', $class->id)->lockForUpdate()->findOrFail($data['subject']);
+            $target = $subject->scheduleTarget($year, $week);
+            if ($class->session === 'Evening') {
+                if (count($data['slots']) !== 1) {
+                    throw ValidationException::withMessages(['slots' => __('Choose one empty evening period.')]);
+                }
+                if ($target === null) {
+                    $draft = app(ClassResetDraft::class);
+                    $target = $draft->target($subject, collect(), [], weekendTargets: $draft->usesWeekendTargets($class, collect(), $week));
+                }
+            }
+            if ($class->program === 'Khmer' || $class->classGroup?->status === 'inactive'
+                || ($class->classGroup?->class_days && $class->classGroup->class_days !== $week)
+                || !$target || DB::table('timetable_class_resets')->where('academic_year', $year)
+                    ->where('timetable_owner_id', $class->id)->exists()) {
+                throw ValidationException::withMessages(['subject' => __('Choose an active added subject for this class and week.')]);
+            }
+            $slots = Schedule::vacatedSlots()->where('school_class_id', $class->id)
+                ->where('academic_year', $year)->whereIn('day', $days)
+                ->whereIn('id', $data['slots'])->lockForUpdate()->get();
+            if ($slots->count() !== count($data['slots'])) {
+                throw ValidationException::withMessages(['slots' => __('The empty periods changed. Reload Class records and try again.')]);
+            }
+            $scheduled = Schedule::forAcademicYear($year)->whereIn('day', $days)
+                ->where('subject_id', $subject->id)->get();
+            $minutes = $scheduled->concat($slots)->sum(fn ($entry) => TeacherManagementService::duration($entry->starts_at, $entry->ends_at));
+            if ($minutes > $target) {
+                if ($class->session === 'Evening') {
+                    throw ValidationException::withMessages(['slots' => __('This lesson would exceed the subject’s weekly hours.')]);
+                }
+                $targets = $subject->schedule_targets;
+                $targets[$year][$week] = $minutes;
+                $subject->schedule_targets = $targets;
+                $subject->save();
+            }
+            $service = app(LessonManagementService::class);
+            foreach ($slots as $slot) {
+                $period = $class->session === 'Evening' ? \App\Models\EveningStudyPeriod::where('program', $class->program)
+                    ->where('starts_at', '<=', $slot->starts_at)->where('ends_at', '>=', $slot->ends_at)->first() : null;
+                $teachers = Schedule::forAcademicYear($year)->whereIn('day', $days)
+                    ->where('school_class_id', $class->id)->where('entry_type', Schedule::TYPE_ACADEMIC)
+                    ->when($period, fn ($q) => $q->where('starts_at', '>=', $period->starts_at)->where('ends_at', '<=', $period->ends_at))
+                    ->whereNotNull('teacher_id')->distinct()->pluck('teacher_id');
+                $teacherId = $teachers->isEmpty() ? ($slot->teacher_id ?? $class->teacher_id)
+                    : ($teachers->count() === 1 ? $teachers->first() : null);
+                $lesson = new Schedule($slot->only(['academic_year', 'school_class_id', 'day', 'starts_at', 'ends_at',
+                    'classroom_id', 'room', 'room_change_reason']) + [
+                    'subject_id' => $subject->id, 'entry_type' => Schedule::TYPE_ACADEMIC, 'teacher_id' => $teacherId,
+                ]);
+                if (!$lesson->classroom_id) {
+                    throw ValidationException::withMessages(['slots' => __('A vacated lesson has no physical classroom. Assign a room using Add lesson.')]);
+                }
+                $service->validate($lesson, teacherRules: $teacherId !== null);
+                DB::table('schedules')->insert($lesson->getAttributes() + ['created_at' => now(), 'updated_at' => now()]);
+            }
+            Schedule::withoutGlobalScope('active')->whereKey($slots->modelKeys())->update(['vacated_by_subject_stop' => false]);
         });
     }
 
@@ -289,6 +426,109 @@ class ScheduleSubjectHours
                 && $subject['target'] - $targets->get(KhmerCurriculumService::ALIASES[$subject['name']] ?? $subject['name'], 0) >= 60)->keys(),
             'recipients' => $recipients,
         ];
+    }
+
+    private function setClassTarget(Subject $subject, string $year, string $week, int $minutes): void
+    {
+        $targets = $subject->schedule_targets ?? [];
+        $targets[$year][$week] = $minutes;
+        $subject->schedule_targets = $targets;
+        $subject->save();
+    }
+
+    public function removeClassSubject(array $data): void
+    {
+        app(TeacherManagementService::class)->locked(function () use ($data) {
+            $class = SchoolClass::findOrFail($data['class'])->timetableOwner();
+            $year = $data['academic_year'];
+            $week = $data['class_days'];
+            $invalid = fn () => ValidationException::withMessages(['subject' => __('Check the class and weekly hours. Reload the schedule and try again.')]);
+            if (!$class->program || $class->program === 'Khmer' || $class->session === 'Evening'
+                || $class->classGroup?->status === 'inactive'
+                || ($class->classGroup?->class_days && $class->classGroup->class_days !== $week)
+                || DB::table('timetable_class_resets')->where('timetable_owner_id', $class->id)->where('academic_year', $year)->exists()) {
+                throw $invalid();
+            }
+            $subjects = $class->subjects()->whereKey([$data['subject'], $data['recipient']])->lockForUpdate()->get()->keyBy('id');
+            if ($subjects->count() !== 2) throw $invalid();
+            $from = $subjects[$data['subject']];
+            $to = $subjects[$data['recipient']];
+            $lessons = Schedule::forAcademicYear($year)->where('school_class_id', $class->id)
+                ->whereIn('day', $week === 'weekend' ? TeacherManagementService::WEEKEND_DAYS : TeacherManagementService::DAYS)
+                ->whereIn('subject_id', $subjects->keys())->where('entry_type', Schedule::TYPE_ACADEMIC)
+                ->lockForUpdate()->get();
+            $draft = app(ClassResetDraft::class);
+            $used = $draft->minutesBySubject($lessons);
+            $targets = $subjects->map(fn ($subject) => $subject->scheduleTarget($year, $week)
+                ?? $draft->target($subject, $used, [], weekendTargets: $draft->usesWeekendTargets($class, collect(), $week)));
+            $moving = $lessons->where('subject_id', $from->id);
+            if ($targets[$from->id] !== (int) $data['minutes'] || $targets[$to->id] !== (int) $data['recipient_minutes']
+                || $moving->whereNull('academic_year')->isNotEmpty()
+                || $used->sum() > $targets->sum()) throw $invalid();
+
+            $this->setClassTarget($from, $year, $week, 0);
+            $this->setClassTarget($to, $year, $week, $targets->sum());
+            $this->reassignLessons($moving, $to);
+        });
+    }
+
+    private function reassignLessons(Collection $selected, Subject $recipient): void
+    {
+        // Keep the room, class teacher and time of each chosen lesson.
+        Schedule::whereKey($selected->pluck('id')->all())->update(['subject_id' => $recipient->id]);
+        $rules = app(LessonManagementService::class);
+        foreach ($selected as $lesson) {
+            $lesson->subject_id = $recipient->id;
+            $rules->validate($lesson, teacherRules: false);
+        }
+    }
+
+    public function allocateSubject(array $data): void
+    {
+        app(TeacherManagementService::class)->locked(function () use ($data) {
+            $class = SchoolClass::findOrFail($data['class'])->timetableOwner();
+            $year = $data['academic_year'];
+            $name = $data['name'];
+            $minutes = 60 * $data['hours'];
+            $invalid = fn () => ValidationException::withMessages(['slots' => __('Choose matching weekday lessons in this class. Refresh if the schedule changed.')]);
+            if ($class->program !== $data['program'] || $class->program === 'Khmer' || $class->session === 'Evening'
+                || DB::table('timetable_class_resets')->where('timetable_owner_id', $class->id)->where('academic_year', $year)->exists()) {
+                throw $invalid();
+            }
+            $groups = collect($this->programHours($year, $class->program, 'weekday'));
+            $group = $groups->firstWhere('owner', $class->id);
+            if (!$group || !$groups->contains(fn ($row) => $row['allocations']->has($name))) throw $invalid();
+            $targets = $group['allocations']->map(fn ($hours) => (int) round(60 * $hours));
+            $lessons = Schedule::forAcademicYear($year)->where('school_class_id', $class->id)
+                ->whereIn('day', TeacherManagementService::DAYS)->where('entry_type', Schedule::TYPE_ACADEMIC)
+                ->whereNotNull('subject_id')->lockForUpdate()->get()->keyBy('id');
+            $subjects = $class->subjects()->lockForUpdate()->get()->keyBy('id');
+            $used = app(ClassResetDraft::class)->minutesBySubject($lessons);
+            $rules = app(LessonManagementService::class);
+            $selected = collect($data['slots'])->map(function ($choice) use ($lessons, $rules, $invalid, $year) {
+                $lesson = $lessons->get($choice['id']);
+                if (!$lesson || $lesson->academic_year !== $year || $rules->version($lesson) !== $choice['version']) throw $invalid();
+                return $lesson;
+            });
+            $taken = app(ClassResetDraft::class)->minutesBySubject($selected);
+            if ($taken->sum() !== $minutes || $used->sum() > 1200) throw $invalid();
+            $recipient = $subjects->firstWhere('name', $name) ?? new Subject([
+                'school_class_id' => $class->id, 'name' => $name, 'code' => 'SCH-'.Str::uuid(), 'schedule_targets' => ['default' => 0],
+            ]);
+            // A newly added subject may already have pushed the plan above 20 hours.
+            $existing = $targets->get($name, 0);
+            $excess = max(0, $targets->sum() - 1200);
+            if ($existing - $excess < $used->get($recipient->id, 0)) {
+                throw ValidationException::withMessages(['name' => __('Resolve the extra weekly hours on other subjects first.')]);
+            }
+            foreach ($taken as $id => $amount) {
+                $donor = $subjects->get($id);
+                if (!$donor || $donor->name === $name || $targets->get($donor->name, 0) < $used->get($id)) throw $invalid();
+                $this->setClassTarget($donor, $year, 'weekday', $targets[$donor->name] - $amount);
+            }
+            $this->setClassTarget($recipient, $year, 'weekday', $existing - $excess + $minutes);
+            $this->reassignLessons($selected, $recipient);
+        });
     }
 
     public function transferClassHour(string $year, SchoolClass $class, int $lessonId, int $from, int $to, string $start): void
