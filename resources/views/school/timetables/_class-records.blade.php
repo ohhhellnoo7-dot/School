@@ -258,9 +258,17 @@
             <span>&middot; {{ trans_choice('{1} :count teacher|[0,*] :count teachers', $weeklyTeacherCount) }}</span>
         @endif
         @if($periodMinutes?->isNotEmpty())
+            @php($period = $evenings[$selectedClass->program][$periodIndex])
+            @php($periodLessons = $allocationLessons->filter(fn ($lesson) => $minuteOf($lesson->starts_at) >= $minuteOf($period->starts_at) && $minuteOf($lesson->ends_at) <= $minuteOf($period->ends_at)))
             <ul>
                 @foreach($periodMinutes->sort() as $id => $minutes)
-                    <li>{{ $weeklySubjects[$id]['name'] }} <strong>{{ $formatMinutes($minutes) }}</strong></li>
+                    <li>
+                        @if($eveningSchedule && $periodMinutes->count() > 1 && $periodLessons->isNotEmpty())
+                            @include('school.timetables._evening-transfer')
+                        @else
+                            {{ $weeklySubjects[$id]['name'] }} <strong>{{ $formatMinutes($minutes) }}</strong>
+                        @endif
+                    </li>
                 @endforeach
             </ul>
         @endif

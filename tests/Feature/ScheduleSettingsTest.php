@@ -374,6 +374,24 @@ class ScheduleSettingsTest extends TestCase
             'hours' => 1, 'slots' => [['id' => $lesson->id, 'version' => $version]]])->assertNoContent();
         $this->get($records)->assertOk()->assertSee('Test <strong>1 h</strong>', false)->assertSee('Reading <strong>4 h</strong>', false);
         $this->assertSame(5, $reading->schedules()->where('starts_at', '18:30')->count());
+        $this->get($records)->assertOk()->assertSee('data-evening-transfer')->assertSee('Give all 1 h to');
+
+        $second = route('timetables.class-records', $scope + ['class' => $class->id, 'session' => 'Evening 2']);
+        $move = function ($lessons, $name) use ($scope, $class) {
+            $this->putJson(route('timetables.class-records.allocate'), $scope + [
+                'class' => $class->id, 'name' => $name, 'hours' => $lessons->count(),
+                'slots' => $lessons->map(fn ($slot) => [
+                    'id' => $slot->id, 'version' => app(\App\Services\LessonManagementService::class)->version($slot),
+                ])->all(),
+            ])->assertNoContent();
+        };
+        $move($reading->schedules()->where('starts_at', '18:30')->limit(1)->get(), 'Test');
+        $this->get($second)->assertOk()->assertSee('data-evening-transfer')->assertSee('Take 1 hour from');
+        $move($reading->schedules()->where('starts_at', '18:30')->limit(1)->get(), 'Test');
+        $this->get($second)->assertOk()->assertSee('Give all 2 h to');
+        $move($class->subjects()->where('name', 'Test')->firstOrFail()->schedules()->where('starts_at', '18:30')->get(), 'Reading');
+        $this->assertSame(5, $reading->schedules()->where('starts_at', '18:30')->count());
+        $this->assertSame(4, $reading->schedules()->where('starts_at', '17:30')->count());
     }
 
     public function test_evening_placement_fills_only_the_chosen_day(): void

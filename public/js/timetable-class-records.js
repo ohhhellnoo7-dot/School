@@ -1131,14 +1131,17 @@
 
     async function allocateHours(form) {
         const filters = content.querySelector('.class-record-filters');
+        const choices = form.hasAttribute('data-evening-transfer')
+            ? form.querySelectorAll('option[data-version]:checked, input[type="hidden"][data-version]')
+            : form.querySelectorAll('[data-version]:checked');
         await saveDraftChange(form.action, {
             class: filters.elements.namedItem('class').value,
             academic_year: filters.elements.academic_year.value,
             program: filters.dataset.classProgram,
-            name: form.dataset.subject,
+            name: form.elements.recipient?.value ?? form.dataset.subject,
             class_days: filters.dataset.classDays,
-            hours: Number(form.elements.hours.value),
-            slots: [...form.querySelectorAll('[data-version]:checked')].map(item => ({
+            hours: Number(form.elements.hours?.value ?? 1),
+            slots: [...choices].map(item => ({
                 id: Number(item.value), version: item.dataset.version,
             })),
         }, form.querySelector('[type="submit"]'), null, form.querySelector('[role="alert"]'), {
@@ -1772,7 +1775,7 @@
         event.preventDefault();
         const form = event.target;
         if (form.matches('[data-stop-sessions]')) return stopSessions(form);
-        if (form.matches('[data-allocate-hours], [data-evening-hours]')) return allocateHours(form);
+        if (form.matches('[data-allocate-hours], [data-evening-hours], [data-evening-transfer]')) return allocateHours(form);
         if (form.matches('[data-remove-class-subject]')) return removeClassSubject(form);
         if (form.matches('[data-homeroom-swap]')) {
             swapHomeroom(form);
