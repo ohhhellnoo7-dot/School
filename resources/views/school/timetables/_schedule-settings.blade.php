@@ -49,8 +49,6 @@
                 $subjectScopes = collect($groups)
                     ->flatMap(fn ($group) => $group['catalog']->map(fn ($name) => ['name' => $name, 'grade' => $group['grade'], 'session' => $group['session']]))
                     ->groupBy('name');
-                $sessions = collect($groups)->pluck('session')->filter()->unique();
-                $defaultSession = $sessions->count() === 1 ? $sessions->first() : null;
             @endphp
             @foreach(['add', 'stop'] as $operation)
                 @php($bulkStop = $operation === 'stop' && $subjectScopes->isNotEmpty())
@@ -93,15 +91,8 @@
                                     @endforeach
                                 </select>
                             </label>
-                            <label class="col-md-3">{{ __('Session') }}
-                                <select class="form-select" name="session" required>
-                                    <option value="">{{ __('Choose session') }}</option>
-                                    <option value="all">{{ __('All sessions') }}</option>
-                                    @foreach(collect($groups)->pluck('session')->filter()->unique() as $session)
-                                        <option value="{{ $session }}" @selected($bulkStop && $session === $defaultSession)>{{ __($session) }}</option>
-                                    @endforeach
-                                </select>
-                            </label>
+                            <input type="hidden" name="session" value="all">
+                            <strong class="col-auto">{{ __('All sessions') }}</strong>
                             @endif
                         </div>
                         @if($operation === 'stop')
@@ -115,11 +106,10 @@
                                                 data-grades="{{ $entries->groupBy('session')->map(fn ($rows) => $rows->pluck('grade')->unique()->values())->toJson() }}"> {{ $name }}</label>
                                         @endforeach
                                     </div>
-                                    <small>{{ __('Applies to all matching classes. Evening includes both evening sessions.') }}</small>
                                 </fieldset>
                             @endif
                             <label class="small mt-2"><input type="checkbox" name="confirm" value="1" required>
-                                {{ __('Cancel matching lessons for this academic year and week. Keep the lesson history.') }}
+                                {{ __('Cancel matching lessons in all sessions for the selected grade, program, academic year and week. Keep the lesson history.') }}
                             </label>
                         @endif
                         <p class="text-danger mb-0" role="alert" data-subject-error></p>

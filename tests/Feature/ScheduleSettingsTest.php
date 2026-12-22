@@ -262,7 +262,7 @@ class ScheduleSettingsTest extends TestCase
         $year = '2026-2027';
         $scope = ['academic_year' => $year, 'program' => 'English', 'class_days' => 'weekday'];
         $group = ClassGroup::create(['name' => 'Grade 2', 'grade' => 2, 'program' => 'English', 'class_days' => 'weekday', 'status' => 'active']);
-        foreach (['Afternoon', 'Evening'] as $session) {
+        foreach (['Morning', 'Afternoon', 'Evening'] as $session) {
             $class = SchoolClass::create(['name' => 'Grade 2', 'section' => $session[0], 'class_group_id' => $group->id,
                 'program' => 'English', 'session' => $session]);
             $subjects[$session] = Subject::create(['name' => 'Test', 'code' => 'Test-'.$session, 'school_class_id' => $class->id,
@@ -276,6 +276,12 @@ class ScheduleSettingsTest extends TestCase
             'operation' => 'stop', 'names' => ['Test'], 'session' => 'Afternoon', 'grade' => '2', 'confirm' => 1,
         ])->assertOk()->assertDontSee('"Afternoon":[2]');
         $this->assertSame(60, $subjects['Evening']->fresh()->scheduleTarget($year, 'weekday'));
+        $this->postJson(route('timetables.schedule-settings.program-subject'), $scope + [
+            'operation' => 'stop', 'names' => ['Test'], 'session' => 'all', 'grade' => '2', 'confirm' => 1,
+        ])->assertOk()->assertDontSee('data-catalog-subject="Test"', false);
+        foreach ($subjects as $subject) {
+            $this->assertSame(0, $subject->fresh()->scheduleTarget($year, 'weekday'));
+        }
     }
 
     public function test_bulk_stop_preserves_unchecked_subjects_other_grades_and_history(): void
@@ -298,10 +304,10 @@ class ScheduleSettingsTest extends TestCase
             'session' => 'Evening', 'operation' => 'stop', 'names' => ['Reading', 'Grammar']];
         $this->postJson($url, $data)->assertJsonValidationErrors('confirm');
         $data['confirm'] = 1;
-        $this->postJson($url, ['session' => 'all'] + $data)->assertJsonValidationErrors('names');
+        $this->postJson($url, ['session' => 'invalid'] + $data)->assertJsonValidationErrors('session');
         $this->postJson($url, ['operation' => 'add', 'hours' => 1] + $data)->assertJsonValidationErrors('names');
-        $this->postJson($url, $data)->assertOk()->assertSee('data-check-all')->assertSee('name="names[]"', false)
-            ->assertSee('data-evening-stop>', false)->assertSee('value="Evening" selected', false)
+        $this->postJson($url, ['session' => 'all'] + $data)->assertOk()->assertSee('data-check-all')->assertSee('name="names[]"', false)
+            ->assertSee('data-evening-stop>', false)->assertSee('All sessions')->assertDontSee('Choose session')
             ->assertSee('Stop selected (0)');
         $this->assertDatabaseCount('schedules', 6);
         $this->assertSame(2, \App\Models\Schedule::vacatedSlots()->count());

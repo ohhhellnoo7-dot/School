@@ -730,7 +730,7 @@ class UnifiedTimetableController extends Controller
             'class_days' => 'required|in:weekday,weekend',
             'operation' => 'required|in:add,stop',
             'name' => 'required_without:names|prohibits:names|string|max:100',
-            'names' => 'prohibited_unless:operation,stop|prohibited_unless:session,Morning,Afternoon,Evening|array|min:1|max:500',
+            'names' => 'prohibited_unless:operation,stop|array|min:1|max:500',
             'names.*' => 'required|string|max:100|distinct:ignore_case',
             'grade' => 'required|in:all,'.implode(',', range(1, 12)),
             'session' => 'required|in:all,Morning,Afternoon,Evening',

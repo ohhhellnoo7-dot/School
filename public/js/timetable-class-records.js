@@ -485,11 +485,10 @@
         if (!matchesClass) return;
         prioritizeClassHours(filters.dataset.timetableOwner, filters.dataset.periodIndex);
         if (!form) return;
-        for (const [key, value] of [['session', filters.dataset.classSession], ['grade', filters.dataset.classGrade]]) {
-            const field = form.elements.namedItem(key);
-            field.value = value && [...field.options].some(option => option.value === value) ? value : '';
-        }
-        form.elements.session.dispatchEvent(new Event('change', { bubbles: true }));
+        const grade = form.elements.grade;
+        const value = filters.dataset.classGrade;
+        grade.value = value && [...grade.options].some(option => option.value === value) ? value : '';
+        grade.dispatchEvent(new Event('change', { bubbles: true }));
     }
 
     settings.addEventListener('toggle', event => {
@@ -500,21 +499,16 @@
         const form = event.target.closest('[data-program-subject]');
         const list = form?.querySelector('[data-evening-stop]');
         if (!list) return;
-        const single = form.querySelector('select[name="name"]');
         const submit = form.querySelector('[type="submit"]');
         const all = list.querySelector('[data-check-all]');
         const grade = form.elements.grade.value;
-        const session = form.elements.session.value;
-        const bulk = session !== 'all';
-        const scopeChanged = ['session', 'grade'].includes(event.target.name);
-        single.disabled = single.parentElement.hidden = bulk;
-        list.disabled = list.hidden = !bulk;
+        const scopeChanged = event.target.name === 'grade';
         const choices = [...list.querySelectorAll('[data-grades]')];
         for (const choice of choices) {
             const scopes = JSON.parse(choice.dataset.grades);
-            const grades = session && bulk ? (scopes[session] ?? []) : Object.values(scopes).flat();
+            const grades = Object.values(scopes).flat();
             choice.disabled = choice.parentElement.hidden = !grades.length || (!!grade && grade !== 'all' && !grades.map(String).includes(grade));
-            if (event.target.name === 'session' || choice.disabled) choice.checked = false;
+            if (scopeChanged || choice.disabled) choice.checked = false;
             if (event.target === all) choice.checked = all.checked && !choice.disabled;
         }
         if (scopeChanged || list.contains(event.target)) form.elements.confirm.checked = false;
@@ -524,16 +518,12 @@
             badge.closest('li').hidden = !names.has(badge.dataset.catalogSubject);
         }
         settingsContent.querySelector('#schedule-settings-subjects span').textContent = `(${names.size})`;
-        for (const option of single.options) {
-            option.disabled = option.hidden = !!option.value && !names.has(option.value);
-        }
-        if (single.selectedOptions[0]?.disabled) single.value = '';
         const count = available.filter(choice => choice.checked).length;
         all.disabled = !available.length;
         all.checked = count > 0 && count === available.length;
         all.indeterminate = count > 0 && count < available.length;
-        submit.disabled = bulk && !count;
-        submit.textContent = bulk ? `${submit.dataset.bulkLabel} (${count})` : submit.dataset.singleLabel;
+        submit.disabled = !count;
+        submit.textContent = `${submit.dataset.bulkLabel} (${count})`;
     });
 
     settings.addEventListener('submit', async event => {
