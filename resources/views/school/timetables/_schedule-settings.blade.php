@@ -47,7 +47,7 @@
         @elseif($program !== 'Khmer' && $groups)
             @php
                 $subjectScopes = collect($groups)
-                    ->flatMap(fn ($group) => $group['allocations']->keys()->map(fn ($name) => ['name' => $name, 'grade' => $group['grade'], 'session' => $group['session']]))
+                    ->flatMap(fn ($group) => $group['catalog']->map(fn ($name) => ['name' => $name, 'grade' => $group['grade'], 'session' => $group['session']]))
                     ->groupBy('name');
                 $sessions = collect($groups)->pluck('session')->filter()->unique();
                 $defaultSession = $sessions->count() === 1 ? $sessions->first() : null;
@@ -61,7 +61,7 @@
                     </summary>
                     <form method="post" action="{{ route('timetables.schedule-settings.program-subject', [], false) }}"
                         data-program-subject data-error="{{ __('Could not update the subject. Try again.') }}"
-                        data-success="{{ $operation === 'add' ? __('Subject added. Use Add lesson to schedule it.') : __('Selected subjects stopped. Previous records are preserved.') }}">
+                        data-success="{{ $operation === 'add' ? __('Subject added. Drag it to a lesson or Weekly hours.') : __('Selected subjects stopped. Previous records are preserved.') }}">
                         @csrf
                         <input type="hidden" name="academic_year" value="{{ $academicYear }}">
                         <input type="hidden" name="program" value="{{ $program }}">
@@ -79,6 +79,11 @@
                                     </select>
                                 @endif
                             </label>
+                            @if($operation === 'add')
+                                <input type="hidden" name="grade" value="all">
+                                <input type="hidden" name="session" value="all">
+                                <small>{{ __('Available to all grades and sessions. Drag to schedule lessons.') }}</small>
+                            @else
                             <label class="col-md-3">{{ __('Grade') }}
                                 <select class="form-select" name="grade" required>
                                     <option value="">{{ __('Choose grade') }}</option>
@@ -97,10 +102,6 @@
                                     @endforeach
                                 </select>
                             </label>
-                            @if($operation === 'add')
-                                <label class="col-md-2">{{ __('Hours / week') }}
-                                    <input class="form-control" type="number" name="hours" value="1" min="1" max="40" required>
-                                </label>
                             @endif
                         </div>
                         @if($operation === 'stop')
@@ -123,7 +124,7 @@
                         @endif
                         <p class="text-danger mb-0" role="alert" data-subject-error></p>
                         <button type="submit" data-single-label="{{ __('Stop subject') }}" data-bulk-label="{{ __('Stop selected') }}" @disabled($bulkStop) class="btn btn-sm mt-2 {{ $operation === 'add' ? 'btn-primary' : 'btn-danger' }}">
-                            {{ $bulkStop ? __('Stop selected').' (0)' : ($operation === 'add' ? __('Apply subject') : __('Stop subject')) }}
+                            {{ $bulkStop ? __('Stop selected').' (0)' : ($operation === 'add' ? __('Create subject') : __('Stop subject')) }}
                         </button>
                     </form>
                 </details>
@@ -138,7 +139,7 @@
                         <button type="button" class="catalog-hour-source" draggable="true" data-catalog-subject="{{ $name }}"
                             data-program="{{ $program }}" data-week="{{ $week }}" data-unavailable="{{ __('Choose a matching class with available hours or drag onto an empty period.') }}"
                             data-url="{{ route('timetables.class-records.catalog', [], false) }}" data-saving="{{ __('Saving…') }}" data-success="{{ __('Lesson scheduled.') }}"
-                            title="{{ __('Drag to Weekly hours or to an empty day.') }}">{{ $name }}</button>
+                            title="{{ __('Drag to Weekly hours, an empty period or a weekday lesson to replace it.') }}">{{ $name }}</button>
                     @else
                         {{ $name }}
                     @endif

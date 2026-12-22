@@ -63,6 +63,9 @@ class ScheduleSubjectHours
             ])->filter();
             $groups[] = ['heading' => $class->label, 'allocations' => $allocations, 'configured' => false,
                 'classHours' => $classHours->filter(),
+                'catalog' => $allocations->keys()->merge($classSubjects
+                    ->filter(fn ($subject) => $subject->schedule_targets['catalog'][$year][$week] ?? false)
+                    ->pluck('name'))->unique()->values(),
                 'owner' => $id, 'grade' => $class->timetableGrade(), 'session' => $class->session];
         }
 
@@ -93,7 +96,7 @@ class ScheduleSubjectHours
             $stoppedIds = [];
             foreach ($groups as $group) {
                 $matches = $existing->get($group['owner'], collect());
-                $active = $group['allocations']->keys()->map(fn ($label) => Str::lower(Str::squish($label)))->flip();
+                $active = $group['catalog']->map(fn ($label) => Str::lower(Str::squish($label)))->flip();
                 if ($stop) {
                     $items = $matches->filter(fn ($item) => $active->has(Str::lower(Str::squish($item->name))));
                 } else {
@@ -106,7 +109,9 @@ class ScheduleSubjectHours
                 foreach ($items as $item) {
                     $targets = $item->schedule_targets ?? [];
                     unset($targets['settings'][$year][$week]);
-                    $targets[$year][$week] = $stop ? 0 : (int) $data['hours'] * 60;
+                    if ($stop) unset($targets['catalog'][$year][$week]);
+                    elseif (!isset($data['hours'])) $targets['catalog'][$year][$week] = true;
+                    $targets[$year][$week] = $stop ? 0 : (int) ($data['hours'] ?? 0) * 60;
                     $item->schedule_targets = $targets;
                     $item->save();
                     if ($stop) $stoppedIds[] = $item->id;
@@ -158,7 +163,7 @@ class ScheduleSubjectHours
             }
             $groups = collect($this->programHours($year, $class->program, $week));
             $group = $groups->firstWhere('owner', $class->id);
-            if (!$group || !$groups->contains(fn ($row) => $row['allocations']->has($name))) throw $invalid();
+            if (!$group || !$groups->contains(fn ($row) => $row['catalog']->containsStrict($name))) throw $invalid();
             $empty = Schedule::vacatedSlots()->where('school_class_id', $class->id)->where('academic_year', $year)
                 ->whereIn('day', $days)->lockForUpdate()->get();
             $slot = isset($data['slot']) ? $empty->find($data['slot']) : null;
@@ -536,7 +541,7 @@ class ScheduleSubjectHours
             }
             $groups = collect($this->programHours($year, $class->program, 'weekday'));
             $group = $groups->firstWhere('owner', $class->id);
-            if (!$group || !$groups->contains(fn ($row) => $row['allocations']->has($name))) throw $invalid();
+            if (!$group || !$groups->contains(fn ($row) => $row['catalog']->containsStrict($name))) throw $invalid();
             $targets = $group['classHours']->map(fn ($hours) => (int) round(60 * $hours));
             $lessons = Schedule::forAcademicYear($year)->where('school_class_id', $class->id)
                 ->whereIn('day', TeacherManagementService::DAYS)->where('entry_type', Schedule::TYPE_ACADEMIC)
@@ -563,6 +568,11 @@ class ScheduleSubjectHours
             foreach ($taken as $id => $amount) {
                 $donor = $subjects->get($id);
                 if (!$donor || $donor->name === $name || $targets->get($donor->name, 0) < $used->get($id)) throw $invalid();
+                if ($targets[$donor->name] === $amount) {
+                    $values = $donor->schedule_targets ?? [];
+                    $values['catalog'][$year]['weekday'] = true;
+                    $donor->schedule_targets = $values;
+                }
                 $this->setClassTarget($donor, $year, 'weekday', $targets[$donor->name] - $amount);
             }
             $this->setClassTarget($recipient, $year, 'weekday', $existing - $excess + $minutes);

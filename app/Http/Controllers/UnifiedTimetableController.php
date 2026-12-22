@@ -713,7 +713,7 @@ class UnifiedTimetableController extends Controller
             'groups' => $groups, 'program' => $program, 'week' => $week, 'editable' => $editable,
             'assignedKeys' => $editable ? $hours->assignedSubjectKeys($groups) : collect(),
             'subjectNames' => $editable ? $hours->subjectNames($groups)
-                : collect($groups)->flatMap(fn ($group) => $group['allocations']->keys())->unique()->sort(SORT_NATURAL),
+                : collect($groups)->flatMap(fn ($group) => $group['catalog'])->unique()->sort(SORT_NATURAL),
             'academicYear' => $data['academic_year'],
         ])->header('Cache-Control', 'private, no-store');
     }
@@ -730,7 +730,7 @@ class UnifiedTimetableController extends Controller
             'names.*' => 'required|string|max:100|distinct:ignore_case',
             'grade' => 'required|in:all,'.implode(',', range(1, 12)),
             'session' => 'required|in:all,Morning,Afternoon,Evening',
-            'hours' => 'required_if:operation,add|integer|min:1|max:40',
+            'hours' => 'sometimes|integer|min:1|max:40',
             'confirm' => 'required_if:operation,stop|accepted_if:operation,stop',
         ]);
         $hours->changeProgramSubject($data);

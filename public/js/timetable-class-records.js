@@ -234,6 +234,7 @@
         settingsProgram.value = program.value;
         settingsWeek.value = week;
         if (changed || force) loadSettings();
+        else syncSubjectScope();
     }
     settingsButton.setAttribute('aria-controls', settings.id);
     settingsButton.setAttribute('aria-expanded', 'false');
@@ -302,6 +303,7 @@
             const html = await response.text();
             if (request.signal.aborted) return;
             settingsContent.innerHTML = html;
+            syncSubjectScope();
             settingsContent.querySelectorAll('[data-stage-transfer]').forEach(previewHours);
             updatePendingHours();
             settingsStatus.textContent = '';
@@ -424,16 +426,20 @@
         submit.querySelector('span').textContent = count;
     });
 
-    settings.addEventListener('toggle', event => {
-        if (!event.target.open || !event.target.matches('details')) return;
-        const form = event.target.querySelector('[data-evening-stop]')?.form;
+    function syncSubjectScope() {
+        const form = settingsContent.querySelector('[data-evening-stop]')?.form;
         const filters = content.querySelector('.class-record-filters');
         if (!form || !filters) return;
+        if (filters.dataset.classProgram !== settingsProgram.value || filters.dataset.classDays !== settingsWeek.value) return;
         for (const [key, value] of [['session', filters.dataset.classSession], ['grade', filters.dataset.classGrade]]) {
             const field = form.elements.namedItem(key);
-            if (value && [...field.options].some(option => option.value === value)) field.value = value;
+            field.value = value && [...field.options].some(option => option.value === value) ? value : '';
         }
         form.elements.session.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+
+    settings.addEventListener('toggle', event => {
+        if (event.target.matches('details') && event.target.querySelector('[data-evening-stop]')) syncSubjectScope();
     }, true);
 
     settings.addEventListener('change', event => {
@@ -452,13 +458,22 @@
         const choices = [...list.querySelectorAll('[data-grades]')];
         for (const choice of choices) {
             const scopes = JSON.parse(choice.dataset.grades);
-            const grades = session ? (scopes[session] ?? []) : Object.values(scopes).flat();
+            const grades = session && bulk ? (scopes[session] ?? []) : Object.values(scopes).flat();
             choice.disabled = choice.parentElement.hidden = !grades.length || (!!grade && grade !== 'all' && !grades.map(String).includes(grade));
             if (event.target.name === 'session' || choice.disabled) choice.checked = false;
             if (event.target === all) choice.checked = all.checked && !choice.disabled;
         }
         if (scopeChanged || list.contains(event.target)) form.elements.confirm.checked = false;
         const available = choices.filter(choice => !choice.disabled);
+        const names = new Set(available.map(choice => choice.value));
+        for (const badge of settingsContent.querySelectorAll('[data-catalog-subject]')) {
+            badge.closest('li').hidden = !names.has(badge.dataset.catalogSubject);
+        }
+        settingsContent.querySelector('#schedule-settings-subjects span').textContent = `(${names.size})`;
+        for (const option of single.options) {
+            option.disabled = option.hidden = !!option.value && !names.has(option.value);
+        }
+        if (single.selectedOptions[0]?.disabled) single.value = '';
         const count = available.filter(choice => choice.checked).length;
         all.disabled = !available.length;
         all.checked = count > 0 && count === available.length;
@@ -516,6 +531,7 @@
             const html = await response.text();
             if (!settings.contains(form)) return;
             settingsContent.innerHTML = html;
+            syncSubjectScope();
             settingsContent.querySelectorAll('[data-stage-transfer]').forEach(previewHours);
             if (form.dataset.success) settingsStatus.textContent = form.dataset.success;
             if (form.dataset.restoreConfirm || form.hasAttribute('data-program-subject')) {
@@ -883,7 +899,7 @@
         form.querySelector('[data-chosen]').textContent = target ? `${used / 60} / ${target / 60} h` : hours.validationMessage;
         form.querySelector('[type="submit"]').disabled = !target || used !== target;
     }
-    function chooseCatalogHours(source) {
+    function chooseCatalogHours(source, lesson = null) {
         if (saving) return;
         const zone = hourDrop(source);
         if (!zone) {
@@ -932,6 +948,12 @@
         form.elements.hours.max = Math.min(20, Math.floor(available / 60));
         form.querySelector('[data-available-hours]').textContent = form.elements.hours.max;
         form.hidden = false;
+        if (lesson) {
+            form.elements.hours.value = Number(lesson.dataset.duration) / 60;
+            lesson.checked = true;
+            updateHourSelection(form);
+            return form.requestSubmit();
+        }
         updateHourSelection(form);
         form.elements.hours.focus();
         form.elements.hours.select();
@@ -960,10 +982,16 @@
         const source = event.target.closest('[data-catalog-subject]');
         if (source) chooseCatalogHours(source);
     });
+    function catalogLesson(target) {
+        const card = target.closest('[data-record-lesson-id]');
+        if (!card) return null;
+        const item = content.querySelector(`[data-allocate-hours] [data-version][value="${card.dataset.recordLessonId}"]`);
+        return item && item.dataset.name !== catalogDrag.dataset.catalogSubject && Number(item.dataset.duration) % 60 === 0 ? item : null;
+    }
     content.addEventListener('dragover', event => {
         if (!matchingCatalog(catalogDrag) || saving) return;
         const slot = event.target.closest('[data-catalog-slot]');
-        if (!slot && !hourDrop(catalogDrag)?.contains(event.target)) return;
+        if (!slot && !catalogLesson(event.target) && !hourDrop(catalogDrag)?.contains(event.target)) return;
         slot?.classList.add('over');
         event.preventDefault();
         event.dataTransfer.dropEffect = 'copy';
@@ -971,11 +999,12 @@
     content.addEventListener('drop', event => {
         if (!matchingCatalog(catalogDrag) || saving) return;
         const slot = event.target.closest('[data-catalog-slot]');
-        if (!slot && !hourDrop(catalogDrag)?.contains(event.target)) return;
+        const lesson = catalogLesson(event.target);
+        if (!slot && !lesson && !hourDrop(catalogDrag)?.contains(event.target)) return;
         event.preventDefault();
         const source = catalogDrag;
         clearCatalogDrag();
-        if (!slot) return chooseCatalogHours(source);
+        if (!slot) return chooseCatalogHours(source, lesson);
         const editor = content.querySelector('[data-evening-hours]');
         if (editor) editor.hidden = true;
         placeEveningLesson(weeklyButton(source) ?? source, slot);
