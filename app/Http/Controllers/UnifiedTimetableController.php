@@ -362,9 +362,9 @@ class UnifiedTimetableController extends Controller
             'class' => 'required|integer|min:1',
             'class_days' => 'required|in:weekday,weekend',
             'subject' => 'required|integer|min:1',
-            'recipient' => 'required|integer|min:1|different:subject',
+            'recipient' => 'required_with:recipient_minutes|integer|min:1|different:subject',
             'minutes' => 'required|integer|min:1',
-            'recipient_minutes' => 'required|integer|min:1',
+            'recipient_minutes' => 'required_with:recipient|integer|min:1',
         ]));
 
         return response()->noContent()->header('X-Unassigned-Lessons', (string) $unassigned);

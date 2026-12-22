@@ -257,7 +257,8 @@
                     @continue($eveningSchedule && $subject['minutes'] >= $subject['target'])
                     <li>
                         @php($availableDonors = $donors->except($subjectId))
-                        @php($canRemove = $removalChoices->count() > 1 && $removalChoices->has($subjectId))
+                        @php($needsTransfer = $subject['minutes'] > 0)
+                        @php($canRemove = $removalChoices->has($subjectId) && (!$needsTransfer || $removalChoices->count() > 1))
                         @php($canTake = $subject['target'] && array_diff(array_keys($transferSlots), [$subjectId]))
                         @if($eveningPlacement)
                             <button type="button" class="btn btn-sm btn-primary" draggable="true" aria-pressed="false"
@@ -317,7 +318,8 @@
                                     <form data-remove-class-subject action="{{ route('timetables.class-records.remove-subject', [], false) }}"
                                         data-subject="{{ $subjectId }}" data-minutes="{{ $subject['target'] }}"
                                         data-unassigned="{{ __('Subject removed and hours transferred. Lessons needing a teacher: :count. Open Subject teachers to assign them.') }}"
-                                        data-success="{{ __('Subject removed and hours transferred.') }}">
+                                        data-success="{{ $needsTransfer ? __('Subject removed and hours transferred.') : __('Subject removed from this class.') }}">
+                                        @if($needsTransfer)
                                         <label>{{ __('Give all :hours to', ['hours' => $formatMinutes($subject['target'])]) }}
                                             <select class="form-select form-select-sm" name="recipient" required>
                                                 <option value="">{{ __('Choose subject') }}</option>
@@ -326,8 +328,11 @@
                                                 @endforeach
                                             </select>
                                         </label>
+                                        @endif
                                         <button type="submit" class="btn btn-sm btn-outline-danger">{{ __('Remove :subject', ['subject' => $subject['name']]) }}</button>
+                                        @if($needsTransfer)
                                         <small class="w-100">{{ __('Replaces every :subject lesson on this class timetable for the selected week type.', ['subject' => $subject['name']]) }}</small>
+                                        @endif
                                         <span class="text-danger" role="alert"></span>
                                     </form>
                                 @endif

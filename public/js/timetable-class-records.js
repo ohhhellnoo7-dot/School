@@ -1029,8 +1029,8 @@
             class_days: filters.elements.class_days.value,
             subject: form.dataset.subject,
             minutes: form.dataset.minutes,
-            recipient: recipient.value,
-            recipient_minutes: recipient.selectedOptions[0].dataset.minutes,
+            recipient: recipient?.value,
+            recipient_minutes: recipient?.selectedOptions[0].dataset.minutes,
         }, form.querySelector('[type="submit"]'), null, form.querySelector('[role="alert"]'));
         if (saved) {
             const count = Number(saved.headers.get('X-Unassigned-Lessons'));

@@ -105,6 +105,11 @@ class ScheduleSettingsTest extends TestCase
         $settings = fn () => collect($hours->programHours($year, 'English', 'weekday'))
             ->firstWhere('owner', $classes['A']->id)['allocations']->all();
         $this->assertEquals(['Test' => 2, 'Speaking' => 3], $settings());
+        $this->get(route('timetables.schedule-settings', [
+            'academic_year' => $year, 'program' => 'English', 'class_days' => 'weekday',
+        ]))->assertOk()->assertSee('data-catalog-subject="Test"', false)
+            ->assertSeeInOrder(['<strong>5 h</strong>', '<li>Speaking</li>'], false)
+            ->assertDontSee('<strong>3 h</strong>', false);
         $hours->changeProgramSubject([
             'academic_year' => $year, 'program' => 'English', 'class_days' => 'weekday',
             'operation' => 'stop', 'name' => 'Test', 'grade' => 'all', 'session' => 'all',
@@ -139,6 +144,18 @@ class ScheduleSettingsTest extends TestCase
         $this->get(route('timetables.schedule-settings', $scope))->assertOk()->assertSee('data-catalog-subject="Test"', false);
         $records = route('timetables.class-records', $scope);
         $html = $this->get($records)->assertOk()->assertSee('20/21 h')->assertSee('data-hour-drop="English"', false)->getContent();
+        $this->assertMatchesRegularExpression('/data-remove-class-subject[^>]*data-subject="'.$subjects['Test']->id.'"[^>]*>\s*<button[^>]*>Remove Test/', $html);
+        $remove = route('timetables.class-records.remove-subject');
+        $request = $scope + ['class_days' => 'weekday', 'subject' => $subjects['Test']->id, 'minutes' => 60];
+        $this->putJson($remove, ['subject' => $subjects['Reading']->id, 'minutes' => 600] + $request)
+            ->assertJsonValidationErrors('subject');
+        $this->putJson($remove, $request)->assertNoContent();
+        $this->get($records)->assertOk()->assertSee('20/20 h')->assertDontSee('Remove Test');
+        $this->get(route('timetables.schedule-settings', $scope))->assertOk()->assertSee('data-catalog-subject="Test"', false);
+        $this->assertSame(0, $subjects['Test']->fresh()->scheduleTarget($year, 'weekday'));
+        $this->get(route('timetables.schedule-settings', $scope))->assertOk()
+            ->assertSee('20 h study')->assertDontSee('<li>Test</li>', false);
+        $this->assertDatabaseCount('schedules', 20);
         preg_match_all('/value="(\d+)" data-name="[^"]+"\s+data-version="([a-f0-9]+)"/', $html, $matches, PREG_SET_ORDER);
         $this->assertCount(20, $matches);
         $slots = collect([$matches[0], $matches[2]])->map(fn ($m) => ['id' => $m[1], 'version' => $m[2]])->all();

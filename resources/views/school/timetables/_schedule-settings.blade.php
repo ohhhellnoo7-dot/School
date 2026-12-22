@@ -155,6 +155,7 @@
     <p class="text-secondary">{{ __('No classes for this program and week.') }}</p>
 @endif
 @foreach($groups as $group)
+    @php($weeklyHours = $group['classHours'] ?? $group['allocations'])
     @php($headingId = 'schedule-settings-grade-'.$loop->index)
     <section class="class-record-hours schedule-settings-hours" aria-labelledby="{{ $headingId }}">
         <div class="d-flex align-items-center flex-wrap gap-2">
@@ -165,9 +166,9 @@
             {{ __('Grade :grade', ['grade' => $group['grade']]) }}
             @if($group['stream']) &middot; {{ __($group['stream']) }} @endif
             @endif
-            <span class="text-secondary fw-normal">&middot; {{ __(':hours h study', ['hours' => $group['allocations']->sum()]) }}</span>
+            <span class="text-secondary fw-normal">&middot; {{ __(':hours h study', ['hours' => $weeklyHours->sum()]) }}</span>
         </h3>
-        @if(isset($group['owner']) && $group['allocations']->isNotEmpty())
+        @if(isset($group['owner']) && $weeklyHours->isNotEmpty())
             <a class="btn btn-sm btn-outline-secondary ms-auto" href="{{ route('timetables.lessons.create', [
                 'single' => 1, 'school_class_id' => $group['owner'], 'academic_year' => $academicYear,
                 'day' => $week === 'weekend' ? 'Saturday' : 'Monday',
@@ -212,9 +213,9 @@
             </details>
         @endif
         </div>
-        @if($group['allocations']->isNotEmpty())
+        @if($weeklyHours->isNotEmpty())
             <div class="d-grid gap-1" data-allocation-rows data-hour-label="{{ __(':hours h', ['hours' => ':hours']) }}">
-            @foreach($group['allocations']->groupBy(fn ($hours) => (string) $hours, preserveKeys: true)->sortKeys(SORT_NUMERIC) as $hours => $subjects)
+            @foreach($weeklyHours->groupBy(fn ($hours) => (string) $hours, preserveKeys: true)->sortKeys(SORT_NUMERIC) as $hours => $subjects)
                 <div class="schedule-subject-hour-row">
                     <strong>{{ __(':hours h', ['hours' => $hours]) }}</strong>
                     <ul>

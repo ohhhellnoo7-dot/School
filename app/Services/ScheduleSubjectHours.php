@@ -461,10 +461,11 @@ class ScheduleSubjectHours
                 || DB::table('timetable_class_resets')->where('timetable_owner_id', $class->id)->where('academic_year', $year)->exists()) {
                 throw $invalid();
             }
-            $subjects = $class->subjects()->whereKey([$data['subject'], $data['recipient']])->lockForUpdate()->get()->keyBy('id');
-            if ($subjects->count() !== 2) throw $invalid();
+            $ids = array_filter([$data['subject'], $data['recipient'] ?? null]);
+            $subjects = $class->subjects()->whereKey($ids)->lockForUpdate()->get()->keyBy('id');
+            if ($subjects->count() !== count($ids)) throw $invalid();
             $from = $subjects[$data['subject']];
-            $to = $subjects[$data['recipient']];
+            $to = $subjects->get($data['recipient'] ?? null);
             $lessons = Schedule::forAcademicYear($year)->where('school_class_id', $class->id)
                 ->whereIn('day', $week === 'weekend' ? TeacherManagementService::WEEKEND_DAYS : TeacherManagementService::DAYS)
                 ->whereIn('subject_id', $subjects->keys())->where('entry_type', Schedule::TYPE_ACADEMIC)
@@ -474,7 +475,8 @@ class ScheduleSubjectHours
             $targets = $subjects->map(fn ($subject) => $subject->scheduleTarget($year, $week)
                 ?? $draft->target($subject, $used, [], weekendTargets: $draft->usesWeekendTargets($class, collect(), $week)));
             $moving = $lessons->where('subject_id', $from->id);
-            if ($targets[$from->id] !== (int) $data['minutes'] || $targets[$to->id] !== (int) $data['recipient_minutes']
+            if ($targets[$from->id] !== (int) $data['minutes'] || $moving->isEmpty() !== ($to === null)
+                || ($to && $targets[$to->id] !== (int) $data['recipient_minutes'])
                 || $moving->whereNull('academic_year')->isNotEmpty()
                 || $used->sum() > $targets->sum()) throw $invalid();
 
@@ -485,6 +487,7 @@ class ScheduleSubjectHours
                 $subject->schedule_targets = $values;
             }
             $this->setClassTarget($from, $year, $week, 0);
+            if (!$to) return 0;
             $this->setClassTarget($to, $year, $week, $targets->sum());
             $teacherId = $lessons->where('subject_id', $to->id)->pluck('teacher_id')->filter()->first();
             $this->reassignLessons($moving, $to, $teacherId);
