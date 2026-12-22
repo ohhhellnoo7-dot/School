@@ -291,7 +291,7 @@
         return true;
     }
 
-    async function loadSettings(background = null) {
+    async function loadSettings(background = null, keepVisible = Boolean(background)) {
         settingsRequest?.abort();
         if (!settingsProgram.value) {
             settingsContent.replaceChildren();
@@ -307,7 +307,7 @@
         url.searchParams.set('class_days', settingsWeek.value);
         const editable = settingsProgram.value === 'Khmer' && settingsWeek.value === 'weekday';
         restoreHours.form.hidden = saveHours.hidden = !editable;
-        if (!background) {
+        if (!keepVisible) {
             settingsContent.replaceChildren();
             settingsStatus.textContent = settings.dataset.loading;
         }
@@ -318,12 +318,15 @@
             if (!response.ok || response.redirected) throw new Error('Subject hours unavailable');
             const html = await response.text();
             // Keep the drag source mounted until the user releases it.
-            while (background && catalogDrag && !request.signal.aborted) {
+            while (keepVisible && catalogDrag && !request.signal.aborted) {
                 await new Promise(resolve => setTimeout(resolve, 60));
             }
             if (request.signal.aborted) return;
             if (background && (background.pending || background.version !== background.refreshVersion)) return;
-            if (background && !editable && updateSettingsHours(html)) return;
+            if (keepVisible && !editable && updateSettingsHours(html)) {
+                settingsStatus.textContent = '';
+                return;
+            }
             settingsContent.innerHTML = html;
             syncSubjectScope();
             settingsContent.querySelectorAll('[data-stage-transfer]').forEach(previewHours);
@@ -704,15 +707,16 @@
         days.forEach((day, index) => {
             if (!day.isEqualNode(updates[index])) day.replaceChildren(...updates[index].childNodes);
         });
+        if (settings.open) syncSubjectScope();
         syncSubjectChoice(true);
         status.textContent = batch.error || batch.success;
         return true;
     }
 
-    async function load(params, changedField, { assignmentSaved = false, placement = null } = {}) {
+    async function load(params, changedField, { assignmentSaved = false, placement = null, hours = null } = {}) {
         pending?.abort();
         if (!changedField) recordIndex.clear();
-        if (!placement) {
+        if (!placement && !hours) {
             resetButton().disabled = true;
             actions.querySelector('[data-restore-selected-class]').hidden = true;
             hideUndo();
@@ -721,8 +725,10 @@
         pending = request;
         const url = new URL(dialog.dataset.url);
         url.search = params.toString();
-        if (!placement) status.textContent = dialog.dataset.loading;
-        if (!placement) content.setAttribute('aria-busy', 'true');
+        if (!placement && !hours) {
+            status.textContent = dialog.dataset.loading;
+            content.setAttribute('aria-busy', 'true');
+        }
         try {
             const key = recordKey(params);
             let match = recordIndex.get(key);
@@ -743,6 +749,7 @@
                 return;
             }
             if (placement && updatePlacedLessons(html, placement)) return;
+            if (hours && updatePlacedLessons(html, hours)) return;
             const restoreFocus = document.activeElement === changedField;
             content.innerHTML = html;
             const picker = content.querySelector('[data-weekend-picker]');
@@ -795,7 +802,7 @@
             resetButton().disabled = Boolean(batch) || !content.querySelector('select[name="class"]')?.value;
             moveDialog();
             if (restoreFocus) content.querySelector('form').elements.namedItem(changedField.name)?.focus();
-            status.textContent = placement?.error || placement?.success || '';
+            status.textContent = placement?.error || placement?.success || hours?.success || '';
         } catch (error) {
             if (!request.signal.aborted) {
                 status.textContent = dialog.dataset.error;
@@ -1124,7 +1131,7 @@
 
     async function allocateHours(form) {
         const filters = content.querySelector('.class-record-filters');
-        const saved = await saveDraftChange(form.action, {
+        await saveDraftChange(form.action, {
             class: filters.elements.namedItem('class').value,
             academic_year: filters.elements.academic_year.value,
             program: filters.dataset.classProgram,
@@ -1134,11 +1141,9 @@
             slots: [...form.querySelectorAll('[data-version]:checked')].map(item => ({
                 id: Number(item.value), version: item.dataset.version,
             })),
-        }, form.querySelector('[type="submit"]'), null, form.querySelector('[role="alert"]'));
-        if (saved) {
-            status.textContent = form.dataset.success;
-            if (settings.open) await loadSettings();
-        }
+        }, form.querySelector('[type="submit"]'), null, form.querySelector('[role="alert"]'), {
+            form: filters, success: form.dataset.success,
+        });
     }
 
     let draggedLesson = null;
@@ -1344,7 +1349,7 @@
             button.dataset.minutes = minutes;
             total.dataset.weekMinutes = weekly;
             button.closest('li').hidden = minutes >= Number(button.dataset.target);
-            button.querySelector('strong').textContent = minutes ? `${minutes / 60}/${button.dataset.target / 60} h` : '';
+            button.querySelector('strong').textContent = minutes ? `${minutes / 60} h` : '';
             total.textContent = total.dataset.target === undefined
                 ? `${weekly / 60} h` : `${weekly / 60}/${total.dataset.target / 60} h`;
         }
@@ -1403,7 +1408,7 @@
         });
     }
 
-    async function saveDraftChange(url, payload, control, focusSelector, feedback = status) {
+    async function saveDraftChange(url, payload, control, focusSelector, feedback = status, hours = null) {
         if (saving) return;
         const filters = content.querySelector('.class-record-filters');
         saving = true;
@@ -1420,7 +1425,10 @@
                 const params = new URLSearchParams(new FormData(filters));
                 refreshTimetable(params);
                 if (dialog.open) {
-                    await load(params);
+                    await Promise.all([
+                        load(params, null, { hours }),
+                        hours && settings.open && loadSettings(null, true),
+                    ]);
                     if (focusSelector) content.querySelector(focusSelector)?.focus({ preventScroll: true });
                 }
             }

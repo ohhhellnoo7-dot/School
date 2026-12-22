@@ -270,6 +270,8 @@
             <ul>
                 @foreach($weeklySubjects->sortBy('target') as $subjectId => $subject)
                     @continue($eveningSchedule && $subject['minutes'] >= $subject['target'])
+                    @php($scheduled = $periodMinutes?->get($subjectId) ?? $subject['minutes'])
+                    @php($subjectHours = $eveningSchedule && $scheduled > 0 ? $formatMinutes($scheduled) : $formatProgress($subject['minutes'], $subject['target']))
                     <li>
                         @php($availableDonors = $donors->except($subjectId))
                         @php($needsTransfer = $subject['minutes'] > 0)
@@ -283,7 +285,7 @@
                                 title="{{ __('Drag to an empty day, or select this subject and then an empty day.') }}"
                                 data-success="{{ __('Lesson scheduled.') }}">
                                 {{ $subject['name'] }}
-                                <strong>@if($subject['minutes'] > 0){{ $formatProgress($subject['minutes'], $subject['target']) }}@endif</strong>
+                                <strong>@if($subject['minutes'] > 0){{ $subjectHours }}@endif</strong>
                             </button>
                             @if($canRemove)
                                 <form class="d-inline" data-remove-class-subject action="{{ route('timetables.class-records.remove-subject', [], false) }}"
@@ -303,7 +305,7 @@
                             </button>
                         @elseif($canTake || $canRemove)
                             <details class="class-record-hour-transfer" name="class-hour-choice">
-                                <summary>{{ $subject['name'] }} <strong>{{ $formatProgress($subject['minutes'], $subject['target']) }}</strong>
+                                <summary>{{ $subject['name'] }} <strong>{{ $subjectHours }}</strong>
                                     @include('school.timetables._weekly-teachers')
                                 </summary>
                                 @if($emptySlots->isNotEmpty() && $subject['canFill'])
@@ -362,7 +364,7 @@
                             </details>
                         @elseif($availableDonors->isNotEmpty())
                             <details class="class-record-hour-transfer" data-transfer-subject="{{ $subjectId }}">
-                                <summary>{{ $subject['name'] }} <strong>{{ $formatProgress($subject['minutes'], $subject['target']) }}</strong>
+                                <summary>{{ $subject['name'] }} <strong>{{ $subjectHours }}</strong>
                                     @include('school.timetables._weekly-teachers')
                                 </summary>
                                 <form data-draft-transfer action="{{ route('timetables.reset-class.transfer', $classResetBatch, false) }}">
@@ -378,7 +380,7 @@
                                 </form>
                             </details>
                         @else
-                            {{ $subject['name'] }} <strong>{{ $formatProgress($subject['minutes'], $subject['target']) }}</strong>
+                            {{ $subject['name'] }} <strong>{{ $subjectHours }}</strong>
                             @include('school.timetables._weekly-teachers')
                         @endif
                     </li>
