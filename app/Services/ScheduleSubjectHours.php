@@ -577,7 +577,9 @@ class ScheduleSubjectHours
             $name = $data['name'];
             $minutes = 60 * $data['hours'];
             $invalid = fn () => ValidationException::withMessages(['slots' => __('Choose matching weekday lessons in this class. Refresh if the schedule changed.')]);
-            if ($class->program !== $data['program'] || $class->program === 'Khmer' || $class->session === 'Evening'
+            $evening = $class->session === 'Evening';
+            if ($class->program !== $data['program'] || $class->program === 'Khmer'
+                || ($evening && $class->classGroup?->class_days === 'weekend')
                 || DB::table('timetable_class_resets')->where('timetable_owner_id', $class->id)->where('academic_year', $year)->exists()) {
                 throw $invalid();
             }
@@ -597,13 +599,13 @@ class ScheduleSubjectHours
                 return $lesson;
             });
             $taken = app(ClassResetDraft::class)->minutesBySubject($selected);
-            if ($taken->sum() !== $minutes || $used->sum() > 1200) throw $invalid();
+            if ($taken->sum() !== $minutes || (!$evening && $used->sum() > 1200)) throw $invalid();
             $recipient = $subjects->firstWhere('name', $name) ?? new Subject([
                 'school_class_id' => $class->id, 'name' => $name, 'code' => 'SCH-'.Str::uuid(), 'schedule_targets' => ['default' => 0],
             ]);
             // A newly added subject may already have pushed the plan above 20 hours.
             $existing = $targets->get($name, 0);
-            $excess = max(0, $targets->sum() - 1200);
+            $excess = $evening ? 0 : max(0, $targets->sum() - 1200);
             if ($existing - $excess < $used->get($recipient->id, 0)) {
                 throw ValidationException::withMessages(['name' => __('Resolve the extra weekly hours on other subjects first.')]);
             }

@@ -929,7 +929,7 @@
         }
         const name = source.dataset.catalogSubject;
         const evening = zone.querySelector('[data-evening-hours]');
-        if (evening) {
+        if (evening && !lesson) {
             evening.hidden = true;
             const existing = weeklyButton(source);
             selectEveningSubject(existing);
@@ -948,6 +948,7 @@
             evening.elements.hours.select();
             return;
         }
+        if (evening) evening.hidden = true;
         const form = zone.querySelector('[data-allocate-hours]');
         const unfilled = JSON.parse(form.dataset.unfilled);
         if (Number(form.dataset.excess) > (unfilled[name] ?? 0)) {
@@ -993,6 +994,7 @@
     });
     function clearCatalogDrag() {
         hourDrop(catalogDrag)?.classList.remove('hour-drop-ready');
+        content.querySelector('.swap-over')?.classList.remove('swap-over');
         content.querySelectorAll('[data-catalog-slot]').forEach(slot => slot.classList.remove('ready', 'over'));
         catalogDrag = null;
     }
@@ -1012,7 +1014,11 @@
     content.addEventListener('dragover', event => {
         if (!matchingCatalog(catalogDrag) || saving) return;
         const slot = event.target.closest('[data-catalog-slot]');
-        if (!slot && !catalogLesson(event.target) && !hourDrop(catalogDrag)?.contains(event.target)) return;
+        const card = catalogLesson(event.target) && event.target.closest('[data-record-lesson-id]');
+        const previous = content.querySelector('.swap-over');
+        if (previous !== card) previous?.classList.remove('swap-over');
+        if (!slot && !card && !hourDrop(catalogDrag)?.contains(event.target)) return;
+        card?.classList.add('swap-over');
         slot?.classList.add('over');
         event.preventDefault();
         event.dataTransfer.dropEffect = 'copy';

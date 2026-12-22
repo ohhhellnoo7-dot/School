@@ -343,6 +343,39 @@ class ScheduleSettingsTest extends TestCase
         }
     }
 
+    public function test_catalog_drop_replaces_only_one_lesson_in_a_full_evening_session(): void
+    {
+        $this->actingAs(User::factory()->create(['role' => 'administrator']));
+        $year = '2026-2027';
+        $group = ClassGroup::create(['name' => 'Grade 1', 'grade' => 1, 'program' => 'English', 'class_days' => 'weekday', 'status' => 'active']);
+        $class = SchoolClass::create(['name' => 'Grade 1', 'section' => '', 'program' => 'English', 'session' => 'Evening', 'class_group_id' => $group->id]);
+        $group->sessions()->create(['session' => 'Evening', 'starts_at' => '17:30', 'ends_at' => '19:30']);
+        $room = \App\Models\Classroom::create(['name' => 'Room A', 'room_number' => 'A']);
+        $reading = Subject::create(['name' => 'Reading', 'code' => 'READ', 'school_class_id' => $class->id,
+            'schedule_targets' => [$year => ['weekday' => 600]]]);
+        foreach (['17:30' => '18:30', '18:30' => '19:30'] as $start => $end) {
+            \App\Models\EveningStudyPeriod::firstOrCreate(['program' => 'English', 'starts_at' => $start, 'ends_at' => $end],
+                ['label' => $start === '17:30' ? 'Evening 1' : 'Evening 2']);
+            foreach (\App\Services\TeacherManagementService::DAYS as $day) {
+                DB::table('schedules')->insert(['school_class_id' => $class->id, 'classroom_id' => $room->id,
+                    'subject_id' => $reading->id, 'entry_type' => 'academic', 'academic_year' => $year,
+                    'day' => $day, 'starts_at' => $start, 'ends_at' => $end, 'room' => 'A']);
+            }
+        }
+        $scope = ['academic_year' => $year, 'program' => 'English', 'class_days' => 'weekday'];
+        $this->postJson(route('timetables.schedule-settings.program-subject'), $scope + [
+            'operation' => 'add', 'name' => 'Test', 'grade' => 'all', 'session' => 'all',
+        ])->assertOk();
+        $lesson = $reading->schedules()->where('day', 'Monday')->where('starts_at', '17:30')->firstOrFail();
+        $version = app(\App\Services\LessonManagementService::class)->version($lesson);
+        $records = route('timetables.class-records', $scope + ['class' => $class->id, 'session' => 'Evening 1']);
+        $this->get($records)->assertOk()->assertSee('data-allocate-hours')->assertSee($version);
+        $this->putJson(route('timetables.class-records.allocate'), $scope + ['class' => $class->id, 'name' => 'Test',
+            'hours' => 1, 'slots' => [['id' => $lesson->id, 'version' => $version]]])->assertNoContent();
+        $this->get($records)->assertOk()->assertSee('Test <strong>1 h</strong>', false)->assertSee('Reading <strong>4 h</strong>', false);
+        $this->assertSame(5, $reading->schedules()->where('starts_at', '18:30')->count());
+    }
+
     public function test_evening_placement_fills_only_the_chosen_day(): void
     {
         $this->actingAs(User::factory()->create(['role' => 'administrator']));

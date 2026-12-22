@@ -198,7 +198,7 @@
         $removalChoices = !$classResetBatch && $selectedClass->program && $selectedClass->program !== 'Khmer'
             ? $weeklySubjects->where('target', '>', 0) : collect();
         $allocationLessons = !$classResetBatch && $selectedClass->program !== 'Khmer'
-            && $selectedClass->session !== 'Evening' && $filters['class_days'] === 'weekday'
+            && $filters['class_days'] === 'weekday'
             ? $records->flatten(1)->filter(fn ($lesson) => $lesson->subject && !$lesson->isRelaxation()
                 && $lesson->academic_year === $filters['academic_year'] && $lesson->classroom_id)
                 ->sortBy(fn ($lesson) => array_search($lesson->day, $days).' '.$lesson->starts_at)
@@ -400,9 +400,10 @@
                 </div>
                 <div role="alert" class="text-danger"></div>
             </form>
-        @elseif($allocationLessons->isNotEmpty())
+        @endif
+        @if($allocationLessons->isNotEmpty())
             <form hidden class="catalog-hour-form" data-allocate-hours action="{{ route('timetables.class-records.allocate', [], false) }}"
-                data-excess="{{ max(0, $weeklySubjects->sum('target') - 1200) }}"
+                data-excess="{{ $eveningSchedule ? 0 : max(0, $weeklySubjects->sum('target') - 1200) }}"
                 data-unfilled="{{ $weeklySubjects->mapWithKeys(fn ($item) => [$item['name'] => $item['target'] - $item['minutes']])->toJson() }}"
                 data-success="{{ __('Weekly hours updated.') }}" data-limit="{{ __('Choose a subject with unscheduled hours to bring the plan back to 20 hours.') }}">
                 <div class="d-flex align-items-center gap-2 flex-wrap">
@@ -412,7 +413,7 @@
                             class="form-control form-control-sm d-inline-block" style="width: 5rem">
                         <small>{{ __('Available') }} <span data-available-hours></span> h</small>
                     </label>
-                    <span class="ms-auto">{{ __('Weekly total') }} <strong>{{ min(1200, $weeklySubjects->sum('target')) / 60 }} h</strong></span>
+                    <span class="ms-auto">{{ __('Weekly total') }} <strong>{{ ($periodMinutes?->sum() ?? min(1200, $weeklySubjects->sum('target'))) / 60 }} h</strong></span>
                 </div>
                 <fieldset>
                     <legend class="fs-6 mb-1">{{ __('Choose lessons to replace') }}</legend>
