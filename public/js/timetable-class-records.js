@@ -277,7 +277,21 @@
         if (field === 'program') syncSettings(filters, true);
     }
 
-    async function loadSettings() {
+    function updateSettingsHours(html) {
+        const next = document.createElement('template');
+        next.innerHTML = html;
+        const key = row => row.dataset.settingsOwners + ':' + row.dataset.periodIndex;
+        const current = new Map([...settingsContent.querySelectorAll('[data-settings-owners]')].map(row => [key(row), row]));
+        const rows = [...next.content.querySelectorAll('[data-settings-owners]')];
+        if (!rows.length || rows.length !== current.size || rows.some(row => !current.has(key(row)))) return false;
+        for (const row of rows) {
+            const live = current.get(key(row));
+            if (!live.isEqualNode(row)) live.replaceChildren(...row.childNodes);
+        }
+        return true;
+    }
+
+    async function loadSettings(background = null) {
         settingsRequest?.abort();
         if (!settingsProgram.value) {
             settingsContent.replaceChildren();
@@ -293,15 +307,23 @@
         url.searchParams.set('class_days', settingsWeek.value);
         const editable = settingsProgram.value === 'Khmer' && settingsWeek.value === 'weekday';
         restoreHours.form.hidden = saveHours.hidden = !editable;
-        settingsContent.replaceChildren();
-        settingsStatus.textContent = settings.dataset.loading;
+        if (!background) {
+            settingsContent.replaceChildren();
+            settingsStatus.textContent = settings.dataset.loading;
+        }
         restoreHours.disabled = true;
 
         try {
             const response = await fetch(url, { signal: request.signal });
             if (!response.ok || response.redirected) throw new Error('Subject hours unavailable');
             const html = await response.text();
+            // Keep the drag source mounted until the user releases it.
+            while (background && catalogDrag && !request.signal.aborted) {
+                await new Promise(resolve => setTimeout(resolve, 60));
+            }
             if (request.signal.aborted) return;
+            if (background && (background.pending || background.version !== background.refreshVersion)) return;
+            if (background && !editable && updateSettingsHours(html)) return;
             settingsContent.innerHTML = html;
             syncSubjectScope();
             settingsContent.querySelectorAll('[data-stage-transfer]').forEach(previewHours);
@@ -653,6 +675,31 @@
     workspace.addEventListener('submit', () => recordIndex.clear(), true);
     dialog.addEventListener('close', () => recordIndex.clear());
 
+    function updatePlacedLessons(html, batch) {
+        const next = document.createElement('template');
+        next.innerHTML = html;
+        const nextFilters = next.content.querySelector('.class-record-filters');
+        if (!nextFilters || nextFilters.dataset.timetableOwner !== batch.form.dataset.timetableOwner ||
+            nextFilters.dataset.periodIndex !== batch.form.dataset.periodIndex) return false;
+        const grid = content.querySelector('.class-record-week');
+        const incoming = next.content.querySelector('.class-record-week');
+        if (!grid || !incoming || grid.style.cssText !== incoming.style.cssText) return false;
+        const days = [...grid.querySelectorAll('.class-record-day')];
+        const updates = [...incoming.querySelectorAll('.class-record-day')];
+        if (days.length !== updates.length) return false;
+        for (const selector of ['[data-record-teacher-subjects]', '.class-record-hours']) {
+            const old = content.querySelector(selector);
+            const fresh = next.content.querySelector(selector);
+            if (old && fresh && !old.isEqualNode(fresh)) old.replaceWith(fresh);
+        }
+        days.forEach((day, index) => {
+            if (!day.isEqualNode(updates[index])) day.replaceChildren(...updates[index].childNodes);
+        });
+        syncSubjectChoice(true);
+        status.textContent = batch.error || batch.success;
+        return true;
+    }
+
     async function load(params, changedField, { assignmentSaved = false, placement = null } = {}) {
         pending?.abort();
         if (!changedField) recordIndex.clear();
@@ -666,7 +713,7 @@
         const url = new URL(dialog.dataset.url);
         url.search = params.toString();
         if (!placement) status.textContent = dialog.dataset.loading;
-        content.setAttribute('aria-busy', 'true');
+        if (!placement) content.setAttribute('aria-busy', 'true');
         try {
             const key = recordKey(params);
             let match = recordIndex.get(key);
@@ -682,9 +729,11 @@
             if (request.signal.aborted) return;
             if (placement && (placement.pending || placement.version !== placement.refreshVersion)) return;
             if (placement && (catalogDrag || draggedLesson || draggedSubject || selectedEveningSubject())) {
+                placement.refreshVersion = null;
                 schedulePlacementRefresh(placement);
                 return;
             }
+            if (placement && updatePlacedLessons(html, placement)) return;
             const restoreFocus = document.activeElement === changedField;
             content.innerHTML = html;
             const picker = content.querySelector('[data-weekend-picker]');
@@ -920,7 +969,7 @@
         form.querySelector('[data-chosen]').textContent = target ? `${used / 60} / ${target / 60} h` : hours.validationMessage;
         form.querySelector('[type="submit"]').disabled = !target || used !== target;
     }
-    function chooseCatalogHours(source, lesson = null) {
+    function chooseCatalogHours(source) {
         if (saving) return;
         const zone = hourDrop(source);
         if (!zone) {
@@ -929,7 +978,7 @@
         }
         const name = source.dataset.catalogSubject;
         const evening = zone.querySelector('[data-evening-hours]');
-        if (evening && !lesson) {
+        if (evening) {
             evening.hidden = true;
             const existing = weeklyButton(source);
             selectEveningSubject(existing);
@@ -948,7 +997,6 @@
             evening.elements.hours.select();
             return;
         }
-        if (evening) evening.hidden = true;
         const form = zone.querySelector('[data-allocate-hours]');
         const unfilled = JSON.parse(form.dataset.unfilled);
         if (Number(form.dataset.excess) > (unfilled[name] ?? 0)) {
@@ -970,12 +1018,6 @@
         form.elements.hours.max = Math.min(20, Math.floor(available / 60));
         form.querySelector('[data-available-hours]').textContent = form.elements.hours.max;
         form.hidden = false;
-        if (lesson) {
-            form.elements.hours.value = Number(lesson.dataset.duration) / 60;
-            lesson.checked = true;
-            updateHourSelection(form);
-            return form.requestSubmit();
-        }
         updateHourSelection(form);
         form.elements.hours.focus();
         form.elements.hours.select();
@@ -1031,10 +1073,15 @@
         event.preventDefault();
         const source = catalogDrag;
         clearCatalogDrag();
-        if (!slot) return chooseCatalogHours(source, lesson);
+        if (lesson) {
+            lesson.form.hidden = true;
+            highlightHourChoices(lesson.form);
+            return placeLesson(source, event.target.closest('[data-record-lesson-id]'), lesson);
+        }
+        if (!slot) return chooseCatalogHours(source);
         const editor = content.querySelector('[data-evening-hours]');
         if (editor) editor.hidden = true;
-        placeEveningLesson(weeklyButton(source) ?? source, slot);
+        placeLesson(weeklyButton(source) ?? source, slot);
     });
     content.addEventListener('input', event => {
         const form = event.target.closest('[data-allocate-hours]');
@@ -1207,7 +1254,7 @@
         event.preventDefault();
         const button = draggedSubject;
         endEveningDrag();
-        placeEveningLesson(button, slot);
+        placeLesson(button, slot);
     });
     content.addEventListener('click', event => {
         if (saving) return;
@@ -1220,7 +1267,7 @@
         const selected = selectedEveningSubject();
         if (slot && selected) {
             selectEveningSubject(null);
-            placeEveningLesson(selected, slot);
+            placeLesson(selected, slot);
             return;
         }
         const button = event.target.closest('[data-fill-stopped]');
@@ -1237,9 +1284,9 @@
                 batch.refreshVersion = batch.version;
                 await load(batch.params, null, { placement: batch });
             }
+            if (batch.refreshSettings && !batch.pending && batch.refreshVersion === batch.version && settings.open) loadSettings(batch);
             if (!batch.pending && batch.refreshVersion === batch.version) refreshTimetable(batch.params);
-            if (batch.refreshSettings && !batch.pending && settings.open) loadSettings();
-        }, 350);
+        }, 120);
     }
 
     function beginPlacement(form, params, button) {
@@ -1258,13 +1305,13 @@
         if (!batch.pending) schedulePlacementRefresh(batch);
     }
 
-    async function placeEveningLesson(button, slot) {
+    async function placeLesson(button, slot, replacement = null) {
         const catalog = button.hasAttribute('data-catalog-subject');
         if (saving || !(catalog ? settingsContent : content).contains(button) || !content.contains(slot)) return;
         const form = content.querySelector('.class-record-filters');
         const params = new URLSearchParams(new FormData(form));
         const total = content.querySelector('[data-week-minutes]');
-        const duration = Number(slot.dataset.duration);
+        const duration = Number((replacement ?? slot).dataset.duration);
         const batch = beginPlacement(form, params, button);
         const preview = document.createElement('article');
         preview.className = 'class-record-lesson';
@@ -1294,10 +1341,13 @@
         }
         updateMinutes(duration);
         try {
-            const response = await putScheduleChange(button.dataset.url, {
+            const response = await putScheduleChange(replacement ? replacement.form.action : button.dataset.url, {
                 academic_year: params.get('academic_year'), class_days: params.get('class_days'),
                 class: params.get('class'),
-                ...(catalog ? { program: button.dataset.program, name: button.dataset.catalogSubject, slot: Number(slot.dataset.catalogSlot) }
+                ...(replacement ? {
+                    program: button.dataset.program, name: button.dataset.catalogSubject, hours: duration / 60,
+                    slots: [{ id: Number(replacement.value), version: replacement.dataset.version }],
+                } : catalog ? { program: button.dataset.program, name: button.dataset.catalogSubject, slot: Number(slot.dataset.catalogSlot) }
                     : { subject: button.dataset.eveningSubject, slots: [Number(slot.dataset.eveningSlot)] }),
             });
             if (response.status !== 204) {
@@ -1305,8 +1355,8 @@
                 batch.error = Object.values(result.errors ?? {}).flat()[0] || status.dataset.actionError;
                 throw new Error('Placement rejected');
             }
-            room.textContent = slot.dataset.room;
-            if (catalog) batch.refreshSettings = true;
+            room.textContent = slot.dataset.room || button.dataset.success;
+            batch.refreshSettings = true;
         } catch {
             preview.replaceWith(slot);
             updateMinutes(-duration);

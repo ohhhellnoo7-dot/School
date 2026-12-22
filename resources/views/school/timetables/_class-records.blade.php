@@ -496,6 +496,7 @@
                                 data-day="{{ $day }}" data-duration="{{ $duration }}" data-success="{{ __('Subjects swapped.') }}"
                                 data-saving="{{ __('Saving…') }}" title="{{ __('Drag onto another lesson of the same length to swap subjects.') }}"
                             @endif
+                            data-room="{{ $record->classroom?->room_number ?: $record->room }}"
                             data-record-lesson-id="{{ $record->id }}" data-assignment-teacher="{{ $record->teacher_id }}" data-assignment-subject="{{ $record->subject_id }}">
                             <div class="class-record-lesson-details">
                                 @php($subject = $record->isRelaxation() ? __('Relaxation Period') : ($record->subject?->name ?? __('Missing subject')))
