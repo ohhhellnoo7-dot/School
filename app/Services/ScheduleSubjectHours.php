@@ -516,7 +516,7 @@ class ScheduleSubjectHours
             $targets = $subjects->map(fn ($subject) => $subject->scheduleTarget($year, $week)
                 ?? $draft->target($subject, $used, [], weekendTargets: $draft->usesWeekendTargets($class, collect(), $week)));
             $moving = $lessons->where('subject_id', $from->id);
-            if ($targets[$from->id] !== (int) $data['minutes'] || $moving->isEmpty() !== ($to === null)
+            if ($targets[$from->id] !== (int) $data['minutes'] || ($to && $moving->isEmpty())
                 || ($to && $targets[$to->id] !== (int) $data['recipient_minutes'])
                 || $moving->whereNull('academic_year')->isNotEmpty()
                 || $used->sum() > $targets->sum()) throw $invalid();
@@ -528,7 +528,11 @@ class ScheduleSubjectHours
                 $subject->schedule_targets = $values;
             }
             $this->setClassTarget($from, $year, $week, 0);
-            if (!$to) return 0;
+            if (!$to) {
+                $movingIds = $moving->modelKeys();
+                Schedule::whereKey($movingIds)->update(['cancelled_at' => now(), 'vacated_by_subject_stop' => true]);
+                return 0;
+            }
             $this->setClassTarget($to, $year, $week, $targets->sum());
             $teacherId = $lessons->where('subject_id', $to->id)->pluck('teacher_id')->filter()->first();
             $this->reassignLessons($moving, $to, $teacherId);
@@ -630,6 +634,7 @@ class ScheduleSubjectHours
     {
         app(TeacherManagementService::class)->locked(function () use ($year, $class, $lessonId, $from, $to, $start) {
             $lessons = Schedule::forAcademicYear($year)->where('school_class_id', $class->id)
+                ->whereIn('day', TeacherManagementService::DAYS)
                 ->whereNotNull('subject_id')->lockForUpdate()->get()->reject->isRelaxation();
             $lesson = $lessons->find($lessonId);
             $subjects = $class->subjects()->lockForUpdate()->get()->keyBy('id');

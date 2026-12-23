@@ -331,7 +331,7 @@
                                     <input type="hidden" name="academic_year" value="{{ $filters['academic_year'] }}">
                                     <input type="hidden" name="class" value="{{ $selectedClass->id }}">
                                     <input type="hidden" name="subject" value="{{ $subjectId }}">
-                                    <label>{{ __('Take 1 hour from') }}
+                                    <label>{{ __('Add more hours · take 1 hour from') }}
                                         <select class="form-select form-select-sm" name="slot" required>
                                             <option value="">{{ __('Choose subject, day and time') }}</option>
                                             @foreach($transferSlots as $id => $slots)
@@ -353,19 +353,9 @@
                                         data-subject="{{ $subjectId }}" data-minutes="{{ $subject['target'] }}"
                                         data-unassigned="{{ __('Subject removed and hours transferred. Lessons needing a teacher: :count. Open Subject teachers to assign them.') }}"
                                         data-success="{{ $needsTransfer ? __('Subject removed and hours transferred.') : __('Subject removed from this class.') }}">
+                                        <button type="submit" class="btn btn-sm btn-outline-danger">{{ __('Remove this subject and leave its periods empty') }}</button>
                                         @if($needsTransfer)
-                                        <label>{{ __('Give all :hours to', ['hours' => $formatMinutes($subject['target'])]) }}
-                                            <select class="form-select form-select-sm" name="recipient" required>
-                                                <option value="">{{ __('Choose subject') }}</option>
-                                                @foreach($removalChoices->except($subjectId) as $id => $choice)
-                                                    <option value="{{ $id }}" data-minutes="{{ $choice['target'] }}">{{ $choice['name'] }} · {{ $formatMinutes($choice['target']) }} → {{ $formatMinutes($choice['target'] + $subject['target']) }}</option>
-                                                @endforeach
-                                            </select>
-                                        </label>
-                                        @endif
-                                        <button type="submit" class="btn btn-sm btn-outline-danger">{{ __('Remove :subject', ['subject' => $subject['name']]) }}</button>
-                                        @if($needsTransfer)
-                                        <small class="w-100">{{ __('Replaces every :subject lesson on this class timetable for the selected week type.', ['subject' => $subject['name']]) }}</small>
+                                        <small class="w-100">{{ __('Cancels this subject’s lessons and leaves those periods empty.') }}</small>
                                         @endif
                                         <span class="text-danger" role="alert"></span>
                                     </form>
