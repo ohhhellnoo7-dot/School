@@ -304,7 +304,7 @@
                                     <span class="text-danger" role="alert"></span>
                                 </form>
                             @endif
-                        @elseif($emptySlots->isNotEmpty() && $subject['canFill'] && !$canRemove)
+                        @elseif($emptySlots->isNotEmpty() && $subject['canFill'] && !$canRemove && $selectedClass->program === 'Khmer')
                             <button type="button" class="btn btn-sm btn-primary" data-fill-stopped="{{ $subjectId }}"
                                 data-url="{{ route('timetables.class-records.fill', [], false) }}"
                                 data-slots="{{ $emptySlots->pluck('id')->toJson() }}"
