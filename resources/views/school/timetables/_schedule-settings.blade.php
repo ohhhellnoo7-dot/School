@@ -167,6 +167,27 @@
                 'day' => $week === 'weekend' ? 'Saturday' : 'Monday',
             ]) }}">{{ __('Add lesson') }}</a>
         @endif
+        @if($program !== 'Khmer' && !empty($group['catalog']) && isset($group['owner']))
+            <form method="post" action="{{ route('timetables.schedule-settings.program-subject', [], false) }}"
+                data-program-subject data-error="{{ __('Could not remove the class subjects. Try again.') }}"
+                data-success="{{ __('All subjects removed from this class. Previous lesson records are preserved.') }}">
+                @csrf
+                <input type="hidden" name="academic_year" value="{{ $academicYear }}">
+                <input type="hidden" name="program" value="{{ $program }}">
+                <input type="hidden" name="class_days" value="{{ $week }}">
+                <input type="hidden" name="operation" value="stop">
+                <input type="hidden" name="grade" value="{{ $group['grade'] }}">
+                <input type="hidden" name="session" value="{{ $group['session'] }}">
+                @foreach($group['catalog'] as $subjectName)
+                    <input type="hidden" name="names[]" value="{{ $subjectName }}">
+                @endforeach
+                <input type="hidden" name="confirm" value="1">
+                <button type="submit" class="btn btn-sm btn-outline-danger"
+                    data-confirm="{{ __('Remove every subject and cancel its matching lessons in this class? Previous lesson records will be kept.') }}">
+                    {{ __('Remove all subjects') }}
+                </button>
+            </form>
+        @endif
         @if($group['configured'])
             <details class="schedule-subject-add">
                 <summary class="btn btn-sm btn-outline-secondary">{{ __('Add subject') }}</summary>

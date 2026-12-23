@@ -541,6 +541,7 @@
             return;
         }
         if (form.dataset.restoreConfirm && !window.confirm(form.dataset.restoreConfirm)) return;
+        if (submit.dataset.confirm && !window.confirm(submit.dataset.confirm)) return;
         const body = new FormData(form, submit);
         const error = form.querySelector('[data-subject-error]') ?? settingsStatus;
         if (form.hasAttribute('data-remove-catalog') && transfers.some(change => body.getAll('names[]').includes(change.name))) {
