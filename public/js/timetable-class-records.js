@@ -971,8 +971,12 @@
         const target = hours.validity.valid ? hours.valueAsNumber * 60 : 0;
         const used = choices.reduce((sum, item) => sum + (item.checked ? Number(item.dataset.duration) : 0), 0);
         for (const item of choices) item.disabled = false;
-        form.querySelector('[data-chosen]').textContent = target ? `${used / 60} / ${target / 60} h` : hours.validationMessage;
-        form.querySelector('[type="submit"]').disabled = !target || used !== target;
+        if (changed?.matches('[data-version]') && changed.checked && used % 60 === 0) {
+            hours.value = String(used / 60);
+        }
+        const requested = hours.validity.valid ? hours.valueAsNumber * 60 : 0;
+        form.querySelector('[data-chosen]').textContent = requested ? `${used / 60} / ${requested / 60} h` : hours.validationMessage;
+        form.querySelector('[type="submit"]').disabled = !requested || used !== requested;
     }
     function chooseCatalogHours(source) {
         if (saving) return;
