@@ -901,7 +901,7 @@
 @media (prefers-reduced-motion: no-preference) {
     .class-record-vacancy:not(.ready) { animation: class-record-empty-pulse 2.4s ease-in-out infinite; }
     @keyframes class-record-empty-pulse {
-        50% { background: color-mix(in srgb, var(--surface-tint) 72%, var(--surface)); border-color: color-mix(in srgb, var(--primary) 38%, var(--border-color)); }
+        50% { background: color-mix(in srgb, var(--danger, #c94352) 20%, var(--surface)); border-color: color-mix(in srgb, var(--danger, #c94352) 55%, var(--border-color)); }
     }
 }
 .class-record-week-heading, .class-record-week-time {
