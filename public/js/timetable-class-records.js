@@ -970,9 +970,7 @@
         const hours = form.elements.hours;
         const target = hours.validity.valid ? hours.valueAsNumber * 60 : 0;
         const used = choices.reduce((sum, item) => sum + (item.checked ? Number(item.dataset.duration) : 0), 0);
-        for (const item of choices) {
-            item.disabled = !item.checked && used + Number(item.dataset.duration) > target;
-        }
+        for (const item of choices) item.disabled = false;
         form.querySelector('[data-chosen]').textContent = target ? `${used / 60} / ${target / 60} h` : hours.validationMessage;
         form.querySelector('[type="submit"]').disabled = !target || used !== target;
     }
