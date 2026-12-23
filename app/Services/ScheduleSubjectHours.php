@@ -213,9 +213,11 @@ class ScheduleSubjectHours
                 ->where('school_class_id', $class->id)->whereIn('day', $days)->get());
             $target = (int) round($group['classHours']->get($name, 0) * 60);
             if ($target) {
-                if (!$subject || !$slot || $used->get($subject->id, 0) + $minutes > $target) {
+                if (!$subject || !$slot) {
                     throw ValidationException::withMessages(['name' => __('This subject already has weekly hours. Use its remaining hours or choose another subject.')]);
                 }
+                // Each catalog drop adds one period to this subject's weekly allocation.
+                $this->setClassTarget($subject, $year, $week, $target + $minutes);
             } else {
                 $reserved = max(0, (int) round($group['classHours']->sum() * 60) - $used->sum());
                 if ($minutes + $reserved > $empty->sum($duration)) {
