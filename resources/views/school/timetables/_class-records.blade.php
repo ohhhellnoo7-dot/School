@@ -221,7 +221,8 @@
             <strong>{{ __('Weekly hours') }} <span data-week-minutes="{{ $periodMinutes->sum() }}">{{ $formatMinutes($periodMinutes->sum()) }}</span></strong>
             @php($subjectCount = $periodMinutes->count())
         @else
-            <strong>{{ $draftSlots->isEmpty() ? __('Weekly hours') : __('Draft weekly hours') }} <span data-week-minutes="{{ $weeklySubjects->sum('minutes') }}" data-target="{{ $weeklySubjects->sum('target') }}">{{ $formatProgress($weeklySubjects->sum('minutes'), $weeklySubjects->sum('target')) }}</span></strong>
+            @php($weeklyCapacity = $selectedClass?->session === 'Evening' ? 300 : 1200)
+            <strong>{{ $draftSlots->isEmpty() ? __('Weekly hours') : __('Draft weekly hours') }} <span data-week-minutes="{{ $weeklySubjects->sum('minutes') }}" data-target="{{ $weeklyCapacity }}">{{ $formatProgress($weeklySubjects->sum('minutes'), $weeklyCapacity) }}</span></strong>
             @php($subjectCount = $weeklySubjects->pluck('name')->unique()->count())
         @endif
         <span>{{ trans_choice('{1} :count subject|[0,*] :count subjects', $subjectCount) }}</span>
