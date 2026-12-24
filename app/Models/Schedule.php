@@ -73,7 +73,7 @@ class Schedule extends Model
     public function scopeVacatedSlots($query)
     {
         return $query->withoutGlobalScope('active')->whereNotNull('cancelled_at')
-            ->where('vacated_by_subject_stop', true)
+            ->where(fn ($vacated) => $vacated->where('vacated_by_subject_stop', true)->orWhereNotNull('binned_at'))
             ->whereNotExists(fn ($busy) => $busy->selectRaw('1')->from('schedules as busy')
                 ->whereNull('busy.cancelled_at')
                 ->whereColumn('busy.school_class_id', 'schedules.school_class_id')

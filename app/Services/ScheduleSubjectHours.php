@@ -295,7 +295,8 @@ class ScheduleSubjectHours
                 $service->validate($lesson, teacherRules: $teacherId !== null);
                 DB::table('schedules')->insert($lesson->getAttributes() + ['created_at' => now(), 'updated_at' => now()]);
             }
-            Schedule::withoutGlobalScope('active')->whereKey($slots->modelKeys())->update(['vacated_by_subject_stop' => false]);
+            Schedule::withoutGlobalScope('active')->whereKey($slots->modelKeys())
+                ->update(['vacated_by_subject_stop' => false, 'binned_at' => null]);
         });
     }
 

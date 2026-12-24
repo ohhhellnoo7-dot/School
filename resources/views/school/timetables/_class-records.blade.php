@@ -178,6 +178,7 @@
             $sessionStart = substr($period->starts_at, 0, 5);
             $sessionEnd = substr($period->ends_at, 0, 5);
             $draftSlots = $draftSlots->filter(fn ($slot) => $slot['from'] < $sessionEnd && $slot['to'] > $sessionStart);
+            $binRecords = $binRecords->filter(fn ($lesson) => substr($lesson->starts_at, 0, 5) < $sessionEnd && substr($lesson->ends_at, 0, 5) > $sessionStart);
         }
         $boundaries = collect(range($minuteOf($sessionStart), $minuteOf($sessionEnd), 60))
             ->map($clock)->push($sessionEnd);
@@ -186,6 +187,9 @@
         $emptyMinutes = $emptySlots->sum(fn ($slot) => \App\Services\TeacherManagementService::duration($slot->starts_at, $slot->ends_at));
         foreach ($records->flatten(1)->concat($emptySlots) as $record) {
             $boundaries->push(substr($record->starts_at, 0, 5), substr($record->ends_at, 0, 5));
+        }
+        foreach ($binRecords as $binned) {
+            $boundaries->push(substr($binned->starts_at, 0, 5), substr($binned->ends_at, 0, 5));
         }
         foreach ($draftSlots as $slot) {
             $boundaries->push($slot['from'], $slot['to']);
@@ -454,7 +458,7 @@
             @php($dayColumn = $index + 2)
             <section class="class-record-day" aria-labelledby="class-record-{{ $day }}">
                 <h4 id="class-record-{{ $day }}" class="class-record-week-heading" style="grid-area: 1 / {{ $dayColumn }}">{{ __($day) }}</h4>
-                @foreach($emptySlots->where('day', $day) as $vacancy)
+                @foreach($emptySlots->where('day', $day)->reject(fn ($vacancy) => $binRecords->contains(fn ($binned) => $binned->day === $day && substr($binned->starts_at, 0, 5) === substr($vacancy->starts_at, 0, 5) && substr($binned->ends_at, 0, 5) === substr($vacancy->ends_at, 0, 5))) as $vacancy)
                     @if($eveningPlacement)
                         <button type="button" class="class-record-vacancy" data-evening-slot="{{ $vacancy->id }}" data-catalog-slot="{{ $vacancy->id }}"
                             data-duration="{{ $minuteOf($vacancy->ends_at) - $minuteOf($vacancy->starts_at) }}" data-room="{{ $vacancy->room }}"
@@ -467,6 +471,13 @@
                         {{ __('No subject') }}
                     </div>
                     @endif
+                @endforeach
+                @foreach($binRecords->where('day', $day) as $binned)
+                    <div class="class-record-vacancy" data-binned-vacancy="{{ $binned->id }}"
+                        data-catalog-slot="{{ $binned->id }}" data-duration="{{ $minuteOf($binned->ends_at) - $minuteOf($binned->starts_at) }}" data-room="{{ $binned->room }}"
+                        style="grid-area: {{ $columns[substr($binned->starts_at, 0, 5)] + 2 }} / {{ $dayColumn }} / {{ $columns[substr($binned->ends_at, 0, 5)] + 2 }}">
+                        {{ __('No subject') }}
+                    </div>
                 @endforeach
                     @foreach($draftSlots->where('day', $day) as $slot)
                         @php($choice = $weeklySubjects->get($slot['subject_id']))
@@ -491,6 +502,17 @@
                             </button>
                         @endif
                         </div>
+                    @endforeach
+                    @foreach($boundaries->slice(0, -1) as $slotIndex => $slotFrom)
+                        @php($slotTo = $boundaries[$slotIndex + 1])
+                        @php($slotHasLesson = $dayRecords->contains(fn ($entry) => substr($entry->starts_at, 0, 5) < $slotTo && substr($entry->ends_at, 0, 5) > $slotFrom))
+                        @php($slotHasVacancy = $emptySlots->where('day', $day)->contains(fn ($entry) => substr($entry->starts_at, 0, 5) < $slotTo && substr($entry->ends_at, 0, 5) > $slotFrom))
+                        @php($slotWasBinned = $binRecords->where('day', $day)->contains(fn ($entry) => substr($entry->starts_at, 0, 5) < $slotTo && substr($entry->ends_at, 0, 5) > $slotFrom))
+                        @php($slotIsDraft = $draftSlots->where('day', $day)->contains(fn ($entry) => $entry['from'] < $slotTo && $entry['to'] > $slotFrom))
+                        @if(!$slotHasLesson && !$slotHasVacancy && !$slotWasBinned && !$slotIsDraft)
+                            <div class="class-record-vacancy" aria-label="{{ __($day) }} {{ $slotFrom }} · {{ __('No subject') }}"
+                                style="grid-area: {{ $slotIndex + 2 }} / {{ $dayColumn }} / {{ $slotIndex + 3 }}">{{ __('No subject') }}</div>
+                        @endif
                     @endforeach
                     @foreach($dayRecords as $record)
                         @php($duration = \App\Services\TeacherManagementService::duration($record->starts_at, $record->ends_at))

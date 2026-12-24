@@ -413,7 +413,7 @@ class UnifiedTimetableController extends Controller
             ->whereIn('day', $data['class_days'] === 'weekend' ? \App\Services\TeacherManagementService::WEEKEND_DAYS : \App\Services\TeacherManagementService::DAYS)
             ->whereKey($data['lesson'])->whereNotNull('subject_id')->firstOrFail();
         if ($lesson->isRelaxation()) return response()->json(['message' => __('Choose a subject lesson.')], 422);
-        \App\Services\TeacherManagementService::locked(function () use ($lesson, $data, $class) {
+        app(\App\Services\TeacherManagementService::class)->locked(function () use ($lesson, $data, $class) {
             $locked = \App\Models\Schedule::forAcademicYear($data['academic_year'])->where('school_class_id', $class->id)
                 ->whereKey($lesson->id)->lockForUpdate()->firstOrFail();
             $duration = \App\Services\TeacherManagementService::duration($locked->starts_at, $locked->ends_at);
@@ -427,7 +427,7 @@ class UnifiedTimetableController extends Controller
                 $subject->save();
             }
             \Illuminate\Support\Facades\DB::table('schedules')->where('id', $locked->id)->whereNull('cancelled_at')
-                ->update(['cancelled_at' => now(), 'updated_at' => now()]);
+                ->update(['cancelled_at' => now(), 'binned_at' => now(), 'vacated_by_subject_stop' => true, 'updated_at' => now()]);
         });
         return response()->noContent();
     }
@@ -711,6 +711,13 @@ class UnifiedTimetableController extends Controller
         $undoDeadline = $undo ? __('Until :time', ['time' => now()->setTimestamp($undo['expiresAt'])->format('d M, g:i:s A')]) : null;
         $replacementOptions = $selectedClass && $draftSlots->isEmpty()
             ? $hours->replacementOptions($selectedClass, $weeklySubjects) : [];
+        $binRecords = $selectedClass && !$classResetBatch
+            ? Schedule::withoutGlobalScope('active')->forAcademicYear($filters['academic_year'])
+                ->where('school_class_id', $selectedClass->timetableOwnerId())->whereIn('day', $days)
+                ->whereNotNull('cancelled_at')->whereNotNull('binned_at')
+                ->with('subject:id,name')->orderByDesc('cancelled_at')->get()
+                ->filter(fn (Schedule $lesson) => $lesson->subject && !$lesson->isRelaxation())->values()
+            : collect();
         // Ship the vacant weekend class picker with the records, in the same PHP request.
         $weekendPicker = null;
         if ($week === 'weekend' && $headerActions->count() === 1 && $headerActions->first()['teachers']->isEmpty()
@@ -727,7 +734,7 @@ class UnifiedTimetableController extends Controller
         return response()->view('school.timetables._class-records', compact(
             'weekPrograms', 'emptySlots',
             'weekendPicker',
-            'followOptions', 'undoStep', 'undoRemainingMs', 'undoDeadline', 'replacementOptions', 'weeklyTeacherCount', 'scheduledTeachers', 'teacherSessions', 'headerTeachers', 'headerActions',
+            'followOptions', 'undoStep', 'undoRemainingMs', 'undoDeadline', 'replacementOptions', 'binRecords', 'weeklyTeacherCount', 'scheduledTeachers', 'teacherSessions', 'headerTeachers', 'headerActions',
             'evenings', 'classPeriods', 'periodIndex', 'periodMinutes', 'sessionChoices', 'filters', 'classes', 'rooms', 'matching', 'selectedClass', 'records', 'days', 'homeroomTeachers', 'homeroomSubjects', 'classResetBatch', 'weeklySubjects', 'showStream', 'draftSlots', 'draftTeacherNames'
         ))->header('Cache-Control', 'private, no-store');
     }
