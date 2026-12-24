@@ -1143,7 +1143,9 @@
     }
 
     let draggedLesson = null;
-    const lessonBin = content.querySelector('[data-lesson-bin]');
+    let selectedBinLesson = null;
+    let lessonBinReached = false;
+    const findLessonBin = () => content.querySelector('[data-lesson-bin]');
     function clearLessonDrag() {
         draggedLesson?.classList.remove('swap-source');
         draggedLesson = null;
@@ -1154,9 +1156,38 @@
         if (!card || saving || card.dataset.swapping || event.target.closest('[data-follow-form]')) return;
         selectEveningSubject(null);
         draggedLesson = card;
+        selectedBinLesson = card;
+        lessonBinReached = false;
+        findLessonBin()?.classList.add('bin-active');
         event.dataTransfer.effectAllowed = 'move';
+        event.dataTransfer.setData('application/x-timetable-lesson', JSON.stringify({
+            id: card.dataset.recordLessonId,
+            url: card.dataset.binUrl,
+        }));
         event.dataTransfer.setData('text/plain', card.querySelector('.class-record-lesson-heading button').textContent);
         card.classList.add('swap-source');
+    });
+    content.addEventListener('click', event => {
+        const bin = event.target.closest('[data-lesson-bin]');
+        if (bin) {
+            event.preventDefault();
+            const lesson = selectedBinLesson ?? draggedLesson;
+            if (lesson) binLesson(lesson.dataset.recordLessonId, lesson.dataset.binUrl, lesson);
+            else status.textContent = 'Select or drag a subject lesson first.';
+            return;
+        }
+        const remove = event.target.closest('[data-bin-lesson]');
+        if (remove) {
+            const card = remove.closest('[data-bin-url]');
+            if (card) binLesson(card.dataset.recordLessonId, card.dataset.binUrl, card);
+            return;
+        }
+        const card = event.target.closest('[data-bin-url]');
+        if (!card || event.target.closest('button, a, input, select, textarea')) return;
+        selectedBinLesson = card;
+        content.querySelectorAll('[data-bin-url].bin-selected').forEach(item => item.classList.remove('bin-selected'));
+        card.classList.add('bin-selected');
+        findLessonBin()?.classList.add('bin-active');
     });
     function swapDestination(event) {
         const card = event.target.closest('[data-subject-swap]');
@@ -1165,14 +1196,17 @@
             card.dataset.assignmentSubject !== draggedLesson.dataset.assignmentSubject) return card;
     }
     content.addEventListener('dragover', event => {
-        if (!draggedLesson) return;
+        const lessonBin = findLessonBin();
         if (lessonBin && event.target.closest('[data-lesson-bin]')) {
             event.preventDefault();
             event.dataTransfer.dropEffect = 'move';
             lessonBin.classList.add('bin-ready');
+            lessonBinReached = true;
             return;
         }
-        lessonBin?.classList.remove('bin-ready');
+        lessonBinReached = false;
+        findLessonBin()?.classList.remove('bin-ready');
+        if (!draggedLesson) return;
         const card = swapDestination(event);
         const previous = content.querySelector('.swap-over');
         if (previous !== card) previous?.classList.remove('swap-over');
@@ -1181,13 +1215,40 @@
         event.dataTransfer.dropEffect = 'move';
         card.classList.add('swap-over');
     });
-    content.addEventListener('dragend', clearLessonDrag);
+    // Some browsers omit drop on a small button target; dragend coordinates still identify the Bin.
+    content.addEventListener('dragend', event => {
+        const source = draggedLesson;
+        if (!source) return;
+        const lessonBin = findLessonBin();
+        const endedOnBin = lessonBinReached || document.elementFromPoint(event.clientX, event.clientY)?.closest('[data-lesson-bin]');
+        if (endedOnBin) {
+            draggedLesson = null;
+            lessonBinReached = false;
+            source.classList.remove('swap-source');
+            binLesson(source.dataset.recordLessonId, source.dataset.binUrl, source);
+            return;
+        }
+        setTimeout(() => {
+            lessonBinReached = false;
+            if (draggedLesson === source) clearLessonDrag();
+        }, 0);
+    });
     content.addEventListener('drop', event => {
-        if (draggedLesson && event.target.closest('[data-lesson-bin]')) {
+        const binTarget = event.target.closest('[data-lesson-bin]');
+        if (binTarget) {
             event.preventDefault();
-            const lesson = draggedLesson;
-            clearLessonDrag();
-            binLesson(lesson);
+            const transferred = event.dataTransfer.getData('application/x-timetable-lesson');
+            let lessonId = draggedLesson?.dataset.recordLessonId;
+            let url = draggedLesson?.dataset.binUrl;
+            try {
+                const lesson = JSON.parse(transferred);
+                lessonId = lesson.id || lessonId;
+                url = lesson.url || url;
+            } catch {}
+            const source = draggedLesson;
+            if (source) source.classList.remove('swap-source');
+            draggedLesson = null;
+            binLesson(lessonId, url, source);
             return;
         }
         const target = swapDestination(event);
@@ -1198,28 +1259,32 @@
         swapLessons(source, target);
     });
 
-    async function binLesson(card) {
+    async function binLesson(lessonId, url, card) {
+        if (!lessonId || !url) return;
         if (saving) return;
         const form = content.querySelector('.class-record-filters');
         const params = new URLSearchParams(new FormData(form));
         saving = true;
-        lessonBin?.classList.remove('bin-ready');
+        findLessonBin()?.classList.remove('bin-ready');
         const previousStatus = status.textContent;
         try {
-            const response = await putScheduleChange(card.dataset.binUrl, {
+            const response = await putScheduleChange(url, {
                 academic_year: params.get('academic_year'), class_days: params.get('class_days'),
-                class: params.get('class'), lesson: card.dataset.recordLessonId,
+                class: params.get('class'), lesson: lessonId,
             });
             if (response.status !== 204) {
                 const result = await response.json().catch(() => ({}));
                 throw new Error(Object.values(result.errors ?? {}).flat()[0] ?? result.message ?? status.dataset.actionError);
             }
             card.remove();
-            const cached = recordIndex.get(recordKey(params));
-            if (cached) recordIndex.delete(recordKey(params));
+            clearLessonDrag();
+            selectedBinLesson = null;
+            findLessonBin()?.classList.remove('bin-active');
+            recordIndex.clear();
             await load(params);
             refreshTimetable(params);
         } catch (error) {
+            clearLessonDrag();
             status.textContent = error.message || status.dataset.actionError;
         } finally { saving = false; }
     }

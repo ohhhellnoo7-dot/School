@@ -778,6 +778,11 @@
 .class-record-homeroom-candidates summary > :last-child { margin-inline-start: auto; }
 .class-record-hours { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 9px; margin-bottom: 6px; padding: 5px 8px; border: 1px solid var(--border-color); border-radius: 8px; font-size: 12px; }
 .class-record-bin { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border: 1px dashed #c94a54; border-radius: 8px; color: #a52e38; background: #fff5f5; cursor: pointer; font-weight: 600; }
+.class-record-bin button { all: unset; display: inline-flex; align-items: center; gap: 6px; }
+.class-record-bin.bin-active { box-shadow: 0 0 0 2px #c94a54; }
+.class-record-lesson.bin-selected { outline: 2px solid #c94a54; outline-offset: -2px; }
+.class-record-bin-lesson { display: none; border: 0; border-radius: 5px; color: #a52e38; background: #fff5f5; padding: 2px 5px; }
+.class-record-lesson:hover .class-record-bin-lesson, .class-record-lesson:focus-within .class-record-bin-lesson { display: inline-flex; }
 .class-record-bin.bin-ready { outline: 3px solid #c94a54; background: #ffe3e5; transform: scale(1.04); }
 .class-record-hours > strong span { color: var(--text-secondary); }
 .class-record-hours ul { display: flex; flex-wrap: wrap; gap: 3px; min-width: 0; list-style: none; margin: 0; padding: 0; }

@@ -227,7 +227,7 @@
         @endif
         <span>{{ trans_choice('{1} :count subject|[0,*] :count subjects', $subjectCount) }}</span>
         @if(!$classResetBatch && $selectedClass->program)
-            <div class="class-record-bin" data-lesson-bin role="button" tabindex="0" aria-label="{{ __('Drop a lesson here to remove it and reduce weekly scheduled hours.') }}"><i class="bi bi-trash3" aria-hidden="true"></i><span>{{ __('Bin') }}</span></div>
+            <button type="button" class="class-record-bin" data-lesson-bin aria-label="{{ __('Drop a lesson here to remove it and reduce weekly scheduled hours.') }}"><i class="bi bi-trash3" aria-hidden="true"></i><span>{{ __('Bin') }}</span></button>
         @endif
         @if($headerActions->isNotEmpty())
             <div class="class-record-lead class-record-hour-teacher d-flex flex-wrap gap-2">
@@ -570,6 +570,7 @@
                                         @endif
                                     </form>
                                 @endif
+                                <button type="button" class="class-record-bin-lesson" data-bin-lesson="{{ $record->id }}" aria-label="{{ __('Remove this lesson and leave the time empty') }}" title="{{ __('Remove this lesson') }}"><i class="bi bi-trash3" aria-hidden="true"></i></button>
                             </div>
                             @if($twoHour)
                                 <div class="class-record-lesson-details class-record-lesson-continuation">

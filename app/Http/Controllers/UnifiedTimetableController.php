@@ -416,7 +416,18 @@ class UnifiedTimetableController extends Controller
         \App\Services\TeacherManagementService::locked(function () use ($lesson, $data, $class) {
             $locked = \App\Models\Schedule::forAcademicYear($data['academic_year'])->where('school_class_id', $class->id)
                 ->whereKey($lesson->id)->lockForUpdate()->firstOrFail();
-            $locked->update(['cancelled_at' => now()]);
+            $duration = \App\Services\TeacherManagementService::duration($locked->starts_at, $locked->ends_at);
+            $subject = \App\Models\Subject::whereKey($locked->subject_id)->lockForUpdate()->firstOrFail();
+            $target = $subject->scheduleTarget($data['academic_year'], $data['class_days']);
+            if ($target !== null) {
+                $targets = $subject->schedule_targets ?? [];
+                $targets[$data['academic_year']][$data['class_days']] = max(0, $target - $duration);
+                $subject->schedule_targets = $targets;
+                $subject->required_weekly_minutes = max(0, (int) $subject->required_weekly_minutes - $duration);
+                $subject->save();
+            }
+            \Illuminate\Support\Facades\DB::table('schedules')->where('id', $locked->id)->whereNull('cancelled_at')
+                ->update(['cancelled_at' => now(), 'updated_at' => now()]);
         });
         return response()->noContent();
     }
