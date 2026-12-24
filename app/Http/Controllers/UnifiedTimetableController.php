@@ -394,7 +394,7 @@ class UnifiedTimetableController extends Controller
             'class_days' => 'required|in:weekday,weekend',
             'lessons' => 'required|array|size:2',
             'lessons.*.id' => 'required|integer|distinct',
-            'lessons.*.subject' => 'required|integer|distinct',
+            'lessons.*.subject' => 'nullable|integer|distinct',
             'lessons.*.day' => 'required|string',
         ]));
 

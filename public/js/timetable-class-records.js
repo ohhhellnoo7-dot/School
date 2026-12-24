@@ -1221,6 +1221,9 @@
     function swapDestination(event) {
         const card = event.target.closest('[data-subject-swap]');
         if (!card || !content.contains(draggedLesson) || card.dataset.swapping || saving) return;
+        if (card.hasAttribute('data-swap-vacancy')) {
+            return card.dataset.duration === draggedLesson.dataset.duration ? card : null;
+        }
         if (card.dataset.duration === draggedLesson.dataset.duration &&
             card.dataset.assignmentSubject !== draggedLesson.dataset.assignmentSubject) return card;
     }
@@ -1334,11 +1337,12 @@
         const form = content.querySelector('.class-record-filters');
         const params = new URLSearchParams(new FormData(form));
         const batch = beginPlacement(form, params, source);
+        const isVacancy = target.hasAttribute('data-swap-vacancy');
         const lessons = [source, target].map(({dataset}) => ({
-            id: dataset.recordLessonId, subject: dataset.assignmentSubject, day: dataset.day,
+            id: dataset.recordLessonId || dataset.swapVacancy, subject: dataset.assignmentSubject || null, day: dataset.day,
         }));
         source.dataset.swapping = target.dataset.swapping = 'true';
-        exchangeSubjects(source, target);
+        if (!isVacancy) exchangeSubjects(source, target);
         status.textContent = source.dataset.saving;
         try {
             const response = await putScheduleChange(source.dataset.subjectSwap, {
@@ -1350,8 +1354,11 @@
                 batch.error = Object.values(result.errors ?? {}).flat()[0] || status.dataset.actionError;
                 throw new Error('Swap rejected');
             }
+            if (isVacancy) {
+                await load(params, null);
+            }
         } catch {
-            exchangeSubjects(source, target);
+            if (!isVacancy) exchangeSubjects(source, target);
             batch.error ||= status.dataset.actionError;
         } finally {
             delete source.dataset.swapping;

@@ -461,14 +461,14 @@
                 <h4 id="class-record-{{ $day }}" class="class-record-week-heading" style="grid-area: 1 / {{ $dayColumn }}">{{ __($day) }}</h4>
                 @foreach($emptySlots->where('day', $day)->reject(fn ($vacancy) => $binRecords->contains(fn ($binned) => $binned->day === $day && substr($binned->starts_at, 0, 5) === substr($vacancy->starts_at, 0, 5) && substr($binned->ends_at, 0, 5) === substr($vacancy->ends_at, 0, 5))) as $vacancy)
                     @if($eveningPlacement)
-                        <button type="button" class="class-record-vacancy" data-evening-slot="{{ $vacancy->id }}" data-catalog-slot="{{ $vacancy->id }}"
+                        <button type="button" class="class-record-vacancy" data-evening-slot="{{ $vacancy->id }}" data-catalog-slot="{{ $vacancy->id }}" data-swap-vacancy="{{ $vacancy->id }}" data-day="{{ $day }}" data-subject-swap="{{ route('timetables.class-records.swap', [], false) }}"
                             data-duration="{{ $minuteOf($vacancy->ends_at) - $minuteOf($vacancy->starts_at) }}" data-room="{{ $vacancy->room }}"
                             aria-label="{{ __($day) }} {{ substr($vacancy->starts_at, 0, 5) }} · {{ __('No subject') }}"
                             style="grid-area: {{ $columns[substr($vacancy->starts_at, 0, 5)] + 2 }} / {{ $dayColumn }} / {{ $columns[substr($vacancy->ends_at, 0, 5)] + 2 }}">
                             {{ __('No subject') }}
                         </button>
                     @else
-                    <div class="class-record-vacancy" data-catalog-slot="{{ $vacancy->id }}"
+                    <div class="class-record-vacancy" data-catalog-slot="{{ $vacancy->id }}" data-swap-vacancy="{{ $vacancy->id }}" data-day="{{ $day }}" data-subject-swap="{{ route('timetables.class-records.swap', [], false) }}"
                         data-duration="{{ $minuteOf($vacancy->ends_at) - $minuteOf($vacancy->starts_at) }}" data-room="{{ $vacancy->room }}"
                         aria-label="{{ __($day) }} {{ substr($vacancy->starts_at, 0, 5) }} · {{ __('No subject') }}"
                         style="grid-area: {{ $columns[substr($vacancy->starts_at, 0, 5)] + 2 }} / {{ $dayColumn }} / {{ $columns[substr($vacancy->ends_at, 0, 5)] + 2 }}">

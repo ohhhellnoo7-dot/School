@@ -27,7 +27,7 @@ class LessonManagementService
                 ->whereIn('day', $days)->where('entry_type', Schedule::TYPE_ACADEMIC)
                 ->whereKey($expected->keys()->all())->with('subject')->lockForUpdate()->get();
             if ($slots->count() !== 2 || $slots->contains(fn ($slot) =>
-                $slot->subject?->school_class_id != $class->id || $slot->subject_id != $expected[$slot->id]['subject']
+                ($slot->subject_id && $slot->subject?->school_class_id != $class->id) || $slot->subject_id != $expected[$slot->id]['subject']
                 || $slot->day !== $expected[$slot->id]['day'])) {
                 throw ValidationException::withMessages(['lessons' => __('The lessons changed. Refresh the schedule and try again.')]);
             }
@@ -44,11 +44,13 @@ class LessonManagementService
                     throw ValidationException::withMessages(['lessons' => __('Choose lessons in the same evening session.')]);
                 }
             }
-            // Only the subjects change. Each slot keeps its teacher, room and time.
+            // Empty slots are valid destinations: moving a subject leaves its former slot empty.
             foreach ([[$a, $b->subject], [$b, $a->subject]] as [$slot, $subject]) {
-                $slot->subject_id = $subject->id;
-                $this->validateTeacherAssignment($slot, $class, $subject, false, replacing: $slots->modelKeys());
-                Schedule::whereKey($slot->id)->update(['subject_id' => $subject->id]);
+                $slot->subject_id = $subject?->id;
+                if ($subject) {
+                    $this->validateTeacherAssignment($slot, $class, $subject, false, replacing: $slots->modelKeys());
+                }
+                Schedule::whereKey($slot->id)->update(['subject_id' => $subject?->id]);
             }
         });
     }
