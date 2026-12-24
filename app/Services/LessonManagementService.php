@@ -23,15 +23,22 @@ class LessonManagementService
                 throw ValidationException::withMessages(['lessons' => __('This class cannot swap subjects.')]);
             }
             $expected = collect($data['lessons'])->keyBy('id');
-            $slots = Schedule::forAcademicYear($year)->where('school_class_id', $class->id)
+            $slots = Schedule::withoutGlobalScope('active')->forAcademicYear($year)->where('school_class_id', $class->id)
                 ->whereIn('day', $days)->where('entry_type', Schedule::TYPE_ACADEMIC)
+                ->where(fn ($query) => $query->whereNull('cancelled_at')->orWhere(fn ($vacancy) => $vacancy
+                    ->whereNotNull('cancelled_at')->where(fn ($reason) => $reason
+                        ->where('vacated_by_subject_stop', true)->orWhereNotNull('binned_at'))))
                 ->whereKey($expected->keys()->all())->with('subject')->lockForUpdate()->get();
+            $isVacancy = fn ($slot) => $slot->cancelled_at !== null && ($slot->vacated_by_subject_stop || $slot->binned_at !== null);
             if ($slots->count() !== 2 || $slots->contains(fn ($slot) =>
-                ($slot->subject_id && $slot->subject?->school_class_id != $class->id) || $slot->subject_id != $expected[$slot->id]['subject']
+                (! $isVacancy($slot) && $slot->subject_id && $slot->subject?->school_class_id != $class->id)
+                || ($isVacancy($slot) ? null : $slot->subject_id) != $expected[$slot->id]['subject']
                 || $slot->day !== $expected[$slot->id]['day'])) {
                 throw ValidationException::withMessages(['lessons' => __('The lessons changed. Refresh the schedule and try again.')]);
             }
             [$a, $b] = $slots->all();
+            $aSubject = $isVacancy($a) ? null : $a->subject;
+            $bSubject = $isVacancy($b) ? null : $b->subject;
             if ($a->academic_year !== $b->academic_year ||
                 TeacherManagementService::duration($a->starts_at, $a->ends_at) !== TeacherManagementService::duration($b->starts_at, $b->ends_at)) {
                 throw ValidationException::withMessages(['lessons' => __('Choose lessons of equal length in the same academic year.')]);
@@ -45,12 +52,21 @@ class LessonManagementService
                 }
             }
             // Empty slots are valid destinations: moving a subject leaves its former slot empty.
-            foreach ([[$a, $b->subject], [$b, $a->subject]] as [$slot, $subject]) {
+            $movingIntoVacancy = $isVacancy($a) || $isVacancy($b);
+            foreach ([[$a, $bSubject], [$b, $aSubject]] as [$slot, $subject]) {
                 $slot->subject_id = $subject?->id;
                 if ($subject) {
                     $this->validateTeacherAssignment($slot, $class, $subject, false, replacing: $slots->modelKeys());
                 }
-                Schedule::whereKey($slot->id)->update(['subject_id' => $subject?->id]);
+                $changes = ['subject_id' => $subject?->id];
+                if ($movingIntoVacancy) {
+                    if ($subject) {
+                        $changes += ['cancelled_at' => null, 'binned_at' => null, 'vacated_by_subject_stop' => false];
+                    } else {
+                        $changes += ['cancelled_at' => now(), 'binned_at' => null, 'vacated_by_subject_stop' => true];
+                    }
+                }
+                Schedule::withoutGlobalScope('active')->whereKey($slot->id)->update($changes);
             }
         });
     }
