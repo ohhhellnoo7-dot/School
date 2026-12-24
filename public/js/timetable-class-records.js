@@ -1204,16 +1204,23 @@
         const params = new URLSearchParams(new FormData(form));
         saving = true;
         lessonBin?.classList.remove('bin-ready');
+        const previousStatus = status.textContent;
         try {
             const response = await putScheduleChange(card.dataset.binUrl, {
                 academic_year: params.get('academic_year'), class_days: params.get('class_days'),
                 class: params.get('class'), lesson: card.dataset.recordLessonId,
             });
-            if (response.status !== 204) throw new Error('Lesson removal rejected');
+            if (response.status !== 204) {
+                const result = await response.json().catch(() => ({}));
+                throw new Error(Object.values(result.errors ?? {}).flat()[0] ?? result.message ?? status.dataset.actionError);
+            }
+            card.remove();
+            const cached = recordIndex.get(recordKey(params));
+            if (cached) recordIndex.delete(recordKey(params));
             await load(params);
             refreshTimetable(params);
-        } catch {
-            status.textContent = status.dataset.actionError;
+        } catch (error) {
+            status.textContent = error.message || status.dataset.actionError;
         } finally { saving = false; }
     }
 

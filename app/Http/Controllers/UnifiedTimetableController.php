@@ -413,7 +413,11 @@ class UnifiedTimetableController extends Controller
             ->whereIn('day', $data['class_days'] === 'weekend' ? \App\Services\TeacherManagementService::WEEKEND_DAYS : \App\Services\TeacherManagementService::DAYS)
             ->whereKey($data['lesson'])->whereNotNull('subject_id')->firstOrFail();
         if ($lesson->isRelaxation()) return response()->json(['message' => __('Choose a subject lesson.')], 422);
-        \App\Services\TeacherManagementService::locked(fn () => $lesson->update(['cancelled_at' => now()]));
+        \App\Services\TeacherManagementService::locked(function () use ($lesson, $data, $class) {
+            $locked = \App\Models\Schedule::forAcademicYear($data['academic_year'])->where('school_class_id', $class->id)
+                ->whereKey($lesson->id)->lockForUpdate()->firstOrFail();
+            $locked->update(['cancelled_at' => now()]);
+        });
         return response()->noContent();
     }
 
