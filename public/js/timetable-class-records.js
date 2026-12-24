@@ -1090,6 +1090,15 @@
         if (!slot) return chooseCatalogHours(source);
         const editor = content.querySelector('[data-evening-hours]');
         if (editor) editor.hidden = true;
+        if (slot.matches('[data-fill-empty-slot]')) {
+            const name = source.dataset.catalogSubject.trim().toLocaleLowerCase();
+            const option = [...slot.options].find(item => item.dataset.subjectName?.trim().toLocaleLowerCase() === name);
+            if (option) {
+                slot.value = option.value;
+                slot.dispatchEvent(new Event('change', { bubbles: true }));
+                return;
+            }
+        }
         placeLesson(weeklyButton(source) ?? source, slot);
     });
     content.addEventListener('input', event => {
@@ -1917,6 +1926,22 @@
         saveDraftChange(form.action, {
             recipient, donor: form.elements.donor.value,
         }, form.querySelector('[type="submit"]'), `[data-transfer-subject="${CSS.escape(recipient)}"] summary`);
+    });
+    content.addEventListener('change', event => {
+        const slot = event.target.closest('[data-fill-empty-slot]');
+        if (!slot || !slot.value) return;
+        const filters = content.querySelector('.class-record-filters').elements;
+        const subject = slot.value;
+        saveDraftChange(slot.dataset.fillUrl, {
+            academic_year: filters.academic_year.value,
+            class_days: filters.class_days.value,
+            class: filters.namedItem('class').value,
+            subject: Number(subject),
+            slots: [Number(slot.dataset.catalogSlot)],
+        }, slot).then(async saved => {
+            if (!saved && slot.isConnected) slot.value = '';
+            if (saved && settings.open) await loadSettings();
+        });
     });
     actions.addEventListener('click', event => {
         if (!event.target.closest('[data-open-class-reset]')) return;

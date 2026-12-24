@@ -467,9 +467,16 @@
                             {{ __('No subject') }}
                         </button>
                     @else
-                    <button type="button" class="class-record-vacancy" data-catalog-slot="{{ $vacancy->id }}" data-duration="{{ $minuteOf($vacancy->ends_at) - $minuteOf($vacancy->starts_at) }}" data-room="{{ $vacancy->room }}" aria-label="{{ __($day) }} {{ substr($vacancy->starts_at, 0, 5) }} · {{ __('No subject') }}" style="grid-area: {{ $columns[substr($vacancy->starts_at, 0, 5)] + 2 }} / {{ $dayColumn }} / {{ $columns[substr($vacancy->ends_at, 0, 5)] + 2 }}">
-                        {{ __('No subject') }}
-                    </button>
+                    <select class="class-record-vacancy class-record-vacancy-select" data-fill-empty-slot data-fill-url="{{ route('timetables.class-records.fill', [], false) }}"
+                        data-catalog-slot="{{ $vacancy->id }}" data-duration="{{ $minuteOf($vacancy->ends_at) - $minuteOf($vacancy->starts_at) }}" data-room="{{ $vacancy->room }}"
+                        aria-label="{{ __($day) }} {{ substr($vacancy->starts_at, 0, 5) }} · {{ __('Choose subject') }}"
+                        style="grid-area: {{ $columns[substr($vacancy->starts_at, 0, 5)] + 2 }} / {{ $dayColumn }} / {{ $columns[substr($vacancy->ends_at, 0, 5)] + 2 }}">
+                        <option value="">{{ __('No subject') }}</option>
+                        @foreach($weeklySubjects as $subjectId => $subject)
+                            @continue(!$subject['canFill'])
+                            <option value="{{ $subjectId }}" data-subject-name="{{ $subject['name'] }}">{{ $subject['name'] }}</option>
+                        @endforeach
+                    </select>
                     @endif
                 @endforeach
                 @foreach($binRecords->where('day', $day) as $binned)
