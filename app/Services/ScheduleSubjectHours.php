@@ -202,7 +202,7 @@ class ScheduleSubjectHours
             $groups = collect($this->programHours($year, $class->program, $week));
             $group = $groups->firstWhere('owner', $class->id);
             if (!$group || !$groups->contains(fn ($row) => $row['catalog']->containsStrict($name))) throw $invalid();
-            $empty = Schedule::vacatedSlots()->where('school_class_id', $class->id)->where('academic_year', $year)
+            $empty = Schedule::vacatedSlots()->forAcademicYear($year)->where('school_class_id', $class->id)
                 ->whereIn('day', $days)->lockForUpdate()->get();
             $slot = isset($data['slot']) ? $empty->find($data['slot']) : null;
             if ($empty->isEmpty() || (isset($data['slot']) && !$slot)) throw $invalid();
@@ -257,8 +257,8 @@ class ScheduleSubjectHours
                     ->where('timetable_owner_id', $class->id)->exists()) {
                 throw ValidationException::withMessages(['subject' => __('Choose an active added subject for this class and week.')]);
             }
-            $slots = Schedule::vacatedSlots()->where('school_class_id', $class->id)
-                ->where('academic_year', $year)->whereIn('day', $days)
+            $slots = Schedule::vacatedSlots()->forAcademicYear($year)->where('school_class_id', $class->id)
+                ->whereIn('day', $days)
                 ->whereIn('id', $data['slots'])->lockForUpdate()->get();
             if ($slots->count() !== count($data['slots'])) {
                 throw ValidationException::withMessages(['slots' => __('The empty periods changed. Reload Class records and try again.')]);
