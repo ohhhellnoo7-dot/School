@@ -467,9 +467,9 @@
                             {{ __('No subject') }}
                         </button>
                     @else
-                    <div class="class-record-vacancy" data-catalog-slot="{{ $vacancy->id }}" data-duration="{{ $minuteOf($vacancy->ends_at) - $minuteOf($vacancy->starts_at) }}" data-room="{{ $vacancy->room }}" style="grid-area: {{ $columns[substr($vacancy->starts_at, 0, 5)] + 2 }} / {{ $dayColumn }} / {{ $columns[substr($vacancy->ends_at, 0, 5)] + 2 }}">
+                    <button type="button" class="class-record-vacancy" data-catalog-slot="{{ $vacancy->id }}" data-duration="{{ $minuteOf($vacancy->ends_at) - $minuteOf($vacancy->starts_at) }}" data-room="{{ $vacancy->room }}" aria-label="{{ __($day) }} {{ substr($vacancy->starts_at, 0, 5) }} · {{ __('No subject') }}" style="grid-area: {{ $columns[substr($vacancy->starts_at, 0, 5)] + 2 }} / {{ $dayColumn }} / {{ $columns[substr($vacancy->ends_at, 0, 5)] + 2 }}">
                         {{ __('No subject') }}
-                    </div>
+                    </button>
                     @endif
                 @endforeach
                 @foreach($binRecords->where('day', $day) as $binned)
@@ -510,7 +510,7 @@
                         @php($slotWasBinned = $binRecords->where('day', $day)->contains(fn ($entry) => substr($entry->starts_at, 0, 5) < $slotTo && substr($entry->ends_at, 0, 5) > $slotFrom))
                         @php($slotIsDraft = $draftSlots->where('day', $day)->contains(fn ($entry) => $entry['from'] < $slotTo && $entry['to'] > $slotFrom))
                         @if(!$slotHasLesson && !$slotHasVacancy && !$slotWasBinned && !$slotIsDraft)
-                            <div class="class-record-vacancy" aria-label="{{ __($day) }} {{ $slotFrom }} · {{ __('No subject') }}"
+                            <div class="class-record-vacancy"
                                 style="grid-area: {{ $slotIndex + 2 }} / {{ $dayColumn }} / {{ $slotIndex + 3 }}">{{ __('No subject') }}</div>
                         @endif
                     @endforeach

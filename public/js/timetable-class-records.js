@@ -1386,6 +1386,12 @@
             placeLesson(selected, slot);
             return;
         }
+        const catalogSlot = event.target.closest('[data-catalog-slot]');
+        if (catalogSlot && selected) {
+            selectEveningSubject(null);
+            placeLesson(selected, catalogSlot);
+            return;
+        }
         const button = event.target.closest('[data-fill-stopped]');
         if (button) fillPeriods(button, JSON.parse(button.dataset.slots));
     });
