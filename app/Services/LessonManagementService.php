@@ -56,19 +56,22 @@ class LessonManagementService
             // Empty slots are valid destinations: moving a subject leaves its former slot empty.
             $movingIntoVacancy = $isVacancy($a) || $isVacancy($b);
             foreach ([[$a, $bSubject, $bTeacher], [$b, $aSubject, $aTeacher]] as [$slot, $subject, $teacherId]) {
-                $slot->subject_id = $subject?->id;
-                if ($movingIntoVacancy) $slot->teacher_id = $subject ? $teacherId : null;
                 if ($subject) {
+                    $slot->subject_id = $subject->id;
+                    if ($movingIntoVacancy) $slot->teacher_id = $teacherId;
                     $this->validateTeacherAssignment($slot, $class, $subject, false, replacing: $slots->modelKeys());
                 }
-                $changes = ['subject_id' => $subject?->id];
+                $changes = [];
                 if ($movingIntoVacancy) {
-                    $changes['teacher_id'] = $subject ? $teacherId : null;
                     if ($subject) {
-                        $changes += ['cancelled_at' => null, 'binned_at' => null, 'vacated_by_subject_stop' => false];
+                        $changes += ['subject_id' => $subject->id, 'teacher_id' => $teacherId,
+                            'cancelled_at' => null, 'binned_at' => null, 'vacated_by_subject_stop' => false];
                     } else {
+                        // Keep the subject on cancelled rows; the database requires it for academic entries.
                         $changes += ['cancelled_at' => now(), 'binned_at' => null, 'vacated_by_subject_stop' => true];
                     }
+                } else {
+                    $changes['subject_id'] = $subject?->id;
                 }
                 Schedule::withoutGlobalScope('active')->whereKey($slot->id)->update($changes);
             }

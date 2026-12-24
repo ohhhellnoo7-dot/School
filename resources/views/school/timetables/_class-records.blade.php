@@ -478,7 +478,11 @@
                 @endforeach
                 @foreach($binRecords->where('day', $day) as $binned)
                     <div class="class-record-vacancy" data-binned-vacancy="{{ $binned->id }}"
-                        data-catalog-slot="{{ $binned->id }}" data-duration="{{ $minuteOf($binned->ends_at) - $minuteOf($binned->starts_at) }}" data-room="{{ $binned->room }}"
+                        data-catalog-slot="{{ $binned->id }}"
+                        @if(!$classResetBatch && $selectedClass->program && $selectedClass->program !== 'Khmer')
+                            data-swap-vacancy="{{ $binned->id }}" data-day="{{ $day }}" data-subject-swap="{{ route('timetables.class-records.swap', [], false) }}"
+                        @endif
+                        data-duration="{{ $minuteOf($binned->ends_at) - $minuteOf($binned->starts_at) }}" data-room="{{ $binned->room }}"
                         style="grid-area: {{ $columns[substr($binned->starts_at, 0, 5)] + 2 }} / {{ $dayColumn }} / {{ $columns[substr($binned->ends_at, 0, 5)] + 2 }}">
                         {{ __('No subject') }}
                     </div>
