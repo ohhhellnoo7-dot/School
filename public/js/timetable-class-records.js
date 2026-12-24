@@ -1040,13 +1040,13 @@
         hourDrop(source)?.classList.add('hour-drop-ready');
         if (matchingCatalog(source)) {
             selectEveningSubject(null);
-            content.querySelectorAll('[data-catalog-slot]').forEach(slot => slot.classList.add('ready'));
+            content.querySelectorAll('[data-catalog-slot], [data-catalog-new-slot]').forEach(slot => slot.classList.add('ready'));
         }
     });
     function clearCatalogDrag() {
         hourDrop(catalogDrag)?.classList.remove('hour-drop-ready');
         content.querySelector('.swap-over')?.classList.remove('swap-over');
-        content.querySelectorAll('[data-catalog-slot]').forEach(slot => slot.classList.remove('ready', 'over'));
+        content.querySelectorAll('[data-catalog-slot], [data-catalog-new-slot]').forEach(slot => slot.classList.remove('ready', 'over'));
         catalogDrag = null;
     }
     settingsContent.addEventListener('dragend', () => {
@@ -1062,9 +1062,35 @@
         const item = content.querySelector(`[data-allocate-hours] [data-version][value="${card.dataset.recordLessonId}"]`);
         return item && item.dataset.name !== catalogDrag.dataset.catalogSubject && Number(item.dataset.duration) % 60 === 0 ? item : null;
     }
-    content.addEventListener('dragover', event => {
+    async function placeCatalogInBlankSlot(source, slot) {
+        if (saving || !content.contains(slot) || !settingsContent.contains(source)) return;
+        const form = content.querySelector('.class-record-filters');
+        const params = new URLSearchParams(new FormData(form));
+        saving = true;
+        status.textContent = source.dataset.saving;
+        try {
+            const response = await putScheduleChange(slot.dataset.catalogUrl, {
+                academic_year: params.get('academic_year'), class_days: params.get('class_days'),
+                class: params.get('class'), program: source.dataset.program, name: source.dataset.catalogSubject,
+                day: slot.dataset.day, starts_at: slot.dataset.startsAt, ends_at: slot.dataset.endsAt,
+            });
+            if (!response.ok) {
+                const result = await response.json();
+                status.textContent = Object.values(result.errors ?? {}).flat()[0] || status.dataset.actionError;
+                return;
+            }
+            status.textContent = source.dataset.success;
+            await load(params);
+            if (settings.open) await loadSettings();
+        } catch {
+            status.textContent = status.dataset.actionError;
+        } finally {
+            saving = false;
+        }
+    }
+    document.addEventListener('dragover', event => {
         if (!matchingCatalog(catalogDrag) || saving) return;
-        const slot = event.target.closest('[data-catalog-slot]');
+        const slot = event.target.closest('[data-catalog-slot], [data-catalog-new-slot]');
         const card = catalogLesson(event.target) && event.target.closest('[data-record-lesson-id]');
         const previous = content.querySelector('.swap-over');
         if (previous !== card) previous?.classList.remove('swap-over');
@@ -1073,10 +1099,10 @@
         slot?.classList.add('over');
         event.preventDefault();
         event.dataTransfer.dropEffect = 'copy';
-    });
-    content.addEventListener('drop', event => {
+    }, true);
+    document.addEventListener('drop', event => {
         if (!matchingCatalog(catalogDrag) || saving) return;
-        const slot = event.target.closest('[data-catalog-slot]');
+        const slot = event.target.closest('[data-catalog-slot], [data-catalog-new-slot]');
         const lesson = catalogLesson(event.target);
         if (!slot && !lesson && !hourDrop(catalogDrag)?.contains(event.target)) return;
         event.preventDefault();
@@ -1090,17 +1116,11 @@
         if (!slot) return chooseCatalogHours(source);
         const editor = content.querySelector('[data-evening-hours]');
         if (editor) editor.hidden = true;
-        if (slot.matches('[data-fill-empty-slot]')) {
-            const name = source.dataset.catalogSubject.trim().toLocaleLowerCase();
-            const option = [...slot.options].find(item => item.dataset.subjectName?.trim().toLocaleLowerCase() === name);
-            if (option) {
-                slot.value = option.value;
-                slot.dispatchEvent(new Event('change', { bubbles: true }));
-                return;
-            }
+        if (slot.matches('[data-catalog-new-slot]')) {
+            return placeCatalogInBlankSlot(source, slot);
         }
         placeLesson(weeklyButton(source) ?? source, slot);
-    });
+    }, true);
     content.addEventListener('input', event => {
         const form = event.target.closest('[data-allocate-hours]');
         if (!form) return;
@@ -1269,13 +1289,11 @@
     });
 
     async function binLesson(lessonId, url, card) {
-        if (!lessonId || !url) return;
-        if (saving) return;
+        if (!lessonId || !url || saving) return;
         const form = content.querySelector('.class-record-filters');
         const params = new URLSearchParams(new FormData(form));
         saving = true;
         findLessonBin()?.classList.remove('bin-ready');
-        const previousStatus = status.textContent;
         try {
             const response = await putScheduleChange(url, {
                 academic_year: params.get('academic_year'), class_days: params.get('class_days'),
@@ -1285,7 +1303,7 @@
                 const result = await response.json().catch(() => ({}));
                 throw new Error(Object.values(result.errors ?? {}).flat()[0] ?? result.message ?? status.dataset.actionError);
             }
-            card.remove();
+            card?.remove();
             clearLessonDrag();
             selectedBinLesson = null;
             findLessonBin()?.classList.remove('bin-active');
@@ -1926,22 +1944,6 @@
         saveDraftChange(form.action, {
             recipient, donor: form.elements.donor.value,
         }, form.querySelector('[type="submit"]'), `[data-transfer-subject="${CSS.escape(recipient)}"] summary`);
-    });
-    content.addEventListener('change', event => {
-        const slot = event.target.closest('[data-fill-empty-slot]');
-        if (!slot || !slot.value) return;
-        const filters = content.querySelector('.class-record-filters').elements;
-        const subject = slot.value;
-        saveDraftChange(slot.dataset.fillUrl, {
-            academic_year: filters.academic_year.value,
-            class_days: filters.class_days.value,
-            class: filters.namedItem('class').value,
-            subject: Number(subject),
-            slots: [Number(slot.dataset.catalogSlot)],
-        }, slot).then(async saved => {
-            if (!saved && slot.isConnected) slot.value = '';
-            if (saved && settings.open) await loadSettings();
-        });
     });
     actions.addEventListener('click', event => {
         if (!event.target.closest('[data-open-class-reset]')) return;

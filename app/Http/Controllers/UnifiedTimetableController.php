@@ -440,8 +440,11 @@ class UnifiedTimetableController extends Controller
             'program' => 'required|string|max:100',
             'class_days' => 'required|in:weekday,weekend',
             'name' => 'required|string|max:100',
-            'hours' => 'required_without:slot|prohibits:slot|integer|between:1,40',
-            'slot' => 'required_without:hours|integer|min:1',
+            'hours' => 'nullable|required_without_all:slot,day|prohibits:slot,day|integer|between:1,40',
+            'slot' => 'nullable|required_without_all:hours,day|prohibits:hours,day|integer|min:1',
+            'day' => ['nullable', 'required_without_all:hours,slot', 'prohibits:hours,slot', \Illuminate\Validation\Rule::in(array_merge(\App\Services\TeacherManagementService::DAYS, \App\Services\TeacherManagementService::WEEKEND_DAYS))],
+            'starts_at' => 'required_with:day|date_format:H:i',
+            'ends_at' => 'required_with:day|date_format:H:i|after:starts_at',
         ]));
 
         return response()->noContent();

@@ -193,27 +193,30 @@ class ScheduleSubjectHours
             $week = $data['class_days'];
             $days = $week === 'weekend' ? TeacherManagementService::WEEKEND_DAYS : TeacherManagementService::DAYS;
             $name = $data['name'];
+            $newTimeSlot = isset($data['day']);
             $invalid = fn () => ValidationException::withMessages(['name' => __('Choose a subject and an available period in the same program and week.')]);
             if ($class->program === 'Khmer' || $class->program !== $data['program']
-                || (!isset($data['slot']) && $class->session !== 'Evening')
+                || (!isset($data['slot']) && !$newTimeSlot && $class->session !== 'Evening')
                 || DB::table('timetable_class_resets')->where('academic_year', $year)->where('timetable_owner_id', $class->id)->exists()) {
                 throw $invalid();
             }
+            if ($newTimeSlot && (!in_array($data['day'], $days, true) || $class->session === 'Evening')) throw $invalid();
             $groups = collect($this->programHours($year, $class->program, $week));
             $group = $groups->firstWhere('owner', $class->id);
             if (!$group || !$groups->contains(fn ($row) => $row['catalog']->containsStrict($name))) throw $invalid();
             $empty = Schedule::vacatedSlots()->forAcademicYear($year)->where('school_class_id', $class->id)
                 ->whereIn('day', $days)->lockForUpdate()->get();
             $slot = isset($data['slot']) ? $empty->find($data['slot']) : null;
-            if ($empty->isEmpty() || (isset($data['slot']) && !$slot)) throw $invalid();
+            if (!$newTimeSlot && ($empty->isEmpty() || (isset($data['slot']) && !$slot))) throw $invalid();
             $duration = fn ($lesson) => TeacherManagementService::duration($lesson->starts_at, $lesson->ends_at);
-            $minutes = $slot ? $duration($slot) : $data['hours'] * 60;
+            $minutes = $slot ? $duration($slot) : ($newTimeSlot
+                ? TeacherManagementService::duration($data['starts_at'], $data['ends_at']) : $data['hours'] * 60);
             $subject = $class->subjects()->where('name', $name)->lockForUpdate()->first();
             $used = app(ClassResetDraft::class)->minutesBySubject(Schedule::forAcademicYear($year)
                 ->where('school_class_id', $class->id)->whereIn('day', $days)->get());
             $target = (int) round($group['classHours']->get($name, 0) * 60);
             if ($target) {
-                if (!$subject || !$slot) {
+                if (!$subject || (!$slot && !$newTimeSlot)) {
                     throw ValidationException::withMessages(['name' => __('This subject already has weekly hours. Use its remaining hours or choose another subject.')]);
                 }
                 // Each catalog drop adds one period to this subject's weekly allocation.
@@ -229,6 +232,21 @@ class ScheduleSubjectHours
             }
             if ($slot) {
                 $this->fillStoppedSlots($data + ['subject' => $subject->id, 'slots' => [$slot->id]]);
+            } elseif ($newTimeSlot) {
+                $roomLesson = Schedule::forAcademicYear($year)->where('school_class_id', $class->id)
+                    ->whereIn('day', $days)->whereNotNull('classroom_id')->get()
+                    ->sortBy(fn ($lesson) => $lesson->day === $data['day'] ? 0 : 1)->first();
+                if (!$roomLesson) throw ValidationException::withMessages(['name' => __('Assign a classroom to this class before adding a lesson in an empty period.')]);
+                $teacherId = Schedule::forAcademicYear($year)->where('school_class_id', $class->id)
+                    ->whereIn('day', $days)->where('subject_id', $subject->id)->whereNotNull('teacher_id')->value('teacher_id');
+                $lesson = new Schedule([
+                    'academic_year' => $year, 'school_class_id' => $class->id, 'day' => $data['day'],
+                    'starts_at' => $data['starts_at'], 'ends_at' => $data['ends_at'],
+                    'classroom_id' => $roomLesson->classroom_id, 'room' => $roomLesson->room,
+                    'entry_type' => Schedule::TYPE_ACADEMIC, 'subject_id' => $subject->id, 'teacher_id' => $teacherId,
+                ]);
+                app(LessonManagementService::class)->validate($lesson, teacherRules: $teacherId !== null);
+                $lesson->saveQuietly();
             }
         });
     }

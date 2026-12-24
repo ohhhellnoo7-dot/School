@@ -467,16 +467,12 @@
                             {{ __('No subject') }}
                         </button>
                     @else
-                    <select class="class-record-vacancy class-record-vacancy-select" data-fill-empty-slot data-fill-url="{{ route('timetables.class-records.fill', [], false) }}"
-                        data-catalog-slot="{{ $vacancy->id }}" data-duration="{{ $minuteOf($vacancy->ends_at) - $minuteOf($vacancy->starts_at) }}" data-room="{{ $vacancy->room }}"
-                        aria-label="{{ __($day) }} {{ substr($vacancy->starts_at, 0, 5) }} · {{ __('Choose subject') }}"
+                    <div class="class-record-vacancy" data-catalog-slot="{{ $vacancy->id }}"
+                        data-duration="{{ $minuteOf($vacancy->ends_at) - $minuteOf($vacancy->starts_at) }}" data-room="{{ $vacancy->room }}"
+                        aria-label="{{ __($day) }} {{ substr($vacancy->starts_at, 0, 5) }} · {{ __('No subject') }}"
                         style="grid-area: {{ $columns[substr($vacancy->starts_at, 0, 5)] + 2 }} / {{ $dayColumn }} / {{ $columns[substr($vacancy->ends_at, 0, 5)] + 2 }}">
-                        <option value="">{{ __('No subject') }}</option>
-                        @foreach($weeklySubjects as $subjectId => $subject)
-                            @continue(!$subject['canFill'])
-                            <option value="{{ $subjectId }}" data-subject-name="{{ $subject['name'] }}">{{ $subject['name'] }}</option>
-                        @endforeach
-                    </select>
+                        {{ __('No subject') }}
+                    </div>
                     @endif
                 @endforeach
                 @foreach($binRecords->where('day', $day) as $binned)
@@ -517,7 +513,9 @@
                         @php($slotWasBinned = $binRecords->where('day', $day)->contains(fn ($entry) => substr($entry->starts_at, 0, 5) < $slotTo && substr($entry->ends_at, 0, 5) > $slotFrom))
                         @php($slotIsDraft = $draftSlots->where('day', $day)->contains(fn ($entry) => $entry['from'] < $slotTo && $entry['to'] > $slotFrom))
                         @if(!$slotHasLesson && !$slotHasVacancy && !$slotWasBinned && !$slotIsDraft)
-                            <div class="class-record-vacancy"
+                            <div class="class-record-vacancy" @if(!$classResetBatch && $selectedClass->program && $selectedClass->program !== 'Khmer')
+                                data-catalog-new-slot data-day="{{ $day }}" data-starts-at="{{ $slotFrom }}" data-ends-at="{{ $slotTo }}"
+                                data-catalog-url="{{ route('timetables.class-records.catalog', [], false) }}" @endif
                                 style="grid-area: {{ $slotIndex + 2 }} / {{ $dayColumn }} / {{ $slotIndex + 3 }}">{{ __('No subject') }}</div>
                         @endif
                     @endforeach
