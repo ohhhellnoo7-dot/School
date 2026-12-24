@@ -1143,13 +1143,14 @@
     }
 
     let draggedLesson = null;
+    const lessonBin = content.querySelector('[data-lesson-bin]');
     function clearLessonDrag() {
         draggedLesson?.classList.remove('swap-source');
         draggedLesson = null;
         content.querySelector('.swap-over')?.classList.remove('swap-over');
     }
     content.addEventListener('dragstart', event => {
-        const card = event.target.closest('[data-subject-swap]');
+        const card = event.target.closest('[data-bin-url]');
         if (!card || saving || card.dataset.swapping || event.target.closest('[data-follow-form]')) return;
         selectEveningSubject(null);
         draggedLesson = card;
@@ -1165,6 +1166,13 @@
     }
     content.addEventListener('dragover', event => {
         if (!draggedLesson) return;
+        if (lessonBin && event.target.closest('[data-lesson-bin]')) {
+            event.preventDefault();
+            event.dataTransfer.dropEffect = 'move';
+            lessonBin.classList.add('bin-ready');
+            return;
+        }
+        lessonBin?.classList.remove('bin-ready');
         const card = swapDestination(event);
         const previous = content.querySelector('.swap-over');
         if (previous !== card) previous?.classList.remove('swap-over');
@@ -1175,6 +1183,13 @@
     });
     content.addEventListener('dragend', clearLessonDrag);
     content.addEventListener('drop', event => {
+        if (draggedLesson && event.target.closest('[data-lesson-bin]')) {
+            event.preventDefault();
+            const lesson = draggedLesson;
+            clearLessonDrag();
+            binLesson(lesson);
+            return;
+        }
         const target = swapDestination(event);
         if (!target) return;
         event.preventDefault();
@@ -1182,6 +1197,25 @@
         clearLessonDrag();
         swapLessons(source, target);
     });
+
+    async function binLesson(card) {
+        if (saving) return;
+        const form = content.querySelector('.class-record-filters');
+        const params = new URLSearchParams(new FormData(form));
+        saving = true;
+        lessonBin?.classList.remove('bin-ready');
+        try {
+            const response = await putScheduleChange(card.dataset.binUrl, {
+                academic_year: params.get('academic_year'), class_days: params.get('class_days'),
+                class: params.get('class'), lesson: card.dataset.recordLessonId,
+            });
+            if (response.status !== 204) throw new Error('Lesson removal rejected');
+            await load(params);
+            refreshTimetable(params);
+        } catch {
+            status.textContent = status.dataset.actionError;
+        } finally { saving = false; }
+    }
 
     function exchangeSubjects(a, b) {
         const headings = [a, b].map(card => card.querySelector('.class-record-lesson-heading'));

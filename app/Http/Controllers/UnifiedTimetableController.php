@@ -401,6 +401,22 @@ class UnifiedTimetableController extends Controller
         return response()->noContent();
     }
 
+    public function binClassLesson(Request $request)
+    {
+        $data = $request->validate([
+            'academic_year' => 'required|regex:/^[0-9]{4}-[0-9]{4}$/',
+            'class' => 'required|integer|min:1', 'class_days' => 'required|in:weekday,weekend',
+            'lesson' => 'required|integer|min:1',
+        ]);
+        $class = SchoolClass::findOrFail($data['class'])->timetableOwner();
+        $lesson = \App\Models\Schedule::forAcademicYear($data['academic_year'])->where('school_class_id', $class->id)
+            ->whereIn('day', $data['class_days'] === 'weekend' ? \App\Services\TeacherManagementService::WEEKEND_DAYS : \App\Services\TeacherManagementService::DAYS)
+            ->whereKey($data['lesson'])->whereNotNull('subject_id')->firstOrFail();
+        if ($lesson->isRelaxation()) return response()->json(['message' => __('Choose a subject lesson.')], 422);
+        \App\Services\TeacherManagementService::locked(fn () => $lesson->update(['cancelled_at' => now()]));
+        return response()->noContent();
+    }
+
     public function placeCatalogSubject(Request $request, \App\Services\ScheduleSubjectHours $hours)
     {
         $hours->placeCatalogSubject($request->validate([

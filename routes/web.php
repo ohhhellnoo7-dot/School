@@ -61,6 +61,7 @@ Route::middleware(['auth', 'role:administrator,teacher,student,parent', \App\Htt
         Route::put('/class-records/fill', [\App\Http\Controllers\UnifiedTimetableController::class, 'fillStoppedSlots'])->name('timetables.class-records.fill');
         Route::put('/class-records/catalog', [\App\Http\Controllers\UnifiedTimetableController::class, 'placeCatalogSubject'])->name('timetables.class-records.catalog');
         Route::put('/class-records/swap', [\App\Http\Controllers\UnifiedTimetableController::class, 'swapSubjects'])->name('timetables.class-records.swap');
+        Route::put('/class-records/bin', [\App\Http\Controllers\UnifiedTimetableController::class, 'binClassLesson'])->name('timetables.class-records.bin');
         Route::put('/class-records/allocate', [\App\Http\Controllers\UnifiedTimetableController::class, 'allocateSubject'])->name('timetables.class-records.allocate');
         Route::put('/class-records/remove-subject', [\App\Http\Controllers\UnifiedTimetableController::class, 'removeClassSubject'])->name('timetables.class-records.remove-subject');
         Route::post('/class-records/transfer', [\App\Http\Controllers\UnifiedTimetableController::class, 'transferClassHour'])->name('timetables.class-transfer');

@@ -226,6 +226,9 @@
             @php($subjectCount = $weeklySubjects->pluck('name')->unique()->count())
         @endif
         <span>{{ trans_choice('{1} :count subject|[0,*] :count subjects', $subjectCount) }}</span>
+        @if(!$classResetBatch && $selectedClass->program)
+            <div class="class-record-bin" data-lesson-bin role="button" tabindex="0" aria-label="{{ __('Drop a lesson here to remove it and reduce weekly scheduled hours.') }}"><i class="bi bi-trash3" aria-hidden="true"></i><span>{{ __('Bin') }}</span></div>
+        @endif
         @if($headerActions->isNotEmpty())
             <div class="class-record-lead class-record-hour-teacher d-flex flex-wrap gap-2">
                 @foreach($headerActions as $action)
@@ -493,10 +496,11 @@
                         @php($duration = \App\Services\TeacherManagementService::duration($record->starts_at, $record->ends_at))
                         @php($twoHour = ! $record->isRelaxation() && $duration === 120)
                         <article @class(['class-record-lesson', 'class-record-lesson-two-hour' => $twoHour]) style="grid-area: {{ $columns[substr($record->starts_at, 0, 5)] + 2 }} / {{ $dayColumn }} / {{ $columns[substr($record->ends_at, 0, 5)] + 2 }}"
-                            @if(!$classResetBatch && $selectedClass->program && $selectedClass->program !== 'Khmer' && $record->subject && !$record->isRelaxation())
-                                draggable="true" data-subject-swap="{{ route('timetables.class-records.swap', [], false) }}"
+                            @if(!$classResetBatch && $selectedClass->program && $record->subject && !$record->isRelaxation())
+                                draggable="true" data-bin-url="{{ route('timetables.class-records.bin', [], false) }}"
+                                @if($selectedClass->program !== 'Khmer') data-subject-swap="{{ route('timetables.class-records.swap', [], false) }}" @endif
                                 data-day="{{ $day }}" data-duration="{{ $duration }}" data-success="{{ __('Subjects swapped.') }}"
-                                data-saving="{{ __('Saving…') }}" title="{{ __('Drag onto another lesson of the same length to swap subjects.') }}"
+                                data-saving="{{ __('Saving…') }}" title="{{ __('Drag this subject to the Bin to open this time slot.') }}"
                             @endif
                             data-room="{{ $record->classroom?->room_number ?: $record->room }}"
                             data-record-lesson-id="{{ $record->id }}" data-assignment-teacher="{{ $record->teacher_id }}" data-assignment-subject="{{ $record->subject_id }}">
