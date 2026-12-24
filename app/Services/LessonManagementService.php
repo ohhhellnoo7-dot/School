@@ -39,7 +39,9 @@ class LessonManagementService
             [$a, $b] = $slots->all();
             $aSubject = $isVacancy($a) ? null : $a->subject;
             $bSubject = $isVacancy($b) ? null : $b->subject;
-            if ($a->academic_year !== $b->academic_year ||
+            $aTeacher = $a->teacher_id;
+            $bTeacher = $b->teacher_id;
+            if (($a->academic_year && $b->academic_year && $a->academic_year !== $b->academic_year) ||
                 TeacherManagementService::duration($a->starts_at, $a->ends_at) !== TeacherManagementService::duration($b->starts_at, $b->ends_at)) {
                 throw ValidationException::withMessages(['lessons' => __('Choose lessons of equal length in the same academic year.')]);
             }
@@ -53,13 +55,15 @@ class LessonManagementService
             }
             // Empty slots are valid destinations: moving a subject leaves its former slot empty.
             $movingIntoVacancy = $isVacancy($a) || $isVacancy($b);
-            foreach ([[$a, $bSubject], [$b, $aSubject]] as [$slot, $subject]) {
+            foreach ([[$a, $bSubject, $bTeacher], [$b, $aSubject, $aTeacher]] as [$slot, $subject, $teacherId]) {
                 $slot->subject_id = $subject?->id;
+                if ($movingIntoVacancy) $slot->teacher_id = $subject ? $teacherId : null;
                 if ($subject) {
                     $this->validateTeacherAssignment($slot, $class, $subject, false, replacing: $slots->modelKeys());
                 }
                 $changes = ['subject_id' => $subject?->id];
                 if ($movingIntoVacancy) {
+                    $changes['teacher_id'] = $subject ? $teacherId : null;
                     if ($subject) {
                         $changes += ['cancelled_at' => null, 'binned_at' => null, 'vacated_by_subject_stop' => false];
                     } else {

@@ -1350,16 +1350,21 @@
                 class: params.get('class'), lessons,
             });
             if (response.status !== 204) {
-                const result = await response.json();
-                batch.error = Object.values(result.errors ?? {}).flat()[0] || status.dataset.actionError;
+                const body = await response.text();
+                let result = {};
+                try { result = JSON.parse(body); } catch {}
+                batch.error = Object.values(result.errors ?? {}).flat()[0] || result.message ||
+                    `Schedule update failed (${response.status}).`;
                 throw new Error('Swap rejected');
             }
             if (isVacancy) {
                 await load(params, null);
             }
-        } catch {
+        } catch (error) {
             if (!isVacancy) exchangeSubjects(source, target);
-            batch.error ||= status.dataset.actionError;
+            batch.error ||= error?.message === 'Failed to fetch'
+                ? 'Could not reach the schedule server. Check your connection and try again.'
+                : status.dataset.actionError;
         } finally {
             delete source.dataset.swapping;
             delete target.dataset.swapping;
