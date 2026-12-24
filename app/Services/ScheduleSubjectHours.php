@@ -200,7 +200,7 @@ class ScheduleSubjectHours
                 || DB::table('timetable_class_resets')->where('academic_year', $year)->where('timetable_owner_id', $class->id)->exists()) {
                 throw $invalid();
             }
-            if ($newTimeSlot && (!in_array($data['day'], $days, true) || $class->session === 'Evening')) throw $invalid();
+            if ($newTimeSlot && !in_array($data['day'], $days, true)) throw $invalid();
             $groups = collect($this->programHours($year, $class->program, $week));
             $group = $groups->firstWhere('owner', $class->id);
             if (!$group || !$groups->contains(fn ($row) => $row['catalog']->containsStrict($name))) throw $invalid();
@@ -215,7 +215,25 @@ class ScheduleSubjectHours
             $used = app(ClassResetDraft::class)->minutesBySubject(Schedule::forAcademicYear($year)
                 ->where('school_class_id', $class->id)->whereIn('day', $days)->get());
             $target = (int) round($group['classHours']->get($name, 0) * 60);
-            if ($target) {
+            if ($class->session === 'Evening' && ($newTimeSlot || $slot)) {
+                $startsAt = $slot?->starts_at ?? $data['starts_at'];
+                $endsAt = $slot?->ends_at ?? $data['ends_at'];
+                $period = \App\Models\EveningStudyPeriod::where('program', $class->program)
+                    ->where('starts_at', '<=', $startsAt)->where('ends_at', '>=', $endsAt)->first();
+                if (!$period) throw $invalid();
+                $periodMinutes = Schedule::forAcademicYear($year)->where('school_class_id', $class->id)
+                    ->whereIn('day', $days)->where('starts_at', '>=', $period->starts_at)
+                    ->where('ends_at', '<=', $period->ends_at)->get()
+                    ->sum(fn ($lesson) => TeacherManagementService::duration($lesson->starts_at, $lesson->ends_at));
+                if ($periodMinutes + $minutes > 300) {
+                    throw ValidationException::withMessages(['name' => __('Each evening session can contain at most 5 hours in total.')]);
+                }
+                $subject ??= new Subject(['school_class_id' => $class->id, 'name' => $name,
+                    'code' => 'SCH-'.Str::uuid(), 'schedule_targets' => ['default' => 0]]);
+                $subject->save();
+                $subjectTarget = $subject->scheduleTarget($year, $week) ?? (int) $subject->required_weekly_minutes;
+                $this->setClassTarget($subject, $year, $week, max($subjectTarget, $used->get($subject->id, 0) + $minutes));
+            } elseif ($target) {
                 if (!$subject || (!$slot && !$newTimeSlot)) {
                     throw ValidationException::withMessages(['name' => __('This subject already has weekly hours. Use its remaining hours or choose another subject.')]);
                 }

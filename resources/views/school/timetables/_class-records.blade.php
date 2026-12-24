@@ -222,7 +222,8 @@
         data-weekly-subjects="{{ ($periodMinutes === null ? $weeklySubjects : $weeklySubjects->only($periodMinutes->keys()->all()))->pluck('name')->values()->toJson() }}"
         @if($allocationLessons->isNotEmpty() || $eveningPlacement) data-hour-drop="{{ $selectedClass->program }}" @endif>
         @if($periodMinutes !== null)
-            <strong>{{ __('Weekly hours') }} <span data-week-minutes="{{ $periodMinutes->sum() }}">{{ $formatMinutes($periodMinutes->sum()) }}</span></strong>
+            @php($displayMinutes = $periodMinutes->sum())
+            <strong>{{ __('Weekly hours') }} <span data-week-minutes="{{ $displayMinutes }}" @if($eveningSchedule) data-target="300" @endif>{{ $eveningSchedule ? $formatProgress($displayMinutes, 300) : $formatMinutes($displayMinutes) }}</span></strong>
             @php($subjectCount = $periodMinutes->count())
         @else
             @php($weeklyCapacity = $selectedClass?->session === 'Evening' ? 300 : 1200)
