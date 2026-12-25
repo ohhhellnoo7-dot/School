@@ -304,7 +304,7 @@
                                 {{ $subject['name'] }}
                                 <strong>@if($subject['minutes'] > 0){{ $subjectHours }}@endif</strong>
                             </button>
-                            @if($canRemove)
+                            @if($canRemove && $selectedClass->program === 'Khmer')
                                 <form class="d-inline" data-remove-class-subject action="{{ route('timetables.class-records.remove-subject', [], false) }}"
                                     data-subject="{{ $subjectId }}" data-minutes="{{ $subject['target'] }}"
                                     data-success="{{ __('Subject removed from this class.') }}">
@@ -320,7 +320,56 @@
                                 title="{{ __('Fill all :count empty periods', ['count' => $emptySlots->count()]) }}@if($subject['minutes'] + $emptyMinutes > $subject['target']) · {{ __('New weekly target') }} {{ $formatMinutes($subject['minutes'] + $emptyMinutes) }}@endif">
                                 {{ $subject['name'] }}
                             </button>
-                        @elseif($availableDonors->isNotEmpty())
+                        @elseif($selectedClass->program === 'Khmer' && ($canTake || $canRemove))
+                            <details class="class-record-hour-transfer" name="class-hour-choice">
+                                <summary>{{ $subject['name'] }} <strong>{{ $subjectHours }}</strong>
+                                    @include('school.timetables._weekly-teachers')
+                                </summary>
+                                @if($emptySlots->isNotEmpty() && $subject['canFill'])
+                                    <button type="button" class="btn btn-sm btn-primary" data-fill-stopped="{{ $subjectId }}"
+                                        data-url="{{ route('timetables.class-records.fill', [], false) }}"
+                                        data-slots="{{ $emptySlots->pluck('id')->toJson() }}" data-success="{{ __('Empty periods filled.') }}">
+                                        {{ __('Fill all :count empty periods', ['count' => $emptySlots->count()]) }}
+                                    </button>
+                                @elseif($canTake)
+                                    <form method="post" action="{{ route('timetables.class-transfer', [], false) }}" data-class-transfer
+                                        data-error="{{ __('Could not transfer the hour. Reload and try again.') }}"
+                                        data-success="{{ __('Hour transferred. Check the new lesson for any unassigned teacher.') }}">
+                                        @csrf
+                                        <input type="hidden" name="academic_year" value="{{ $filters['academic_year'] }}">
+                                        <input type="hidden" name="class" value="{{ $selectedClass->id }}">
+                                        <input type="hidden" name="subject" value="{{ $subjectId }}">
+                                        <label>{{ __('Add more hours · take 1 hour from') }}
+                                            <select class="form-select form-select-sm" name="slot" required>
+                                                <option value="">{{ __('Choose subject, day and time') }}</option>
+                                                @foreach($transferSlots as $id => $slots)
+                                                    @continue($id == $subjectId)
+                                                    @php($source = $weeklySubjects[$id])
+                                                    <optgroup label="{{ $source['name'] }} · {{ $formatMinutes($source['target']) }} → {{ $formatMinutes($source['target'] - 60) }}">
+                                                        @foreach($slots as $value => $label)
+                                                            <option value="{{ $value }}">{{ $source['name'] }} · {{ $label }}</option>
+                                                        @endforeach
+                                                    </optgroup>
+                                                @endforeach
+                                            </select>
+                                        </label>
+                                        <button type="submit" class="btn btn-sm btn-primary">{{ __('Add 1 hour') }} · {{ $subject['name'] }} → {{ $formatMinutes($subject['target'] + 60) }}</button>
+                                    </form>
+                                @endif
+                                @if($canRemove)
+                                    <form data-remove-class-subject action="{{ route('timetables.class-records.remove-subject', [], false) }}"
+                                        data-subject="{{ $subjectId }}" data-minutes="{{ $subject['target'] }}"
+                                        data-unassigned="{{ __('Subject removed and hours transferred. Lessons needing a teacher: :count. Open Subject teachers to assign them.') }}"
+                                        data-success="{{ $needsTransfer ? __('Subject removed and hours transferred.') : __('Subject removed from this class.') }}">
+                                        <button type="submit" class="btn btn-sm btn-outline-danger">{{ __('Remove this subject and leave its periods empty') }}</button>
+                                        @if($needsTransfer)
+                                            <small class="w-100">{{ __('Cancels this subject’s lessons and leaves those periods empty.') }}</small>
+                                        @endif
+                                        <span class="text-danger" role="alert"></span>
+                                    </form>
+                                @endif
+                            </details>
+                        @elseif($selectedClass->program === 'Khmer' && $availableDonors->isNotEmpty())
                             <details class="class-record-hour-transfer" data-transfer-subject="{{ $subjectId }}">
                                 <summary>{{ $subject['name'] }} <strong>{{ $subjectHours }}</strong>
                                     @include('school.timetables._weekly-teachers')
