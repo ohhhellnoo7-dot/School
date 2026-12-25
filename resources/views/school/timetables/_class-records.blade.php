@@ -220,7 +220,7 @@
     @endphp
     <section class="class-record-hours" aria-label="{{ __('Weekly hours by subject') }}"
         data-weekly-subjects="{{ ($periodMinutes === null ? $weeklySubjects : $weeklySubjects->only($periodMinutes->keys()->all()))->pluck('name')->values()->toJson() }}"
-        @if($allocationLessons->isNotEmpty() || $eveningPlacement) data-hour-drop="{{ $selectedClass->program }}" @endif>
+        @if($eveningPlacement || ($allocationLessons->isNotEmpty() && !in_array($selectedClass->program, ['English', 'Japan', 'Chinese'], true))) data-hour-drop="{{ $selectedClass->program }}" @endif>
         @if($periodMinutes !== null)
             @php($displayMinutes = $periodMinutes->sum())
             <strong>{{ __('Weekly hours') }} <span data-week-minutes="{{ $displayMinutes }}" @if($eveningSchedule) data-target="300" @endif>{{ $eveningSchedule ? $formatProgress($displayMinutes, 300) : $formatMinutes($displayMinutes) }}</span></strong>
@@ -375,7 +375,7 @@
                 <div role="alert" class="text-danger"></div>
             </form>
         @endif
-        @if($allocationLessons->isNotEmpty())
+        @if($allocationLessons->isNotEmpty() && !in_array($selectedClass->program, ['English', 'Japan', 'Chinese'], true))
             <form hidden class="catalog-hour-form" data-allocate-hours action="{{ route('timetables.class-records.allocate', [], false) }}"
                 data-excess="{{ $eveningSchedule ? 0 : max(0, $weeklySubjects->sum('target') - 1200) }}"
                 data-unfilled="{{ $weeklySubjects->mapWithKeys(fn ($item) => [$item['name'] => $item['target'] - $item['minutes']])->toJson() }}"
