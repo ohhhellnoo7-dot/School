@@ -320,19 +320,6 @@
                                 title="{{ __('Fill all :count empty periods', ['count' => $emptySlots->count()]) }}@if($subject['minutes'] + $emptyMinutes > $subject['target']) · {{ __('New weekly target') }} {{ $formatMinutes($subject['minutes'] + $emptyMinutes) }}@endif">
                                 {{ $subject['name'] }}
                             </button>
-                        @elseif($canTake || $canRemove)
-                            <details class="class-record-hour-transfer" name="class-hour-choice">
-                                <summary>{{ $subject['name'] }} <strong>{{ $subjectHours }}</strong>
-                                    @include('school.timetables._weekly-teachers')
-                                </summary>
-                                @if($emptySlots->isNotEmpty() && $subject['canFill'])
-                                    <button type="button" class="btn btn-sm btn-primary" data-fill-stopped="{{ $subjectId }}"
-                                        data-url="{{ route('timetables.class-records.fill', [], false) }}"
-                                        data-slots="{{ $emptySlots->pluck('id')->toJson() }}" data-success="{{ __('Empty periods filled.') }}">
-                                        {{ __('Fill all :count empty periods', ['count' => $emptySlots->count()]) }}
-                                    </button>
-                                @endif
-                            </details>
                         @elseif($availableDonors->isNotEmpty())
                             <details class="class-record-hour-transfer" data-transfer-subject="{{ $subjectId }}">
                                 <summary>{{ $subject['name'] }} <strong>{{ $subjectHours }}</strong>
