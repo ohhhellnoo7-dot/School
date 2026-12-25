@@ -13,10 +13,12 @@ use App\Models\ClassGroup;
 use App\Models\Fee;
 use App\Models\Schedule;
 use App\Models\SchoolClass;
+use App\Models\Subject;
 use App\Models\Student;
 use App\Models\StudentExcuse;
 use App\Models\User;
 use App\Services\FamilyAnnouncementNotices;
+use App\Services\ClassResetDraft;
 use App\Services\EmployeeSalaryAdvances;
 use App\Services\MonthlyStudentAttendance;
 use App\Services\TuitionPaymentCoverage;
@@ -287,16 +289,17 @@ class DashboardController extends Controller
             ? SchoolClass::scheduledForTeacher($user)->with('classGroup')->orderBy('name')->orderBy('section')->orderBy('session')->get()
             : collect();
         $teacherSessions = [];
-        $subjectsByClass = [];
+        $subjectsByProgram = [];
         $teacherPrograms = [];
         $weekendLessons = [];
         if ($user->role === 'teacher') {
-            $timetable = Schedule::forTeachingTimetable($user)->forAcademicYear(AcademicYear::current())->whereNotNull('subject_id');
+            $academicYear = AcademicYear::current();
+            $timetable = Schedule::forTeachingTimetable($user)->forAcademicYear($academicYear)->whereNotNull('subject_id');
             $weekend = $user->weekend_teaching ?? [];
             $teacherPrograms = collect($user->allTeachingPrograms())
                 ->concat($attendanceClasses->pluck('program'))->filter()->unique()->values()->all();
-            $lessons = $timetable->with(['schoolClass:id,name,section,program,session', 'subject:id,name'])
-                ->get(['day', 'starts_at', 'teacher_attendance_starts_on', 'school_class_id', 'subject_id']);
+            $lessons = $timetable->with(['schoolClass:id,name,section,program,session,class_group_id', 'schoolClass.classGroup:id,class_days', 'subject:id,name'])
+                ->get(['day', 'starts_at', 'ends_at', 'entry_type', 'teacher_attendance_starts_on', 'school_class_id', 'subject_id']);
             $weekendLessons = $lessons->whereIn('day', TeacherManagementService::WEEKEND_DAYS)
                 ->groupBy('day')->map(fn ($rows) => $rows->min(fn ($row) => $row->teacher_attendance_starts_on ?? '1900-01-01'))->all();
             foreach ([
@@ -313,6 +316,7 @@ class DashboardController extends Controller
             $normalizeSubjectName = function ($name, $program = null) {
                 $normalized = trim(preg_replace('/[\p{Z}\s]+/u', ' ',
                     preg_replace('/\s*[,\/]\s*/u', '/', preg_replace('/[\x{200B}\x{FEFF}]/u', '', trim($name)))));
+                if ($program === 'English') $normalized = trim(preg_replace('/^English\s+/i', '', $normalized));
                 return $program === 'English' && in_array(mb_strtolower($normalized), ['listening', 'reading'], true)
                     ? 'Listening/Reading'
                     : $normalized;
@@ -320,17 +324,59 @@ class DashboardController extends Controller
             $uniqueSubjectNames = fn ($names, $program = null) => $names
                 ->map(fn ($name) => $normalizeSubjectName($name, $program))->filter()
                 ->unique(fn ($name) => mb_strtolower($name))->sort()->values();
-            $subjectsByClass = $lessons->groupBy('school_class_id')->sortKeys()
-                ->map(function ($rows) use ($uniqueSubjectNames) {
-                    $class = $rows->first()->schoolClass;
-                    return [
+            $subjectHours = [];
+            $classResetDraft = app(ClassResetDraft::class);
+            $ownerIds = $lessons->pluck('school_class_id')->filter()->unique();
+            $allClassLessons = Schedule::forAcademicYear($academicYear)->whereIn('school_class_id', $ownerIds)->whereNotNull('subject_id')
+                ->get(['day', 'starts_at', 'ends_at', 'entry_type', 'school_class_id', 'subject_id', 'teacher_id'])->groupBy('school_class_id');
+            $subjectsByOwner = Subject::whereIn('school_class_id', $ownerIds)
+                ->get(['id', 'school_class_id', 'name', 'teacher_id', 'required_weekly_minutes', 'schedule_targets'])->groupBy('school_class_id');
+            foreach ($lessons->groupBy('school_class_id') as $ownerId => $teacherClassLessons) {
+                $class = $teacherClassLessons->first()->schoolClass;
+                if (!$class) continue;
+                $classLessons = $allClassLessons->get((int) $ownerId, collect());
+                $classSubjects = $subjectsByOwner->get((int) $ownerId, collect());
+                $weekdayLessons = $classLessons->whereIn('day', TeacherManagementService::DAYS);
+                $weekendLessons = $classLessons->whereIn('day', TeacherManagementService::WEEKEND_DAYS);
+                $classWeek = $class->classGroup?->class_days;
+                $weeks = $classWeek ? [$classWeek] : array_values(array_filter([
+                    $weekdayLessons->isNotEmpty() ? 'weekday' : null,
+                    $weekendLessons->isNotEmpty() ? 'weekend' : null,
+                ]));
+                foreach ($weeks as $week) {
+                    $matchingLessons = $week === 'weekend' ? $weekendLessons : $weekdayLessons;
+                    $minutes = $classResetDraft->minutesBySubject($matchingLessons);
+                    $weekendTargets = $classResetDraft->usesWeekendTargets($class, $matchingLessons->pluck('day'), $week);
+                    $weeklyNames = $classSubjects->filter(function ($subject) use ($matchingLessons, $user) {
+                            $subjectLessons = $matchingLessons->where('subject_id', $subject->id);
+                            return $subjectLessons->isNotEmpty()
+                                ? $subjectLessons->contains(fn ($lesson) => (int) $lesson->teacher_id === (int) $user->id)
+                                : (int) $subject->teacher_id === (int) $user->id;
+                        })
+                        ->mapWithKeys(function ($subject) use ($classResetDraft, $minutes, $weekendTargets, $academicYear, $week) {
+                            $scheduled = (int) $minutes->get($subject->id, 0);
+                            $target = $subject->scheduleTarget($academicYear, $week)
+                                ?? $classResetDraft->target($subject, $minutes, [], $scheduled, $weekendTargets);
+                            return $target > 0 || $scheduled > 0 ? [$subject->id => $subject->name] : [];
+                        })->values();
+                    $names = $uniqueSubjectNames($weeklyNames, $class->program)->all();
+                    if (!$names) continue;
+                    $subjectHours[] = [
                         'program' => $class->program,
-                        'label' => collect([$class->program, $class->name, $class->section, $class->session])->filter()->join(' · '),
-                        'subjects' => $uniqueSubjectNames($rows->pluck('subject.name'), $class->program)->all(),
+                        'label' => collect([$class->program, $class->name, $class->section, $class->session, $week === 'weekend' ? 'Weekend' : 'Weekday'])->filter()->join(' · '),
+                        'subjects' => $names,
+                    ];
+                }
+            }
+            $subjectsByProgram = collect($subjectHours)->groupBy('program')->sortKeys()
+                ->map(function ($classes, $program) use ($uniqueSubjectNames) {
+                    return [
+                        'program' => $program,
+                        'label' => $program,
+                        'subjects' => $uniqueSubjectNames($classes->flatMap(fn ($class) => $class['subjects']), $program)->all(),
                     ];
                 })->values()->all();
-            $subjectCount = collect($subjectsByClass)->flatMap(fn ($class) => $class['subjects'])
-                ->unique(fn ($name) => mb_strtolower($name))->count();
+            $subjectCount = collect($subjectsByProgram)->flatMap(fn ($program) => $program['subjects'])->count();
         } else {
             $subjectCount = SchoolModules::subjects($user)->distinct()->count('name');
         }
@@ -409,7 +455,7 @@ class DashboardController extends Controller
                 ? \App\Models\TeacherExcuse::pending()->where('teacher_id', $user->id)->count()
                     + \App\Models\TeacherAdvanceRequest::pending()->where('teacher_id', $user->id)->count()
                 : 0,
-            'subjectsByClass' => $subjectsByClass,
+            'subjectsByProgram' => $subjectsByProgram,
             'paymentChildren' => $paymentChildren,
             'reportDate' => $reportDate,
             'programBreakdowns' => $programBreakdowns,

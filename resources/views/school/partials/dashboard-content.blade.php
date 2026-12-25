@@ -165,7 +165,7 @@
         <div class="teacher-number number-{{ $icon }}">
             <span class="overview-art" aria-hidden="true"></span>
             @if(in_array($icon, ['sessions', 'book'], true))
-            @php($groups = $icon === 'sessions' ? $teacherSessions : $subjectsByClass)
+            @php($groups = $icon === 'sessions' ? $teacherSessions : $subjectsByProgram)
             <div class="teacher-summary">
                 <span>{{ __($label) }}</span>
                 <div data-summary-cycle>
@@ -175,6 +175,7 @@
                         @php($items = $icon === 'book' ? $groupData['subjects'] : $groupData)
                         @php($summaryItems = $icon === 'book'
                             ? collect($items)->map(fn ($item) => trim(preg_replace('/[\p{Z}\s]+/u', ' ', preg_replace('/\s*[,\/]\s*/u', '/', preg_replace('/[\x{200B}\x{FEFF}]/u', '', trim(__($item)))))))
+                                ->map(fn ($item) => $program === 'English' ? trim(preg_replace('/^English\s+/i', '', $item)) : $item)
                                 ->map(fn ($item) => $program === 'English' && in_array(mb_strtolower($item), ['listening', 'reading'], true) ? 'Listening/Reading' : $item)
                                 ->filter()->unique(fn ($item) => mb_strtolower($item))->values()->all()
                             : $items)
