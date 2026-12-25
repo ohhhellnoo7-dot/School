@@ -310,10 +310,14 @@ class DashboardController extends Controller
                     $teacherSessions[$week] = array_values(array_intersect(['Morning', 'Afternoon', 'Evening'], $slots->all()));
                 }
             }
+            $normalizeSubjectName = fn ($name) => trim(preg_replace('/[\p{Z}\s]+/u', ' ',
+                preg_replace('/\s*[,\/]\s*/u', '/', preg_replace('/[\x{200B}\x{FEFF}]/u', '', trim($name)))));
+            $uniqueSubjectNames = fn ($names) => $names->map($normalizeSubjectName)->filter()
+                ->unique(fn ($name) => mb_strtolower($name))->sort()->values();
             $subjectsByProgram = $lessons->groupBy('schoolClass.program')->sortKeys()
-                ->map(fn ($rows) => $rows->pluck('subject.name')->filter()->unique()->sort()->values()->all())
+                ->map(fn ($rows) => $uniqueSubjectNames($rows->pluck('subject.name'))->all())
                 ->filter()->all();
-            $subjectCount = $lessons->pluck('subject.name')->filter()->unique()->count();
+            $subjectCount = $uniqueSubjectNames($lessons->pluck('subject.name'))->count();
         } else {
             $subjectCount = SchoolModules::subjects($user)->distinct()->count('name');
         }
