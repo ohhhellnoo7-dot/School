@@ -287,7 +287,7 @@ class DashboardController extends Controller
             ? SchoolClass::scheduledForTeacher($user)->with('classGroup')->orderBy('name')->orderBy('section')->orderBy('session')->get()
             : collect();
         $teacherSessions = [];
-        $subjectsByProgram = [];
+        $subjectsByClass = [];
         $teacherPrograms = [];
         $weekendLessons = [];
         if ($user->role === 'teacher') {
@@ -295,7 +295,7 @@ class DashboardController extends Controller
             $weekend = $user->weekend_teaching ?? [];
             $teacherPrograms = collect($user->allTeachingPrograms())
                 ->concat($attendanceClasses->pluck('program'))->filter()->unique()->values()->all();
-            $lessons = $timetable->with(['schoolClass:id,program,session', 'subject:id,name'])
+            $lessons = $timetable->with(['schoolClass:id,name,section,program,session', 'subject:id,name'])
                 ->get(['day', 'starts_at', 'teacher_attendance_starts_on', 'school_class_id', 'subject_id']);
             $weekendLessons = $lessons->whereIn('day', TeacherManagementService::WEEKEND_DAYS)
                 ->groupBy('day')->map(fn ($rows) => $rows->min(fn ($row) => $row->teacher_attendance_starts_on ?? '1900-01-01'))->all();
@@ -310,14 +310,27 @@ class DashboardController extends Controller
                     $teacherSessions[$week] = array_values(array_intersect(['Morning', 'Afternoon', 'Evening'], $slots->all()));
                 }
             }
-            $normalizeSubjectName = fn ($name) => trim(preg_replace('/[\p{Z}\s]+/u', ' ',
-                preg_replace('/\s*[,\/]\s*/u', '/', preg_replace('/[\x{200B}\x{FEFF}]/u', '', trim($name)))));
-            $uniqueSubjectNames = fn ($names) => $names->map($normalizeSubjectName)->filter()
+            $normalizeSubjectName = function ($name, $program = null) {
+                $normalized = trim(preg_replace('/[\p{Z}\s]+/u', ' ',
+                    preg_replace('/\s*[,\/]\s*/u', '/', preg_replace('/[\x{200B}\x{FEFF}]/u', '', trim($name)))));
+                return $program === 'English' && in_array(mb_strtolower($normalized), ['listening', 'reading'], true)
+                    ? 'Listening/Reading'
+                    : $normalized;
+            };
+            $uniqueSubjectNames = fn ($names, $program = null) => $names
+                ->map(fn ($name) => $normalizeSubjectName($name, $program))->filter()
                 ->unique(fn ($name) => mb_strtolower($name))->sort()->values();
-            $subjectsByProgram = $lessons->groupBy('schoolClass.program')->sortKeys()
-                ->map(fn ($rows) => $uniqueSubjectNames($rows->pluck('subject.name'))->all())
-                ->filter()->all();
-            $subjectCount = $uniqueSubjectNames($lessons->pluck('subject.name'))->count();
+            $subjectsByClass = $lessons->groupBy('school_class_id')->sortKeys()
+                ->map(function ($rows) use ($uniqueSubjectNames) {
+                    $class = $rows->first()->schoolClass;
+                    return [
+                        'program' => $class->program,
+                        'label' => collect([$class->program, $class->name, $class->section, $class->session])->filter()->join(' · '),
+                        'subjects' => $uniqueSubjectNames($rows->pluck('subject.name'), $class->program)->all(),
+                    ];
+                })->values()->all();
+            $subjectCount = collect($subjectsByClass)->flatMap(fn ($class) => $class['subjects'])
+                ->unique(fn ($name) => mb_strtolower($name))->count();
         } else {
             $subjectCount = SchoolModules::subjects($user)->distinct()->count('name');
         }
@@ -396,7 +409,7 @@ class DashboardController extends Controller
                 ? \App\Models\TeacherExcuse::pending()->where('teacher_id', $user->id)->count()
                     + \App\Models\TeacherAdvanceRequest::pending()->where('teacher_id', $user->id)->count()
                 : 0,
-            'subjectsByProgram' => $subjectsByProgram,
+            'subjectsByClass' => $subjectsByClass,
             'paymentChildren' => $paymentChildren,
             'reportDate' => $reportDate,
             'programBreakdowns' => $programBreakdowns,

@@ -165,14 +165,20 @@
         <div class="teacher-number number-{{ $icon }}">
             <span class="overview-art" aria-hidden="true"></span>
             @if(in_array($icon, ['sessions', 'book'], true))
-            @php($groups = $icon === 'sessions' ? $teacherSessions : $subjectsByProgram)
+            @php($groups = $icon === 'sessions' ? $teacherSessions : $subjectsByClass)
             <div class="teacher-summary">
                 <span>{{ __($label) }}</span>
                 <div data-summary-cycle>
-                    @forelse($groups as $group => $items)
-                        @if($icon === 'book' && $group === 'English')
-                            @php($items = preg_replace('/^English\s+(?=\S)/i', '', $items))
-                        @endif
+                    @forelse($groups as $groupKey => $groupData)
+                        @php($group = $icon === 'book' ? $groupData['label'] : $groupKey)
+                        @php($program = $icon === 'book' ? $groupData['program'] : null)
+                        @php($items = $icon === 'book' ? $groupData['subjects'] : $groupData)
+                        @php($summaryItems = $icon === 'book'
+                            ? collect($items)->map(fn ($item) => trim(preg_replace('/[\p{Z}\s]+/u', ' ', preg_replace('/\s*[,\/]\s*/u', '/', preg_replace('/[\x{200B}\x{FEFF}]/u', '', trim(__($item)))))))
+                                ->map(fn ($item) => $program === 'English' && in_array(mb_strtolower($item), ['listening', 'reading'], true) ? 'Listening/Reading' : $item)
+                                ->filter()->unique(fn ($item) => mb_strtolower($item))->values()->all()
+                            : $items)
+                        @php($items = $summaryItems)
                         <div class="summary-slide" aria-hidden="{{ $loop->first ? 'false' : 'true' }}">
                             <b>{{ __($group) }} · {{ count($items) }}</b>
                             <div>{{ $items ? implode(', ', array_map(fn ($item) => __($item), $items)) : __('No sessions assigned yet.') }}</div>
