@@ -363,16 +363,18 @@ class DashboardController extends Controller
                     if (!$names) continue;
                     $subjectHours[] = [
                         'program' => $class->program,
-                        'label' => collect([$class->program, $class->name, $class->section, $class->session, $week === 'weekend' ? 'Weekend' : 'Weekday'])->filter()->join(' · '),
+                        'week' => $week,
                         'subjects' => $names,
                     ];
                 }
             }
-            $subjectsByProgram = collect($subjectHours)->groupBy('program')->sortKeys()
-                ->map(function ($classes, $program) use ($uniqueSubjectNames) {
+            $subjectsByProgram = collect($subjectHours)->groupBy(fn ($class) => $class['program'].'|'.$class['week'])->sortKeys()
+                ->map(function ($classes) use ($uniqueSubjectNames) {
+                    $program = $classes->first()['program'];
+                    $week = $classes->first()['week'];
                     return [
                         'program' => $program,
-                        'label' => $program,
+                        'label' => $program.' · '.($week === 'weekend' ? 'Weekend' : 'Weekday'),
                         'subjects' => $uniqueSubjectNames($classes->flatMap(fn ($class) => $class['subjects']), $program)->all(),
                     ];
                 })->values()->all();
