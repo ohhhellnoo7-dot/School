@@ -137,8 +137,26 @@
 }
 .study-side .khmer-calendar-heading, .study-side .khmer-calendar-grid i, .study-side .khmer-calendar-grid button::after { display: none; }
 .study-side .khmer-calendar-controls { display: flex; align-items: center; width: 100%; gap: 10px; }
-.study-side .sd-calendar-month-label { order: -1; margin-right: auto; padding: 0; background: none; box-shadow: none; color: var(--navy); font-size: clamp(16px,1.6cqi,20px); }
+.study-side .sd-calendar-month-label { order: -2; margin-right: auto; padding: 0; background: none; box-shadow: none; color: var(--navy); font-size: clamp(16px,1.6cqi,20px); }
 .study-side .sd-calendar-month-label::before { content: "\f214"; font-family: bootstrap-icons; margin-right: 12px; font-size: 1.35em; color: var(--blue); }
+.study-side .sd-calendar-live {
+    order: -1;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 5px 9px;
+    border: 1px solid #b9ead7;
+    border-radius: 999px;
+    background: linear-gradient(135deg, #f0fff9, #e3f7ff);
+    color: #087b63;
+    font-size: 11px;
+    font-weight: 750;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+.study-side .sd-calendar-live i { display: inline-block; flex: none; width: 7px; height: 7px; border-radius: 50%; background: #10a878; animation: sd-calendar-live-dot 1.8s ease-out infinite; }
+.study-side .sd-calendar-live-label { font-size: 9px; letter-spacing: .06em; text-transform: uppercase; }
+.study-side .sd-calendar-live time { color: #075ca8; }
 .study-side .khmer-calendar-controls .btn { width: 34px; min-height: 32px; padding: 0; color: #065dd5; background: #f8fcff; border: 1px solid #bce0ff; }
 .study-side .khmer-calendar-layout:not([hidden]) {
     display: grid;
@@ -224,6 +242,28 @@
 }
 .study-side #dashboard-khmer-calendar .khmer-calendar-grid button.is-holiday { background: #ffdfeb; color: #bd1243; }
 .study-side #dashboard-khmer-calendar .khmer-calendar-grid button:is([aria-pressed=true],:hover) { background: linear-gradient(#129fff,#0056ed); color: white; box-shadow: 0 3px 6px #0076ed55; }
+.study-side #dashboard-khmer-calendar .khmer-calendar-grid button[aria-current="date"] {
+    position: relative;
+    z-index: 1;
+    font-weight: 800;
+    animation: sd-calendar-today-pulse 2.8s ease-out infinite;
+}
+@keyframes sd-calendar-today-pulse {
+    0%, 100% { box-shadow: 0 3px 6px #0076ed55, 0 0 0 0 #168be455; }
+    65% { box-shadow: 0 3px 6px #0076ed55, 0 0 0 8px #168be400; }
+}
+@keyframes sd-calendar-live-dot {
+    0%, 100% { box-shadow: 0 0 0 0 #10a87855; }
+    65% { box-shadow: 0 0 0 5px #10a87800; }
+}
+.study-side #dashboard-khmer-calendar .khmer-calendar-grid button[aria-current="date"]:is([aria-pressed="true"],:hover) {
+    animation-name: sd-calendar-today-pulse;
+}
+.study-side .sd-calendar-live-label { flex: none; }
+@media (prefers-reduced-motion: reduce) {
+    .study-side .sd-calendar-live i,
+    .study-side #dashboard-khmer-calendar .khmer-calendar-grid button[aria-current="date"] { animation: none; }
+}
 .study-side .khmer-calendar-legend { display: flex; justify-content: center; margin: 6px 0 0; gap: 12px; color: var(--navy); font-size: 11px; }
 .study-side .khmer-calendar-legend > * { color: inherit; }
 .study-side .khmer-calendar-legend i { display: inline-block; width: 10px; height: 10px; background: #22acff; border-radius: 50%; }

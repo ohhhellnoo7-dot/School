@@ -14,6 +14,9 @@
             <button type="button" class="btn btn-outline-secondary btn-sm" data-calendar-action="previous" aria-label="{{ __('khmer-calendar.previous', [], $calendarLocale) }}"><i class="bi bi-chevron-left" aria-hidden="true"></i></button>
             @if($compactCalendar ?? false)
                 <span class="sd-calendar-month-label" data-calendar-month-label aria-hidden="true"></span>
+                <span class="sd-calendar-live" aria-label="{{ __('Current Cambodia time') }}">
+                    <i aria-hidden="true"></i><span class="sd-calendar-live-label">{{ __('Live') }}</span><time data-calendar-live-time></time>
+                </span>
             @else
                 <button type="button" class="btn btn-outline-secondary btn-sm" data-calendar-action="today"><i class="bi bi-calendar-event me-1" aria-hidden="true"></i>{{ __('khmer-calendar.today', [], $calendarLocale) }}</button>
             @endif

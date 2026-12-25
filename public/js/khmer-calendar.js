@@ -12,6 +12,9 @@
     const locale = {en: 'en', km: 'km-KH-u-nu-khmr', zh: 'zh-CN'}[calendar.lang] || 'en';
     const holidayLabels = JSON.parse(calendar.dataset.holidayLabels);
     const fullDateLabel = new Intl.DateTimeFormat(locale, {timeZone: 'UTC', dateStyle: 'full'});
+    const cambodiaClock = new Intl.DateTimeFormat(locale, {
+        timeZone: 'Asia/Phnom_Penh', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+    });
     const cambodiaDate = new Intl.DateTimeFormat('en-CA', {
         timeZone: 'Asia/Phnom_Penh', year: 'numeric', month: 'numeric', day: 'numeric',
         hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
@@ -350,6 +353,22 @@
         else selectDay(selected);
     });
     renderMonth();
+    const liveClockTime = calendar.querySelector('[data-calendar-live-time]');
+    if (liveClockTime) {
+        const updateLiveClock = () => {
+            if (document.hidden) return;
+            liveClockTime.textContent = cambodiaClock.format(new Date());
+            const currentDay = today();
+            if (currentDay.getTime() === schoolDay) return;
+            const wasFollowingToday = selected.getTime() === schoolDay;
+            schoolDay = currentDay.getTime();
+            if (wasFollowingToday) selected = currentDay;
+            renderMonth();
+        };
+        updateLiveClock();
+        window.setInterval(updateLiveClock, 1000);
+        document.addEventListener('visibilitychange', updateLiveClock);
+    }
     if (studentDashboard) {
         window.setInterval(updateLessonStatuses, 1000);
         window.setInterval(refreshStudentLessons, 15000);
