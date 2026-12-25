@@ -331,30 +331,6 @@
                                         data-slots="{{ $emptySlots->pluck('id')->toJson() }}" data-success="{{ __('Empty periods filled.') }}">
                                         {{ __('Fill all :count empty periods', ['count' => $emptySlots->count()]) }}
                                     </button>
-                                @elseif($canTake)
-                                <form method="post" action="{{ route('timetables.class-transfer', [], false) }}" data-class-transfer
-                                    data-error="{{ __('Could not transfer the hour. Reload and try again.') }}"
-                                    data-success="{{ __('Hour transferred. Check the new lesson for any unassigned teacher.') }}">
-                                    @csrf
-                                    <input type="hidden" name="academic_year" value="{{ $filters['academic_year'] }}">
-                                    <input type="hidden" name="class" value="{{ $selectedClass->id }}">
-                                    <input type="hidden" name="subject" value="{{ $subjectId }}">
-                                    <label>{{ __('Add more hours · take 1 hour from') }}
-                                        <select class="form-select form-select-sm" name="slot" required>
-                                            <option value="">{{ __('Choose subject, day and time') }}</option>
-                                            @foreach($transferSlots as $id => $slots)
-                                                @continue($id == $subjectId)
-                                                @php($source = $weeklySubjects[$id])
-                                                <optgroup label="{{ $source['name'] }} · {{ $formatMinutes($source['target']) }} → {{ $formatMinutes($source['target'] - 60) }}">
-                                                    @foreach($slots as $value => $label)
-                                                        <option value="{{ $value }}">{{ $source['name'] }} · {{ $label }}</option>
-                                                    @endforeach
-                                                </optgroup>
-                                            @endforeach
-                                        </select>
-                                    </label>
-                                    <button type="submit" class="btn btn-sm btn-primary">{{ __('Add 1 hour') }} · {{ $subject['name'] }} → {{ $formatMinutes($subject['target'] + 60) }}</button>
-                                </form>
                                 @endif
                             </details>
                         @elseif($availableDonors->isNotEmpty())
