@@ -356,18 +356,6 @@
                                     <button type="submit" class="btn btn-sm btn-primary">{{ __('Add 1 hour') }} · {{ $subject['name'] }} → {{ $formatMinutes($subject['target'] + 60) }}</button>
                                 </form>
                                 @endif
-                                @if($canRemove)
-                                    <form data-remove-class-subject action="{{ route('timetables.class-records.remove-subject', [], false) }}"
-                                        data-subject="{{ $subjectId }}" data-minutes="{{ $subject['target'] }}"
-                                        data-unassigned="{{ __('Subject removed and hours transferred. Lessons needing a teacher: :count. Open Subject teachers to assign them.') }}"
-                                        data-success="{{ $needsTransfer ? __('Subject removed and hours transferred.') : __('Subject removed from this class.') }}">
-                                        <button type="submit" class="btn btn-sm btn-outline-danger">{{ __('Remove this subject and leave its periods empty') }}</button>
-                                        @if($needsTransfer)
-                                        <small class="w-100">{{ __('Cancels this subject’s lessons and leaves those periods empty.') }}</small>
-                                        @endif
-                                        <span class="text-danger" role="alert"></span>
-                                    </form>
-                                @endif
                             </details>
                         @elseif($availableDonors->isNotEmpty())
                             <details class="class-record-hour-transfer" data-transfer-subject="{{ $subjectId }}">

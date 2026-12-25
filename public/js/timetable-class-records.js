@@ -1357,9 +1357,6 @@
                     `Schedule update failed (${response.status}).`;
                 throw new Error('Swap rejected');
             }
-            if (isVacancy) {
-                await load(params, null);
-            }
         } catch (error) {
             if (!isVacancy) exchangeSubjects(source, target);
             batch.error ||= error?.message === 'Failed to fetch'

@@ -651,13 +651,29 @@ class LessonManagementService
         if ($teacher->role !== 'teacher' || $teacher->status !== 'active' || ! $qualified) $this->rules->fail('Select an active qualified teacher.');
         $this->rules->validateEnglishSession($teacher, $lesson, $class, $sameSession);
         $periods ??= $this->rules->periods($teacher);
+        $unavailable = $periods->contains(fn ($period) => $period->weekday === $lesson->day && $period->unavailable
+            && $this->rules::overlaps($lesson->starts_at, $lesson->ends_at, $period->start_time, $period->end_time));
+        $soleClassTeacher = $class->program !== 'Khmer' && ! $unavailable
+            && $this->isSoleClassTeacher($teacher, $class, $lesson->academic_year);
         if (! $this->rules->onDuty($teacher, $lesson->day, $lesson->starts_at, $lesson->ends_at, $periods)
             && ! $this->rules->canWorkAssignedSession($teacher, $class, $lesson->day, $lesson->starts_at, $lesson->ends_at, $periods)
-            && ! $this->rules->canAddWeekendWork($teacher, $class, $lesson->day, $lesson->starts_at, $lesson->ends_at, $periods)) $this->rules->fail('Teacher is unavailable during this lesson.');
+            && ! $this->rules->canAddWeekendWork($teacher, $class, $lesson->day, $lesson->starts_at, $lesson->ends_at, $periods)
+            && ! $soleClassTeacher) $this->rules->fail('Teacher is unavailable during this lesson.');
         if (($breaks ?? $this->rules->breaks($teacher))->contains(fn ($b) => $b->weekday === $lesson->day && $this->rules::overlaps($lesson->starts_at, $lesson->ends_at, $b->start_time, $b->end_time))) $this->rules->fail('Teacher has a designated free period.');
         if ($class->program !== 'Khmer') return;
         $others = Schedule::with('subject')->where('teacher_id', $teacher->id)->when($lesson->academic_year,fn ($q)=>$q->where(fn ($year)=>$year->where('academic_year',$lesson->academic_year)->orWhereNull('academic_year')))->when($lesson->id, fn ($q) => $q->where('id', '!=', $lesson->id))->get();
         if ($this->rules->exceedsSubjectLimit($teacher, $subject, $others)) $this->rules->fail('Khmer teacher exceeds the two-subject limit.');
+    }
+
+    private function isSoleClassTeacher(User $teacher, SchoolClass $class, ?string $year): bool
+    {
+        $teacherIds = Schedule::where('school_class_id', $class->id)
+            ->where('entry_type', Schedule::TYPE_ACADEMIC)
+            ->whereNotNull('subject_id')->whereNotNull('teacher_id')
+            ->when($year, fn ($query) => $query->where(fn ($scope) => $scope->where('academic_year', $year)->orWhereNull('academic_year')))
+            ->distinct()->pluck('teacher_id');
+
+        return $teacherIds->count() === 1 && (int) $teacherIds->first() === (int) $teacher->id;
     }
 
     public function saveRelaxation(array $data): Schedule

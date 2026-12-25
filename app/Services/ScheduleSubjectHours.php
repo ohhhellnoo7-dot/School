@@ -201,9 +201,32 @@ class ScheduleSubjectHours
                 throw $invalid();
             }
             if ($newTimeSlot && !in_array($data['day'], $days, true)) throw $invalid();
-            $groups = collect($this->programHours($year, $class->program, $week));
-            $group = $groups->firstWhere('owner', $class->id);
-            if (!$group || !$groups->contains(fn ($row) => $row['catalog']->containsStrict($name))) throw $invalid();
+            // This placement affects one class. Avoid rebuilding every class in the program
+            // merely to confirm this class's subject catalog and weekly target.
+            $classSubjects = $class->subjects()->get();
+            $catalogSubject = $classSubjects->firstWhere('name', $name);
+            $allLessons = Schedule::forAcademicYear($year)->where('school_class_id', $class->id)
+                ->whereNotNull('subject_id')
+                ->get(['subject_id', 'day', 'entry_type', 'starts_at', 'ends_at']);
+            $matchingLessons = $allLessons->whereIn('day', $days);
+            $configured = $classSubjects->contains(fn ($item) => isset($item->schedule_targets[$year][$week]));
+            $classDays = $class->classGroup?->class_days;
+            if ($class->classGroup?->status === 'inactive' || ($classDays && $classDays !== $week)
+                || (! $classDays && ! $configured && $matchingLessons->isEmpty()
+                    && ($week === 'weekend' || $allLessons->isNotEmpty()))) {
+                throw $invalid();
+            }
+            $draft = app(ClassResetDraft::class);
+            $used = $draft->minutesBySubject($matchingLessons);
+            $weekendTargets = $draft->usesWeekendTargets($class, collect(), $week);
+            $classHours = $classSubjects->mapWithKeys(fn ($item) => [
+                $item->name => ($item->scheduleTarget($year, $week)
+                    ?? $draft->target($item, $used, [], weekendTargets: $weekendTargets)) / 60,
+            ]);
+            $classTarget = (int) round($classHours->get($name, 0) * 60);
+            $programHasSubject = $catalogSubject || Subject::where('name', $name)
+                ->whereHas('schoolClass', fn ($query) => $query->where('program', $class->program))->exists();
+            if (! $programHasSubject) throw $invalid();
             $empty = Schedule::vacatedSlots()->forAcademicYear($year)->where('school_class_id', $class->id)
                 ->whereIn('day', $days)->lockForUpdate()->get();
             $slot = isset($data['slot']) ? $empty->find($data['slot']) : null;
@@ -212,9 +235,7 @@ class ScheduleSubjectHours
             $minutes = $slot ? $duration($slot) : ($newTimeSlot
                 ? TeacherManagementService::duration($data['starts_at'], $data['ends_at']) : $data['hours'] * 60);
             $subject = $class->subjects()->where('name', $name)->lockForUpdate()->first();
-            $used = app(ClassResetDraft::class)->minutesBySubject(Schedule::forAcademicYear($year)
-                ->where('school_class_id', $class->id)->whereIn('day', $days)->get());
-            $target = (int) round($group['classHours']->get($name, 0) * 60);
+            $target = (int) round($classTarget);
             if ($class->session === 'Evening' && ($newTimeSlot || $slot)) {
                 $startsAt = $slot?->starts_at ?? $data['starts_at'];
                 $endsAt = $slot?->ends_at ?? $data['ends_at'];
@@ -240,7 +261,7 @@ class ScheduleSubjectHours
                 // Each catalog drop adds one period to this subject's weekly allocation.
                 $this->setClassTarget($subject, $year, $week, $target + $minutes);
             } else {
-                $reserved = max(0, (int) round($group['classHours']->sum() * 60) - $used->sum());
+                $reserved = max(0, (int) round($classHours->sum() * 60) - $used->sum());
                 if ($minutes + $reserved > $empty->sum($duration)) {
                     throw ValidationException::withMessages(['hours' => __('These periods are already reserved for other weekly subjects.')]);
                 }
@@ -328,7 +349,19 @@ class ScheduleSubjectHours
                 if (!$lesson->classroom_id) {
                     throw ValidationException::withMessages(['slots' => __('A vacated lesson has no physical classroom. Assign a room using Add lesson.')]);
                 }
-                $service->validate($lesson, teacherRules: $teacherId !== null);
+                try {
+                    $service->validate($lesson, teacherRules: $teacherId !== null);
+                } catch (ValidationException $exception) {
+                    $messages = collect($exception->errors())->flatten();
+                    if (! $teacherId || ! $messages->contains(__('Teacher is unavailable during this lesson.'))) {
+                        throw $exception;
+                    }
+
+                    // Non-Khmer classes keep their one assigned classroom teacher across subjects.
+                    // Preserve that assignment when only the teacher's availability window rejects it.
+                    if ($class->program === 'Khmer') $lesson->teacher_id = null;
+                    $service->validate($lesson, teacherRules: false);
+                }
                 DB::table('schedules')->insert($lesson->getAttributes() + ['created_at' => now(), 'updated_at' => now()]);
             }
             Schedule::withoutGlobalScope('active')->whereKey($slots->modelKeys())
