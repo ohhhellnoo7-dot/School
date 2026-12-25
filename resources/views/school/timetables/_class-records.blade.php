@@ -135,26 +135,33 @@
                 @endif
             </div>
         @endforeach
-        @if($followOptions->isNotEmpty())
-            <details class="timetable-calendar-actions ms-auto" data-follow-hours>
-                <summary>{{ __('Follow') }} <i class="bi bi-chevron-down" aria-hidden="true"></i></summary>
-                <div class="timetable-calendar-action-panel">
-                    <form data-follow-picker>
-                        <label class="form-label w-100">{{ __('Saved grade hours') }}
-                            <select class="form-select" name="group" required>
-                                @foreach($followOptions as $option)
-                                    <option value="{{ $option['group'] }}" data-sections="{{ $option['sections']->toJson() }}">{{ __($option['label']) }}</option>
-                                @endforeach
-                            </select>
-                        </label>
-                        <label class="form-label w-100">{{ __('Apply to') }}
-                            <select class="form-select" name="section" required
-                                data-placeholder="{{ __('Choose a class') }}" data-all="{{ __('All classes in this grade or stream') }}"></select>
-                        </label>
-                        <button type="submit" class="btn btn-sm btn-primary" hidden>{{ __('Choose lesson') }}</button>
-                    </form>
-                </div>
-            </details>
+        @if($followOptions->isNotEmpty() || (!$classResetBatch && $selectedClass->program))
+            <div class="class-record-cohort-actions">
+                @if($followOptions->isNotEmpty())
+                    <details class="timetable-calendar-actions" data-follow-hours>
+                        <summary>{{ __('Follow') }} <i class="bi bi-chevron-down" aria-hidden="true"></i></summary>
+                        <div class="timetable-calendar-action-panel">
+                            <form data-follow-picker>
+                                <label class="form-label w-100">{{ __('Saved grade hours') }}
+                                    <select class="form-select" name="group" required>
+                                        @foreach($followOptions as $option)
+                                            <option value="{{ $option['group'] }}" data-sections="{{ $option['sections']->toJson() }}">{{ __($option['label']) }}</option>
+                                        @endforeach
+                                    </select>
+                                </label>
+                                <label class="form-label w-100">{{ __('Apply to') }}
+                                    <select class="form-select" name="section" required
+                                        data-placeholder="{{ __('Choose a class') }}" data-all="{{ __('All classes in this grade or stream') }}"></select>
+                                </label>
+                                <button type="submit" class="btn btn-sm btn-primary" hidden>{{ __('Choose lesson') }}</button>
+                            </form>
+                        </div>
+                    </details>
+                @endif
+                @if(!$classResetBatch && $selectedClass->program)
+                    <button type="button" class="class-record-bin" data-lesson-bin aria-label="{{ __('Drop a lesson here to remove it and reduce weekly scheduled hours.') }}"><i class="bi bi-trash3" aria-hidden="true"></i><span>{{ __('Bin') }}</span></button>
+                @endif
+            </div>
         @endif
     </div>
     @php
@@ -231,9 +238,6 @@
             @php($subjectCount = $weeklySubjects->pluck('name')->unique()->count())
         @endif
         <span>{{ trans_choice('{1} :count subject|[0,*] :count subjects', $subjectCount) }}</span>
-        @if(!$classResetBatch && $selectedClass->program)
-            <button type="button" class="class-record-bin" data-lesson-bin aria-label="{{ __('Drop a lesson here to remove it and reduce weekly scheduled hours.') }}"><i class="bi bi-trash3" aria-hidden="true"></i><span>{{ __('Bin') }}</span></button>
-        @endif
         @if($headerActions->isNotEmpty())
             <div class="class-record-lead class-record-hour-teacher d-flex flex-wrap gap-2">
                 @foreach($headerActions as $action)
