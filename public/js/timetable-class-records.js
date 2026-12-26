@@ -832,6 +832,33 @@
         }));
     });
 
+    const classOptionSearchIndex = new WeakMap();
+    const normalizeClassSearchText = value => String(value ?? '').normalize('NFKC').toLocaleLowerCase().trim().replace(/\s+/g, ' ');
+    content.addEventListener('input', event => {
+        const input = event.target.closest('[data-class-search]');
+        if (!input) return;
+        const form = input.closest('.class-record-filters');
+        const select = form?.elements.namedItem('class');
+        if (!select) return;
+        let index = classOptionSearchIndex.get(select);
+        if (!index) {
+            index = [...select.options].filter(option => option.value !== '').map(option => ({
+                option,
+                text: normalizeClassSearchText(option.textContent),
+            }));
+            classOptionSearchIndex.set(select, index);
+        }
+        const terms = normalizeClassSearchText(input.value).split(' ').filter(Boolean);
+        let matches = 0;
+        for (const entry of index) {
+            const matched = terms.every(term => entry.text.includes(term));
+            entry.option.hidden = !matched && entry.option.value !== select.value;
+            if (matched) matches++;
+        }
+        const count = input.parentElement.querySelector('[data-class-match-count]');
+        if (count) count.textContent = (count.dataset.template || ':count matches').replace(':count', String(matches));
+    });
+
     content.addEventListener('change', event => {
         if (event.target.matches('[data-follow-form] [name="recipient"]')) {
             selectTeacherSubject(event.target.value);

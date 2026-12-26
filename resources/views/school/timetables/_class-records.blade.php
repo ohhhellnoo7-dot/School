@@ -55,6 +55,9 @@
         </select>
     </label>
     <label>{{ __('Class and cohort') }}
+        <input type="search" class="form-control form-control-sm mt-1" data-class-search
+            aria-label="{{ __('Search classes and cohorts') }}" placeholder="{{ __('Search classes and cohorts') }}" autocomplete="off">
+        <small class="text-secondary" data-class-match-count data-template="{{ __(':count matches') }}" aria-live="polite"></small>
         <select name="class" class="form-select" @disabled($matching->isEmpty())>
             @forelse($matching as $class)
                 @foreach($classPeriods->get($class->id) ?: [] as $index)
