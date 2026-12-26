@@ -1119,11 +1119,10 @@
         if (slot.matches('[data-catalog-new-slot]')) {
             return placeCatalogInBlankSlot(source, slot);
         }
-        // A catalog drop can land on a vacated or binned period. Only use the
-        // evening fill endpoint when this target has its evening slot id;
-        // otherwise keep the catalog request, which uses data-catalog-slot.
-        const weekly = weeklyButton(source);
-        placeLesson(weekly && slot.hasAttribute('data-evening-slot') ? weekly : source, slot);
+        // A drag from Schedule settings always goes through the catalog
+        // placement path, so it updates this class's subject hours as well as
+        // placing the lesson (the same behavior used by English classes).
+        placeLesson(source, slot);
     }, true);
     content.addEventListener('input', event => {
         const form = event.target.closest('[data-allocate-hours]');
