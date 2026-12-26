@@ -54,10 +54,10 @@
             @endforeach
         </select>
     </label>
-    <label>{{ __('Class and cohort') }}
+    <label class="class-record-cohort-filter">{{ __('Class and cohort') }}
         <input type="search" class="form-control form-control-sm mt-1" data-class-search
             aria-label="{{ __('Search classes and cohorts') }}" placeholder="{{ __('Search classes and cohorts') }}" autocomplete="off">
-        <small class="text-secondary" data-class-match-count data-template="{{ __(':count matches') }}" aria-live="polite"></small>
+        <small class="text-secondary" data-class-match-count data-template="{{ __(':count matches') }}" aria-live="polite">{{ __(':count matches', ['count' => $matching->count()]) }}</small>
         <select name="class" class="form-select" @disabled($matching->isEmpty())>
             @forelse($matching as $class)
                 @foreach($classPeriods->get($class->id) ?: [] as $index)

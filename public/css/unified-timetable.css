@@ -760,6 +760,7 @@
     background: var(--surface-tint);
 }
 .class-record-filters label { min-width: 0; font-size: 12px; font-weight: 700; }
+.class-record-filters .class-record-cohort-filter { grid-column: span 2; }
 .class-record-filters-with-stream { grid-template-columns: minmax(115px, .8fr) repeat(5, minmax(0, 1fr)) minmax(0, 1.5fr); }
 .class-records-dialog .class-record-filters select { margin-top: 2px; min-width: 0; min-height: 30px; padding-block: 3px; }
 .class-record-cohort { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin-bottom: 3px; }
@@ -1024,12 +1025,11 @@ button.class-record-vacancy { width: 100%; padding: 8px; font-family: inherit; c
 .class-record-lesson-hours { padding-inline: 4px; border-radius: 4px; background: var(--surface-tint); font-size: 11px; }
 @media (max-width: 820px) {
     .class-record-filters { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-    .class-record-filters-with-stream label:last-child { grid-column: 1 / -1; }
+    .class-record-filters .class-record-cohort-filter { grid-column: 1 / -1; }
 }
 @media (max-width: 560px) {
     .class-record-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .class-record-filters label:last-child,
-    .class-record-filters:not(.class-record-filters-with-stream) label:last-child { grid-column: 1 / -1; }
+    .class-record-filters .class-record-cohort-filter { grid-column: 1 / -1; }
 }
 @media screen {
     :root:root:root:root .timetable-workspace:not(.parent-timetable) :is(.weekday-timetable, .weekend-timetable) thead th {
