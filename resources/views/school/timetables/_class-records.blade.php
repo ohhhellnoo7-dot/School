@@ -227,16 +227,16 @@
     @endphp
     @php($subjectHighlightEnabled = in_array($selectedClass->program, ['English', 'Japan', 'Chinese'], true))
     <section class="class-record-hours" aria-label="{{ __('Weekly hours by subject') }}"
-        data-weekly-subjects="{{ ($periodMinutes === null ? $weeklySubjects : $weeklySubjects->only($periodMinutes->keys()->all()))->pluck('name')->values()->toJson() }}"
-        @if($eveningPlacement || ($allocationLessons->isNotEmpty() && $selectedClass->program === 'Khmer')) data-hour-drop="{{ $selectedClass->program }}" @endif>
+        data-weekly-subjects="{{ $weeklySubjects->filter(fn ($subject) => $subject['minutes'] > 0)->pluck('name')->values()->toJson() }}"
+        @if($eveningPlacement || ($allocationLessons->isNotEmpty() && $selectedClass->program !== 'Khmer')) data-hour-drop="{{ $selectedClass->program }}" @endif>
         @if($periodMinutes !== null)
             @php($displayMinutes = $periodMinutes->sum())
             <strong>{{ __('Weekly hours') }} <span data-week-minutes="{{ $displayMinutes }}" @if($eveningSchedule) data-target="300" @endif>{{ $eveningSchedule ? $formatProgress($displayMinutes, 300) : $formatMinutes($displayMinutes) }}</span></strong>
-            @php($subjectCount = $periodMinutes->count())
+            @php($subjectCount = $eveningSchedule ? $weeklySubjects->where('minutes', '>', 0)->count() : $periodMinutes->count())
         @else
             @php($weeklyCapacity = $selectedClass?->session === 'Evening' ? 300 : 1200)
             <strong>{{ $draftSlots->isEmpty() ? __('Weekly hours') : __('Draft weekly hours') }} <span data-week-minutes="{{ $weeklySubjects->sum('minutes') }}" data-target="{{ $weeklyCapacity }}">{{ $formatProgress($weeklySubjects->sum('minutes'), $weeklyCapacity) }}</span></strong>
-            @php($subjectCount = $weeklySubjects->pluck('name')->unique()->count())
+            @php($subjectCount = $weeklySubjects->where('minutes', '>', 0)->pluck('name')->unique()->count())
         @endif
         <span>{{ trans_choice('{1} :count subject|[0,*] :count subjects', $subjectCount) }}</span>
         @if($headerActions->isNotEmpty())
@@ -271,7 +271,7 @@
         @else
             <span>&middot; {{ trans_choice('{1} :count teacher|[0,*] :count teachers', $weeklyTeacherCount) }}</span>
         @endif
-        @if($periodMinutes?->isNotEmpty())
+        @if($periodMinutes?->isNotEmpty() && !$eveningSchedule)
             @php($period = $evenings[$selectedClass->program][$periodIndex])
             @php($periodLessons = $allocationLessons->filter(fn ($lesson) => $minuteOf($lesson->starts_at) >= $minuteOf($period->starts_at) && $minuteOf($lesson->ends_at) <= $minuteOf($period->ends_at)))
             <ul>
@@ -291,15 +291,14 @@
         @else
             <ul>
                 @foreach($weeklySubjects->sortBy('target') as $subjectId => $subject)
-                    @continue($eveningSchedule && $subject['minutes'] >= $subject['target'])
-                    @php($scheduled = $periodMinutes?->get($subjectId) ?? $subject['minutes'])
-                    @php($subjectHours = $eveningSchedule && $scheduled > 0 ? $formatMinutes($scheduled) : $formatProgress($subject['minutes'], $subject['target']))
+                    @continue($subject['minutes'] <= 0)
+                    @php($subjectHours = $formatProgress($subject['minutes'], $subject['target']))
                     <li>
                         @php($availableDonors = $donors->except($subjectId))
                         @php($needsTransfer = $subject['minutes'] > 0)
                         @php($canRemove = $removalChoices->has($subjectId) && (!$needsTransfer || (!$eveningSchedule && $removalChoices->count() > 1)))
                         @php($canTake = (!$eveningSchedule || $needsTransfer) && $subject['target'] && array_diff(array_keys($transferSlots), [$subjectId]))
-                        @if($eveningPlacement)
+                        @if($eveningPlacement && $selectedClass->program !== 'Chinese')
                             <button type="button" class="btn btn-sm btn-primary" draggable="true" aria-pressed="false"
                                 data-evening-subject="{{ $subjectId }}" @if($subjectHighlightEnabled) data-highlight-subject="{{ $subjectId }}" @endif
                                 data-url="{{ route('timetables.class-records.fill', [], false) }}"
@@ -308,7 +307,7 @@
                                 title="{{ __('Drag to an empty day, or select this subject and then an empty day.') }}"
                                 data-success="{{ __('Lesson scheduled.') }}">
                                 {{ $subject['name'] }}
-                                <strong>@if($subject['minutes'] > 0){{ $subjectHours }}@endif</strong>
+                                <strong>{{ $subjectHours }}</strong>
                             </button>
                             @if($canRemove && $selectedClass->program === 'Khmer')
                                 <form class="d-inline" data-remove-class-subject action="{{ route('timetables.class-records.remove-subject', [], false) }}"
@@ -422,7 +421,7 @@
                 <div role="alert" class="text-danger"></div>
             </form>
         @endif
-        @if($allocationLessons->isNotEmpty() && $selectedClass->program === 'Khmer')
+        @if($allocationLessons->isNotEmpty() && $selectedClass->program !== 'Khmer')
             <form hidden class="catalog-hour-form" data-allocate-hours action="{{ route('timetables.class-records.allocate', [], false) }}"
                 data-excess="{{ $eveningSchedule ? 0 : max(0, $weeklySubjects->sum('target') - 1200) }}"
                 data-unfilled="{{ $weeklySubjects->mapWithKeys(fn ($item) => [$item['name'] => $item['target'] - $item['minutes']])->toJson() }}"
