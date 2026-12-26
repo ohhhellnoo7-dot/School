@@ -498,9 +498,6 @@ class UnifiedTimetableController extends Controller
             'program' => 'nullable|string|max:100',
             'session' => 'nullable|string|max:100',
         ]);
-        $showStream = in_array($filters['grade'] ?? null, ['11', '12'], true);
-        if (! $showStream) unset($filters['stream']);
-
         $classes = SchoolClass::with('classGroup')->orderBy('name')->orderBy('section')->orderBy('id')->get()
             ->reject(fn (SchoolClass $class) => $class->classGroup?->status === 'inactive');
         $lessons = Schedule::forAcademicYear($filters['academic_year']);
@@ -536,6 +533,10 @@ class UnifiedTimetableController extends Controller
             $filters['program'] = $weekPrograms->containsStrict($requested?->program)
                 ? $requested->program : $weekPrograms->first();
         }
+        $showStream = ($filters['program'] ?? null) === 'Khmer'
+            && in_array($filters['grade'] ?? null, ['11', '12'], true);
+        if (! $showStream) unset($filters['stream']);
+
         $evenings = \App\Models\EveningStudyPeriod::orderBy('id')->get()->toBase()->groupBy('program');
         $program = $filters['program'] ?? null;
         $available = $program

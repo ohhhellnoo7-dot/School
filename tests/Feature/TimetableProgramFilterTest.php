@@ -185,6 +185,7 @@ class TimetableProgramFilterTest extends TestCase
         $this->actingAs(User::factory()->create(['role' => 'administrator']))->get($url)->assertOk()
             ->assertSee('name="stream"', false)->assertViewHas('matching', fn ($classes) => $classes->pluck('id')->values()->all() === [$social->id])
             ->assertSee('1/1 h')->assertSee('Shared Homeroom Teacher');
+
         $this->postJson(route('timetables.reset-class'), ['class' => $social->id, 'academic_year' => $params['academic_year'], 'password' => '2829'])->assertOk();
         $this->get($url)->assertOk()->assertSeeInOrder(['History', '0/1 h'])
             ->assertSee('08:00–09:00')->assertSee('09:00–10:00')->assertDontSee('Shared Homeroom Teacher');
@@ -247,6 +248,40 @@ class TimetableProgramFilterTest extends TestCase
         $this->assertSame($history->id, \App\Models\Schedule::where('school_class_id', $social->id)->orderBy('starts_at')->first()->subject_id);
         $this->get($mainTimetable)->assertOk()->assertDontSee('data-class-draft-grid', false);
         $this->get($url)->assertOk()->assertSee('Shared Homeroom Teacher');
+    }
+
+    public function test_stream_filter_is_only_available_for_upper_grade_khmer_classes(): void
+    {
+        $this->actingAs(User::factory()->create(['role' => 'administrator']));
+        $khmerGroup = ClassGroup::create([
+            'name' => '12 Khmer', 'grade' => 12, 'program' => 'Khmer', 'stream' => 'science',
+            'class_days' => 'weekday', 'status' => 'active',
+        ]);
+        $khmerClass = SchoolClass::create([
+            'name' => '12 Khmer', 'section' => 'A', 'program' => 'Khmer', 'session' => 'Morning',
+            'class_group_id' => $khmerGroup->id,
+        ]);
+        $englishGroup = ClassGroup::create([
+            'name' => '12 English', 'grade' => 12, 'program' => 'English', 'class_days' => 'weekday', 'status' => 'active',
+        ]);
+        $englishClass = SchoolClass::create([
+            'name' => '12 English', 'section' => 'A', 'program' => 'English', 'session' => 'Morning',
+            'class_group_id' => $englishGroup->id,
+        ]);
+
+        $khmerRecords = route('timetables.class-records', [
+            'academic_year' => '2026-2027', 'class_days' => 'weekday', 'program' => 'Khmer',
+            'grade' => '12', 'class' => $khmerClass->id,
+        ]);
+        $this->get($khmerRecords)->assertOk()->assertSee('name="stream"', false);
+
+        $englishRecords = route('timetables.class-records', [
+            'academic_year' => '2026-2027', 'class_days' => 'weekday', 'program' => 'English',
+            'grade' => '12', 'stream' => 'social_science', 'class' => $englishClass->id,
+        ]);
+        $this->get($englishRecords)->assertOk()->assertDontSee('name="stream"', false)
+            ->assertViewHas('filters', fn ($filters) => ! isset($filters['stream']))
+            ->assertViewHas('matching', fn ($classes) => $classes->pluck('id')->values()->all() === [$englishClass->id]);
     }
 
     public function test_new_program_appears_in_teacher_menu_and_filters_teachers(): void
