@@ -790,7 +790,7 @@
             restore.elements.batch.value = batch ?? '';
             restore.hidden = !batch;
             showUndo(filters, receivedAt);
-            resetButton().disabled = Boolean(batch) || !content.querySelector('select[name="class"]')?.value;
+            resetButton().disabled = Boolean(batch) || !content.querySelector('.class-record-filters [name="class"]')?.value;
             moveDialog();
             if (restoreFocus) content.querySelector('form').elements.namedItem(changedField.name)?.focus();
             status.textContent = placement?.error || placement?.success || hours?.success || '';
@@ -910,6 +910,7 @@
         const matches = entries.filter(entry => terms.every(term => entry.text.includes(term)));
         const item = matches[Number(result.dataset.classSearchResult)];
         if (!item) return;
+        form.elements.namedItem('class').value = String(item.id);
         const params = new URLSearchParams(new FormData(form));
         params.set('program', item.program);
         params.set('class', String(item.id));
@@ -1013,7 +1014,7 @@
             if (!status.textContent) status.textContent = form.dataset.success;
             if (!undoing) {
                 (content.querySelector('[data-follow-hours]:not([hidden]) summary')
-                    ?? content.querySelector('.class-record-filters [name="class"]'))?.focus();
+                    ?? content.querySelector('.class-record-filters [data-class-search]'))?.focus();
             }
         } catch {
             status.textContent = form.dataset.error;
@@ -2075,7 +2076,7 @@
             if (selectedClass) params.set('class', selectedClass);
             load(params).then(() => {
                 const control = selectedClass ? lessonControl() : null;
-                (control ?? content.querySelector('.class-record-filters [name="class"]'))?.focus();
+                (control ?? content.querySelector('.class-record-filters [data-class-search]'))?.focus();
             });
             return;
         }
@@ -2091,7 +2092,8 @@
     });
     actions.addEventListener('click', event => {
         if (!event.target.closest('[data-open-class-reset]')) return;
-        const selected = content.querySelector('select[name="class"]');
+        const selected = content.querySelector('.class-record-filters [name="class"]');
+        const selectedLabel = content.querySelector('.class-record-filters [data-class-search]')?.value ?? '';
         resetForm.elements.namedItem('class').value = selected.value;
         resetForm.elements.academic_year.value = content.querySelector('[name="academic_year"]').value;
         resetForm.querySelector('[data-class-reset-label]').textContent =
