@@ -228,7 +228,7 @@
     @php($subjectHighlightEnabled = in_array($selectedClass->program, ['English', 'Japan', 'Chinese'], true))
     <section class="class-record-hours" aria-label="{{ __('Weekly hours by subject') }}"
         data-weekly-subjects="{{ $weeklySubjects->filter(fn ($subject) => $subject['minutes'] > 0)->pluck('name')->values()->toJson() }}"
-        @if($eveningPlacement || ($allocationLessons->isNotEmpty() && $selectedClass->program === 'English')) data-hour-drop="{{ $selectedClass->program }}" @endif>
+        @if($eveningPlacement && !in_array($selectedClass->program, ['Japan', 'English'], true)) data-hour-drop="{{ $selectedClass->program }}" @endif>
         @if($periodMinutes !== null)
             @php($displayMinutes = $periodMinutes->sum())
             <strong>{{ __('Weekly hours') }} <span data-week-minutes="{{ $displayMinutes }}" @if($eveningSchedule) data-target="300" @endif>{{ $eveningSchedule ? $formatProgress($displayMinutes, 300) : $formatMinutes($displayMinutes) }}</span></strong>
@@ -298,7 +298,7 @@
                         @php($needsTransfer = $subject['minutes'] > 0)
                         @php($canRemove = $removalChoices->has($subjectId) && (!$needsTransfer || (!$eveningSchedule && $removalChoices->count() > 1)))
                         @php($canTake = (!$eveningSchedule || $needsTransfer) && $subject['target'] && array_diff(array_keys($transferSlots), [$subjectId]))
-                        @if($eveningPlacement && $selectedClass->program !== 'Chinese')
+                        @if($eveningPlacement && !in_array($selectedClass->program, ['Chinese', 'Japan'], true))
                             <button type="button" class="btn btn-sm btn-primary" draggable="true" aria-pressed="false"
                                 data-evening-subject="{{ $subjectId }}" @if($subjectHighlightEnabled) data-highlight-subject="{{ $subjectId }}" @endif
                                 data-url="{{ route('timetables.class-records.fill', [], false) }}"
@@ -404,7 +404,7 @@
                 @endforeach
             </ul>
         @endif
-        @if($eveningPlacement)
+        @if($eveningPlacement && $selectedClass->program !== 'Japan')
             @php($freeHours = max(0, intdiv($emptyMinutes - max(0, $weeklySubjects->sum('target') - $weeklySubjects->sum('minutes')), 60)))
             <form hidden class="catalog-hour-form" data-evening-hours action="{{ route('timetables.class-records.catalog', [], false) }}"
                 data-success="{{ __('Weekly hours added. Drag the subject to an empty day.') }}"
@@ -421,7 +421,7 @@
                 <div role="alert" class="text-danger"></div>
             </form>
         @endif
-        @if($allocationLessons->isNotEmpty() && $selectedClass->program === 'English')
+        @if($allocationLessons->isNotEmpty() && !in_array($selectedClass->program, ['Japan', 'English', 'Chinese'], true))
             <form hidden class="catalog-hour-form" data-allocate-hours action="{{ route('timetables.class-records.allocate', [], false) }}"
                 data-excess="{{ $eveningSchedule ? 0 : max(0, $weeklySubjects->sum('target') - 1200) }}"
                 data-unfilled="{{ $weeklySubjects->mapWithKeys(fn ($item) => [$item['name'] => $item['target'] - $item['minutes']])->toJson() }}"
