@@ -908,6 +908,23 @@
     border-radius: 16px; background: var(--surface); color: var(--text-primary);
 }
 .class-teacher-actions::backdrop { background: #10223455; }
+.class-schedule-copy {
+    width: min(620px, 94vw); max-height: min(82dvh, 760px); margin: auto; padding: 18px;
+    border: 1px solid var(--border-color); border-radius: 16px; background: var(--surface); color: var(--text-primary);
+}
+.class-schedule-copy::backdrop { background: #10223488; }
+.class-schedule-copy form { display: flex; flex-direction: column; min-height: 0; }
+.class-schedule-copy-all,
+.class-schedule-copy-list label { display: flex; align-items: center; gap: 8px; }
+.class-schedule-copy-all { padding: 8px 10px; border-radius: 8px; background: var(--surface-tint); font-weight: 700; }
+.class-schedule-copy-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px; overflow-y: auto; min-height: 120px; max-height: min(42dvh, 360px); margin-block: 8px 12px; }
+.class-schedule-copy-list fieldset { min-width: 0; margin: 0; padding: 8px; border: 1px solid var(--border-color); border-radius: 8px; }
+.class-schedule-copy-list legend { float: none; width: auto; margin: 0 0 5px; padding: 0 4px; font-size: 13px; font-weight: 700; }
+.class-schedule-copy-list label { padding: 4px; border-radius: 5px; cursor: pointer; }
+.class-schedule-copy-list label:hover { background: var(--surface-tint); }
+.class-schedule-copy-list input,
+.class-schedule-copy-all input { flex: 0 0 auto; }
+.class-schedule-copy-list span { min-width: 0; overflow-wrap: anywhere; }
 .class-record-hour-transfer summary { cursor: pointer; }
 .class-record-hour-transfer form { display: flex; flex-wrap: wrap; align-items: end; gap: 5px; margin-block: 4px; }
 .class-record-hour-transfer label { min-width: 0; }

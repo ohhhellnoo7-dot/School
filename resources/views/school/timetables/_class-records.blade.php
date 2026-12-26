@@ -156,10 +156,59 @@
         @endforeach
         @if(!$classResetBatch && $selectedClass->program)
             <div class="class-record-cohort-actions">
+                @if($scheduleCopyTargets->isNotEmpty())
+                    <button type="button" class="btn btn-sm btn-outline-primary" data-open-schedule-copy aria-haspopup="dialog">
+                        <i class="bi bi-copy" aria-hidden="true"></i> {{ __('Copy schedule') }}
+                    </button>
+                @endif
                 <button type="button" class="class-record-bin" data-lesson-bin aria-label="{{ __('Drop a lesson here to remove it and reduce weekly scheduled hours.') }}"><i class="bi bi-trash3" aria-hidden="true"></i><span>{{ __('Bin') }}</span></button>
             </div>
         @endif
     </div>
+    @if($scheduleCopyTargets->isNotEmpty())
+        <dialog class="class-schedule-copy" aria-labelledby="schedule-copy-title" data-schedule-copy-dialog>
+            <form method="post" action="{{ route('timetables.class-records.copy-schedule', [], false) }}" data-schedule-copy-form>
+                @csrf
+                <input type="hidden" name="academic_year" value="{{ $filters['academic_year'] }}">
+                <input type="hidden" name="class_days" value="{{ $filters['class_days'] }}">
+                <input type="hidden" name="source_class_id" value="{{ $selectedClass->timetableOwnerId() }}">
+                @if($scheduleCopyPeriodId)
+                    <input type="hidden" name="period_id" value="{{ $scheduleCopyPeriodId }}">
+                @endif
+                <div class="d-flex justify-content-between align-items-center gap-3">
+                    <h3 class="h5 mb-0" id="schedule-copy-title">{{ __('Copy schedule to classes') }}</h3>
+                    <button type="button" class="btn-close" data-close-schedule-copy aria-label="{{ __('Close') }}"></button>
+                </div>
+                <p class="small text-secondary mt-2 mb-2">
+                    {{ __('Copy :class to classes in the same program and session.', ['class' => $displayClass($selectedClass, $periodIndex)]) }}
+                    {{ __('Their other sessions will stay unchanged.') }}
+                </p>
+                <p class="small text-danger mb-2">{{ __('This replaces the selected classes’ lessons and weekly subject hours for this session.') }}</p>
+                <label class="class-schedule-copy-all">
+                    <input type="checkbox" data-copy-all-classes>
+                    <span>{{ __('Select all classes') }} ({{ $scheduleCopyTargets->count() }})</span>
+                </label>
+                <div class="class-schedule-copy-list">
+                    @foreach($scheduleCopyTargets->groupBy(fn ($class) => $class->timetableGrade()) as $grade => $gradeClasses)
+                        <fieldset>
+                            <legend>{{ __('Grade :grade', ['grade' => $grade]) }}</legend>
+                            @foreach($gradeClasses as $targetClass)
+                                <label>
+                                    <input type="checkbox" name="target_classes[]" value="{{ $targetClass->timetableOwnerId() }}" data-copy-class>
+                                    <span>{{ $displayClass($targetClass, $periodIndex) }}</span>
+                                </label>
+                            @endforeach
+                        </fieldset>
+                    @endforeach
+                </div>
+                <p class="small text-danger mb-2" role="alert" data-schedule-copy-feedback></p>
+                <div class="d-flex justify-content-end gap-2">
+                    <button type="button" class="btn btn-outline-secondary" data-close-schedule-copy>{{ __('Cancel') }}</button>
+                    <button type="submit" class="btn btn-primary" data-submit-schedule-copy>{{ __('Apply schedule') }}</button>
+                </div>
+            </form>
+        </dialog>
+    @endif
     @php
         $formatMinutes = fn ($minutes) => $minutes % 60
             ? ($minutes < 60 ? __(':minutes min', ['minutes' => $minutes]) : __(':hours h :minutes min', ['hours' => intdiv($minutes, 60), 'minutes' => $minutes % 60]))

@@ -464,6 +464,28 @@ class UnifiedTimetableController extends Controller
         return response()->noContent();
     }
 
+    public function copyClassSchedule(Request $request, \App\Services\ClassScheduleTemplateCopy $copy)
+    {
+        $data = $request->validate([
+            'academic_year' => ['required', 'regex:/^[0-9]{4}-[0-9]{4}$/'],
+            'class_days' => 'required|in:weekday,weekend',
+            'source_class_id' => 'required|integer|exists:school_classes,id',
+            'target_classes' => 'required|array|min:1|max:250',
+            'target_classes.*' => 'required|integer|distinct|exists:school_classes,id',
+            'period_id' => 'nullable|integer|exists:evening_study_periods,id',
+        ]);
+
+        $count = $copy->copy(
+            $data['academic_year'], $data['class_days'], (int) $data['source_class_id'],
+            $data['target_classes'], isset($data['period_id']) ? (int) $data['period_id'] : null,
+        );
+
+        return response()->json([
+            'message' => __('Copied this schedule to :count classes.', ['count' => $count]),
+            'copied' => $count,
+        ]);
+    }
+
     public function classRecords(Request $request, ClassResetDraft $draft, \App\Services\ScheduleSubjectHours $hours)
     {
         $filters = $request->validate([
@@ -614,6 +636,22 @@ class UnifiedTimetableController extends Controller
                 ->with(['subject', 'teacher', 'classroom'])->orderBy('starts_at')->orderBy('id')->get()->groupBy('day')
             : collect();
 
+        $scheduleCopyPeriodId = $selectedClass?->session === 'Evening' && $periodIndex !== null
+            ? $evenings[$selectedClass->program][$periodIndex]->id
+            : null;
+        $scheduleCopyTargets = $selectedClass && $selectedClass->program && $selectedClass->program !== 'Khmer'
+            && !$classResetBatch && $records->flatten(1)->isNotEmpty()
+            && ($selectedClass->session !== 'Evening' || $scheduleCopyPeriodId !== null)
+            ? $classes->filter(fn (SchoolClass $class) => $class->program === $selectedClass->program
+                && $class->session === $selectedClass->session
+                && in_array($class->timetableGrade(), range(1, 12), true)
+                && (!$class->classGroup?->class_days || $class->classGroup->class_days === $week)
+                && $class->timetableOwnerId() !== $selectedClass->timetableOwnerId())
+                ->unique(fn (SchoolClass $class) => $class->timetableOwnerId())
+                ->sortBy(fn (SchoolClass $class) => [$class->timetableGrade(), $class->section, $class->name])
+                ->values()
+            : collect();
+
         $weeklyLessons = (isset($filters['classroom']) || $periodIndex !== null) && $selectedClass
             ? Schedule::forAcademicYear($filters['academic_year'])->whereIn('day', $days)
                 ->where('school_class_id', $selectedClass->timetableOwnerId())
@@ -737,6 +775,7 @@ class UnifiedTimetableController extends Controller
         }
         return response()->view('school.timetables._class-records', compact(
             'weekPrograms', 'emptySlots',
+            'scheduleCopyTargets', 'scheduleCopyPeriodId',
             'weekendPicker',
             'undoStep', 'undoRemainingMs', 'undoDeadline', 'replacementOptions', 'binRecords', 'weeklyTeacherCount', 'scheduledTeachers', 'teacherSessions', 'headerTeachers', 'headerActions',
             'evenings', 'classPeriods', 'periodIndex', 'periodMinutes', 'sessionChoices', 'filters', 'classes', 'rooms', 'matching', 'selectedClass', 'records', 'days', 'homeroomTeachers', 'homeroomSubjects', 'classResetBatch', 'weeklySubjects', 'showStream', 'draftSlots', 'draftTeacherNames'

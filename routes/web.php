@@ -58,6 +58,7 @@ Route::middleware(['auth', 'role:administrator,teacher,student,parent', \App\Htt
     Route::get('/school/timetables/data', [\App\Http\Controllers\UnifiedTimetableController::class, 'data'])->name('timetables.data');
     Route::middleware('role:administrator')->prefix('school/timetables')->group(function () {
         Route::get('/class-records', [\App\Http\Controllers\UnifiedTimetableController::class, 'classRecords'])->name('timetables.class-records');
+        Route::post('/class-records/copy-schedule', [\App\Http\Controllers\UnifiedTimetableController::class, 'copyClassSchedule'])->name('timetables.class-records.copy-schedule');
         Route::put('/class-records/fill', [\App\Http\Controllers\UnifiedTimetableController::class, 'fillStoppedSlots'])->name('timetables.class-records.fill');
         Route::put('/class-records/catalog', [\App\Http\Controllers\UnifiedTimetableController::class, 'placeCatalogSubject'])->name('timetables.class-records.catalog');
         Route::put('/class-records/swap', [\App\Http\Controllers\UnifiedTimetableController::class, 'swapSubjects'])->name('timetables.class-records.swap');
