@@ -891,6 +891,11 @@
         input.setAttribute('aria-expanded', 'true');
     });
 
+    content.addEventListener('focusin', event => {
+        const input = event.target.closest('[data-class-search]');
+        if (input && input.value === input.dataset.currentLabel) input.select();
+    });
+
     content.addEventListener('click', event => {
         const result = event.target.closest('[data-class-search-result]');
         if (!result) {
@@ -920,6 +925,7 @@
         params.delete('classroom');
         followClassChosen = String(item.id);
         input.value = item.label;
+        input.dataset.currentLabel = item.label;
         input.setAttribute('aria-expanded', 'false');
         input.parentElement.querySelector('[data-class-search-results]').hidden = true;
         load(params);
@@ -2097,7 +2103,7 @@
         resetForm.elements.namedItem('class').value = selected.value;
         resetForm.elements.academic_year.value = content.querySelector('[name="academic_year"]').value;
         resetForm.querySelector('[data-class-reset-label]').textContent =
-            `${selected.selectedOptions[0].textContent} · ${resetForm.elements.academic_year.value}`;
+            `${selectedLabel} · ${resetForm.elements.academic_year.value}`;
         actions.open = false;
         classReset.showModal();
     });
@@ -2137,7 +2143,7 @@
         if (!form.matches('[data-timetable-restore]')) return;
         event.preventDefault();
         if (form.hasAttribute('data-restore-from-records')) {
-            form.elements.records_class.value = content.querySelector('select[name="class"]')?.value ?? '';
+            form.elements.records_class.value = content.querySelector('.class-record-filters [name="class"]')?.value ?? '';
             form.elements.records_year.value = content.querySelector('[name="academic_year"]')?.value ?? '';
         }
         submitChange(form, dialog.open ? status : workspace.querySelector('#timetable-filter-status'));
