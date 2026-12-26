@@ -51,14 +51,23 @@ class ClassScheduleTemplateCopy
                         || $owner->classGroup?->status === 'inactive'
                         || ($owner->classGroup?->class_days && $owner->classGroup->class_days !== $week)
                         || ! in_array($owner->timetableGrade(), range(1, 12), true)
+                        || $owner->timetableGrade() === $source->timetableGrade()
                         || $this->hasReset($owner->id)) {
                         $this->fail('Every target must be an active Grade 1–12 class in the same program and session.');
                     }
                     $ownerIds[$owner->id] = $owner;
                 }
 
+                $teacherWorkloads = Schedule::forAcademicYear($year)->whereIn('day', $days)->whereNotNull('teacher_id')
+                    ->get(['teacher_id', 'starts_at', 'ends_at'])->groupBy('teacher_id')
+                    ->map(fn ($lessons) => $lessons->sum(fn (Schedule $lesson) => TeacherManagementService::duration($lesson->starts_at, $lesson->ends_at)))
+                    ->all();
+                $teacherPool = User::query()->where('role', 'teacher')->where('status', 'active')->get()
+                    ->filter(fn (User $teacher) => in_array($source->program, $teacher->allTeachingPrograms(), true))
+                    ->values();
+
                 foreach ($ownerIds as $target) {
-                    $this->copyToClass($sourceLessons, $target, $year, $week, $days, $period);
+                    $this->copyToClass($sourceLessons, $target, $year, $week, $days, $period, $teacherPool, $teacherWorkloads);
                 }
 
                 return count($ownerIds);
@@ -66,7 +75,7 @@ class ClassScheduleTemplateCopy
         });
     }
 
-    private function copyToClass($sourceLessons, SchoolClass $target, string $year, string $week, array $days, ?EveningStudyPeriod $period): void
+    private function copyToClass($sourceLessons, SchoolClass $target, string $year, string $week, array $days, ?EveningStudyPeriod $period, $teacherPool, array &$teacherWorkloads): void
     {
         $oldLessons = $this->sessionLessons($target, $year, $days, $period)->with('subject')->get();
         $outsideLessons = $target->session === 'Evening' && $period
@@ -133,16 +142,20 @@ class ClassScheduleTemplateCopy
                 $this->fail($target->label.' needs a physical classroom before its schedule can be copied.');
             }
 
-            $teacherId = $subject?->teacher_id
-                ?? $sameSubjectLessons->first(fn (Schedule $lesson) => $lesson->teacher_id)?->teacher_id;
-            if (! $teacherId && $subject && $oldAtSlot?->subject_id === $subject->id) {
-                $teacherId = $oldAtSlot->teacher_id;
-            }
+            $preferredTeachers = collect([
+                $subject?->teacher_id,
+                $sameSubjectLessons->first(fn (Schedule $lesson) => $lesson->teacher_id)?->teacher_id,
+                $oldAtSlot?->subject_id === $subject?->id ? $oldAtSlot?->teacher_id : null,
+                $target->teacher_id,
+            ])->filter()->unique()->map(fn ($id) => User::find($id))->filter();
+            $teacherCandidates = $preferredTeachers->merge(
+                $teacherPool->sortBy(fn (User $teacher) => $teacherWorkloads[$teacher->id] ?? 0)
+            )->unique('id');
             $attributes = [
                 'academic_year' => $year,
                 'school_class_id' => $target->id,
                 'subject_id' => $subject?->id,
-                'teacher_id' => $teacherId,
+                'teacher_id' => null,
                 'classroom_id' => $roomId,
                 'room' => Classroom::findOrFail($roomId)->room_number,
                 'entry_type' => $sourceLesson->entry_type ?: ($subject ? Schedule::TYPE_ACADEMIC : Schedule::TYPE_RELAXATION),
@@ -153,12 +166,29 @@ class ClassScheduleTemplateCopy
                 'title_km' => $sourceLesson->title_km,
             ];
             $lesson = new Schedule($attributes);
-            if ($teacherId) {
-                $teacher = User::findOrFail($teacherId);
-                $lesson->teacher_attendance_starts_on = app(TeacherSessionPrograms::class)->attendanceStartForLesson($teacher, $lesson);
+            $lessonManagement = app(LessonManagementService::class);
+            $lessonManagement->validate($lesson, teacherRules: false);
+            foreach ($teacherCandidates as $teacher) {
+                $lesson->teacher_id = $teacher->id;
+                try {
+                    $lessonManagement->validate($lesson);
+                    $lesson->teacher_attendance_starts_on = app(TeacherSessionPrograms::class)->attendanceStartForLesson($teacher, $lesson);
+                    $teacherWorkloads[$teacher->id] = ($teacherWorkloads[$teacher->id] ?? 0)
+                        + TeacherManagementService::duration($lesson->starts_at, $lesson->ends_at);
+                    break;
+                } catch (ValidationException) {
+                    // Keep trying valid target-class assignments; a teacher can
+                    // be unavailable or already scheduled in this time slot.
+                    $lesson->teacher_id = null;
+                }
             }
-            app(LessonManagementService::class)->validate($lesson, teacherRules: $teacherId !== null);
-            $lesson->saveQuietly();
+            // Schedule::save() repeats validation with teacher rules enabled,
+            // which rejects deliberately unassigned lessons. This copy already
+            // validated the lesson above, so persist it without that override.
+            DB::table($lesson->getTable())->insert($lesson->getAttributes() + [
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
         }
     }
 

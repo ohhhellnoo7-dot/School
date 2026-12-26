@@ -37,7 +37,7 @@
     </label>
     @foreach([
         'program' => [__('Program'), __('No programs'), $weekPrograms],
-        'grade' => [__('Grade'), __('All grades'), $classes->pluck('classGroup.grade')->filter()->unique()->sort(SORT_NATURAL)],
+        'grade' => [__('Grade'), __('All grades'), collect(range(1, 12))],
         'session' => [__('Session'), __('All sessions'), $sessionChoices],
     ] as $name => [$label, $placeholder, $choices])
         <label>{{ $label }}
@@ -274,6 +274,7 @@
     <section class="class-record-hours" aria-label="{{ __('Weekly hours by subject') }}"
         data-weekly-subjects="{{ $weeklySubjects->filter(fn ($subject) => $subject['minutes'] > 0)->pluck('name')->values()->toJson() }}"
         @if($eveningPlacement && !in_array($selectedClass->program, ['Japan', 'English'], true)) data-hour-drop="{{ $selectedClass->program }}" @endif>
+        @if($selectedClass->program === 'Khmer')
         @if($periodMinutes !== null)
             @php($displayMinutes = $periodMinutes->sum())
             <strong>{{ __('Weekly hours') }} <span data-week-minutes="{{ $displayMinutes }}" @if($eveningSchedule) data-target="300" @endif>{{ $eveningSchedule ? $formatProgress($displayMinutes, 300) : $formatMinutes($displayMinutes) }}</span></strong>
@@ -284,6 +285,7 @@
             @php($subjectCount = $weeklySubjects->where('minutes', '>', 0)->pluck('name')->unique()->count())
         @endif
         <span>{{ trans_choice('{1} :count subject|[0,*] :count subjects', $subjectCount) }}</span>
+        @endif
         @if($headerActions->isNotEmpty())
             <div class="class-record-lead class-record-hour-teacher d-flex flex-wrap gap-2">
                 @foreach($headerActions as $action)
@@ -316,6 +318,7 @@
         @else
             <span>&middot; {{ trans_choice('{1} :count teacher|[0,*] :count teachers', $weeklyTeacherCount) }}</span>
         @endif
+        @if($selectedClass->program === 'Khmer')
         @if($periodMinutes?->isNotEmpty() && !$eveningSchedule)
             @php($period = $evenings[$selectedClass->program][$periodIndex])
             @php($periodLessons = $allocationLessons->filter(fn ($lesson) => $minuteOf($lesson->starts_at) >= $minuteOf($period->starts_at) && $minuteOf($lesson->ends_at) <= $minuteOf($period->ends_at)))
@@ -500,6 +503,7 @@
                 </div>
                 <div role="alert" class="text-danger"></div>
             </form>
+        @endif
         @endif
     </section>
     <div class="class-record-week" style="--class-record-days: {{ count($days) }}"

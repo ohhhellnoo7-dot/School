@@ -686,7 +686,7 @@
         const days = [...grid.querySelectorAll('.class-record-day')];
         const updates = [...incoming.querySelectorAll('.class-record-day')];
         if (days.length !== updates.length) return false;
-        for (const selector of ['[data-record-teacher-subjects]', '.class-record-hours']) {
+        for (const selector of ['[data-record-teacher-subjects]', '[data-weekly-subjects]', '.class-record-hours']) {
             const old = content.querySelector(selector);
             const fresh = next.content.querySelector(selector);
             if (old && fresh && !old.isEqualNode(fresh)) old.replaceWith(fresh);
@@ -880,6 +880,23 @@
     });
 
     content.addEventListener('click', event => {
+        const openScheduleCopy = event.target.closest('[data-open-schedule-copy]');
+        if (openScheduleCopy) {
+            const copyDialog = content.querySelector('[data-schedule-copy-dialog]');
+            if (copyDialog && !copyDialog.open) copyDialog.showModal();
+            return;
+        }
+        const closeScheduleCopy = event.target.closest('[data-close-schedule-copy]');
+        if (closeScheduleCopy) {
+            closeScheduleCopy.closest('[data-schedule-copy-dialog]')?.close();
+            return;
+        }
+        const copyAll = event.target.closest('[data-copy-all-classes]');
+        if (copyAll) {
+            const form = copyAll.closest('[data-schedule-copy-form]');
+            form?.querySelectorAll('[data-copy-class]').forEach(input => input.checked = copyAll.checked);
+            return;
+        }
         const result = event.target.closest('[data-class-search-result]');
         if (!result) {
             if (!event.target.closest('[data-class-search]')) {
@@ -2023,12 +2040,47 @@
             applyFollow(form);
             return;
         }
+        if (form.matches('[data-schedule-copy-form]')) {
+            applyScheduleCopy(form);
+            return;
+        }
         if (!form.matches('[data-draft-transfer]')) return;
         const recipient = form.closest('[data-transfer-subject]').dataset.transferSubject;
         saveDraftChange(form.action, {
             recipient, donor: form.elements.donor.value,
         }, form.querySelector('[type="submit"]'), `[data-transfer-subject="${CSS.escape(recipient)}"] summary`);
     });
+
+    async function applyScheduleCopy(form) {
+        if (saving) return;
+        const button = form.querySelector('[data-submit-schedule-copy]');
+        const feedback = form.querySelector('[data-schedule-copy-feedback]');
+        const copyDialog = form.closest('[data-schedule-copy-dialog]');
+        const params = new URLSearchParams(new FormData(content.querySelector('.class-record-filters')));
+        saving = true;
+        button.disabled = true;
+        feedback.textContent = '';
+        try {
+            const response = await fetch(form.action, {
+                method: 'POST',
+                headers: { Accept: 'application/json' },
+                body: new FormData(form),
+            });
+            const result = await response.json();
+            if (!response.ok) {
+                feedback.textContent = Object.values(result.errors ?? {}).flat()[0] ?? result.message ?? status.dataset.actionError;
+                return;
+            }
+            copyDialog?.close();
+            status.textContent = result.message;
+            await load(params);
+        } catch {
+            feedback.textContent = status.dataset.actionError;
+        } finally {
+            saving = false;
+            button.disabled = false;
+        }
+    }
     actions.addEventListener('click', event => {
         if (!event.target.closest('[data-open-class-reset]')) return;
         const selected = content.querySelector('.class-record-filters [name="class"]');

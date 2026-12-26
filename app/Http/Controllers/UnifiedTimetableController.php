@@ -646,6 +646,7 @@ class UnifiedTimetableController extends Controller
             ? $classes->filter(fn (SchoolClass $class) => $class->program === $selectedClass->program
                 && $class->session === $selectedClass->session
                 && in_array($class->timetableGrade(), range(1, 12), true)
+                && $class->timetableGrade() !== $selectedClass->timetableGrade()
                 && (!$class->classGroup?->class_days || $class->classGroup->class_days === $week)
                 && $class->timetableOwnerId() !== $selectedClass->timetableOwnerId())
                 ->unique(fn (SchoolClass $class) => $class->timetableOwnerId())
