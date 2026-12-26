@@ -979,10 +979,35 @@ button.class-record-vacancy { width: 100%; padding: 8px; font-family: inherit; c
     box-shadow: inset 0 0 0 1px #087d87;
     scroll-margin: 6px;
 }
+.class-record-subject-highlight {
+    padding: 0;
+    border: 0;
+    border-radius: 3px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: inherit;
+    cursor: pointer;
+}
+.class-record-subject-highlight:is(:hover, :focus-visible) { text-decoration: underline; }
+.subject-highlight-chip-selected { outline: 2px solid #087d87; outline-offset: 2px; }
+.class-record-lesson.subject-highlighted {
+    position: relative;
+    z-index: 1;
+    border-color: #087d87;
+    outline: 2px solid #087d87;
+    outline-offset: 2px;
+    background: color-mix(in srgb, #14b8a6 18%, var(--surface));
+    scroll-margin: 8px;
+}
 @media (prefers-reduced-motion: no-preference) {
     .class-record-lesson.hour-selected { animation: lesson-selection-pulse 1.5s ease-in-out infinite; }
     @keyframes lesson-selection-pulse {
         40% { box-shadow: inset 0 0 0 2px #087d87, 0 0 0 4px rgb(20 184 166 / 32%); background-color: color-mix(in srgb, #14b8a6 35%, var(--surface)); }
+    }
+    .class-record-lesson.subject-highlighted { animation: lesson-subject-pulse 1.3s ease-in-out infinite; }
+    @keyframes lesson-subject-pulse {
+        50% { box-shadow: inset 0 0 0 2px #087d87, 0 0 0 5px rgb(20 184 166 / 35%); background-color: color-mix(in srgb, #14b8a6 32%, var(--surface)); }
     }
 }
 .class-record-lesson-details { display: contents; }

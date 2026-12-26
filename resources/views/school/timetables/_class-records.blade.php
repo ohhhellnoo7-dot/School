@@ -225,6 +225,7 @@
             }
         }
     @endphp
+    @php($subjectHighlightEnabled = in_array($selectedClass->program, ['English', 'Japan', 'Chinese'], true))
     <section class="class-record-hours" aria-label="{{ __('Weekly hours by subject') }}"
         data-weekly-subjects="{{ ($periodMinutes === null ? $weeklySubjects : $weeklySubjects->only($periodMinutes->keys()->all()))->pluck('name')->values()->toJson() }}"
         @if($eveningPlacement || ($allocationLessons->isNotEmpty() && $selectedClass->program === 'Khmer')) data-hour-drop="{{ $selectedClass->program }}" @endif>
@@ -300,7 +301,8 @@
                         @php($canTake = (!$eveningSchedule || $needsTransfer) && $subject['target'] && array_diff(array_keys($transferSlots), [$subjectId]))
                         @if($eveningPlacement)
                             <button type="button" class="btn btn-sm btn-primary" draggable="true" aria-pressed="false"
-                                data-evening-subject="{{ $subjectId }}" data-url="{{ route('timetables.class-records.fill', [], false) }}"
+                                data-evening-subject="{{ $subjectId }}" @if($subjectHighlightEnabled) data-highlight-subject="{{ $subjectId }}" @endif
+                                data-url="{{ route('timetables.class-records.fill', [], false) }}"
                                 data-name="{{ $subject['name'] }}" data-minutes="{{ $subject['minutes'] }}" data-target="{{ $subject['target'] }}"
                                 data-saving="{{ __('Saving…') }}"
                                 title="{{ __('Drag to an empty day, or select this subject and then an empty day.') }}"
@@ -391,7 +393,12 @@
                                 </form>
                             </details>
                         @else
-                            {{ $subject['name'] }} <strong>{{ $subjectHours }}</strong>
+                            @if($subjectHighlightEnabled)
+                                <button type="button" class="class-record-subject-highlight" data-highlight-subject="{{ $subjectId }}" aria-pressed="false">{{ $subject['name'] }}</button>
+                            @else
+                                {{ $subject['name'] }}
+                            @endif
+                            <strong>{{ $subjectHours }}</strong>
                             @include('school.timetables._weekly-teachers')
                         @endif
                     </li>
