@@ -709,7 +709,6 @@ class UnifiedTimetableController extends Controller
                 ->map(fn ($subjects) => $subjects->pluck('name')->unique()->sort()->values());
         }
 
-        $followOptions = $hours->followOptions();
         $undo = $selectedClass && ! $classResetBatch ? $hours->availableUndo($filters['academic_year'], $selectedClass) : null;
         $undoStep = $undo['step'] ?? null;
         $undoRemainingMs = $undo ? max(0, $undo['expiresAt'] * 1000 - now()->getTimestampMs()) : 0;
@@ -739,7 +738,7 @@ class UnifiedTimetableController extends Controller
         return response()->view('school.timetables._class-records', compact(
             'weekPrograms', 'emptySlots',
             'weekendPicker',
-            'followOptions', 'undoStep', 'undoRemainingMs', 'undoDeadline', 'replacementOptions', 'binRecords', 'weeklyTeacherCount', 'scheduledTeachers', 'teacherSessions', 'headerTeachers', 'headerActions',
+            'undoStep', 'undoRemainingMs', 'undoDeadline', 'replacementOptions', 'binRecords', 'weeklyTeacherCount', 'scheduledTeachers', 'teacherSessions', 'headerTeachers', 'headerActions',
             'evenings', 'classPeriods', 'periodIndex', 'periodMinutes', 'sessionChoices', 'filters', 'classes', 'rooms', 'matching', 'selectedClass', 'records', 'days', 'homeroomTeachers', 'homeroomSubjects', 'classResetBatch', 'weeklySubjects', 'showStream', 'draftSlots', 'draftTeacherNames'
         ))->header('Cache-Control', 'private, no-store');
     }
