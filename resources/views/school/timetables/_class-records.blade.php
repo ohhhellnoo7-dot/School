@@ -80,22 +80,13 @@
     <label class="class-record-cohort-filter">{{ __('Class and cohort') }}
         <input type="search" class="form-control form-control-sm mt-1" data-class-search
             aria-label="{{ __('Search all classes and cohorts') }}" placeholder="{{ __('Search all classes and cohorts') }}"
+            value="{{ $selectedClass ? $displayClass($selectedClass, $periodIndex) : '' }}"
+            data-current-label="{{ $selectedClass ? $displayClass($selectedClass, $periodIndex) : '' }}"
             autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false">
+        <input type="hidden" name="class" value="{{ $selectedClass?->id }}">
         <small class="text-secondary" data-class-match-count data-template="{{ __(':count matches') }}" aria-live="polite">{{ __(':count matches', ['count' => $classSearchIndex->count()]) }}</small>
         <div class="class-record-class-search-results" data-class-search-results role="listbox"
             data-empty="{{ __('No matching classes') }}" hidden></div>
-        <select name="class" class="form-select" @disabled($matching->isEmpty())>
-            @forelse($matching as $class)
-                @foreach($classPeriods->get($class->id) ?: [] as $index)
-                    <option value="{{ $class->id }}" data-session="Evening {{ $index + 1 }}" @selected($selectedClass->is($class) && $periodIndex === $index)>{{ $displayClass($class, $index) }}</option>
-                @endforeach
-                @if(!$classPeriods->get($class->id)?->count())
-                    <option value="{{ $class->id }}" @selected($selectedClass->is($class))>{{ $displayClass($class, null) }}</option>
-                @endif
-            @empty
-                <option value="">{{ __('No matching classes') }}</option>
-            @endforelse
-        </select>
     </label>
 </form>
 @if($selectedClass)
