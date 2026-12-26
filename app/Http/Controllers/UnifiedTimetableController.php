@@ -514,8 +514,7 @@ class UnifiedTimetableController extends Controller
             $filters['program'] = $weekPrograms->containsStrict($requested?->program)
                 ? $requested->program : $weekPrograms->first();
         }
-        $evenings = \App\Models\EveningStudyPeriod::orderBy('id')->get()->toBase()->groupBy('program')
-            ->filter(fn ($rows) => $rows->count() > 1);
+        $evenings = \App\Models\EveningStudyPeriod::orderBy('id')->get()->toBase()->groupBy('program');
         $program = $filters['program'] ?? null;
         $available = $program
             ? collect(\App\Support\ProgramSessions::for($program))

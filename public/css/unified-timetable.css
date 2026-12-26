@@ -760,7 +760,37 @@
     background: var(--surface-tint);
 }
 .class-record-filters label { min-width: 0; font-size: 12px; font-weight: 700; }
-.class-record-filters .class-record-cohort-filter { grid-column: span 2; }
+.class-record-filters .class-record-cohort-filter { position: relative; grid-column: span 2; }
+.class-record-class-search-results {
+    position: absolute;
+    z-index: 30;
+    inset: calc(100% + 2px) 0 auto;
+    max-height: 260px;
+    overflow: auto;
+    padding: 4px;
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    background: var(--surface, #fff);
+    box-shadow: 0 8px 22px rgb(20 45 65 / 18%);
+}
+.class-record-class-search-result {
+    display: flex;
+    width: 100%;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1px;
+    border: 0;
+    border-radius: 6px;
+    padding: 6px 8px;
+    background: transparent;
+    color: var(--text-color, #173b59);
+    text-align: left;
+}
+.class-record-class-search-result:hover,
+.class-record-class-search-result:focus-visible { background: var(--surface-tint); }
+.class-record-class-search-result small,
+.class-record-class-search-empty { color: var(--text-secondary); font-weight: 400; }
+.class-record-class-search-empty { padding: 7px 8px; }
 .class-record-filters-with-stream { grid-template-columns: minmax(115px, .8fr) repeat(5, minmax(0, 1fr)) minmax(0, 1.5fr); }
 .class-records-dialog .class-record-filters select { margin-top: 2px; min-width: 0; min-height: 30px; padding-block: 3px; }
 .class-record-cohort { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin-bottom: 3px; }

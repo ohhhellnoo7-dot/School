@@ -5,7 +5,30 @@
     data-timetable-owner="{{ $selectedClass?->timetableOwnerId() }}"
     data-period-index="{{ $periodIndex ?? '' }}"
     @if($undoStep !== null) data-can-restore-follow="{{ $undoStep }}" data-undo-remaining="{{ $undoRemainingMs }}" data-undo-deadline="{{ $undoDeadline }}" @endif>
+    @php
+        $classSearchIndex = $classes->flatMap(function ($class) use ($evenings) {
+            $periods = $class->session === 'Evening' ? $evenings->get($class->program, collect())->values() : collect();
+            if ($class->program === 'Japan') $periods = $periods->take(1)->values();
+            $periodIndexes = $periods->isNotEmpty() ? range(0, $periods->count() - 1) : [null];
+
+            return collect($periodIndexes)->map(function ($periodIndex) use ($class) {
+                $label = $periodIndex === null
+                    ? $class->label
+                    : preg_replace('/\\bEvening\\b(?= |$)/u', 'Evening '.($periodIndex + 1), $class->label);
+
+                return [
+                    'id' => $class->id,
+                    'label' => $label,
+                    'program' => $class->program,
+                    'grade' => $class->classGroup?->grade,
+                    'stream' => $class->classGroup?->stream,
+                    'session' => $periodIndex === null ? $class->session : 'Evening '.($periodIndex + 1),
+                ];
+            });
+        })->values();
+    @endphp
     <input type="hidden" name="academic_year" value="{{ $filters['academic_year'] }}">
+    <script type="application/json" data-class-search-index>@json($classSearchIndex)</script>
     <label>{{ __('Week') }}
         <select name="class_days" class="form-select">
             <option value="weekday" @selected(($filters['class_days'] ?? '') === 'weekday')>{{ __('Weekday') }}</option>
@@ -56,8 +79,11 @@
     </label>
     <label class="class-record-cohort-filter">{{ __('Class and cohort') }}
         <input type="search" class="form-control form-control-sm mt-1" data-class-search
-            aria-label="{{ __('Search classes and cohorts') }}" placeholder="{{ __('Search classes and cohorts') }}" autocomplete="off">
-        <small class="text-secondary" data-class-match-count data-template="{{ __(':count matches') }}" aria-live="polite">{{ __(':count matches', ['count' => $matching->count()]) }}</small>
+            aria-label="{{ __('Search all classes and cohorts') }}" placeholder="{{ __('Search all classes and cohorts') }}"
+            autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false">
+        <small class="text-secondary" data-class-match-count data-template="{{ __(':count matches') }}" aria-live="polite">{{ __(':count matches', ['count' => $classSearchIndex->count()]) }}</small>
+        <div class="class-record-class-search-results" data-class-search-results role="listbox"
+            data-empty="{{ __('No matching classes') }}" hidden></div>
         <select name="class" class="form-select" @disabled($matching->isEmpty())>
             @forelse($matching as $class)
                 @foreach($classPeriods->get($class->id) ?: [] as $index)

@@ -834,29 +834,110 @@
 
     const classOptionSearchIndex = new WeakMap();
     const normalizeClassSearchText = value => String(value ?? '').normalize('NFKC').toLocaleLowerCase().trim().replace(/\s+/g, ' ');
+    function classSearchEntries(form) {
+        let index = classOptionSearchIndex.get(form);
+        if (index) return index;
+        try {
+            index = JSON.parse(form.querySelector('[data-class-search-index]')?.textContent || '[]').map(item => ({
+                ...item,
+                text: normalizeClassSearchText(`${item.label} ${item.program} ${item.grade ?? ''} ${item.stream ?? ''} ${item.session}`),
+            }));
+        } catch {
+            index = [];
+        }
+        classOptionSearchIndex.set(form, index);
+        return index;
+    }
     content.addEventListener('input', event => {
         const input = event.target.closest('[data-class-search]');
         if (!input) return;
         const form = input.closest('.class-record-filters');
-        const select = form?.elements.namedItem('class');
-        if (!select) return;
-        let index = classOptionSearchIndex.get(select);
-        if (!index) {
-            index = [...select.options].filter(option => option.value !== '').map(option => ({
-                option,
-                text: normalizeClassSearchText(option.textContent),
-            }));
-            classOptionSearchIndex.set(select, index);
-        }
+        if (!form) return;
+        const index = classSearchEntries(form);
         const terms = normalizeClassSearchText(input.value).split(' ').filter(Boolean);
-        let matches = 0;
-        for (const entry of index) {
-            const matched = terms.every(term => entry.text.includes(term));
-            entry.option.hidden = !matched && entry.option.value !== select.value;
-            if (matched) matches++;
-        }
+        const matches = terms.length ? index.filter(entry => terms.every(term => entry.text.includes(term))) : [];
         const count = input.parentElement.querySelector('[data-class-match-count]');
-        if (count) count.textContent = (count.dataset.template || ':count matches').replace(':count', String(matches));
+        if (count) count.textContent = (count.dataset.template || ':count matches').replace(':count', String(terms.length ? matches.length : index.length));
+        const results = input.parentElement.querySelector('[data-class-search-results]');
+        if (!results) return;
+        results.replaceChildren();
+        if (!terms.length) {
+            results.hidden = true;
+            input.setAttribute('aria-expanded', 'false');
+            return;
+        }
+        if (!matches.length) {
+            const empty = document.createElement('div');
+            empty.className = 'class-record-class-search-empty';
+            empty.textContent = results.dataset.empty;
+            results.append(empty);
+        } else {
+            for (const [index, item] of matches.slice(0, 12).entries()) {
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.className = 'class-record-class-search-result';
+                button.dataset.classSearchResult = String(index);
+                button.setAttribute('role', 'option');
+                const title = document.createElement('span');
+                title.textContent = item.label;
+                const details = document.createElement('small');
+                details.textContent = [item.program, item.grade ? `Grade ${item.grade}` : '', item.stream, item.session]
+                    .filter(Boolean).join(' · ');
+                button.append(title, details);
+                results.append(button);
+            }
+        }
+        results.hidden = false;
+        input.setAttribute('aria-expanded', 'true');
+    });
+
+    content.addEventListener('click', event => {
+        const result = event.target.closest('[data-class-search-result]');
+        if (!result) {
+            if (!event.target.closest('[data-class-search]')) {
+                for (const input of content.querySelectorAll('[data-class-search]')) {
+                    input.parentElement.querySelector('[data-class-search-results]').hidden = true;
+                    input.setAttribute('aria-expanded', 'false');
+                }
+            }
+            return;
+        }
+        const form = result.closest('.class-record-filters');
+        const input = form?.querySelector('[data-class-search]');
+        if (!form || !input) return;
+        const entries = classSearchEntries(form);
+        const terms = normalizeClassSearchText(input.value).split(' ').filter(Boolean);
+        const matches = entries.filter(entry => terms.every(term => entry.text.includes(term)));
+        const item = matches[Number(result.dataset.classSearchResult)];
+        if (!item) return;
+        const params = new URLSearchParams(new FormData(form));
+        params.set('program', item.program);
+        params.set('class', String(item.id));
+        params.set('session', item.session);
+        if (item.grade) params.set('grade', String(item.grade)); else params.delete('grade');
+        if (item.stream) params.set('stream', item.stream); else params.delete('stream');
+        params.delete('classroom');
+        followClassChosen = String(item.id);
+        input.value = item.label;
+        input.setAttribute('aria-expanded', 'false');
+        input.parentElement.querySelector('[data-class-search-results]').hidden = true;
+        load(params);
+    });
+    content.addEventListener('keydown', event => {
+        if (!event.target.matches('[data-class-search]')) return;
+        const results = event.target.parentElement.querySelector('[data-class-search-results]');
+        if (event.key === 'Escape') {
+            results.hidden = true;
+            event.target.setAttribute('aria-expanded', 'false');
+            return;
+        }
+        if (event.key === 'Enter' && !results.hidden) {
+            const first = results.querySelector('[data-class-search-result]');
+            if (first) {
+                event.preventDefault();
+                first.click();
+            }
+        }
     });
 
     content.addEventListener('change', event => {
