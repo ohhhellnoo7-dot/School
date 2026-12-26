@@ -856,8 +856,6 @@
         const index = classSearchEntries(form);
         const terms = normalizeClassSearchText(input.value).split(' ').filter(Boolean);
         const matches = terms.length ? index.filter(entry => terms.every(term => entry.text.includes(term))) : [];
-        const count = input.parentElement.querySelector('[data-class-match-count]');
-        if (count) count.textContent = (count.dataset.template || ':count matches').replace(':count', String(terms.length ? matches.length : index.length));
         const results = input.parentElement.querySelector('[data-class-search-results]');
         if (!results) return;
         results.replaceChildren();

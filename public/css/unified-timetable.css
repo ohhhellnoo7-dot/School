@@ -760,7 +760,7 @@
     background: var(--surface-tint);
 }
 .class-record-filters label { min-width: 0; font-size: 12px; font-weight: 700; }
-.class-record-filters .class-record-cohort-filter { position: relative; grid-column: span 2; }
+.class-record-filters .class-record-cohort-filter { position: relative; grid-column: auto; }
 .class-record-class-search-results {
     position: absolute;
     z-index: 30;

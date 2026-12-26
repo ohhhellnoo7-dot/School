@@ -84,7 +84,6 @@
             data-current-label="{{ $selectedClass ? $displayClass($selectedClass, $periodIndex) : '' }}"
             autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false">
         <input type="hidden" name="class" value="{{ $selectedClass?->id }}">
-        <small class="text-secondary" data-class-match-count data-template="{{ __(':count matches') }}" aria-live="polite">{{ __(':count matches', ['count' => $classSearchIndex->count()]) }}</small>
         <div class="class-record-class-search-results" data-class-search-results role="listbox"
             data-empty="{{ __('No matching classes') }}" hidden></div>
     </label>
