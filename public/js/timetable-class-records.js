@@ -1119,7 +1119,11 @@
         if (slot.matches('[data-catalog-new-slot]')) {
             return placeCatalogInBlankSlot(source, slot);
         }
-        placeLesson(weeklyButton(source) ?? source, slot);
+        // A catalog drop can land on a vacated or binned period. Only use the
+        // evening fill endpoint when this target has its evening slot id;
+        // otherwise keep the catalog request, which uses data-catalog-slot.
+        const weekly = weeklyButton(source);
+        placeLesson(weekly && slot.hasAttribute('data-evening-slot') ? weekly : source, slot);
     }, true);
     content.addEventListener('input', event => {
         const form = event.target.closest('[data-allocate-hours]');
