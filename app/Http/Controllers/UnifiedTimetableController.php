@@ -527,6 +527,9 @@ class UnifiedTimetableController extends Controller
                 $sessionChoices->push('Evening');
             }
             $count = $evenings->only($programs->all())->max(fn ($rows) => $rows->count());
+            if ($program === 'Japan') {
+                $count = min((int) $count, 1);
+            }
             for ($i = 1; $i <= $count; $i++) {
                 $sessionChoices->push('Evening '.$i);
             }
