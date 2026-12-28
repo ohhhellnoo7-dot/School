@@ -110,6 +110,7 @@
         scroll.style.setProperty('--sb-heading', (width - 4) / 6.6 + 'px');
         // Give long single words more space without shrinking every heading.
         const weights = visible.map(th => {
+            if (th.dataset.col === 'homework' || th.dataset.col === 'attendance') return 1.3;
             const words = th.querySelector('.sb-subject').textContent.trim().split(/\s+/);
             return Math.min(1.35, Math.max(1, ...words.map(word => word.length / 9)));
         });

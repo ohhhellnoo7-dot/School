@@ -134,7 +134,7 @@
             <tr><th>{{ $holds !== null ? 'Do not pass' : '#' }}</th><th>Student</th>
             @foreach($columns as $key=>$col)
                 <th scope="col" data-col="{{ $key }}" data-max="{{ $col['max'] }}" data-required="{{ isset($limits[$key]) ? 1 : 0 }}" data-label="{{ $col['name'] }} · {{ $col['label'] }}" title="{{ $col['label'] }} / {{ $col['max'] }}">
-                    <span class="sb-subject">{{ $col['name'] }}</span>
+                    <span @class(['sb-subject', 'sb-homework-label' => $key === 'homework', 'sb-attendance-label' => $key === 'attendance'])>{{ $col['name'] }}</span>
                     <small>/ {{ $col['max'] }}</small>
                     @if(isset($col['type']))<small>{{ $col['label'] }}</small>
                     @elseif(isset($col['subject']) && !isset($limits[$key]))<small>Additional</small>@endif
