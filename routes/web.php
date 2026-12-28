@@ -39,6 +39,10 @@ Route::middleware('guest')->group(function () {
     Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:login');
 });
 Route::middleware(['auth', 'role:administrator,teacher,student,parent', \App\Http\Middleware\StudentWorkspace::class])->group(function () {
+    Route::put('/school/profile/name', [\App\Http\Controllers\SchoolProfileController::class, 'updateName'])->middleware('role:administrator')->name('school-profile.name.update');
+    Route::post('/school/profile/logo', [\App\Http\Controllers\SchoolProfileController::class, 'updateLogo'])->middleware('role:administrator')->name('school-profile.logo.update');
+    Route::delete('/school/profile/logo', [\App\Http\Controllers\SchoolProfileController::class, 'removeLogo'])->middleware('role:administrator')->name('school-profile.logo.destroy');
+    Route::get('/school/profile/logo', [\App\Http\Controllers\SchoolProfileController::class, 'logo'])->name('school-profile.logo');
     Route::get('/attendance-settings', [\App\Http\Controllers\AttendanceSessionSettingController::class, 'edit'])->middleware('role:administrator')->name('attendance-settings.edit');
     Route::put('/attendance-settings', [\App\Http\Controllers\AttendanceSessionSettingController::class, 'update'])->middleware('role:administrator')->name('attendance-settings.update');
     Route::post('/attendance-settings/days-off', [\App\Http\Controllers\AttendanceSessionSettingController::class, 'storeDayOff'])->middleware('role:administrator')->name('attendance-settings.days-off.store');

@@ -79,7 +79,82 @@ a.attendance-status-tile:hover, a.attendance-status-tile:focus-visible { outline
 .topbar .teacher-scan-shortcut:hover { background:var(--primary); color:#fff; filter:brightness(.92); border-color:var(--primary); }
 .topbar .teacher-scan-shortcut:focus-visible { outline:3px solid var(--primary); outline-offset:3px; }
 #attendance-check-in { scroll-margin-top:100px; }
+.brand-wrap { position:relative; }
+.school-brand-editor { position:fixed; z-index:1080; top:96px; left:calc(var(--sidebar-width, 304px) + 14px); width:min(360px, calc(100vw - var(--sidebar-width, 304px) - 28px)); max-height:calc(100vh - 112px); overflow:auto; padding:16px; border:1px solid #e0e8f4; border-radius:17px; background:linear-gradient(155deg,#fff 0%,#f9fbff 100%); box-shadow:0 18px 44px rgba(10,28,68,.18); color:#0d1b43; }
+.school-brand-editor[hidden] { display:none; }
+.school-brand-editor-heading { display:flex; align-items:center; gap:8px; margin-bottom:11px; }
+.school-brand-editor-heading i { display:grid; place-items:center; width:29px; height:29px; border-radius:50%; background:#e9f1ff; color:#2861bd; font-size:14px; }
+.school-brand-editor-heading strong { display:block; color:#2e62b3; font-size:12px; font-weight:800; }
+.school-brand-editor-heading small { display:block; margin-top:3px; color:#74829d; font-size:12px; }
+.school-brand-title { margin:0 0 11px; color:#0a1740; font-size:23px; font-weight:800; letter-spacing:-.5px; }
+.school-brand-field-label { display:block; margin:0 0 5px; color:#4a5876; font-size:12px; font-weight:600; }
+.school-brand-edit { display:block; margin:0; }
+.school-brand-name-row { display:grid; grid-template-columns:minmax(0,1fr); align-items:center; gap:7px; }
+.school-brand-edit input { min-width:0; width:100%; height:39px; padding:7px 10px; border:2px solid #d4deef; border-radius:10px; background:#fff; color:#0d1b43; font-size:15px; }
+.school-brand-edit input:focus,.school-logo-edit input:focus-visible { outline:4px solid rgba(37,99,210,.14); border-color:#4b83df; }
+.school-brand-editor .btn { min-height:34px; padding:7px 11px; border-radius:9px; font-size:11px; font-weight:700; }
+.school-brand-editor .btn-primary { border-color:#2464d2; background:linear-gradient(135deg,#347be8,#1851b5); box-shadow:0 8px 18px rgba(37,99,210,.2); }
+.school-brand-logo-section { margin-top:12px; padding:11px; border:2px dashed #a9c5fa; border-radius:13px; background:linear-gradient(145deg,#fff,#f7faff); text-align:center; }
+.school-brand-logo-row { display:flex; flex-direction:column; align-items:center; gap:6px; margin-bottom:8px; }
+.school-brand-logo-preview { display:grid; flex:0 0 52px; width:52px; height:52px; overflow:hidden; place-items:center; border:1px solid #e0eafd; border-radius:50%; background:#eef4ff; color:#2861bd; font-size:23px; }
+.school-brand-logo-preview img { width:100%; height:100%; object-fit:cover; }
+.school-brand-logo-copy strong { display:block; color:#0d1b43; font-size:15px; font-weight:800; }
+.school-brand-logo-copy small { display:block; margin-top:3px; color:#596987; font-size:10px; }
+.school-logo-edit { display:grid; justify-items:center; gap:6px; color:#527084; font-size:10px; }
+.school-logo-edit input[type=file] { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
+.school-logo-edit .school-brand-file-name { max-width:100%; overflow:hidden; color:#637594; font-size:9px; text-overflow:ellipsis; white-space:nowrap; }
+.school-logo-edit .btn { width:100%; }
+.school-identity-save { width:100%; margin-top:10px; }
+.school-brand-editor-actions { display:flex; justify-content:space-between; align-items:center; gap:7px; margin-top:9px; }
+.school-logo-remove { margin:0; }
+.school-brand-cancel { margin-left:auto; }
+.school-brand-help { margin:0; color:#596987; font-size:9px; line-height:1.4; }
+@media(max-width:700px) { .school-brand-editor { top:84px; left:12px; width:calc(100vw - 24px); max-height:calc(100vh - 96px); padding:20px; border-radius:20px; } .school-brand-title { font-size:26px; } .school-brand-edit input { height:46px; font-size:16px; } .school-brand-editor .btn { min-height:40px; } .school-brand-logo-section { padding:14px 12px; } .school-brand-logo-copy strong { font-size:17px; } .school-brand-logo-copy small,.school-brand-help { font-size:11px; } }
+#sidebar .brand .brand-mark { width:54px; height:54px; flex:0 0 54px; padding:3px; border-radius:50%; }
+#sidebar .brand .brand-mark img { width:100%; height:100%; object-fit:contain; border:0; border-radius:inherit; background:transparent; }
+[data-school-brand] { cursor:text; }
 </style>
+@if(auth()->user()->role === 'administrator')
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    const brand = document.querySelector('[data-school-brand]');
+    const editor = document.querySelector('.school-brand-editor');
+    if (!brand || !editor) return;
+    const input = editor.querySelector('#school-brand-input');
+    brand.addEventListener('click', event => event.preventDefault());
+    brand.addEventListener('dblclick', event => {
+        event.preventDefault();
+        editor.hidden = false;
+        input.focus();
+        input.select();
+    });
+    editor.querySelector('[data-school-brand-cancel]').addEventListener('click', () => {
+        editor.hidden = true;
+    });
+    const fileInput = editor.querySelector('#school-logo-file');
+    const logoPreview = editor.querySelector('[data-school-logo-preview]');
+    let pendingPreviewUrl = null;
+    fileInput.addEventListener('change', () => {
+        const file = fileInput.files?.[0];
+        editor.querySelector('[data-school-file-name]').textContent = file?.name || @json(__('No file chosen'));
+        if (pendingPreviewUrl) URL.revokeObjectURL(pendingPreviewUrl);
+        pendingPreviewUrl = null;
+        if (file && file.type.startsWith('image/')) {
+            pendingPreviewUrl = URL.createObjectURL(file);
+            logoPreview.replaceChildren();
+            const image = document.createElement('img');
+            image.src = pendingPreviewUrl;
+            image.alt = @json(__('Preview of selected school icon'));
+            logoPreview.append(image);
+            editor.querySelector('[data-school-logo-status]').textContent = @json(__('Preview ready'));
+        } else if (!file) {
+            logoPreview.innerHTML = editor.dataset.defaultSchoolLogo;
+            editor.querySelector('[data-school-logo-status]').textContent = editor.dataset.currentSchoolLogoStatus;
+        }
+    });
+});
+</script>
+@endif
 </head>
 <body class="scholar-workspace {{ auth()->user()->role === 'student' ? 'student-portal' : '' }} {{ $teacherWorkspaceDesign ? 'teacher-workspace-design' : '' }} {{ request()->routeIs('dashboard') ? 'dashboard-page' : '' }} {{ request()->routeIs('modules.index') && request()->route('module') === 'subjects' ? 'subjects-page' : '' }} {{ request()->routeIs('class-groups.*') ? 'classes-page' : '' }} {{ request()->routeIs('classrooms.*', 'classroom-bookings.*') ? 'classrooms-page' : '' }} {{ request()->routeIs('modules.index') && request()->route('module') === 'teachers' ? 'teachers-page' : '' }} {{ request()->routeIs('modules.index') && request()->route('module') === 'parents' ? 'parents-page' : '' }} {{ request()->routeIs('students.index') ? 'students-page' : '' }}">
 <a href="#main-content" class="skip-link">{{ __('Skip to content') }}</a>
@@ -89,7 +164,45 @@ a.attendance-status-tile:hover, a.attendance-status-tile:focus-visible { outline
     <span class="windy-sidebar-cloud windy-only" aria-hidden="true"></span>
     <span class="windy-sidebar-cloud windy-sidebar-cloud--far windy-only" aria-hidden="true"></span>
     <button class="btn sidebar-close d-lg-none" type="button" data-bs-dismiss="offcanvas" data-bs-target="#sidebar" aria-label="{{ __('Close navigation') }}"><i class="bi bi-x-lg"></i></button>
-    <a class="brand" href="{{ route('dashboard') }}"><span class="brand-mark"><i class="bi bi-mortarboard-fill"></i></span><span class="brand-name">Scholar<small>{{ __('School Portal') }}</small></span><span class="brand-dot">.</span></a>
+    @php($schoolBrandName = \Illuminate\Support\Facades\Schema::hasTable('school_profile_settings') ? (\Illuminate\Support\Facades\DB::table('school_profile_settings')->where('id', 1)->value('school_name') ?: 'Scholar') : 'Scholar')
+    @php($schoolBrandLogo = \Illuminate\Support\Facades\Schema::hasTable('school_profile_settings') ? \Illuminate\Support\Facades\DB::table('school_profile_settings')->where('id', 1)->value('logo_path') : null)
+    <div class="brand-wrap">
+        <a class="brand" href="{{ route('dashboard') }}" @if(auth()->user()->role === 'administrator') data-school-brand aria-label="{{ $schoolBrandName }} — double-click to edit" @endif><span class="brand-mark">@if($schoolBrandLogo)<img src="{{ route('school-profile.logo') }}?v={{ urlencode($schoolBrandLogo) }}" alt="">@else<i class="bi bi-mortarboard-fill"></i>@endif</span><span class="brand-name" data-school-brand-name>{{ $schoolBrandName }}<small>{{ __('School Portal') }}</small></span><span class="brand-dot">.</span></a>
+        @if(auth()->user()->role === 'administrator')
+            <div class="school-brand-editor" hidden data-default-school-logo="&lt;i class=&quot;bi bi-mortarboard-fill&quot; aria-hidden=&quot;true&quot;&gt;&lt;/i&gt;" data-current-school-logo-status="{{ $schoolBrandLogo ? __('Icon saved') : __('Default icon') }}">
+            <div class="school-brand-editor-heading"><i class="bi bi-gear-fill" aria-hidden="true"></i><div><strong>{{ __('Configuration') }}</strong></div></div>
+            <h2 class="school-brand-title">{{ __('School Identity') }}</h2>
+            <label class="school-brand-field-label" for="school-brand-input">{{ __('School name') }}</label>
+            <form class="school-brand-edit" method="POST" action="{{ route('school-profile.name.update') }}" enctype="multipart/form-data">
+                @csrf @method('PUT')
+                <div class="school-brand-name-row">
+                    <input id="school-brand-input" name="school_name" maxlength="120" required value="{{ $schoolBrandName }}">
+                </div>
+            <section class="school-brand-logo-section" aria-labelledby="school-logo-heading">
+                <div class="school-brand-logo-row">
+                    <span class="school-brand-logo-preview" data-school-logo-preview>@if($schoolBrandLogo)<img src="{{ route('school-profile.logo') }}?v={{ urlencode($schoolBrandLogo) }}" alt="">@else<i class="bi bi-mortarboard-fill" aria-hidden="true"></i>@endif</span>
+                    <span class="school-brand-logo-copy"><strong id="school-logo-heading">{{ __('Upload School Icon') }}</strong><small data-school-logo-status>{{ $schoolBrandLogo ? __('Icon saved') : __('Default icon') }}</small></span>
+                </div>
+            <div class="school-logo-edit">
+                <label class="btn btn-outline-primary" for="school-logo-file"><i class="bi bi-upload me-2" aria-hidden="true"></i>{{ __('Choose file') }}</label>
+                <input id="school-logo-file" type="file" name="school_logo" accept=".jpg,.jpeg,.png,.gif,.bmp,.webp,.avif,.tif,.tiff,.ico,.heic,.heif,image/jpeg,image/png,image/gif,image/bmp,image/webp,image/avif,image/tiff,image/x-icon,image/heic,image/heif">
+                <span class="school-brand-file-name" data-school-file-name>{{ __('No file chosen') }}</span>
+                <p class="school-brand-help">{{ __('Image files · up to 8 MB') }}</p>
+            </section>
+                <button type="submit" class="btn btn-sm btn-primary school-identity-save"><i class="bi bi-check-lg me-2" aria-hidden="true"></i>{{ __('Save changes') }}</button>
+            </form>
+            <div class="school-brand-editor-actions">
+            @if($schoolBrandLogo)
+                <form method="POST" action="{{ route('school-profile.logo.destroy') }}" class="school-logo-remove" onsubmit="return confirm('{{ __('Remove the school icon and restore the default icon?') }}')">
+                    @csrf @method('DELETE')
+                    <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash3 me-1" aria-hidden="true"></i>{{ __('Remove icon') }}</button>
+                </form>
+            @endif
+            <button type="button" class="btn btn-sm btn-outline-secondary school-brand-cancel" data-school-brand-cancel>{{ __('Cancel') }}</button>
+            </div>
+            </div>
+        @endif
+    </div>
 
     <div class="nav-caption">{{ __('Main menu') }}</div>
     <nav class="school-nav school-nav--pinned" aria-label="{{ __('Dashboard') }}">

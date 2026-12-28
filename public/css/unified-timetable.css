@@ -795,6 +795,7 @@
 .class-records-dialog .class-record-filters select { margin-top: 2px; min-width: 0; min-height: 30px; padding-block: 3px; }
 .class-record-cohort { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin-bottom: 3px; }
 .class-record-cohort-actions { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 8px; margin-inline-start: auto; }
+.class-record-hours-actions { margin-inline-start: 0; }
 .class-record-cohort h3 { margin: 0; font-size: 14px; }
 .class-record-homeroom { color: var(--text-secondary); font-size: 12px; }
 .class-record-homeroom strong { color: var(--text-primary); }

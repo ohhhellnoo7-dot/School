@@ -116,11 +116,13 @@
     </dialog>
     <div hidden data-record-teacher-subjects="{{ $weeklySubjects->pluck('name')->concat($replacementOptions['recipients'] ?? [])->unique()->values()->toJson() }}"></div>
     <div class="class-record-cohort">
-        <h3>{{ $displayClass($selectedClass, $periodIndex) }}</h3>
+        @if($selectedClass->program === 'Khmer')
+            <h3>{{ $displayClass($selectedClass, $periodIndex) }}</h3>
+        @endif
         @php
             $cohortGrade = $selectedClass->timetableGrade();
         @endphp
-        @if(!$cohortGrade || !preg_match('/\bGrade\s+0*'.$cohortGrade.'\b/i', $selectedClass->name))
+        @if($selectedClass->program !== 'Japan' && (!$cohortGrade || !preg_match('/\bGrade\s+0*'.$cohortGrade.'\b/i', $selectedClass->name)))
             <span class="badge bg-primary-subtle text-primary-emphasis">{{ $cohortGrade ? __('Grade :grade', ['grade' => $cohortGrade]) : __('Grade not set') }}</span>
         @endif
         @if($periodIndex !== null && $classResetBatch)
@@ -154,7 +156,7 @@
                 @endif
             </div>
         @endforeach
-        @if(!$classResetBatch && $selectedClass->program)
+        @if(!$classResetBatch && $selectedClass->program === 'Khmer')
             <div class="class-record-cohort-actions">
                 @if($scheduleCopyTargets->isNotEmpty())
                     <button type="button" class="btn btn-sm btn-outline-primary" data-open-schedule-copy aria-haspopup="dialog">
@@ -271,8 +273,11 @@
         }
     @endphp
     @php($subjectHighlightEnabled = in_array($selectedClass->program, ['English', 'Japan', 'Chinese'], true))
+    @php($visibleWeeklySubjectNames = $periodMinutes !== null
+        ? $periodMinutes->keys()->map(fn ($subjectId) => $weeklySubjects->get($subjectId)['name'] ?? null)
+        : $weeklySubjects->filter(fn ($subject) => $subject['minutes'] > 0)->pluck('name'))
     <section class="class-record-hours" aria-label="{{ __('Weekly hours by subject') }}"
-        data-weekly-subjects="{{ $weeklySubjects->filter(fn ($subject) => $subject['minutes'] > 0)->pluck('name')->values()->toJson() }}"
+        data-weekly-subjects="{{ $visibleWeeklySubjectNames->filter()->values()->toJson() }}"
         @if($eveningPlacement && !in_array($selectedClass->program, ['Japan', 'English'], true)) data-hour-drop="{{ $selectedClass->program }}" @endif>
         @if($selectedClass->program === 'Khmer')
         @if($periodMinutes !== null)
@@ -285,6 +290,19 @@
             @php($subjectCount = $weeklySubjects->where('minutes', '>', 0)->pluck('name')->unique()->count())
         @endif
         <span>{{ trans_choice('{1} :count subject|[0,*] :count subjects', $subjectCount) }}</span>
+        @endif
+        @if($selectedClass->program !== 'Khmer')
+            <strong>{{ $displayClass($selectedClass, $periodIndex) }}</strong>
+        @endif
+        @if(!$classResetBatch && $selectedClass->program && $selectedClass->program !== 'Khmer')
+            <div class="class-record-cohort-actions class-record-hours-actions">
+                @if($scheduleCopyTargets->isNotEmpty())
+                    <button type="button" class="btn btn-sm btn-outline-primary" data-open-schedule-copy aria-haspopup="dialog">
+                        <i class="bi bi-copy" aria-hidden="true"></i> {{ __('Copy schedule') }}
+                    </button>
+                @endif
+                <button type="button" class="class-record-bin" data-lesson-bin aria-label="{{ __('Drop a lesson here to remove it and reduce weekly scheduled hours.') }}"><i class="bi bi-trash3" aria-hidden="true"></i><span>{{ __('Bin') }}</span></button>
+            </div>
         @endif
         @if($headerActions->isNotEmpty())
             <div class="class-record-lead class-record-hour-teacher d-flex flex-wrap gap-2">
