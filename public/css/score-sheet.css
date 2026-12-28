@@ -103,6 +103,7 @@ html[data-theme="light"] #scorebook{
 #scorebook input::-webkit-inner-spin-button{appearance:none}
 #scorebook input:focus{outline:2px solid var(--sb-brand);outline-offset:1px}
 #scorebook .sb-locked{opacity:.82;cursor:default}
+#scorebook #sb-provisional{font-size:.76em;letter-spacing:-.02em;overflow-wrap:normal;text-wrap:balance}
 #scorebook footer{border-top:1px solid var(--sb-soft);padding:1.55cqw .4cqw .5cqw;margin-top:1cqw}
 #scorebook footer span{margin-right:auto}
 #scorebook footer button{padding-inline:2.5cqw}

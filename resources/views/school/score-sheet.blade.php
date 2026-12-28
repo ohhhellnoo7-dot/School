@@ -141,7 +141,7 @@
                 </th>
             @endforeach
             <th>Total<small>/ {{ $totalMaximum }}</small></th><th>Average<small>/ 100</small></th>
-            <th>Rank<small id="sb-provisional" style="overflow-wrap:anywhere" @if(!$summary['provisional']) hidden @endif>Provisional</small></th>
+            <th>Rank<small id="sb-provisional" @if(!$summary['provisional']) hidden @endif>Provisional</small></th>
             <th>Grade</th>
             </tr></thead>
             <tbody>
