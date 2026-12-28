@@ -1524,6 +1524,7 @@
     content.addEventListener('click', event => {
         const button = event.target.closest('[data-highlight-subject]');
         if (!button) return;
+        event.preventDefault();
 
         const subjectId = button.dataset.highlightSubject;
         const active = !button.classList.contains('subject-highlight-chip-selected');
@@ -1907,22 +1908,6 @@
         const {subject, sessions, stopUrl, swapClass, swapDays, period, sessionLabel, version} = button.dataset;
         const teacher = swapClass || button.dataset.teacher;
         const subjectName = swapClass ? button.dataset.allLabel : button.dataset.subjectName;
-        const subjectReveal = panel.querySelector('[data-teacher-subject-reveal]');
-        const subjectList = panel.querySelector('[data-teacher-subject-list]');
-        const isKhmerClass = content.querySelector('.class-record-filters')?.dataset.classProgram === 'Khmer';
-        const teacherSubjects = JSON.parse(button.dataset.teacherSubjects || '[]');
-        subjectReveal.classList.remove('is-visible');
-        subjectList.replaceChildren();
-        subjectReveal.hidden = !isKhmerClass || teacherSubjects.length === 0;
-        if (!subjectReveal.hidden) {
-            subjectList.replaceChildren(...teacherSubjects.map(name => {
-                const tag = document.createElement('span');
-                tag.className = 'class-teacher-subject-tag';
-                tag.textContent = name;
-                return tag;
-            }));
-            requestAnimationFrame(() => subjectReveal.classList.add('is-visible'));
-        }
         form.elements.operation.value = swapClass ? 'unassign' : 'stop_sessions';
         if (swapClass) panel.querySelector('[data-action-session]').textContent = sessionLabel;
         panel.querySelector('h3').textContent = button.textContent.trim() + ' · ' + subjectName;

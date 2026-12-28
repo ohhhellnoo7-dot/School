@@ -5,7 +5,6 @@
         @if($sessions?->has($subjectId))
             <button type="button" class="weekly-teacher" aria-haspopup="dialog"
                 data-teacher="{{ $teacherId }}" data-subject="{{ $subjectId }}" data-subject-name="{{ $subject['name'] }}"
-                data-teacher-subjects="{{ collect($teacherSubjectsById->get($teacherId, [$subject['name']]))->values()->toJson() }}"
                 data-sessions="{{ json_encode($sessions->map(fn ($entry) => ['label' => __($entry['session']), 'version' => $entry['version']])) }}"
                 data-stop-url="{{ route('timetables.teacher-sessions.change-class', $subjectId, false) }}">{{ $name }}</button>
         @else

@@ -95,10 +95,6 @@
             <button type="button" class="btn-close" data-close-actions aria-label="{{ __('Close') }}"></button>
         </div>
         <p class="small mb-2" data-stop-scope>{{ __($filters['class_days'] === 'weekend' ? 'Weekend' : 'Weekday') }} · {{ $selectedClass->label }} · {{ $filters['academic_year'] }}</p>
-        <section class="class-teacher-subject-reveal" data-teacher-subject-reveal aria-live="polite" hidden>
-            <strong>{{ __('Subjects in this class') }}</strong>
-            <div class="class-teacher-subject-list" data-teacher-subject-list></div>
-        </section>
         <button type="button" class="btn btn-primary w-100" data-swap-current>
             <i class="bi bi-arrow-left-right me-2" aria-hidden="true"></i>{{ __('Swap teacher') }} · <span data-action-session>{{ __($selectedClass->session) }}</span>
         </button>
@@ -276,7 +272,7 @@
             }
         }
     @endphp
-    @php($subjectHighlightEnabled = $selectedClass->program !== 'Khmer')
+    @php($subjectHighlightEnabled = true)
     @php($visibleWeeklySubjectNames = $periodMinutes !== null
         ? $periodMinutes->keys()->map(fn ($subjectId) => $weeklySubjects->get($subjectId)['name'] ?? null)
         : $weeklySubjects->filter(fn ($subject) => $subject['minutes'] > 0)->pluck('name'))
@@ -399,16 +395,17 @@
                                 </form>
                             @endif
                         @elseif($emptySlots->isNotEmpty() && $subject['canFill'] && !$canRemove && $selectedClass->program === 'Khmer')
+                            <button type="button" class="class-record-subject-highlight" data-highlight-subject="{{ $subjectId }}" aria-pressed="false">{{ $subject['name'] }}</button>
                             <button type="button" class="btn btn-sm btn-primary" data-fill-stopped="{{ $subjectId }}"
                                 data-url="{{ route('timetables.class-records.fill', [], false) }}"
                                 data-slots="{{ $emptySlots->pluck('id')->toJson() }}"
                                 data-success="{{ __('Empty periods filled.') }}"
                                 title="{{ __('Fill all :count empty periods', ['count' => $emptySlots->count()]) }}@if($subject['minutes'] + $emptyMinutes > $subject['target']) · {{ __('New weekly target') }} {{ $formatMinutes($subject['minutes'] + $emptyMinutes) }}@endif">
-                                {{ $subject['name'] }}
+                                {{ __('Fill') }} {{ $subject['name'] }}
                             </button>
                         @elseif($selectedClass->program === 'Khmer' && ($canTake || $canRemove))
                             <details class="class-record-hour-transfer" name="class-hour-choice">
-                                <summary>{{ $subject['name'] }} <strong>{{ $subjectHours }}</strong>
+                                <summary><button type="button" class="class-record-subject-highlight" data-highlight-subject="{{ $subjectId }}" aria-pressed="false">{{ $subject['name'] }}</button> <strong>{{ $subjectHours }}</strong>
                                     @include('school.timetables._weekly-teachers')
                                 </summary>
                                 @if($emptySlots->isNotEmpty() && $subject['canFill'])
@@ -457,7 +454,7 @@
                             </details>
                         @elseif($selectedClass->program === 'Khmer' && $availableDonors->isNotEmpty())
                             <details class="class-record-hour-transfer" data-transfer-subject="{{ $subjectId }}">
-                                <summary>{{ $subject['name'] }} <strong>{{ $subjectHours }}</strong>
+                                <summary><button type="button" class="class-record-subject-highlight" data-highlight-subject="{{ $subjectId }}" aria-pressed="false">{{ $subject['name'] }}</button> <strong>{{ $subjectHours }}</strong>
                                     @include('school.timetables._weekly-teachers')
                                 </summary>
                                 <form data-draft-transfer action="{{ route('timetables.reset-class.transfer', $classResetBatch, false) }}">
@@ -649,17 +646,7 @@
                                     $record->classroom?->room_number ?: $record->room,
                                 ])->filter()->join(' · '))
                                 <small class="text-secondary">
-                                    @if($record->teacher && $selectedClass->program === 'Khmer')
-                                        @php($recordTeacherSessions = $teacherSessions->get($record->teacher_id)?->get($subject))
-                                        <button type="button" class="weekly-teacher" aria-haspopup="dialog"
-                                            data-teacher="{{ $record->teacher_id }}" data-subject="{{ $record->subject_id }}" data-subject-name="{{ $subject }}"
-                                            data-teacher-subjects="{{ collect($teacherSubjectsById->get($record->teacher_id, [$subject]))->values()->toJson() }}"
-                                            data-sessions="{{ ($recordTeacherSessions ?? collect())->map(fn ($entry) => ['label' => __($entry['session']), 'version' => $entry['version']])->toJson() }}"
-                                            data-stop-url="{{ route('timetables.teacher-sessions.change-class', $record->subject_id, false) }}">{{ $record->teacher->name }}</button>
-                                        @if($record->classroom?->room_number || $record->room)
-                                            Â· {{ $record->classroom?->room_number ?: $record->room }}
-                                        @endif
-                                    @elseif($unassigned)
+                                    @if($unassigned)
                                         <button type="button" class="class-record-lesson-subject" data-record-lesson-subject="{{ $subject }}"
                                             data-open-unassigned-subject="{{ $record->id }}" aria-controls="class-subject-teachers">{{ $lessonDetails }}</button>
                                     @else

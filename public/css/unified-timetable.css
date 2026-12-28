@@ -923,31 +923,6 @@
     width: min(360px, 94vw); margin: auto; padding: 20px; border: 1px solid var(--border-color);
     border-radius: 16px; background: var(--surface); color: var(--text-primary);
 }
-.class-teacher-subject-reveal {
-    overflow: hidden;
-    margin-bottom: 12px;
-    padding: 10px 12px;
-    border: 1px solid color-mix(in srgb, var(--action) 24%, var(--border-color));
-    border-radius: 12px;
-    background: color-mix(in srgb, var(--action) 7%, var(--surface));
-    opacity: 0;
-    transform: translateY(8px) scale(.98);
-}
-.class-teacher-subject-reveal.is-visible { animation: class-teacher-subject-enter .32s cubic-bezier(.2,.75,.3,1) both; }
-.class-teacher-subject-reveal > strong { display: block; margin-bottom: 7px; font-size: .83rem; }
-.class-teacher-subject-list { display: flex; flex-wrap: wrap; gap: 6px; }
-.class-teacher-subject-tag {
-    display: inline-flex; padding: 4px 9px; border-radius: 999px;
-    background: color-mix(in srgb, var(--action) 14%, var(--surface));
-    color: var(--action); font-size: .78rem; font-weight: 650;
-}
-@keyframes class-teacher-subject-enter {
-    from { opacity: 0; transform: translateY(8px) scale(.98); }
-    to { opacity: 1; transform: translateY(0) scale(1); }
-}
-@media (prefers-reduced-motion: reduce) {
-    .class-teacher-subject-reveal.is-visible { animation: none; opacity: 1; transform: none; }
-}
 .class-teacher-actions::backdrop { background: #10223455; }
 .class-schedule-copy {
     width: min(620px, 94vw); max-height: min(82dvh, 760px); margin: auto; padding: 18px;
