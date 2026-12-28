@@ -140,9 +140,19 @@ class SchoolModuleController extends Controller
                 'unassigned' => (clone $query)->whereDoesntHave('teacher')->count(),
                 'classes' => (clone $query)->whereNotNull('school_class_id')->distinct()->count('school_class_id'),
             ];
-            $request->validate(['class' => 'nullable|integer|exists:school_classes,id']);
+            $request->validate([
+                'program' => ['nullable', \Illuminate\Validation\Rule::in(Program::names())],
+                'class' => 'nullable|integer|exists:school_classes,id',
+                'subject' => 'nullable|integer|exists:subjects,id',
+            ]);
+            if ($request->filled('program')) {
+                $query->whereHas('schoolClass', fn ($class) => $class->where('program', $request->input('program')));
+            }
             if ($request->filled('class')) {
                 $query->where('school_class_id', $request->input('class'));
+            }
+            if ($request->filled('subject')) {
+                $query->whereKey($request->input('subject'));
             }
             if ($request->filled('teacher')) {
                 $query->where('teacher_id', $request->input('teacher'));
@@ -457,6 +467,19 @@ class SchoolModuleController extends Controller
         }
 
         $records = $query->orderBy($sort, $request->input('direction', 'desc'))->orderBy('id')->paginate(15)->withQueryString();
+        $subjectFilterOptions = $module === 'subjects'
+            ? SchoolModules::subjects($request->user())->with('schoolClass')->whereHas('schoolClass')->orderBy('name')->get()
+                ->filter(fn ($subject) => !$request->filled('program') || $subject->schoolClass?->program === $request->input('program'))
+                ->mapWithKeys(fn ($subject) => [$subject->id => $subject->name.' · '.$subject->schoolClass->label])
+            : collect();
+        $subjectFilterPrograms = $module === 'subjects'
+            ? SchoolClass::query()->whereHas('subjects')->whereNotNull('program')->distinct()->orderBy('program')->pluck('program')
+            : collect();
+        $subjectClassOptions = $module === 'subjects'
+            ? SchoolClass::query()->whereHas('subjects', fn ($subjects) => $subjects->whereIn('subjects.id', SchoolModules::subjects($request->user())->select('subjects.id')))
+                ->when($request->filled('program'), fn ($classes) => $classes->where('program', $request->input('program')))
+                ->orderBy('name')->orderBy('section')->get()->mapWithKeys(fn ($class) => [$class->id => $class->label])
+            : collect();
         return view('school.modules.index', ['module' => $module, 'meta' => $meta,
             'attendanceClasses' => $attendanceClasses,
             'attendanceSummary' => $attendanceSummary,
@@ -468,6 +491,9 @@ class SchoolModuleController extends Controller
             'classSummary' => $classSummary,
             'teacherSummary' => $teacherSummary,
             'teacherFilterClasses' => $teacherFilterClasses,
+            'subjectFilterOptions' => $subjectFilterOptions,
+            'subjectFilterPrograms' => $subjectFilterPrograms,
+            'subjectClassOptions' => $subjectClassOptions,
             'gradeFilters' => $gradeFilters,
             'records' => $records,
             'options' => SchoolModules::options($request->user(), $module)]);

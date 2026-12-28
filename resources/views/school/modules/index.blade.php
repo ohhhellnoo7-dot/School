@@ -119,7 +119,7 @@
 } }}</p></div>
 @if($canWrite)<a href="{{ route('modules.create', $module) }}" class="btn btn-primary"><i class="bi bi-plus-lg me-2" aria-hidden="true"></i>Add record</a>@endif</div>
 @endif
-<section class="directory-panel {{ $module === 'parents' ? '' : 'panel' }} {{ isset($attendanceSummary) ? 'student-attendance-panel' : '' }}" @if($module === 'parents') id="parent-directory" @endif>
+<section class="directory-panel {{ $module === 'parents' ? '' : 'panel' }} {{ isset($attendanceSummary) ? 'student-attendance-panel' : '' }}" @if($module === 'parents') id="parent-directory" @elseif($module === 'subjects') id="subject-directory-panel" aria-live="polite" @endif>
 @if(isset($attendanceSummary))
 <div class="panel-header windy-original"><h2>{{ $meta['title'] }} <span class="badge text-bg-light">{{ $records->total() }}</span></h2></div>
 <div class="panel-header student-attendance-toolbar windy-only">
@@ -148,7 +148,7 @@
 @elseif($module !== 'announcements')
 <div class="panel-header"><h2>@if($module === 'parents')<i class="bi bi-people-fill" aria-hidden="true"></i> {{ __('Parents & guardians') }}@else{{ $meta['title'] }}@endif <span class="badge text-bg-light">{{ $module === 'classes' ? $uniqueClassCount : number_format($records->total()) }}</span></h2>@if($module === 'classes')<span class="small text-secondary">{{ $records->total() }} program / session entries · Classes counted by grade and section</span>@endif</div>
 @endif
-<form class="{{ match ($module) { 'parents' => 'parent-filter-toolbar', 'announcements' => 'announcement-filters', default => 'filter-grid d-flex flex-wrap gap-2 px-4 pb-3' } }}" method="get" @if($module === 'grades') id="grade-filters" data-live-filters aria-label="Filter results and grades" @elseif($module === 'parents') id="parent-filters" aria-label="{{ __('Filter parents and guardians') }}" @elseif($module === 'announcements') aria-label="{{ __('Filter announcements') }}" @elseif(isset($attendanceClasses)) id="attendance-filters" @endif>
+<form class="{{ match ($module) { 'parents' => 'parent-filter-toolbar', 'announcements' => 'announcement-filters', default => 'filter-grid d-flex flex-wrap gap-2 px-4 pb-3' } }}" method="get" @if($module === 'grades') id="grade-filters" data-live-filters aria-label="Filter results and grades" @elseif($module === 'subjects') id="subject-filters" aria-label="Filter subjects" @elseif($module === 'parents') id="parent-filters" aria-label="{{ __('Filter parents and guardians') }}" @elseif($module === 'announcements') aria-label="{{ __('Filter announcements') }}" @elseif(isset($attendanceClasses)) id="attendance-filters" @endif>
     @if($module === 'grades')
         @include('school.modules._grade-filters')
     @else
@@ -173,17 +173,19 @@
         <div><label for="parent-grade" class="form-label"><i class="bi bi-layers" aria-hidden="true"></i>Grade / class</label><select id="parent-grade" name="grade" class="form-select"><option value="">All grades / classes</option>@foreach($parentGrades as $grade)<option value="{{ $grade->name.'::'.$grade->section }}" data-program="{{ $grade->program }}" data-session="{{ $grade->session }}" @selected(request('grade') === $grade->name.'::'.$grade->section)>{{ $grade->name }}{{ $grade->section }}</option>@endforeach</select></div>
     @endif
     @if($module === 'teachers')<div><label for="program" class="form-label">{{ __('Program') }}</label><select class="form-select" id="program" name="program"><option value="">{{ __('All programs') }}</option>@foreach(['Khmer', 'English', 'Chinese'] as $program)<option value="{{ $program }}" @selected(request('program') === $program)>{{ $program }}</option>@endforeach</select></div>@endif
+    @if($module === 'subjects')<div><label for="subject-program" class="form-label">{{ __('Program') }}</label><select class="form-select" id="subject-program" name="program"><option value="">{{ __('All programs') }}</option>@foreach($subjectFilterPrograms as $program)<option value="{{ $program }}" @selected(request('program') === $program)>{{ $program === 'Japan' ? 'Japanese' : $program }}</option>@endforeach</select></div>@endif
     @if($module === 'teachers')
         <div><label for="teacher-session" class="form-label">{{ __('Session') }}</label><select class="form-select" id="teacher-session" name="session"><option value="">{{ __('All sessions') }}</option>@foreach(['Morning', 'Afternoon', 'Evening'] as $session)<option value="{{ $session }}" @selected(request('session') === $session)>{{ $session }}</option>@endforeach</select></div>
         <div><label for="teacher-class" class="form-label">{{ __('Class') }}</label><select class="form-select" id="teacher-class" name="class"><option value="">{{ __('All classes') }}</option>@foreach($teacherFilterClasses as $class)<option value="{{ $class->id }}" data-program="{{ $class->program }}" data-session="{{ $class->session }}" @selected(request('class') == $class->id)>{{ $class->label }}</option>@endforeach</select></div>
     @endif
     @unless($module === 'parents')
-        <div class="directory-search-field"><label for="search" class="form-label">Search</label><input class="form-control" id="search" type="search" name="search" value="{{ request('search') }}" placeholder="{{ $module === 'subjects' ? 'Search subjects, code, or teacher...' : ($module === 'teachers' ? 'Search name prefix or email' : 'Search records') }}"></div>
+        <div class="directory-search-field"><label for="search" class="form-label">Search</label>@if($module === 'subjects')<div class="input-group"><input class="form-control" id="search" type="search" name="search" value="{{ request('search') }}" placeholder="Search subjects, code, or teacher..."><button class="btn btn-primary" type="submit" aria-label="{{ __('Search subjects') }}"><i class="bi bi-search" aria-hidden="true"></i> {{ __('Search') }}</button></div>@else<input class="form-control" id="search" type="search" name="search" value="{{ request('search') }}" placeholder="{{ $module === 'teachers' ? 'Search name prefix or email' : 'Search records' }}">@endif</div>
     @endunless
     @if($module === 'parents')<div><label for="parent-gender" class="form-label"><i class="bi bi-people-fill" aria-hidden="true"></i>{{ __('Gender') }}</label><select id="parent-gender" name="gender" class="form-select"><option value="">All genders</option>@foreach(['male' => 'Male', 'female' => 'Female', 'unspecified' => 'Other / not provided'] as $key => $label)<option value="{{ $key }}" @selected(request('gender') === $key)>{{ $label }}</option>@endforeach</select></div>@endif
     @if($module === 'classes')<div><label for="class-session" class="form-label">{{ __('Session') }}</label><select id="class-session" name="session" class="form-select"><option value="">{{ __('All sessions') }}</option>@foreach(['Morning', 'Afternoon', 'Evening'] as $session)<option value="{{ $session }}" @selected(request('session') === $session)>{{ $session }}</option>@endforeach</select></div>@endif
     @if($filters && !isset($attendanceClasses))<div><label for="filter" class="form-label">@if($module === 'parents')<i class="bi bi-funnel" aria-hidden="true"></i>@endif{{ $module === 'classes' ? __('Program') : __('Filter') }}</label><select class="form-select" id="filter" name="filter"><option value="">{{ $module === 'classes' ? 'All programs' : 'All' }}</option>@foreach($filters as $filter)<option value="{{ $filter }}" @selected(request('filter') === $filter)>{{ \Illuminate\Support\Str::headline($filter) }}</option>@endforeach</select></div>@endif
-    @if($module === 'subjects')<div><label for="subject-class" class="form-label">{{ __('School class') }}</label><select id="subject-class" class="form-select" name="class"><option value="">{{ __('All grades / classes') }}</option>@foreach($options['class'] as $id => $label)<option value="{{ $id }}" @selected(request('class') == $id)>{{ $label }}</option>@endforeach</select></div>@endif
+    @if($module === 'subjects')<div><label for="subject-class" class="form-label">{{ __('School class') }}</label><select id="subject-class" class="form-select" name="class"><option value="">{{ __('All grades / classes') }}</option>@foreach($subjectClassOptions as $id => $label)<option value="{{ $id }}" @selected(request('class') == $id)>{{ $label }}</option>@endforeach</select></div>@endif
+    @if($module === 'subjects')<div><label for="subject-filter" class="form-label">{{ __('Subject') }}</label><select id="subject-filter" class="form-select" name="subject"><option value="">{{ __('All subjects') }}</option>@foreach($subjectFilterOptions as $id => $label)<option value="{{ $id }}" @selected(request('subject') == $id)>{{ $label }}</option>@endforeach</select></div>@endif
     @if(in_array($module, ['classes', 'subjects']))<div><label for="teacher" class="form-label">{{ __('Teacher') }}</label><select class="form-select" id="teacher" name="teacher"><option value="">All teachers</option>@foreach($options['teacher'] as $id => $name)<option value="{{ $id }}" @selected(request('teacher') == $id)>{{ $name }}</option>@endforeach</select></div>@endif
     @if($module === 'attendance' && !isset($attendanceClasses))<div><label class="form-label" for="date">Date</label><input class="form-control" type="date" name="date" id="date" value="{{ request('date') }}"></div>@endif
     @if(isset($attendanceClasses))
@@ -197,14 +199,14 @@
         <div class="student-attendance-extra-fields">
             <div><label class="form-label" for="date">{{ __('Date') }}</label><input class="form-control" type="date" name="date" id="date" value="{{ request('date') }}"></div>
     @endif
-    <div><label for="sort" class="form-label">@if($module === 'parents')<i class="bi bi-arrow-down-up" aria-hidden="true"></i>@endif{{ __('Sort by') }}</label><select class="form-select" name="sort" id="sort">@foreach(['id' => 'number'] + $columns as $field => $type)<option value="{{ $field }}" @selected(request('sort', 'id') === $field)>{{ \Illuminate\Support\Str::headline(str_replace('_id', '', $field)) }}</option>@endforeach</select></div>
-    <div><label for="direction" class="form-label">@if($module === 'parents')<i class="bi bi-list-ul" aria-hidden="true"></i>@endif{{ __('Order') }}</label><select class="form-select" id="direction" name="direction"><option value="desc" @selected(request('direction', 'desc') === 'desc')>{{ __('Descending') }}</option><option value="asc" @selected(request('direction') === 'asc')>{{ __('Ascending') }}</option></select></div>
+    <div class="{{ $module === 'subjects' ? 'subject-filter-sort' : '' }}"><label for="sort" class="form-label">@if($module === 'parents')<i class="bi bi-arrow-down-up" aria-hidden="true"></i>@endif{{ __('Sort by') }}</label><select class="form-select" name="sort" id="sort">@foreach(['id' => 'number'] + $columns as $field => $type)<option value="{{ $field }}" @selected(request('sort', 'id') === $field)>{{ \Illuminate\Support\Str::headline(str_replace('_id', '', $field)) }}</option>@endforeach</select></div>
+    <div class="{{ $module === 'subjects' ? 'subject-filter-direction' : '' }}"><label for="direction" class="form-label">@if($module === 'parents')<i class="bi bi-list-ul" aria-hidden="true"></i>@endif{{ __('Order') }}</label><select class="form-select" id="direction" name="direction"><option value="desc" @selected(request('direction', 'desc') === 'desc')>{{ __('Descending') }}</option><option value="asc" @selected(request('direction') === 'asc')>{{ __('Ascending') }}</option></select></div>
     @if(isset($attendanceClasses))
         </div>
     </details>
     @endif
     @unless($module === 'parents')
-        <div class="d-flex align-items-end gap-2">@unless($teacherAttendance)<button class="btn btn-outline-secondary {{ isset($attendanceClasses) ? 'windy-original' : '' }}">{{ $module === 'teachers' ? 'Filter' : 'Apply' }}</button>@endunless<a class="btn btn-light" href="{{ route('modules.index', $module === 'examinations' && auth()->user()->role === 'administrator' ? [$module,'records'=>1] : $module) }}">@if(isset($attendanceClasses))<i class="bi bi-arrow-clockwise me-1 {{ $attendanceThemeClass }}" aria-hidden="true"></i>@endif{{ __('Reset') }}</a></div>
+        <div class="d-flex align-items-end gap-2 {{ $module === 'subjects' ? 'subject-filter-actions' : '' }}">@unless($teacherAttendance || $module === 'subjects')<button class="btn btn-outline-secondary {{ isset($attendanceClasses) ? 'windy-original' : '' }}">{{ $module === 'teachers' ? 'Filter' : 'Apply' }}</button>@endunless<a class="btn btn-light" href="{{ route('modules.index', $module === 'examinations' && auth()->user()->role === 'administrator' ? [$module,'records'=>1] : $module) }}">@if(isset($attendanceClasses))<i class="bi bi-arrow-clockwise me-1 {{ $attendanceThemeClass }}" aria-hidden="true"></i>@endif{{ __('Reset') }}</a></div>
     @endunless
     @endif
 </form>
@@ -289,11 +291,46 @@
 @if($module === 'subjects')
 @push('scripts')
 <script>
-    document.querySelectorAll('[data-subject-view]').forEach((button, _, buttons) => {
-        button.addEventListener('click', () => {
-            button.closest('.directory-panel').dataset.subjectLayout = button.dataset.subjectView;
-            buttons.forEach((option) => option.setAttribute('aria-pressed', option === button));
-        });
+    document.addEventListener('change', (event) => {
+        const subjectFilters = event.target.closest('#subject-filters');
+        if (!subjectFilters) return;
+        if (!event.target.matches('select')) return;
+        if (event.target.name === 'program') {
+            subjectFilters.elements.namedItem('class').value = '';
+            subjectFilters.elements.namedItem('subject').value = '';
+        }
+        subjectFilters.requestSubmit();
+    });
+    document.addEventListener('submit', async (event) => {
+        const form = event.target.closest('#subject-filters');
+        if (!form) return;
+        event.preventDefault();
+        const panel = document.getElementById('subject-directory-panel');
+        const params = new URLSearchParams(new FormData(form));
+        params.delete('page');
+        const destination = new URL(form.action, window.location.href);
+        destination.search = params.toString();
+        const url = destination.toString();
+        panel?.setAttribute('aria-busy', 'true');
+        try {
+            const response = await fetch(url, { headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'text/html' } });
+            if (!response.ok) throw new Error('Could not load subjects');
+            const html = await response.text();
+            const nextDocument = new DOMParser().parseFromString(html, 'text/html');
+            const nextPanel = nextDocument.getElementById('subject-directory-panel');
+            if (!nextPanel || !panel) throw new Error('Subject results were unavailable');
+            panel.replaceWith(nextPanel);
+            history.replaceState({}, '', url);
+        } catch (error) {
+            form.submit();
+        }
+    });
+    document.addEventListener('click', (event) => {
+        const button = event.target.closest('[data-subject-view]');
+        if (!button) return;
+        const panel = button.closest('.directory-panel');
+        panel.dataset.subjectLayout = button.dataset.subjectView;
+        panel.querySelectorAll('[data-subject-view]').forEach((option) => option.setAttribute('aria-pressed', option === button));
     });
 </script>
 @endpush
