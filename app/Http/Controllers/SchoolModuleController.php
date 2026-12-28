@@ -687,11 +687,22 @@ class SchoolModuleController extends Controller
         if ($record instanceof User && $record->id === $request->user()->id) {
             return back()->withErrors(['record' => 'You cannot delete your own account.']);
         }
-        if (SchoolDependencies::hasDependents($record)) {
+        if (!($record instanceof Subject) && SchoolDependencies::hasDependents($record)) {
             return back()->withErrors(['record' => 'This record has linked school records. Reassign or remove those records before deleting it.']);
         }
         try {
-            $record->delete();
+            if ($record instanceof Subject) {
+                DB::transaction(function () use ($record) {
+                    $subjectName = mb_strtolower(trim($record->name));
+                    $subjects = Subject::whereRaw('LOWER(TRIM(name)) = ?', [$subjectName])->get();
+                    $subjectIds = $subjects->modelKeys();
+                    Schedule::withoutGlobalScope('active')->whereIn('subject_id', $subjectIds)
+                        ->whereNull('cancelled_at')->update(['cancelled_at' => now()]);
+                    $subjects->each->delete();
+                });
+            } else {
+                $record->delete();
+            }
         } catch (QueryException $exception) {
             if (in_array($exception->getCode(), ['23000', '23503'], true)) {
                 return back()->withErrors(['record' => 'This record is in use. Remove or reassign its dependent records first.']);
@@ -699,7 +710,9 @@ class SchoolModuleController extends Controller
             throw $exception;
         }
 
-        return back()->with('success', 'Record deleted.');
+        return back()->with('success', $record instanceof Subject
+            ? 'Subject and its class copies removed from active school pages.'
+            : 'Record deleted.');
     }
 
     private function authorizeTeacherGrade(Request $request, $record): void

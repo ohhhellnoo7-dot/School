@@ -3,9 +3,17 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Subject extends Model
 {
+    use SoftDeletes;
+
+    protected static function booted(): void
+    {
+        static::saved(fn (Subject $subject) => app(\App\Services\NonKhmerClassTeacherAssignments::class)->syncSubject($subject));
+    }
+
     protected $guarded = [];
 
     protected $casts = ['schedule_targets' => 'array'];

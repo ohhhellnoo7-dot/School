@@ -16,6 +16,9 @@ class SchoolClass extends Model
             if ($class->wasChanged('class_group_id') && \Illuminate\Support\Facades\Schema::hasTable('student_class_enrollments')) {
                 StudentClassEnrollment::where('school_class_id', $class->id)->update(['class_group_id' => $class->class_group_id]);
             }
+            if ($class->wasRecentlyCreated || $class->wasChanged(['teacher_id', 'class_group_id', 'session', 'program', 'shared_timetable_class_id'])) {
+                app(\App\Services\NonKhmerClassTeacherAssignments::class)->syncClass($class);
+            }
         });
         static::saving(function (SchoolClass $class) {
             if (! $class->shared_timetable_class_id) return;

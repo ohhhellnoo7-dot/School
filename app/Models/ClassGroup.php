@@ -43,6 +43,11 @@ class ClassGroup extends Model
 
     protected static function booted(): void
     {
+        static::saved(function (ClassGroup $group) {
+            if ($group->wasRecentlyCreated || $group->wasChanged(['teacher_id', 'program', 'status'])) {
+                app(\App\Services\NonKhmerClassTeacherAssignments::class)->syncGroup($group);
+            }
+        });
         static::saving(function (ClassGroup $group) {
             $group->name = trim((string) $group->name);
             $group->program = trim((string) $group->program);
