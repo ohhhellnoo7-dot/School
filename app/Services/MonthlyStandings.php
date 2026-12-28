@@ -33,11 +33,11 @@ class MonthlyStandings
         $averages = [];
         foreach ($limits as $key => $limit) {
             $mean = $rows->avg($key);
-            $averages[$key] = $mean === null ? '–' : number_format($mean, 2, '.', '').' / '.$limit;
+            $averages[$key] = $mean === null ? '–' : self::displayScore($mean).' / '.$limit;
         }
         $summary = [
             'completed'=>$completed->count(),
-            'average'=>$completed->isEmpty() ? null : number_format($completed->avg('total') * 100 / array_sum($limits), 2, '.', ''),
+            'average'=>$completed->isEmpty() ? null : self::displayScore($completed->avg('total') * 100 / array_sum($limits)),
             'provisional'=>$results->contains('provisional', true),
             'averages'=>$averages,
         ];
@@ -64,5 +64,10 @@ class MonthlyStandings
             }
             return $result;
         });
+    }
+
+    private static function displayScore(float|int|string $value): string
+    {
+        return rtrim(rtrim(number_format((float) $value, 2, '.', ''), '0'), '.');
     }
 }

@@ -5,6 +5,7 @@
 <script src="{{ asset('js/score-sheet.js') }}?v={{ filemtime(public_path('js/score-sheet.js')) }}"></script>
 @endpush
 @php
+    $scoreDisplay = fn ($value) => $value === null || $value === '' ? $value : rtrim(rtrim(number_format((float) $value, 2, '.', ''), '0'), '.');
     $columns = collect($columns);
     $columns = $columns->except(['homework', 'attendance'])->sortByDesc('editable')
         ->union($columns->only(['homework', 'attendance']));
@@ -22,7 +23,7 @@
     @include('school.score-campus')
     <i class="bi bi-clipboard2-check-fill"></i>
     <div><h1>{{ $room->label }}</h1>
-        <a href="{{ route('modules.index',['examinations','scores'=>1,'month'=>$month,'year'=>substr($month,0,4)]) }}"><i class="bi bi-house-door"></i> Examinations</a>
+        <a href="{{ route('modules.index',['examinations','scores'=>1,'month'=>$month,'year'=>substr($month,0,4)]) }}"><i class="bi bi-house-door"></i> ScoreExamination</a>
         <i class="bi bi-chevron-right mx-2"></i>{{ $room->label }}
     </div>
     <div class="sb-period">
@@ -170,15 +171,15 @@
                                 @php($displayMark = $key === 'homework' && (float) $mark === 0.0 ? '' : $mark)
                                 <input type="number" min="0" max="{{ $col['max'] }}" step=".01" placeholder="{{ $key === 'homework' ? '' : '–' }}"
                                     aria-label="{{ $student->name }} · {{ $col['name'] }} · {{ $col['label'] }}"
-                                    name="scores[{{ $key }}][{{ $student->id }}]" value="{{ old('month') === $month ? old('scores.'.$key.'.'.$student->id, $displayMark) : $displayMark }}">
+                                    name="scores[{{ $key }}][{{ $student->id }}]" value="{{ $scoreDisplay(old('month') === $month ? old('scores.'.$key.'.'.$student->id, $displayMark) : $displayMark) }}">
                             @else
-                                <span class="sb-locked" title="Read only · {{ $col['teacher'] }}">{{ $mark ?? '–' }}</span>
+                                <span class="sb-locked" title="Read only · {{ $col['teacher'] }}">{{ $mark === null ? '–' : $scoreDisplay($mark) }}</span>
                             @endif
                         </td>
                     @endforeach
                 @php($total = $results[$student->id]['total'] ?? null)
-                <td data-caption="Total / {{ $totalMaximum }}" class="sb-total">{{ $total ?? '–' }}</td>
-                    <td data-caption="Average / 100" class="sb-mean">{{ $results[$student->id]['average'] ?? 'Pending' }}</td>
+                <td data-caption="Total / {{ $totalMaximum }}" class="sb-total">{{ $total === null ? '–' : $scoreDisplay($total) }}</td>
+                    <td data-caption="Average / 100" class="sb-mean">{{ $results[$student->id]['average'] === null ? 'Pending' : $scoreDisplay($results[$student->id]['average']) }}</td>
                     <td data-caption="Rank" @class(['sb-rank', 'text-danger' => in_array($results[$student->id]['rank'] ?? null, [1, 2, 3])])>{{ $results[$student->id]['rank'] ?? '–' }}</td>
                     <td data-caption="Grade" class="sb-grade">{{ $results[$student->id]['grade'] ?? '–' }}</td>
                 </tr>

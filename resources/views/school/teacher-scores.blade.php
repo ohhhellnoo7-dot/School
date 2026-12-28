@@ -1,5 +1,5 @@
 @extends('school.layout')
-@section('title', 'Examinations')
+@section('title', 'ScoreExamination')
 @section('content')
 @if(!$room)
 @include('school.exam-directory')

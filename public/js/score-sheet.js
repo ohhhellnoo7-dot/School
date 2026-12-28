@@ -36,14 +36,15 @@
         tr,
         cells: [...tr.querySelectorAll('td[data-col]')].map(td => ({td, input:td.querySelector('input')}))
     }));
-    const displayMark = td => td.dataset.col === 'homework' && Number(td.dataset.mark) === 0 ? '' : td.dataset.mark;
+    const trimScore = value => value == null || value === '' ? value : String(Number(value));
+    const displayMark = td => td.dataset.col === 'homework' && Number(td.dataset.mark) === 0 ? '' : trimScore(td.dataset.mark);
     const mark = ({td,input}) => input && input.value !== '' && input.validity.valid ? input.value : td.dataset.mark;
     function applyStandings(results, summary) {
         for (const {tr} of rows) {
             const result = results[tr.dataset.student];
-            tr.querySelector('.sb-total').textContent = result.total ?? '–';
+            tr.querySelector('.sb-total').textContent = trimScore(result.total) ?? '–';
             const mean = tr.querySelector('.sb-mean');
-            mean.textContent = result.average ?? 'Pending';
+            mean.textContent = result.average == null ? 'Pending' : trimScore(result.average);
             mean.toggleAttribute('data-pending', result.average == null);
             tr.querySelector('.sb-grade').textContent = result.grade ?? '–';
             const rank = tr.querySelector('.sb-rank');
@@ -312,7 +313,7 @@
                 if (sameScore(value, td.dataset.mark)) continue;
                 td.dataset.mark = value;
                 if (input) input.value = input.defaultValue = displayMark(td);
-                else td.querySelector('.sb-locked').textContent = value === '' ? '–' : value;
+                else td.querySelector('.sb-locked').textContent = value === '' ? '–' : trimScore(value);
             }
         }
         savedStandings = {results, summary};

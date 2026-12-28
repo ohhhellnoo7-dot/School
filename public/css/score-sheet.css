@@ -92,7 +92,7 @@ html[data-theme="light"] #scorebook{
 #scorebook tbody tr:nth-child(odd){background:var(--sb-stripe)}
 #scorebook tbody th div{display:flex;align-items:center;gap:1cqw}
 #scorebook tbody img{width:3.05cqw;height:3.05cqw;border-radius:50%;object-fit:cover}
-#scorebook td :is(input,.sb-locked){display:block;width:86%;max-width:102px;margin:auto;padding:.38cqw 1px;text-align:center;border-radius:.85cqw;appearance:textfield}
+#scorebook td :is(input,.sb-locked){display:block;width:100%;min-width:0;max-width:102px;margin:auto;padding:.38cqw 1px;text-align:center;border-radius:.85cqw;appearance:textfield;box-sizing:border-box;overflow:hidden;text-overflow:clip}
 #scorebook .dense table{font-size:clamp(11px,.9cqw,14px)}
 #scorebook .dense tbody th div{gap:.55cqw}
 #scorebook .dense tbody img{width:2.4cqw;height:2.4cqw}

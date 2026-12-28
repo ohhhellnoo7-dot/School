@@ -49,7 +49,7 @@
     <header class="ex-hero">
         @include('school.score-campus')
         <span><i class="bi bi-clipboard2-check"></i></span>
-        <div><h1>Examinations</h1><p>{{ $admin ? 'Class Scores · Choose a class to review results and enter scores.' : 'Choose a class to review results and enter scores.' }}</p></div>
+        <div><h1>ScoreExamination</h1><p>{{ $admin ? 'Class Scores · Choose a class to review results and enter scores.' : 'Choose a class to review results and enter scores.' }}</p></div>
     </header>
     <div class="ex-toolbar">
         <div class="ex-modes" role="group" aria-label="Examination views">
