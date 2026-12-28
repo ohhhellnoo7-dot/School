@@ -321,9 +321,11 @@ function setupTimetableTeacherSessions(modal) {
             allSubjects.querySelector('span').textContent = allSubjects.hidden ? '' : (catalog[program] ?? []).join(', ');
             const subjects = field.form.querySelector('[data-khmer-session-subjects]');
             if (subjects) {
-                subjects.hidden = subjects.disabled = program !== 'Khmer';
+                subjects.hidden = program !== 'Khmer';
+                const requiredCount = Number(subjects.dataset.requiredSubjectCount || 1);
                 subjects.querySelectorAll('select').forEach((select, index) => {
-                    select.required = index === 0 && program === 'Khmer';
+                    select.disabled = program !== 'Khmer';
+                    select.required = index < requiredCount && program === 'Khmer';
                 });
             }
         }

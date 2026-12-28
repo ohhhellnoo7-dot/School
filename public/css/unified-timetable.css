@@ -461,6 +461,18 @@
     order: 1;
     line-height: 1.55;
 }
+#edit-teacher-sessions .khmer-session-subjects:not([hidden]) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: .5rem;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+#edit-teacher-sessions .khmer-session-subjects[hidden] { display: none !important; }
+#edit-teacher-sessions .khmer-session-subjects label { flex: 1 1 10rem; min-width: 0; }
 #edit-teacher-sessions [data-session-error]:empty { display: none; }
 
 @media (max-width: 575px) {
