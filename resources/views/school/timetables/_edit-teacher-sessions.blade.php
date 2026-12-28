@@ -219,10 +219,6 @@
             @elseif($assignmentLesson && (int) $assignmentLesson->teacher_id === $teacher->id)
                 <p class="small mt-2 mb-0" role="status">{{ __('Assigned to this lesson') }}</p>
             @endif
-            <details class="mt-2" data-teacher-editor="primary">
-                <summary>{{ $primary ? __('Change primary program') : __('Set primary program') }}</summary>
-                @include('school.timetables._teacher-program-editor', ['slot' => null, 'currentProgram' => $primary, 'programOptions' => $schoolPrograms])
-            </details>
             <div class="d-flex flex-wrap gap-2 mt-2">
                 @forelse($assignments as $assignment)
                     <details class="teacher-session-hours" @if(isset($assignment['slot'])) data-teacher-editor="{{ $assignment['slot'] }}" @endif
