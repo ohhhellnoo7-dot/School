@@ -93,7 +93,7 @@ class TeacherScoresController extends Controller
     private function sheet(SchoolClass $room, User $teacher, string $month, bool $readOnly = false)
     {
         ['students'=>$students, 'columns'=>$columns, 'limits'=>$limits, 'grades'=>$grades, 'languageProgram'=>$languageProgram]
-            = app(MonthlySubjectScores::class)->sheet($room, $teacher, $month);
+            = app(MonthlySubjectScores::class)->sheet($room, $teacher, $month, scheduledOnly: true);
         $marks = [];
         if ($languageProgram) {
             foreach (self::LANGUAGE_ACTIVITIES as $key => $name) {
