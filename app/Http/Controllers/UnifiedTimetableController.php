@@ -791,6 +791,13 @@ class UnifiedTimetableController extends Controller
         $weeklySubjects = $weeklySubjects->map(fn ($subject) => array_replace($subject, [
             'teachers' => array_values(array_unique($subject['teachers'])),
         ]));
+        $teacherSubjectNames = [];
+        foreach ($weeklySubjects as $subjectId => $subject) {
+            foreach ($scheduledTeachers->get($subjectId, []) as $teacherId => $teacherName) {
+                $teacherSubjectNames[$teacherId][$subject['name']] = $subject['name'];
+            }
+        }
+        $teacherSubjectsById = collect($teacherSubjectNames)->map(fn ($subjects) => array_values($subjects));
 
         $homeroomTeachers = ! $classReset && $selectedClass?->classGroup
             ? $selectedClass->classGroup->loadMissing(['homeroomTeacher', 'secondHomeroomTeacher'])->homeroomTeachers()
@@ -842,7 +849,7 @@ class UnifiedTimetableController extends Controller
             'scheduleCopyTargets', 'scheduleCopyPeriodId',
             'weekendPicker',
             'undoStep', 'undoRemainingMs', 'undoDeadline', 'replacementOptions', 'binRecords', 'weeklyTeacherCount', 'scheduledTeachers', 'teacherSessions', 'headerTeachers', 'headerActions',
-            'evenings', 'classPeriods', 'periodIndex', 'periodMinutes', 'sessionChoices', 'filters', 'classes', 'rooms', 'matching', 'selectedClass', 'records', 'days', 'homeroomTeachers', 'homeroomSubjects', 'classResetBatch', 'weeklySubjects', 'showStream', 'draftSlots', 'draftTeacherNames'
+            'evenings', 'classPeriods', 'periodIndex', 'periodMinutes', 'sessionChoices', 'filters', 'classes', 'rooms', 'matching', 'selectedClass', 'records', 'days', 'homeroomTeachers', 'homeroomSubjects', 'classResetBatch', 'weeklySubjects', 'teacherSubjectsById', 'showStream', 'draftSlots', 'draftTeacherNames'
         ))->header('Cache-Control', 'private, no-store');
     }
 

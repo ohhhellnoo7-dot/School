@@ -95,6 +95,10 @@
             <button type="button" class="btn-close" data-close-actions aria-label="{{ __('Close') }}"></button>
         </div>
         <p class="small mb-2" data-stop-scope>{{ __($filters['class_days'] === 'weekend' ? 'Weekend' : 'Weekday') }} · {{ $selectedClass->label }} · {{ $filters['academic_year'] }}</p>
+        <section class="class-teacher-subject-reveal" data-teacher-subject-reveal aria-live="polite" hidden>
+            <strong>{{ __('Subjects in this class') }}</strong>
+            <div class="class-teacher-subject-list" data-teacher-subject-list></div>
+        </section>
         <button type="button" class="btn btn-primary w-100" data-swap-current>
             <i class="bi bi-arrow-left-right me-2" aria-hidden="true"></i>{{ __('Swap teacher') }} · <span data-action-session>{{ __($selectedClass->session) }}</span>
         </button>
@@ -645,7 +649,17 @@
                                     $record->classroom?->room_number ?: $record->room,
                                 ])->filter()->join(' · '))
                                 <small class="text-secondary">
-                                    @if($unassigned)
+                                    @if($record->teacher && $selectedClass->program === 'Khmer')
+                                        @php($recordTeacherSessions = $teacherSessions->get($record->teacher_id)?->get($subject))
+                                        <button type="button" class="weekly-teacher" aria-haspopup="dialog"
+                                            data-teacher="{{ $record->teacher_id }}" data-subject="{{ $record->subject_id }}" data-subject-name="{{ $subject }}"
+                                            data-teacher-subjects="{{ collect($teacherSubjectsById->get($record->teacher_id, [$subject]))->values()->toJson() }}"
+                                            data-sessions="{{ ($recordTeacherSessions ?? collect())->map(fn ($entry) => ['label' => __($entry['session']), 'version' => $entry['version']])->toJson() }}"
+                                            data-stop-url="{{ route('timetables.teacher-sessions.change-class', $record->subject_id, false) }}">{{ $record->teacher->name }}</button>
+                                        @if($record->classroom?->room_number || $record->room)
+                                            Â· {{ $record->classroom?->room_number ?: $record->room }}
+                                        @endif
+                                    @elseif($unassigned)
                                         <button type="button" class="class-record-lesson-subject" data-record-lesson-subject="{{ $subject }}"
                                             data-open-unassigned-subject="{{ $record->id }}" aria-controls="class-subject-teachers">{{ $lessonDetails }}</button>
                                     @else
