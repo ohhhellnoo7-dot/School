@@ -137,7 +137,7 @@
                     <span @class(['sb-subject', 'sb-homework-label' => $key === 'homework', 'sb-attendance-label' => $key === 'attendance'])>{{ $col['name'] }}</span>
                     <small>/ {{ $col['max'] }}</small>
                     @if(isset($col['type']))<small>{{ $col['label'] }}</small>
-                    @elseif(isset($col['subject']) && !isset($limits[$key]))<small>Additional</small>@endif
+                    @endif
                 </th>
             @endforeach
             <th>Total<small>/ {{ $totalMaximum }}</small></th><th>Average<small>/ 100</small></th>

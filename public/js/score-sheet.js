@@ -108,12 +108,8 @@
         const width = Math.max(scroll.clientWidth, minimum) * .64 / Math.max(1, visible.length);
         scroll.classList.toggle('dense', !compact && width < 100);
         scroll.style.setProperty('--sb-heading', (width - 4) / 6.6 + 'px');
-        // Give long single words more space without shrinking every heading.
-        const weights = visible.map(th => {
-            if (th.dataset.col === 'homework' || th.dataset.col === 'attendance') return 1.3;
-            const words = th.querySelector('.sb-subject').textContent.trim().split(/\s+/);
-            return Math.min(1.35, Math.max(1, ...words.map(word => word.length / 9)));
-        });
+        // Keep subject columns symmetrical; reserve a little extra room for the two fixed summary columns.
+        const weights = visible.map(th => th.dataset.col === 'homework' || th.dataset.col === 'attendance' ? 1.3 : 1);
         const totalWeight = weights.reduce((sum, weight) => sum + weight, 0);
         visible.forEach((th, i) => {
             const first = form.querySelector('thead th[data-col="'+th.dataset.col+'"]');

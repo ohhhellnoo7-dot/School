@@ -7,6 +7,7 @@ use App\Models\Examination;
 use App\Models\Grade;
 use App\Models\Schedule;
 use App\Models\SchoolClass;
+use App\Models\Subject;
 use App\Models\User;
 use App\Support\AcademicYear;
 use Illuminate\Validation\ValidationException;
@@ -16,16 +17,17 @@ class MonthlySubjectScores
     public function sheet(SchoolClass $room, User $teacher, string $month, bool $scheduledOnly = false): array
     {
         $students = $room->students()->orderBy('students.name')->get()->keyBy('id');
-        $subjects = $room->subjects()->forTeaching()->orderBy('name')->get();
-        if ($subjects->isEmpty() && $room->shared_timetable_class_id) {
-            $subjects = $room->timetableOwner()->subjects()->forTeaching()->orderBy('name')->get();
-        }
         if ($scheduledOnly) {
             $scheduledSubjectIds = Schedule::forAcademicYear(AcademicYear::current())
                 ->where('school_class_id', $room->timetableOwnerId())
                 ->where('entry_type', Schedule::TYPE_ACADEMIC)
                 ->whereNotNull('subject_id')->distinct()->pluck('subject_id');
-            $subjects = $subjects->whereIn('id', $scheduledSubjectIds)->values();
+            $subjects = Subject::whereKey($scheduledSubjectIds)->orderBy('name')->get();
+        } else {
+            $subjects = $room->subjects()->forTeaching()->orderBy('name')->get();
+            if ($subjects->isEmpty() && $room->shared_timetable_class_id) {
+                $subjects = $room->timetableOwner()->subjects()->forTeaching()->orderBy('name')->get();
+            }
         }
         $subjects->load('teacher:id,name');
         $timetableTeachers = Schedule::forAcademicYear(AcademicYear::current())
