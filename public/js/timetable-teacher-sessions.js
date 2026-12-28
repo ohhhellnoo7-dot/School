@@ -323,7 +323,6 @@ function setupTimetableTeacherSessions(modal) {
             if (subjects) {
                 subjects.hidden = subjects.disabled = program !== 'Khmer';
                 subjects.querySelectorAll('select').forEach((select, index) => {
-                    select.value = '';
                     select.required = index === 0 && program === 'Khmer';
                 });
             }

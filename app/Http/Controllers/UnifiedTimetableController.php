@@ -274,6 +274,10 @@ class UnifiedTimetableController extends Controller
             $profile = $teacher->weekend_teaching ?? [];
             $existing = $weekend ? ($profile['sessions'] ?? []) : ($teacher->teacher_session_programs ?? []);
             $primary = $weekend ? ($profile['program'] ?? null) : $teacher->program;
+            $primaryKhmerSubjects = $primary === 'Khmer' ? $rules->primaryQualifications($teacher)->values()->all() : [];
+            $existingKhmerAssignment = collect($existing)->first(fn ($assignment) => ($assignment['program'] ?? null) === 'Khmer');
+            $requiredKhmerSubjects = $primaryKhmerSubjects ?: ($existingKhmerAssignment['subjects']
+                ?? array_filter([$existingKhmerAssignment['subject'] ?? null]));
             $before = [$primary, ...array_column($existing, 'program')];
             $sessionSubjects = collect($data['session_subjects'] ?? [])->filter()->values()->all();
             if (! str_starts_with($operation, 'stop-')) {
@@ -283,6 +287,12 @@ class UnifiedTimetableController extends Controller
                 if ($operation === 'add-session' || $operation === 'change-session') {
                     if ($data['program'] === 'Khmer' && ! $weekend && ! $sessionSubjects) {
                         throw ValidationException::withMessages(['session_subjects' => __('Choose at least one subject for this session.')]);
+                    }
+                    if ($data['program'] === 'Khmer' && ! $weekend && $requiredKhmerSubjects) {
+                        $normalizeSubjects = fn ($subjects) => collect($subjects)->filter()->sort()->values()->all();
+                        if ($normalizeSubjects($sessionSubjects) !== $normalizeSubjects($requiredKhmerSubjects)) {
+                            throw ValidationException::withMessages(['session_subjects' => __('Khmer sessions must use the same subjects as this teacher’s other Khmer session.')]);
+                        }
                     }
                     foreach ($sessionSubjects as $sessionSubject) {
                         if (! in_array($sessionSubject, $rules->programFormOptions()[$data['program']]['subjects'] ?? [], true)) {

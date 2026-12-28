@@ -150,6 +150,10 @@
             }
             $availableSlots = array_diff_key($slots, $sessions);
             $teacherSubjects = $primaryQualifications->get($teacher->id, collect())->pluck('subject_name');
+            $existingKhmerAssignment = collect($sessions)->first(fn ($entry) => ($entry['program'] ?? null) === 'Khmer');
+            $defaultKhmerSubjects = $primary === 'Khmer' && $teacherSubjects->isNotEmpty()
+                ? $teacherSubjects->values()->all()
+                : ($existingKhmerAssignment['subjects'] ?? array_filter([$existingKhmerAssignment['subject'] ?? null]));
         @endphp
         @continue($swapSlots->isNotEmpty() && $assignments->isEmpty())
         <li class="list-group-item py-3" data-edit-teacher="{{ $teacher->id }}" data-name="{{ $teacher->name }}"
@@ -218,6 +222,7 @@
                             @include('school.timetables._teacher-program-editor', [
                                 'slot' => $assignment['slot'], 'currentProgram' => $assignment['program'],
                                 'programOptions' => array_keys($slots[$assignment['slot']] ?? []),
+                                'defaultKhmerSubjects' => $defaultKhmerSubjects,
                             ])
                         @endif
                     </details>
@@ -240,7 +245,7 @@
                             <select class="form-select" name="program" data-placeholder="{{ __('Select program') }}" required disabled></select>
                         </label>
                         <input type="hidden" name="class_days" value="{{ $weekend ? 'weekend' : 'weekday' }}">
-                        @include('school.timetables._session-subject', ['selectedProgram' => null, 'selectedSubjects' => []])
+                        @include('school.timetables._session-subject', ['selectedProgram' => null, 'selectedSubjects' => $defaultKhmerSubjects])
                         <button type="submit" class="btn btn-primary" disabled>{{ __('Save session') }}</button>
                         <p class="w-100 mb-0 small text-danger" data-session-error role="alert"></p>
                     </form>
