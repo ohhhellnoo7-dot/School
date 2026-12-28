@@ -305,10 +305,13 @@ function setupTimetableTeacherSessions(modal) {
             const catalog = JSON.parse(content.querySelector('[data-program-subjects]').dataset.programSubjects);
             allSubjects.hidden = !program || program === 'Khmer';
             allSubjects.querySelector('span').textContent = allSubjects.hidden ? '' : (catalog[program] ?? []).join(', ');
-            const subject = field.form.elements.session_subject;
-            if (subject) {
-                subject.value = '';
-                subject.closest('label').hidden = subject.disabled = program !== 'Khmer';
+            const subjects = field.form.querySelector('[data-khmer-session-subjects]');
+            if (subjects) {
+                subjects.hidden = subjects.disabled = program !== 'Khmer';
+                subjects.querySelectorAll('select').forEach((select, index) => {
+                    select.value = '';
+                    select.required = index === 0 && program === 'Khmer';
+                });
             }
         }
         const form = field.closest('[data-add-teacher-session]');

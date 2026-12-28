@@ -93,7 +93,8 @@ class TeacherManagementService
         $primary = $weekend && $profile ? ($profile['program'] ?? null) : $teacher->program;
         $programs = array_filter([$primary, ...array_column($sessions, 'program')]);
         $automatic = collect($programSubjects)->only($programs)->except('Khmer')->flatten();
-        $manual = collect($sessions)->where('program', 'Khmer')->pluck('subject');
+        $manual = collect($sessions)->where('program', 'Khmer')
+            ->flatMap(fn ($assignment) => $assignment['subjects'] ?? array_filter([$assignment['subject'] ?? null]));
 
         return $this->qualifications($teacher)->concat($automatic)->concat($manual)->filter()->unique()->values();
     }

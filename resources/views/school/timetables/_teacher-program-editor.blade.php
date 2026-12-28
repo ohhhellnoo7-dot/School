@@ -18,7 +18,7 @@
     @if($slot || $weekend)
         @include('school.timetables._session-subject', [
             'selectedProgram' => $currentProgram,
-            'selectedSubject' => $slot ? ($sessions[$slot]['subject'] ?? null) : null,
+            'selectedSubjects' => $slot ? ($sessions[$slot]['subjects'] ?? array_filter([$sessions[$slot]['subject'] ?? null])) : [],
         ])
     @else
         @include('school.timetables._session-subject', ['selectedProgram' => $currentProgram, 'primaryOnly' => true])

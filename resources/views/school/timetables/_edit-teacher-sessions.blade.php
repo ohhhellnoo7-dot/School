@@ -113,7 +113,7 @@
             $configured = collect($sessions)->map(fn ($entry, $slot) => [
                 'session' => str_starts_with($slot, 'evening_') ? 'Evening' : $slot,
                 'label' => $slot === 'evening_1' && !in_array($entry['program'], $splitPrograms) ? __('Evening') : $sessionLabel($slot), 'program' => $entry['program'], 'slot' => $slot,
-                'subject' => $entry['program'] === 'Khmer' ? ($entry['subject'] ?? null) : null, 'hours' => $slots[$slot][$entry['program']] ?? null,
+                'subjects' => $entry['program'] === 'Khmer' ? ($entry['subjects'] ?? array_filter([$entry['subject'] ?? null])) : [], 'hours' => $slots[$slot][$entry['program']] ?? null,
             ])->values();
             $scheduled = $teacherLessons
                 ->map(function ($entry) use ($slots, $splitPrograms, $sessionLabel) {
@@ -212,7 +212,7 @@
                 @forelse($assignments as $assignment)
                     <details class="teacher-session-hours" @if(isset($assignment['slot'])) data-teacher-editor="{{ $assignment['slot'] }}" @endif
                         @if($assignment['session'] === $classSession) open @endif>
-                        <summary class="badge text-bg-light">{{ $assignment['label'] }} · {{ __($assignment['program']) }} {{ $assignment['subject'] ?? '' }} <i class="bi bi-chevron-down" aria-hidden="true"></i></summary>
+                        <summary class="badge text-bg-light">{{ $assignment['label'] }} · {{ __($assignment['program']) }} {{ collect($assignment['subjects'] ?? [])->join(', ') }} <i class="bi bi-chevron-down" aria-hidden="true"></i></summary>
                         @include('school.timetables._teacher-session-hours', ['assignment' => $assignment, 'teacherLessons' => $teacherLessons])
                         @if(isset($assignment['slot']))
                             @include('school.timetables._teacher-program-editor', [
@@ -240,7 +240,7 @@
                             <select class="form-select" name="program" data-placeholder="{{ __('Select program') }}" required disabled></select>
                         </label>
                         <input type="hidden" name="class_days" value="{{ $weekend ? 'weekend' : 'weekday' }}">
-                        @include('school.timetables._session-subject', ['selectedProgram' => null, 'selectedSubject' => null])
+                        @include('school.timetables._session-subject', ['selectedProgram' => null, 'selectedSubjects' => []])
                         <button type="submit" class="btn btn-primary" disabled>{{ __('Save session') }}</button>
                         <p class="w-100 mb-0 small text-danger" data-session-error role="alert"></p>
                     </form>

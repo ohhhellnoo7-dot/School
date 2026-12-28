@@ -3,13 +3,17 @@
     <span>{{ $selectedProgram !== 'Khmer' ? implode(', ', $programSubjects[$selectedProgram] ?? []) : '' }}</span>
 </div>
 @if(empty($primaryOnly) && !$weekend)
-<label @if($selectedProgram !== 'Khmer') hidden @endif>
-    {{ __('Subject') }}
-    <select class="form-select" name="session_subject" @disabled($selectedProgram !== 'Khmer')>
-        <option value="">{{ __('Choose subject') }}</option>
-        @foreach($khmerSubjects as $name)
-            <option value="{{ $name }}" @selected($selectedSubject === $name)>{{ $name }}</option>
-        @endforeach
-    </select>
-</label>
+<fieldset class="d-flex flex-wrap align-items-end gap-2 w-100" data-khmer-session-subjects @disabled($selectedProgram !== 'Khmer') @if($selectedProgram !== 'Khmer') hidden @endif>
+    @foreach([0, 1] as $index)
+        <label>
+            {{ __('Subject :number', ['number' => $index + 1]) }}
+            <select class="form-select" name="session_subjects[]" @if($index === 0) required @endif>
+                <option value="">{{ __('Choose subject') }}</option>
+                @foreach($khmerSubjects as $name)
+                    <option value="{{ $name }}" @selected(($selectedSubjects[$index] ?? null) === $name)>{{ $name }}</option>
+                @endforeach
+            </select>
+        </label>
+    @endforeach
+</fieldset>
 @endif

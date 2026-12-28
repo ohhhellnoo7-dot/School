@@ -104,7 +104,11 @@ class TeacherSessionPrograms
                     ? ($existing['attendance_starts_on'] ?? $startsOn->toDateString())
                     : $startsOn->toDateString(),
             ];
-            if ($unchanged && isset($existing['subject'])) $assignments[$slot]['subject'] = $existing['subject'];
+            if ($unchanged && isset($existing['subjects'])) {
+                $assignments[$slot]['subjects'] = array_values($existing['subjects']);
+            } elseif ($unchanged && isset($existing['subject'])) {
+                $assignments[$slot]['subjects'] = [$existing['subject']];
+            }
             if (! $unchanged || ! empty($existing['assigned_lessons_only'])) {
                 $assignments[$slot]['assigned_lessons_only'] = true;
             }
@@ -153,7 +157,11 @@ class TeacherSessionPrograms
     {
         $assignments = $weekend ? ($teacher->weekend_teaching['sessions'] ?? []) : ($teacher->teacher_session_programs ?? []);
         if ($subject !== null) {
-            $assignments = array_filter($assignments, fn ($entry) => ($entry['subject'] ?? null) === $subject);
+            $assignments = array_filter($assignments, fn ($entry) => in_array(
+                $subject,
+                $entry['subjects'] ?? array_filter([$entry['subject'] ?? null]),
+                true,
+            ));
         }
         if ($class->session !== 'Evening') {
             return ($assignments[$class->session]['program'] ?? null) === $class->program;

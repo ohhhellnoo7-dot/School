@@ -250,9 +250,13 @@ class UnifiedTimetableController extends Controller
         $operation = $request->input('operation', 'add-session');
         $weekend = $request->input('class_days') === 'weekend';
         $selectingKhmer = ! $weekend && $operation === 'change-primary' && $request->input('program') === 'Khmer';
+        if (is_array($request->input('session_subjects'))) {
+            $request->merge(['session_subjects' => array_values(array_filter(
+                $request->input('session_subjects'), fn ($subject) => filled($subject),
+            ))]);
+        }
         $data = $request->validate([
             'class_days' => 'sometimes|in:weekday,weekend',
-            'session_subject' => 'nullable|string|max:255',
             'operation' => 'sometimes|in:add-session,change-session,stop-session,change-primary,stop-primary',
             'slot' => ['required_unless:operation,change-primary,stop-primary', 'nullable', 'in:Morning,Afternoon,evening_1,evening_2'],
             'program' => ['required_unless:operation,stop-primary,stop-session', 'nullable', 'string', 'max:100'],
@@ -261,6 +265,8 @@ class UnifiedTimetableController extends Controller
                 'subjects' => ['required', 'array', 'list', 'size:2'],
                 'subjects.*' => ['required', 'string', 'distinct:strict', \Illuminate\Validation\Rule::in($rules->programFormOptions()['Khmer']['subjects'] ?? [])],
             ] : []),
+            'session_subjects' => ['sometimes', 'nullable', 'array', 'list', 'max:2'],
+            'session_subjects.*' => ['required', 'string', 'max:255', 'distinct:strict', \Illuminate\Validation\Rule::in($rules->programFormOptions()['Khmer']['subjects'] ?? [])],
         ]);
 
         $rules->locked(function () use ($teacher, $data, $sessions, $operation, $rules, $selectingKhmer, $weekend) {
@@ -269,13 +275,20 @@ class UnifiedTimetableController extends Controller
             $existing = $weekend ? ($profile['sessions'] ?? []) : ($teacher->teacher_session_programs ?? []);
             $primary = $weekend ? ($profile['program'] ?? null) : $teacher->program;
             $before = [$primary, ...array_column($existing, 'program')];
-            $subject = $data['session_subject'] ?? null;
+            $sessionSubjects = collect($data['session_subjects'] ?? [])->filter()->values()->all();
             if (! str_starts_with($operation, 'stop-')) {
                 if ($weekend && $data['program'] === 'Khmer') {
                     throw ValidationException::withMessages(['program' => __('Khmer classes run Monday to Friday only.')]);
                 }
-                if ($subject !== null && ! in_array($subject, $rules->programFormOptions()[$data['program']]['subjects'] ?? [], true)) {
-                    throw ValidationException::withMessages(['session_subject' => __('Choose a subject from the selected program.')]);
+                if ($operation === 'add-session' || $operation === 'change-session') {
+                    if ($data['program'] === 'Khmer' && ! $weekend && ! $sessionSubjects) {
+                        throw ValidationException::withMessages(['session_subjects' => __('Choose at least one subject for this session.')]);
+                    }
+                    foreach ($sessionSubjects as $sessionSubject) {
+                        if (! in_array($sessionSubject, $rules->programFormOptions()[$data['program']]['subjects'] ?? [], true)) {
+                            throw ValidationException::withMessages(['session_subjects' => __('Choose subjects from the selected program.')]);
+                        }
+                    }
                 }
             }
             $reportedProgram = str_ends_with($operation, 'primary') ? $primary : ($existing[$data['slot']]['program'] ?? null);
@@ -299,8 +312,12 @@ class UnifiedTimetableController extends Controller
                     unset($existing[$slot]);
                 } else {
                     $existing[$slot] = $sessions->assignments([$slot => $data['program']], $existing, $weekend)[$slot];
-                    if ($data['program'] === 'Khmer' && $subject !== null) $existing[$slot]['subject'] = $subject;
-                    elseif ($data['program'] !== 'Khmer' || array_key_exists('session_subject', $data)) unset($existing[$slot]['subject']);
+                    if ($data['program'] === 'Khmer' && ! $weekend) {
+                        $existing[$slot]['subjects'] = $sessionSubjects;
+                        unset($existing[$slot]['subject']);
+                    } else {
+                        unset($existing[$slot]['subjects'], $existing[$slot]['subject']);
+                    }
                 }
             }
 
