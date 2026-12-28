@@ -45,6 +45,9 @@
 .sd-study [data-session-block] { --session-color: #0863bb; --session-tint: #e0f2ff; }
 .sd-study [data-session-block="Afternoon"] { --session-color: #924600; --session-tint: #fff1d7; }
 .sd-study [data-session-block="Evening"] { --session-color: #5936b2; --session-tint: #eee8ff; }
+.sd-study [data-session-block="Morning"] .study-list li { --tone: #35a9e8; }
+.sd-study [data-session-block="Afternoon"] .study-list li { --tone: #ffb000; }
+.sd-study [data-session-block="Evening"] .study-list li { --tone: #9063ff; }
 .sd-study .study-session-heading {
     display: flex; align-items: center; gap: 8px; margin: 16px 0 0;
     padding: 7px 12px; border-radius: 10px; color: var(--session-color);
@@ -52,8 +55,6 @@
     font-size: 15px; font-weight: 800;
 }
 .sd-study [data-session-block] .study-list::before { background: var(--session-color); }
-.sd-study [data-session-block="Afternoon"] li:first-child { --tone: #ffb000; }
-.sd-study [data-session-block="Evening"] li:first-child { --tone: #9063ff; }
 .study-list { margin: 12px 0 4px; padding: 0 0 0 38px; list-style: none; display: grid; gap: 10px; position: relative; }
 .study-list::before { content: ''; position: absolute; inset: 28px auto 28px 9px; width: 2px; background: #237eef; }
 .study-list li {
