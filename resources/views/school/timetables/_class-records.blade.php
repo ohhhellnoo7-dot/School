@@ -336,6 +336,7 @@
                                 data-swap-days="{{ $filters['class_days'] }}" data-all-label="{{ __('All subjects') }}" aria-haspopup="dialog"
                                 data-period="{{ $action['period'] }}" data-session-label="{{ $action['label'] }}"
                                 data-version="{{ $action['version'] }}" data-subject="{{ $action['subject'] }}"
+                                data-highlight-teacher-subjects="{{ collect($teacherSubjectIdsById->get($action['teachers']->keys()->first(), [$action['subject']]))->values()->toJson() }}"
                                 data-stop-url="{{ route('timetables.teacher-sessions.change-class', $action['subject'], false) }}"
                                 title="{{ __('Swap or stop teaching') }}">{{ $action['teachers']->first() }}</button>
                         @else

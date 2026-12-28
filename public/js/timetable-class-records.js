@@ -1522,21 +1522,31 @@
         if (button) fillPeriods(button, JSON.parse(button.dataset.slots));
     });
     content.addEventListener('click', event => {
+        const teacherButton = event.target.closest('[data-highlight-teacher-subjects]');
         const button = event.target.closest('[data-highlight-subject]');
-        if (!button) return;
+        if (!teacherButton && !button) return;
         event.preventDefault();
 
-        const subjectId = button.dataset.highlightSubject;
-        const active = !button.classList.contains('subject-highlight-chip-selected');
+        const subjectIds = teacherButton
+            ? JSON.parse(teacherButton.dataset.highlightTeacherSubjects || '[]').map(String)
+            : [button.dataset.highlightSubject];
+        const active = Boolean(teacherButton) || !button.classList.contains('subject-highlight-chip-selected');
+        const selectedIds = new Set(active ? subjectIds : []);
         content.querySelectorAll('[data-highlight-subject]').forEach(item => {
-            const selected = active && item.dataset.highlightSubject === subjectId;
+            const selected = selectedIds.has(item.dataset.highlightSubject);
             item.classList.toggle('subject-highlight-chip-selected', selected);
             if (!item.hasAttribute('data-evening-subject')) item.setAttribute('aria-pressed', String(selected));
+        });
+        content.querySelectorAll('[data-highlight-teacher-subjects]').forEach(item => {
+            const subjects = JSON.parse(item.dataset.highlightTeacherSubjects || '[]').map(String);
+            const selected = subjects.some(id => selectedIds.has(id));
+            item.classList.toggle('subject-highlight-chip-selected', selected);
+            item.setAttribute('aria-pressed', String(selected));
         });
 
         let firstMatch = null;
         content.querySelectorAll('.class-record-lesson[data-assignment-subject]').forEach(card => {
-            const matches = active && card.dataset.assignmentSubject === subjectId;
+            const matches = selectedIds.has(card.dataset.assignmentSubject);
             card.classList.toggle('subject-highlighted', matches);
             if (matches && !firstMatch) firstMatch = card;
         });
