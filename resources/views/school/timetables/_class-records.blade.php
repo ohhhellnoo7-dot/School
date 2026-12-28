@@ -272,7 +272,7 @@
             }
         }
     @endphp
-    @php($subjectHighlightEnabled = in_array($selectedClass->program, ['English', 'Japan', 'Chinese'], true))
+    @php($subjectHighlightEnabled = $selectedClass->program !== 'Khmer')
     @php($visibleWeeklySubjectNames = $periodMinutes !== null
         ? $periodMinutes->keys()->map(fn ($subjectId) => $weeklySubjects->get($subjectId)['name'] ?? null)
         : $weeklySubjects->filter(fn ($subject) => $subject['minutes'] > 0)->pluck('name'))
@@ -293,6 +293,17 @@
         @endif
         @if($selectedClass->program !== 'Khmer')
             <strong>{{ $displayClass($selectedClass, $periodIndex) }}</strong>
+            @php($classSubjects = $weeklySubjects->filter(fn ($subject) => $subject['minutes'] > 0)->sortBy('target'))
+            @if($classSubjects->isNotEmpty())
+                <div class="class-record-subjects" aria-label="{{ __('Subjects and weekly hours') }}">
+                    @foreach($classSubjects as $subjectId => $subject)
+                        <button type="button" class="class-record-subject-highlight" data-highlight-subject="{{ $subjectId }}" aria-pressed="false"
+                            title="{{ $subject['name'] }} · {{ $formatProgress($subject['minutes'], $subject['target']) }}">
+                            {{ $subject['name'] }} <strong>{{ $formatProgress($subject['minutes'], $subject['target']) }}</strong>
+                        </button>
+                    @endforeach
+                </div>
+            @endif
         @endif
         @if(!$classResetBatch && $selectedClass->program && $selectedClass->program !== 'Khmer')
             <div class="class-record-cohort-actions class-record-hours-actions">
