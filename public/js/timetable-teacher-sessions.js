@@ -28,6 +28,20 @@ function setupTimetableTeacherSessions(modal) {
     let saving = false;
 
     const teacherIndex = new WeakMap();
+    function syncDistinctSubjectChoices(form) {
+        const selects = [...form.querySelectorAll('select[name="subjects[]"], select[name="session_subjects[]"]')]
+            .filter(select => !select.disabled);
+        for (const select of selects) {
+            const selectedElsewhere = new Set(selects
+                .filter(other => other !== select)
+                .map(other => other.value)
+                .filter(Boolean));
+            for (const option of select.options) {
+                option.disabled = Boolean(option.value && selectedElsewhere.has(option.value));
+            }
+        }
+    }
+
     function teacherMatch(row) {
         if (teacherIndex.has(row)) return teacherIndex.get(row);
         const programs = new Set(JSON.parse(row.dataset.programs));
@@ -314,6 +328,8 @@ function setupTimetableTeacherSessions(modal) {
                 });
             }
         }
+        const subjectForm = field.closest('[data-save-teacher-program], [data-add-teacher-session]');
+        if (subjectForm) syncDistinctSubjectChoices(subjectForm);
         const form = field.closest('[data-add-teacher-session]');
         if (!form) return;
         const program = form.elements.program;
