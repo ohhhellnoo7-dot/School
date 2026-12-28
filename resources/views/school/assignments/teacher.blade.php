@@ -1,5 +1,5 @@
 @extends('school.layout')
-@section('title', __('Assignments'))
+@section('title', __('Exam/Assignment'))
 @include('school.assignments.assets')
 @push('styles')
 <link rel="stylesheet" href="{{ asset('css/teacher-assignments.css') }}?v={{ filemtime(public_path('css/teacher-assignments.css')) }}">
@@ -30,7 +30,7 @@
 <div class="aw ta-board">
     <header class="aw-head">
         <span class="aw-icon"><i class="bi bi-clipboard2-check"></i></span>
-        <div><h1>Assignments</h1><p>{{ $admin ? 'View assignments and submission progress across all teachers.' : 'Set requirements, deadlines and team sizes for your classes.' }}</p></div>
+        <div><h1>Exam/Assignment</h1><p>{{ $admin ? 'View assignments and submission progress across all teachers.' : 'Set requirements, deadlines and team sizes for your classes.' }}</p></div>
         <div class="ta-art" aria-hidden="true">
             <i class="ta-plant"></i><i class="ta-books"></i><i class="ta-pens"></i>
             <img src="{{ asset('images/assignment-laptop.svg') }}" alt="">

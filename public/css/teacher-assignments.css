@@ -81,6 +81,15 @@ body:has(.ta-board) #main-content { padding:0!important; min-width:0; }
 .ta-tools,.ta-tools :is(nav,form,div,a,label,button) { display:flex; align-items:center; gap:clamp(6px,.75cqw,14px); }
 .ta-tools { justify-content:space-between; margin:24px 0 18px; flex-wrap:wrap; font-size:clamp(12px,.94cqw,16px); font-weight:650; }
 .ta-tools :is(nav,form) { flex-wrap:wrap; }
+.ta-tools { display:grid; grid-template-columns:max-content minmax(0,1fr) max-content; align-items:center; justify-content:initial; gap:clamp(8px,.65cqw,12px); flex-wrap:nowrap; }
+.ta-tools nav,.ta-tools form { min-width:0; flex-wrap:nowrap; }
+.ta-tools nav { white-space:nowrap; }
+.ta-tools form { justify-content:flex-end; gap:clamp(5px,.5cqw,9px); }
+.ta-tools form > label:not(.ta-find) { flex:none; }
+.ta-tools form select { max-width:8em; }
+.ta-tools form .ta-find { flex:1 1 180px; min-width:140px; }
+.ta-tools form .ta-find input { width:100%; max-width:none; min-width:0; }
+.ta-tools > div { gap:6px; }
 .ta-tools :is(a,label,div button),.ta-menu > div {
     background:linear-gradient(140deg,var(--paper),var(--wash)); color:inherit; border:1px solid var(--edge);
     box-shadow:var(--elevation); min-height:42px; border-radius:26px; padding:6px 1cqw; text-decoration:none;
@@ -281,6 +290,8 @@ body:has(.ta-board) #main-content { padding:0!important; min-width:0; }
     .ta-board .aw-grid:not(.ta-list) { grid-template-columns:repeat(2,minmax(0,1fr)); }
     .ta-art { width:32%; right:19%; }
     .ta-board .aw-head p { max-width:36cqw; }
+    .ta-tools { display:flex; justify-content:space-between; flex-wrap:wrap; }
+    .ta-tools :is(nav,form) { flex-wrap:wrap; }
     .ta-tools form { order:3; width:100%; }
     .ta-tools input { width:20cqw; }
     .ta-metrics > div { padding-inline:1cqw; gap:1cqw; }
