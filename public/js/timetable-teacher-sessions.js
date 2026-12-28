@@ -42,6 +42,32 @@ function setupTimetableTeacherSessions(modal) {
         }
     }
 
+    function updateKhmerSessionSubjects(form) {
+        const subjects = form.querySelector('[data-khmer-session-subjects]');
+        if (!subjects) return;
+
+        const program = form.elements.program?.value ?? '';
+        const slot = form.elements.slot?.value ?? form.querySelector('input[name="slot"]')?.value ?? '';
+        const sourceSlot = subjects.dataset.subjectSourceSlot ?? '';
+        const locked = subjects.dataset.subjectsLocked === 'true'
+            || sourceSlot === '__primary__'
+            || Boolean(sourceSlot && slot && sourceSlot !== slot);
+        const active = program === 'Khmer';
+
+        subjects.hidden = !active;
+        subjects.querySelectorAll('select[name="session_subjects[]"]').forEach((select, index) => {
+            select.disabled = !active || locked;
+            select.required = active && !locked && index < Number(subjects.dataset.requiredSubjectCount || 1);
+        });
+        subjects.querySelectorAll('[data-locked-session-subject]').forEach(input => {
+            input.disabled = !active || !locked;
+        });
+        const help = subjects.querySelector('[data-khmer-subject-help]');
+        if (help) help.textContent = locked && help.dataset.lockedText
+            ? help.dataset.lockedText
+            : help.dataset.editableText;
+    }
+
     function teacherMatch(row) {
         if (teacherIndex.has(row)) return teacherIndex.get(row);
         const programs = new Set(JSON.parse(row.dataset.programs));
@@ -319,15 +345,7 @@ function setupTimetableTeacherSessions(modal) {
             const catalog = JSON.parse(content.querySelector('[data-program-subjects]').dataset.programSubjects);
             allSubjects.hidden = !program || program === 'Khmer';
             allSubjects.querySelector('span').textContent = allSubjects.hidden ? '' : (catalog[program] ?? []).join(', ');
-            const subjects = field.form.querySelector('[data-khmer-session-subjects]');
-            if (subjects) {
-                subjects.hidden = program !== 'Khmer';
-                const requiredCount = Number(subjects.dataset.requiredSubjectCount || 1);
-                subjects.querySelectorAll('select').forEach((select, index) => {
-                    select.disabled = program !== 'Khmer';
-                    select.required = index < requiredCount && program === 'Khmer';
-                });
-            }
+            updateKhmerSessionSubjects(field.form);
         }
         const subjectForm = field.closest('[data-save-teacher-program], [data-add-teacher-session]');
         if (subjectForm) syncDistinctSubjectChoices(subjectForm);
@@ -341,6 +359,7 @@ function setupTimetableTeacherSessions(modal) {
             program.disabled = !options.length;
             program.closest('label').hidden = program.disabled;
         }
+        if (['slot', 'program'].includes(field.name)) updateKhmerSessionSubjects(form);
         save.disabled = !program.value;
     });
 

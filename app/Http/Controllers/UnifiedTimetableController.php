@@ -274,15 +274,43 @@ class UnifiedTimetableController extends Controller
             $profile = $teacher->weekend_teaching ?? [];
             $existing = $weekend ? ($profile['sessions'] ?? []) : ($teacher->teacher_session_programs ?? []);
             $primary = $weekend ? ($profile['program'] ?? null) : $teacher->program;
+            $khmerSubjectSourceSlot = null;
+            $khmerSubjectSource = [];
+            if (! $weekend) {
+                $primaryKhmerSubjects = $primary === 'Khmer' ? $rules->primaryQualifications($teacher)->values()->all() : [];
+                $firstKhmerSlot = array_key_first(array_filter($existing, fn ($assignment) => ($assignment['program'] ?? null) === 'Khmer'));
+                $firstKhmerSubjects = $firstKhmerSlot !== null
+                    ? array_values(array_filter($existing[$firstKhmerSlot]['subjects'] ?? array_filter([$existing[$firstKhmerSlot]['subject'] ?? null])))
+                    : [];
+
+                if ($firstKhmerSubjects) {
+                    $khmerSubjectSourceSlot = $firstKhmerSlot;
+                    $khmerSubjectSource = $firstKhmerSubjects;
+                } elseif ($primaryKhmerSubjects) {
+                    $khmerSubjectSourceSlot = '__primary__';
+                    $khmerSubjectSource = $primaryKhmerSubjects;
+                }
+            }
             $before = [$primary, ...array_column($existing, 'program')];
             $sessionSubjects = collect($data['session_subjects'] ?? [])->filter()->values()->all();
+            $syncKhmerSubjects = false;
             if (! str_starts_with($operation, 'stop-')) {
                 if ($weekend && $data['program'] === 'Khmer') {
                     throw ValidationException::withMessages(['program' => __('Khmer classes run Monday to Friday only.')]);
                 }
                 if ($operation === 'add-session' || $operation === 'change-session') {
-                    if ($data['program'] === 'Khmer' && ! $weekend && ! $sessionSubjects) {
-                        throw ValidationException::withMessages(['session_subjects' => __('Choose at least one subject for this session.')]);
+                    if ($data['program'] === 'Khmer' && ! $weekend) {
+                        $sourceIsLocked = $khmerSubjectSource && (
+                            $khmerSubjectSourceSlot === '__primary__'
+                            || $data['slot'] !== $khmerSubjectSourceSlot
+                        );
+                        if ($sourceIsLocked) {
+                            $sessionSubjects = $khmerSubjectSource;
+                        } elseif (! $sessionSubjects) {
+                            throw ValidationException::withMessages(['session_subjects' => __('Choose at least one subject for this session.')]);
+                        } else {
+                            $syncKhmerSubjects = true;
+                        }
                     }
                     foreach ($sessionSubjects as $sessionSubject) {
                         if (! in_array($sessionSubject, $rules->programFormOptions()[$data['program']]['subjects'] ?? [], true)) {
@@ -328,7 +356,7 @@ class UnifiedTimetableController extends Controller
                 }
             }
 
-            if (in_array($operation, ['add-session', 'change-session'], true)
+            if ($syncKhmerSubjects && in_array($operation, ['add-session', 'change-session'], true)
                 && ! $weekend && ($data['program'] ?? null) === 'Khmer') {
                 foreach ($existing as $slot => $assignment) {
                     if (($assignment['program'] ?? null) !== 'Khmer') continue;

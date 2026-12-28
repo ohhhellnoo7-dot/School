@@ -18,7 +18,13 @@
     @if($slot || $weekend)
         @include('school.timetables._session-subject', [
             'selectedProgram' => $currentProgram,
-            'selectedSubjects' => $slot ? ($sessions[$slot]['subjects'] ?? array_filter([$sessions[$slot]['subject'] ?? null]) ?: ($defaultKhmerSubjects ?? [])) : [],
+            'selectedSubjects' => $slot
+                ? (($subjectsLocked ?? false)
+                    ? ($defaultKhmerSubjects ?? [])
+                    : ($sessions[$slot]['subjects'] ?? array_filter([$sessions[$slot]['subject'] ?? null]) ?: ($defaultKhmerSubjects ?? [])))
+                : [],
+            'subjectsLocked' => $subjectsLocked ?? false,
+            'subjectSourceSlot' => $subjectSourceSlot ?? null,
         ])
     @else
         @include('school.timetables._session-subject', ['selectedProgram' => $currentProgram, 'primaryOnly' => true])

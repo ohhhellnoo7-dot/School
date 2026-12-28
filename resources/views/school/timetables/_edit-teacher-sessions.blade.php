@@ -150,10 +150,21 @@
             }
             $availableSlots = array_diff_key($slots, $sessions);
             $teacherSubjects = $primaryQualifications->get($teacher->id, collect())->pluck('subject_name');
-            $existingKhmerAssignment = collect($sessions)->first(fn ($entry) => ($entry['program'] ?? null) === 'Khmer');
-            $defaultKhmerSubjects = $primary === 'Khmer' && $teacherSubjects->isNotEmpty()
-                ? $teacherSubjects->values()->all()
-                : ($existingKhmerAssignment['subjects'] ?? array_filter([$existingKhmerAssignment['subject'] ?? null]));
+            $primaryKhmerSubjects = $primary === 'Khmer' ? $teacherSubjects->values()->all() : [];
+            $firstKhmerSlot = array_key_first(array_filter($sessions, fn ($entry) => ($entry['program'] ?? null) === 'Khmer'));
+            $firstKhmerSubjects = $firstKhmerSlot !== null
+                ? array_values(array_filter($sessions[$firstKhmerSlot]['subjects'] ?? array_filter([$sessions[$firstKhmerSlot]['subject'] ?? null])))
+                : [];
+            if ($firstKhmerSubjects) {
+                $khmerSubjectSourceSlot = $firstKhmerSlot;
+                $defaultKhmerSubjects = $firstKhmerSubjects;
+            } elseif ($primaryKhmerSubjects) {
+                $khmerSubjectSourceSlot = '__primary__';
+                $defaultKhmerSubjects = $primaryKhmerSubjects;
+            } else {
+                $khmerSubjectSourceSlot = null;
+                $defaultKhmerSubjects = [];
+            }
         @endphp
         @continue($swapSlots->isNotEmpty() && $assignments->isEmpty())
         <li class="list-group-item py-3" data-edit-teacher="{{ $teacher->id }}" data-name="{{ $teacher->name }}"
@@ -223,6 +234,9 @@
                                 'slot' => $assignment['slot'], 'currentProgram' => $assignment['program'],
                                 'programOptions' => array_keys($slots[$assignment['slot']] ?? []),
                                 'defaultKhmerSubjects' => $defaultKhmerSubjects,
+                                'subjectSourceSlot' => $khmerSubjectSourceSlot,
+                                'subjectsLocked' => $khmerSubjectSourceSlot === '__primary__'
+                                    || ($khmerSubjectSourceSlot && $assignment['slot'] !== $khmerSubjectSourceSlot),
                             ])
                         @endif
                     </details>
@@ -245,7 +259,10 @@
                             <select class="form-select" name="program" data-placeholder="{{ __('Select program') }}" required disabled></select>
                         </label>
                         <input type="hidden" name="class_days" value="{{ $weekend ? 'weekend' : 'weekday' }}">
-                        @include('school.timetables._session-subject', ['selectedProgram' => null, 'selectedSubjects' => $defaultKhmerSubjects])
+                        @include('school.timetables._session-subject', [
+                            'selectedProgram' => null, 'selectedSubjects' => $defaultKhmerSubjects,
+                            'subjectSourceSlot' => $khmerSubjectSourceSlot,
+                        ])
                         <button type="submit" class="btn btn-primary" disabled>{{ __('Save session') }}</button>
                         <p class="w-100 mb-0 small text-danger" data-session-error role="alert"></p>
                     </form>
