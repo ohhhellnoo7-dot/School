@@ -230,11 +230,30 @@
     <th>Exam rank</th><th>Percentage<br>{{ __('Grade') }}</th>
 @endif
 <th>{{ __('Actions') }}</th></tr></thead><tbody>
-@forelse($records as $record)<tr>
+@forelse($records as $record)
+@php
+    $subjectTeachers = $module === 'subjects'
+        ? collect([$record->teacher])->merge($record->schedules->pluck('teacher'))->filter()->unique('id')->values()
+        : collect();
+@endphp
+<tr>
 @if($module === 'grades')<td><input type="checkbox" data-grade-row aria-label="Select record {{ $record->id }}"></td>@endif
 @if($recordIsPerson)<td>@include('school.partials.avatar', ['person' => $record])</td>@endif<td>{{ $record->id }}</td>
 @foreach($columns as $field => $type)<td class="field-{{ $field }}" style="min-width:100px;max-width:350px">@if($module === 'grades')
     @include('school.modules._grade-value')
+@elseif($module === 'subjects' && $field === 'teacher_id')
+    @if($subjectTeachers->isNotEmpty())
+        <div class="subject-teacher-list">
+            @foreach($subjectTeachers as $subjectTeacher)
+                <a class="subject-teacher-link" href="{{ route('modules.show', ['teachers', $subjectTeacher->id]) }}" aria-label="{{ __('View teacher profile: :name', ['name' => $subjectTeacher->name]) }}">
+                    @include('school.partials.avatar', ['person' => $subjectTeacher, 'teacherIcon' => true, 'size' => 28, 'avatarClass' => 'subject-teacher-avatar'])
+                    <span>{{ $subjectTeacher->name }}</span>
+                </a>
+            @endforeach
+        </div>
+    @else
+        <span class="text-secondary">{{ __('Unassigned') }}</span>
+    @endif
 @elseif($module === 'classes' && $field === 'name')<a href="{{ route('classes.timetable', $record->id) }}">{{ $record->name }}</a>@elseif($module === 'teachers' && $field === 'name')<a href="{{ route('teachers.schedule', $record) }}">{{ $record->name }}</a>@else @include('school.modules.value') @endif</td>
 @if($module === 'attendance' && $field === 'student_id')
 <td class="text-nowrap">
@@ -252,7 +271,7 @@
 </td>
 @endif
 @endforeach
-@if($module === 'subjects')<td><span class="status-badge {{ $record->teacher ? 'active' : 'pending' }}"><i class="bi bi-{{ $record->teacher ? 'check-circle-fill' : 'clock' }} me-1" aria-hidden="true"></i>{{ $record->teacher ? __('Assigned') : __('Unassigned') }}</span></td>@endif
+@if($module === 'subjects')<td><span class="status-badge {{ $subjectTeachers->isNotEmpty() ? 'active' : 'pending' }}"><i class="bi bi-{{ $subjectTeachers->isNotEmpty() ? 'check-circle-fill' : 'clock' }} me-1" aria-hidden="true"></i>{{ $subjectTeachers->isNotEmpty() ? __('Assigned') : __('Unassigned') }}</span></td>@endif
 @if($module === 'classes')<td>{{ $record->students_count }} / {{ $record->capacity }} @if($record->capacity > 0)<meter class="class-capacity" min="0" max="{{ $record->capacity }}" value="{{ $record->students_count }}" aria-label="{{ $record->students_count }} students; capacity {{ $record->capacity }}"></meter>@endif</td>@endif
 @if($module === 'teachers')<td>{{ $record->subjects->pluck('name')->unique()->join(', ') ?: 'Not assigned' }}</td>@endif
 @if($module === 'fees')<td>${{ number_format($record->balance, 2) }}</td><td>@include('school.partials.status', ['status' => $record->payment_status])</td>@endif

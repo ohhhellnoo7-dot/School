@@ -45,6 +45,10 @@
     & tr:nth-child(3n+2) .subject-symbol { color:var(--violet); background:color-mix(in srgb,var(--violet) 12%,var(--surface)); }
     & tr:nth-child(3n) .subject-symbol { color:var(--success); background:var(--success-soft); }
     & .subject-class-label { display:inline-block; padding:5px 9px; border-radius:9px; color:var(--primary); background:var(--surface-tint); font-size:11px; font-weight:600; }
+    & .subject-teacher-list { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; }
+    & .subject-teacher-link { display:inline-flex; align-items:center; gap:7px; min-width:0; color:var(--text-primary); text-decoration:none; font-weight:550; white-space:nowrap; }
+    & .subject-teacher-link:hover { color:var(--primary); text-decoration:underline; text-underline-offset:3px; }
+    & .subject-teacher-avatar { border-radius:50%; border:1px solid var(--border-color); }
     & .table .btn { display:inline-flex; align-items:center; justify-content:center; width:34px; height:32px; padding:6px; border-radius:11px; background:var(--surface); color:var(--primary); border:1px solid var(--border-color); }
     & .table .btn:hover { background:var(--surface-tint); border-color:var(--primary); }
     & .status-badge { border-radius:999px; font-size:10px; }

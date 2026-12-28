@@ -119,6 +119,9 @@ class SchoolModuleController extends Controller
         if ($module === 'teachers' && $request->user()->role === 'administrator') return app(TeacherManagementController::class)->index($request, app(\App\Services\TeacherManagementService::class));
         $meta = SchoolModules::get($module);
         $query = SchoolModules::query($module, $request->user());
+        if ($module === 'subjects') {
+            $query->whereHas('schedules', fn ($schedules) => $schedules->forAcademicYear(\App\Support\AcademicYear::current()));
+        }
         $accountSummary = null;
         $perPage = 15;
         if ($module === 'users') {
@@ -136,8 +139,10 @@ class SchoolModuleController extends Controller
         if ($module === 'subjects') {
             $subjectSummary = [
                 'total' => (clone $query)->count(),
-                'assigned' => (clone $query)->whereHas('teacher')->count(),
-                'unassigned' => (clone $query)->whereDoesntHave('teacher')->count(),
+                'assigned' => (clone $query)->where(fn ($subjects) => $subjects->whereNotNull('teacher_id')
+                    ->orWhereHas('schedules', fn ($schedules) => $schedules->forAcademicYear(\App\Support\AcademicYear::current())->whereNotNull('teacher_id')))->count(),
+                'unassigned' => (clone $query)->whereNull('teacher_id')
+                    ->whereDoesntHave('schedules', fn ($schedules) => $schedules->forAcademicYear(\App\Support\AcademicYear::current())->whereNotNull('teacher_id'))->count(),
                 'classes' => (clone $query)->whereNotNull('school_class_id')->distinct()->count('school_class_id'),
             ];
             $request->validate([
@@ -155,7 +160,9 @@ class SchoolModuleController extends Controller
                 $query->whereKey($request->input('subject'));
             }
             if ($request->filled('teacher')) {
-                $query->where('teacher_id', $request->input('teacher'));
+                $query->where(fn ($subjects) => $subjects->where('teacher_id', $request->input('teacher'))
+                    ->orWhereHas('schedules', fn ($schedules) => $schedules->forAcademicYear(\App\Support\AcademicYear::current())
+                        ->where('teacher_id', $request->input('teacher'))));
             }
         }
         $classSummary = null;
@@ -417,7 +424,8 @@ class SchoolModuleController extends Controller
             $query->with('student.user');
         }
         if ($module === 'subjects') {
-            $query->with(['teacher', 'schoolClass']);
+            $query->with(['teacher', 'schoolClass', 'schedules' => fn ($schedules) => $schedules
+                ->forAcademicYear(\App\Support\AcademicYear::current())->with('teacher')]);
         }
         if ($module === 'classes') {
             $query->with('teacher')->withCount('students');
@@ -468,15 +476,20 @@ class SchoolModuleController extends Controller
 
         $records = $query->orderBy($sort, $request->input('direction', 'desc'))->orderBy('id')->paginate(15)->withQueryString();
         $subjectFilterOptions = $module === 'subjects'
-            ? SchoolModules::subjects($request->user())->with('schoolClass')->whereHas('schoolClass')->orderBy('name')->get()
+            ? SchoolModules::subjects($request->user())->with('schoolClass')
+                ->whereHas('schedules', fn ($schedules) => $schedules->forAcademicYear(\App\Support\AcademicYear::current()))
+                ->whereHas('schoolClass')->orderBy('name')->get()
                 ->filter(fn ($subject) => !$request->filled('program') || $subject->schoolClass?->program === $request->input('program'))
                 ->mapWithKeys(fn ($subject) => [$subject->id => $subject->name.' · '.$subject->schoolClass->label])
             : collect();
         $subjectFilterPrograms = $module === 'subjects'
-            ? SchoolClass::query()->whereHas('subjects')->whereNotNull('program')->distinct()->orderBy('program')->pluck('program')
+            ? SchoolClass::query()->whereHas('subjects.schedules', fn ($schedules) => $schedules->forAcademicYear(\App\Support\AcademicYear::current()))
+                ->whereNotNull('program')->distinct()->orderBy('program')->pluck('program')
             : collect();
         $subjectClassOptions = $module === 'subjects'
-            ? SchoolClass::query()->whereHas('subjects', fn ($subjects) => $subjects->whereIn('subjects.id', SchoolModules::subjects($request->user())->select('subjects.id')))
+            ? SchoolClass::query()->whereHas('subjects', fn ($subjects) => $subjects
+                ->whereIn('subjects.id', SchoolModules::subjects($request->user())->select('subjects.id'))
+                ->whereHas('schedules', fn ($schedules) => $schedules->forAcademicYear(\App\Support\AcademicYear::current())))
                 ->when($request->filled('program'), fn ($classes) => $classes->where('program', $request->input('program')))
                 ->orderBy('name')->orderBy('section')->get()->mapWithKeys(fn ($class) => [$class->id => $class->label])
             : collect();
