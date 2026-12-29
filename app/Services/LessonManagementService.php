@@ -396,29 +396,15 @@ class LessonManagementService
 
         $teacherIds = $teachers->modelKeys();
         $options = collect();
-        $sourceBlocks = $sourceSlots->groupBy(fn (Schedule $slot) => implode('|', [
-            $slot->school_class_id, $slot->subject_id, $slot->teacher_id, $slot->day,
-        ]))->flatMap(function (Collection $slots) {
-            $blocks = collect();
-            $block = collect();
-            foreach ($slots->sortBy('starts_at')->values() as $slot) {
-                if ($block->isNotEmpty() && $block->last()->ends_at !== $slot->starts_at) {
-                    $blocks->push($block);
-                    $block = collect();
-                }
-                $block->push($slot);
-            }
-            if ($block->isNotEmpty()) $blocks->push($block);
-            return $blocks;
-        })->values();
-
-        foreach ($sourceBlocks as $block) {
+        $subjectGroups = $sourceSlots->groupBy(fn (Schedule $slot) => implode('|', [
+            $slot->school_class_id, $slot->subject_id, $slot->teacher_id,
+        ]));
+        foreach ($subjectGroups as $block) {
+            $block = $block->sortBy(fn (Schedule $slot) => $slot->day.'|'.$slot->starts_at)->values();
             $source = $block->first();
             $sourceClass = $source->schoolClass;
             $sourceSubject = $source->subject;
             if (!$sourceClass || !$sourceSubject || !$source->teacher_id) continue;
-
-            $sourceEnd = $block->last()->ends_at;
 
             $destinations = Schedule::forAcademicYear($year)
                 ->where('entry_type', Schedule::TYPE_ACADEMIC)
@@ -436,26 +422,22 @@ class LessonManagementService
                     && $destination->schoolClass->timetableOwnerId() !== $sourceClass->timetableOwnerId());
 
             foreach ($destinations as $destination) {
-                $destinationBlock = Schedule::forAcademicYear($year)
-                    ->where('entry_type', Schedule::TYPE_ACADEMIC)
-                    ->where('school_class_id', $destination->school_class_id)
-                    ->where('subject_id', $destination->subject_id)
-                    ->where('teacher_id', $destination->teacher_id)
-                    ->where('day', $destination->day)
-                    ->where('starts_at', '>=', $source->starts_at)
-                    ->where('starts_at', '<', $sourceEnd)
-                    ->orderBy('starts_at')->get();
-                if ($destinationBlock->isEmpty() || $destinationBlock->first()->starts_at !== $source->starts_at
-                    || $destinationBlock->last()->ends_at !== $sourceEnd
-                    || $destinationBlock->count() !== $block->count()) continue;
-                $contiguous = true;
-                for ($index = 1; $index < $destinationBlock->count(); $index++) {
-                    if ($destinationBlock[$index - 1]->ends_at !== $destinationBlock[$index]->starts_at) {
-                        $contiguous = false;
-                        break;
-                    }
+                $destinationBlock = collect([$destination]);
+                $matchesWholeSubject = true;
+                foreach ($block->slice(1) as $sourceLesson) {
+                    $match = Schedule::forAcademicYear($year)
+                        ->where('entry_type', Schedule::TYPE_ACADEMIC)
+                        ->where('school_class_id', $destination->school_class_id)
+                        ->where('subject_id', $destination->subject_id)
+                        ->where('teacher_id', $destination->teacher_id)
+                        ->where('day', $sourceLesson->day)
+                        ->where('starts_at', $sourceLesson->starts_at)
+                        ->where('ends_at', $sourceLesson->ends_at)
+                        ->with(['teacher', 'subject', 'schoolClass'])->first();
+                    if (!$match) { $matchesWholeSubject = false; break; }
+                    $destinationBlock->push($match);
                 }
-                if (!$contiguous) continue;
+                if (!$matchesWholeSubject || $destinationBlock->count() !== $block->count()) continue;
                 $options->push([
                     'teacher' => $destination->teacher_id,
                     'source' => $block,
@@ -496,12 +478,11 @@ class LessonManagementService
                 || $source->subject->name !== $destination->subject->name
                 || $source->schoolClass->program !== $destination->schoolClass->program
                 || $source->schoolClass->timetableOwnerId() === $destination->schoolClass->timetableOwnerId()
-                || $source->day !== $destination->day || $source->starts_at !== $destination->starts_at
-                || $sourceBlock->last()->ends_at !== $destinationBlock->last()->ends_at
-                || $sourceBlock->pluck('starts_at')->all() !== $destinationBlock->pluck('starts_at')->all()
-                || ($days && !in_array($source->day, $validDays, true))
-                || $sourceBlock->contains(fn (Schedule $slot) => $slot->subject_id !== $subject->id || $slot->teacher_id !== $current || $slot->school_class_id !== $source->school_class_id || $slot->day !== $source->day)
-                || $destinationBlock->contains(fn (Schedule $slot) => $slot->subject_id !== $destination->subject_id || $slot->teacher_id !== $teacher->id || $slot->school_class_id !== $destination->school_class_id || $slot->day !== $destination->day)
+                || $sourceBlock->map(fn (Schedule $slot) => $slot->day.'|'.$slot->starts_at.'|'.$slot->ends_at)->sort()->values()->all()
+                    !== $destinationBlock->map(fn (Schedule $slot) => $slot->day.'|'.$slot->starts_at.'|'.$slot->ends_at)->sort()->values()->all()
+                || ($days && $sourceBlock->contains(fn (Schedule $slot) => !in_array($slot->day, $validDays, true)))
+                || $sourceBlock->contains(fn (Schedule $slot) => $slot->subject_id !== $subject->id || $slot->teacher_id !== $current || $slot->school_class_id !== $source->school_class_id)
+                || $destinationBlock->contains(fn (Schedule $slot) => $slot->subject_id !== $destination->subject_id || $slot->teacher_id !== $teacher->id || $slot->school_class_id !== $destination->school_class_id)
                 || !hash_equals($this->assignmentVersion($sourceBlock), $sourceVersion)
                 || !hash_equals($this->assignmentVersion($destinationBlock), $destinationVersion)) {
                 $this->rules->fail('The matching lessons changed. Reopen the class schedule and try again.');

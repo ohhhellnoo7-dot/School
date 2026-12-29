@@ -3,7 +3,7 @@
     $destination = $exchange['destination'];
     $sourceFirst = $source->first();
     $destinationFirst = $destination->first();
-    $time = substr($sourceFirst->starts_at, 0, 5).'–'.substr($source->last()->ends_at, 0, 5);
+    $hours = $source->count();
 @endphp
 <form method="post" class="my-2 p-2 border rounded-3" data-change-class-teacher
     action="{{ route('timetables.teacher-sessions.change-class', $sourceFirst->subject_id, false) }}">
@@ -16,7 +16,7 @@
     @foreach($destination as $lesson)<input type="hidden" name="exchange_lessons[]" value="{{ $lesson->id }}">@endforeach
     <input type="hidden" name="exchange_lesson_version" value="{{ $exchange['destination_version'] }}">
     <div class="small mb-1">
-        {{ $sourceFirst->subject->name }} · {{ __($sourceFirst->day) }} · {{ $time }}
+        {{ $sourceFirst->subject->name }} · {{ $hours }} {{ __('hours') }}
         <span class="text-secondary">{{ $sourceFirst->schoolClass->label }} ↔ {{ $destinationFirst->schoolClass->label }}</span>
     </div>
     <button type="submit" class="btn btn-sm btn-primary">
