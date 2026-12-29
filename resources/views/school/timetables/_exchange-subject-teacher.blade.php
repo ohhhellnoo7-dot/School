@@ -4,6 +4,7 @@
     $sourceFirst = $source->first();
     $destinationFirst = $destination->first();
     $hours = $source->count();
+    $destinationClasses = $destination->map(fn ($lesson) => $lesson->schoolClass->label)->unique()->join(', ');
 @endphp
 <form method="post" class="my-2 p-2 border rounded-3" data-change-class-teacher
     action="{{ route('timetables.teacher-sessions.change-class', $sourceFirst->subject_id, false) }}">
@@ -21,7 +22,7 @@
     </div>
     <button type="submit" class="btn btn-sm btn-primary">
         <i class="bi bi-arrow-left-right me-1" aria-hidden="true"></i>
-        {{ __('Exchange classes') }} · {{ $destinationFirst->schoolClass->label }}
+        {{ __('Exchange classes') }} · {{ $destinationClasses }}
     </button>
     <p class="small text-danger mb-0" data-session-error role="alert"></p>
 </form>

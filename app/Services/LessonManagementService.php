@@ -417,7 +417,7 @@ class LessonManagementService
                 ->filter(fn (Schedule $destination) => $destination->schoolClass
                     && $destination->subject?->school_class_id === $destination->school_class_id
                     && $destination->schoolClass->timetableOwnerId() !== $sourceClass->timetableOwnerId())
-                ->groupBy(fn (Schedule $destination) => $destination->school_class_id.'|'.$destination->teacher_id);
+                ->groupBy('teacher_id');
 
             $signature = fn (Schedule $lesson) => $lesson->day.'|'.$lesson->starts_at.'|'.$lesson->ends_at;
             foreach ($destinationGroups as $candidates) {
@@ -462,16 +462,18 @@ class LessonManagementService
                 || $source->subject_id !== $subject->id || $source->teacher_id !== $current
                 || $destination->teacher_id !== $teacher->id || !$source->subject || !$destination->subject
                 || !$source->schoolClass || !$destination->schoolClass
+                || $source->schoolClass->program !== 'Khmer'
                 || $source->subject->school_class_id !== $source->school_class_id
-                || $destination->subject->school_class_id !== $destination->school_class_id
-                || $source->subject->name !== $destination->subject->name
-                || $source->schoolClass->program !== $destination->schoolClass->program
-                || $source->schoolClass->timetableOwnerId() === $destination->schoolClass->timetableOwnerId()
+                || $sourceBlock->contains(fn (Schedule $slot) => $slot->subject_id !== $subject->id || $slot->teacher_id !== $current || $slot->school_class_id !== $source->school_class_id)
+                || $destinationBlock->contains(fn (Schedule $slot) => !$slot->subject || !$slot->schoolClass
+                    || $slot->subject->school_class_id !== $slot->school_class_id
+                    || $slot->subject->name !== $source->subject->name
+                    || $slot->teacher_id !== $teacher->id
+                    || $slot->schoolClass->program !== $source->schoolClass->program
+                    || $slot->schoolClass->timetableOwnerId() === $source->schoolClass->timetableOwnerId())
                 || $sourceBlock->map(fn (Schedule $slot) => $slot->day.'|'.$slot->starts_at.'|'.$slot->ends_at)->sort()->values()->all()
                     !== $destinationBlock->map(fn (Schedule $slot) => $slot->day.'|'.$slot->starts_at.'|'.$slot->ends_at)->sort()->values()->all()
                 || ($days && $sourceBlock->contains(fn (Schedule $slot) => !in_array($slot->day, $validDays, true)))
-                || $sourceBlock->contains(fn (Schedule $slot) => $slot->subject_id !== $subject->id || $slot->teacher_id !== $current || $slot->school_class_id !== $source->school_class_id)
-                || $destinationBlock->contains(fn (Schedule $slot) => $slot->subject_id !== $destination->subject_id || $slot->teacher_id !== $teacher->id || $slot->school_class_id !== $destination->school_class_id)
                 || !hash_equals($this->assignmentVersion($sourceBlock), $sourceVersion)
                 || !hash_equals($this->assignmentVersion($destinationBlock), $destinationVersion)) {
                 $this->rules->fail('The matching lessons changed. Reopen the class schedule and try again.');
@@ -490,13 +492,17 @@ class LessonManagementService
             $this->setClassTeacher($sourceBlock, $year, $teacher);
             $this->setClassTeacher($destinationBlock, $year, $outgoing);
 
-            $exchangeSnapshot = [
-                'changed_at' => now()->timestamp,
-                'class_assignment' => $destinationAttendance,
-                'teacher' => $teacher->id,
-                'sync_default' => false,
-                'version' => $this->assignmentVersion(Schedule::whereKey($destinationBlock->modelKeys())->get()),
-            ];
+            $exchangeSnapshots = [];
+            foreach ($destinationBlock->groupBy('school_class_id') as $classId => $classLessons) {
+                $classIds = $classLessons->modelKeys();
+                $exchangeSnapshots[$classId] = [
+                    'changed_at' => now()->timestamp,
+                    'class_assignment' => collect($destinationAttendance)->only($classIds)->all(),
+                    'teacher' => $teacher->id,
+                    'sync_default' => false,
+                    'version' => $this->assignmentVersion(Schedule::whereKey($classIds)->get()),
+                ];
+            }
             DB::table('schedule_follow_changes')->insert([
                 'school_class_id' => $source->school_class_id,
                 'academic_year' => $year,
@@ -506,8 +512,7 @@ class LessonManagementService
                     'teacher' => $current,
                     'sync_default' => false,
                     'version' => $this->assignmentVersion(Schedule::whereKey($sourceBlock->modelKeys())->get()),
-                    'exchange' => $exchangeSnapshot,
-                    'exchange_class' => $destination->school_class_id,
+                    'exchange_classes' => $exchangeSnapshots,
                 ], JSON_THROW_ON_ERROR),
             ]);
         });
@@ -610,7 +615,12 @@ class LessonManagementService
             || ($snapshot['sync_default'] && $subject->teacher_id !== $slots->first()->teacher_id)) {
             $this->rules->fail('The class assignment has changed. Refresh the timetable.');
         }
-        if (isset($snapshot['exchange'])) {
+        if (isset($snapshot['exchange_classes'])) {
+            Schedule::whereKey($slots->modelKeys())->update(['teacher_id' => null]);
+            foreach ($snapshot['exchange_classes'] as $exchangeClassId => $exchangeSnapshot) {
+                $this->undoClassTeacher((int) $exchangeClassId, $year, $exchangeSnapshot);
+            }
+        } elseif (isset($snapshot['exchange'])) {
             Schedule::whereKey($slots->modelKeys())->update(['teacher_id' => null]);
             $this->undoClassTeacher($snapshot['exchange_class'], $year, $snapshot['exchange']);
         }

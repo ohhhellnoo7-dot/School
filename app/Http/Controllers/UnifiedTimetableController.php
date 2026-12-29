@@ -112,7 +112,7 @@ class UnifiedTimetableController extends Controller
                     }
                 }
             }
-            if (!$wholeClass && $swapSlots->isNotEmpty()) {
+            if (!$wholeClass && $swapSlots->isNotEmpty() && $owner->program === 'Khmer') {
                 $subjectExchangeOptions = $lessons->subjectExchangeOptions($swapSlots, $teachers, $data['academic_year']);
             }
             $teachers = $findingTeacher
