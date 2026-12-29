@@ -26,10 +26,9 @@
     $busyCells = \App\Support\TeacherSessionPrograms::gridMatches($timeRows, $teacherLessons);
     $targetCells = \App\Support\TeacherSessionPrograms::gridMatches($timeRows, $swapSlots);
     $selectedSubjectName = $isSwap ? $swapSlots->first()->subject?->name : null;
-    $overlappingTeacherLessons = $isSwap && $program === 'Khmer'
-        ? $teacherLessons->filter(fn ($lesson) => $lesson->subject_name === $selectedSubjectName
-            && $swapSlots->contains(fn ($target) => $target->day === $lesson->day
-                && $target->starts_at === $lesson->starts_at && $target->ends_at === $lesson->ends_at))
+    $overlappingTeacherLessons = $isSwap
+        ? $teacherLessons->filter(fn ($lesson) => $swapSlots->contains(fn ($target) => $target->day === $lesson->day
+            && $service::overlaps($target->starts_at, $target->ends_at, $lesson->starts_at, $lesson->ends_at)))
             ->unique('id')->sortBy(fn ($lesson) => $lesson->day.'|'.$lesson->starts_at)->values()
         : collect();
     $gridDays = $days;
