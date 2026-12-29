@@ -195,7 +195,8 @@ class ScheduleSubjectHours
             $name = $data['name'];
             $newTimeSlot = isset($data['day']);
             $invalid = fn () => ValidationException::withMessages(['name' => __('Choose a subject and an available period in the same program and week.')]);
-            if ($class->program === 'Khmer' || $class->program !== $data['program']
+            if ($class->program !== $data['program']
+                || ($class->program === 'Khmer' && !isset($data['slot']) && !$newTimeSlot)
                 || (!isset($data['slot']) && !$newTimeSlot && $class->session !== 'Evening')
                 || DB::table('timetable_class_resets')->where('academic_year', $year)->where('timetable_owner_id', $class->id)->exists()) {
                 throw $invalid();
@@ -236,7 +237,15 @@ class ScheduleSubjectHours
                 ? TeacherManagementService::duration($data['starts_at'], $data['ends_at']) : $data['hours'] * 60);
             $subject = $class->subjects()->where('name', $name)->lockForUpdate()->first();
             $target = (int) round($classTarget);
-            if ($class->session === 'Evening' && ($newTimeSlot || $slot)) {
+            if ($class->program === 'Khmer') {
+                if (!$subject || !$target || $used->get($subject->id, 0) + $minutes > $target) {
+                    throw ValidationException::withMessages(['name' => __('This subject has no remaining weekly hours in this class.')]);
+                }
+                if ($slot) {
+                    $this->fillStoppedSlots($data + ['subject' => $subject->id, 'slots' => [$slot->id]]);
+                    return;
+                }
+            } elseif ($class->session === 'Evening' && ($newTimeSlot || $slot)) {
                 $startsAt = $slot?->starts_at ?? $data['starts_at'];
                 $endsAt = $slot?->ends_at ?? $data['ends_at'];
                 $period = \App\Models\EveningStudyPeriod::where('program', $class->program)
@@ -308,7 +317,7 @@ class ScheduleSubjectHours
                     $target = $draft->target($subject, collect(), [], weekendTargets: $draft->usesWeekendTargets($class, collect(), $week));
                 }
             }
-            if ($class->program === 'Khmer' || $class->classGroup?->status === 'inactive'
+            if ($class->classGroup?->status === 'inactive'
                 || ($class->classGroup?->class_days && $class->classGroup->class_days !== $week)
                 || !$target || DB::table('timetable_class_resets')->where('academic_year', $year)
                     ->where('timetable_owner_id', $class->id)->exists()) {
@@ -324,7 +333,7 @@ class ScheduleSubjectHours
                 ->where('subject_id', $subject->id)->get();
             $minutes = $scheduled->concat($slots)->sum(fn ($entry) => TeacherManagementService::duration($entry->starts_at, $entry->ends_at));
             if ($minutes > $target) {
-                if ($class->session === 'Evening') {
+                if ($class->program === 'Khmer' || $class->session === 'Evening') {
                     throw ValidationException::withMessages(['slots' => __('This lesson would exceed the subject’s weekly hours.')]);
                 }
                 $targets = $subject->schedule_targets;

@@ -238,8 +238,9 @@
             ->map($clock)->push($sessionEnd);
         $eveningSchedule = $selectedClass->session === 'Evening' && $selectedClass->program !== 'Khmer' && !$classResetBatch;
         $eveningPlacement = $eveningSchedule && $emptySlots->isNotEmpty();
+        $placementSlots = $selectedClass->program === 'Khmer' ? $classVacancies : $emptySlots;
         $emptyMinutes = $emptySlots->sum(fn ($slot) => \App\Services\TeacherManagementService::duration($slot->starts_at, $slot->ends_at));
-        foreach ($records->flatten(1)->concat($emptySlots) as $record) {
+        foreach ($records->flatten(1)->concat($placementSlots) as $record) {
             $boundaries->push(substr($record->starts_at, 0, 5), substr($record->ends_at, 0, 5));
         }
         foreach ($binRecords as $binned) {
@@ -549,7 +550,7 @@
             @php($dayColumn = $index + 2)
             <section class="class-record-day" aria-labelledby="class-record-{{ $day }}">
                 <h4 id="class-record-{{ $day }}" class="class-record-week-heading" style="grid-area: 1 / {{ $dayColumn }}">{{ __($day) }}</h4>
-                @foreach($emptySlots->where('day', $day)->reject(fn ($vacancy) => $binRecords->contains(fn ($binned) => $binned->day === $day && substr($binned->starts_at, 0, 5) === substr($vacancy->starts_at, 0, 5) && substr($binned->ends_at, 0, 5) === substr($vacancy->ends_at, 0, 5))) as $vacancy)
+                @foreach($placementSlots->where('day', $day)->reject(fn ($vacancy) => $binRecords->contains(fn ($binned) => $binned->day === $day && substr($binned->starts_at, 0, 5) === substr($vacancy->starts_at, 0, 5) && substr($binned->ends_at, 0, 5) === substr($vacancy->ends_at, 0, 5))) as $vacancy)
                     @if($eveningPlacement)
                         <button type="button" class="class-record-vacancy" data-evening-slot="{{ $vacancy->id }}" data-catalog-slot="{{ $vacancy->id }}" data-swap-vacancy="{{ $vacancy->id }}" data-day="{{ $day }}" data-subject-swap="{{ route('timetables.class-records.swap', [], false) }}"
                             data-duration="{{ $minuteOf($vacancy->ends_at) - $minuteOf($vacancy->starts_at) }}" data-room="{{ $vacancy->room }}"
@@ -604,11 +605,11 @@
                     @foreach($boundaries->slice(0, -1) as $slotIndex => $slotFrom)
                         @php($slotTo = $boundaries[$slotIndex + 1])
                         @php($slotHasLesson = $dayRecords->contains(fn ($entry) => substr($entry->starts_at, 0, 5) < $slotTo && substr($entry->ends_at, 0, 5) > $slotFrom))
-                        @php($slotHasVacancy = $emptySlots->where('day', $day)->contains(fn ($entry) => substr($entry->starts_at, 0, 5) < $slotTo && substr($entry->ends_at, 0, 5) > $slotFrom))
+                        @php($slotHasVacancy = $placementSlots->where('day', $day)->contains(fn ($entry) => substr($entry->starts_at, 0, 5) < $slotTo && substr($entry->ends_at, 0, 5) > $slotFrom))
                         @php($slotWasBinned = $binRecords->where('day', $day)->contains(fn ($entry) => substr($entry->starts_at, 0, 5) < $slotTo && substr($entry->ends_at, 0, 5) > $slotFrom))
                         @php($slotIsDraft = $draftSlots->where('day', $day)->contains(fn ($entry) => $entry['from'] < $slotTo && $entry['to'] > $slotFrom))
                         @if(!$slotHasLesson && !$slotHasVacancy && !$slotWasBinned && !$slotIsDraft)
-                            <div class="class-record-vacancy" @if(!$classResetBatch && $selectedClass->program && $selectedClass->program !== 'Khmer')
+                            <div class="class-record-vacancy" @if(!$classResetBatch && $selectedClass->program)
                                 data-catalog-new-slot data-day="{{ $day }}" data-starts-at="{{ $slotFrom }}" data-ends-at="{{ $slotTo }}"
                                 data-catalog-url="{{ route('timetables.class-records.catalog', [], false) }}" @endif
                                 style="grid-area: {{ $slotIndex + 2 }} / {{ $dayColumn }} / {{ $slotIndex + 3 }}">{{ __('No subject') }}</div>

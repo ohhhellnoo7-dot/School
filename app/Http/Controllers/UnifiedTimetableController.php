@@ -708,9 +708,12 @@ class UnifiedTimetableController extends Controller
             ->where('academic_year', $filters['academic_year'])->first() : null;
         $classResetBatch = $classReset?->batch;
         $periodMinutes = null;
-        $emptySlots = $selectedClass && !$classResetBatch && $selectedClass->program !== 'Khmer'
+        $classVacancies = $selectedClass && !$classResetBatch
             ? $vacancies->where('school_class_id', $selectedClass->timetableOwnerId())
                 ->orderBy('day')->orderBy('starts_at')->get()
+            : collect();
+        $emptySlots = $selectedClass && !$classResetBatch && $selectedClass->program !== 'Khmer'
+            ? $classVacancies
             : collect();
         $records = $selectedClass
             ? $lessons->where('school_class_id', $selectedClass->timetableOwnerId())
@@ -862,7 +865,7 @@ class UnifiedTimetableController extends Controller
             }
         }
         return response()->view('school.timetables._class-records', compact(
-            'weekPrograms', 'emptySlots',
+            'weekPrograms', 'emptySlots', 'classVacancies',
             'scheduleCopyTargets', 'scheduleCopyPeriodId',
             'weekendPicker',
             'undoStep', 'undoRemainingMs', 'undoDeadline', 'replacementOptions', 'binRecords', 'weeklyTeacherCount', 'scheduledTeachers', 'teacherSessions', 'headerTeachers', 'headerActions',

@@ -126,14 +126,10 @@
             @foreach($subjectNames as $name)
                 <li data-settings-subject="{{ $name }}">
                     <span class="visually-hidden" data-missing-label hidden>{{ __('Missing from weekly hours') }}</span>
-                    @if($program !== 'Khmer')
-                        <button type="button" class="catalog-hour-source" draggable="true" data-catalog-subject="{{ $name }}"
-                            data-program="{{ $program }}" data-week="{{ $week }}" data-unavailable="{{ __('Choose a matching class with available hours or drag onto an empty period.') }}"
-                            data-url="{{ route('timetables.class-records.catalog', [], false) }}" data-saving="{{ __('Saving…') }}" data-success="{{ __('Lesson scheduled.') }}"
-                            title="{{ __('Drag to Weekly hours, an empty period or a weekday lesson to replace it.') }}">{{ $name }}</button>
-                    @else
-                        {{ $name }}
-                    @endif
+                    <button type="button" class="catalog-hour-source" draggable="true" data-catalog-subject="{{ $name }}"
+                        data-program="{{ $program }}" data-week="{{ $week }}" data-unavailable="{{ __('Choose a matching class with available hours or drag onto an empty period.') }}"
+                        data-url="{{ route('timetables.class-records.catalog', [], false) }}" data-saving="{{ __('Saving…') }}" data-success="{{ __('Lesson scheduled.') }}"
+                        title="{{ $program === 'Khmer' ? __('Drag to an empty period.') : __('Drag to Weekly hours, an empty period or a weekday lesson to replace it.') }}">{{ $name }}</button>
                 </li>
             @endforeach
         </ul>
