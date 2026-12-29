@@ -103,6 +103,7 @@
     @foreach($teachers as $teacher)
         @php
             $exchanges = $exchangeOptions->get($teacher->id, collect());
+            $subjectExchanges = $subjectExchangeOptions->get($teacher->id, collect());
             $teacherLessons = $scheduledSessions->get($teacher->id, collect());
             $sessions = $weekend ? ($teacher->weekend_teaching['sessions'] ?? []) : ($teacher->teacher_session_programs ?? []);
             $primary = $weekend ? ($teacher->weekend_teaching['program'] ?? null) : $teacher->program;
@@ -144,7 +145,7 @@
             if ($swapSlots->isNotEmpty()) {
                 $swapClass = $swapSlots->first()->schoolClass;
                 $assignments = $assignments->where('session', $classSession)->where('program', $swapClass->program)->values();
-                if ($assignments->isEmpty() && ($exchanges->isNotEmpty() || !isset($swapErrors[$teacher->id]))) {
+                if ($assignments->isEmpty() && ($exchanges->isNotEmpty() || $subjectExchanges->isNotEmpty() || !isset($swapErrors[$teacher->id]))) {
                     $assignments->push(['session' => $classSession, 'label' => __($classSession), 'program' => $swapClass->program, 'hours' => null]);
                 }
             }
@@ -190,8 +191,11 @@
                 @foreach($exchanges as $exchange)
                     @include('school.timetables._exchange-teacher')
                 @endforeach
+                @foreach($subjectExchanges as $exchange)
+                    @include('school.timetables._exchange-subject-teacher')
+                @endforeach
                 @if(isset($swapErrors[$teacher->id]))
-                    @if($exchanges->isEmpty())
+                    @if($exchanges->isEmpty() && $subjectExchanges->isEmpty())
                         <p class="small text-danger mb-0">{{ __(reset($swapErrors[$teacher->id])) }}</p>
                     @endif
                 @else

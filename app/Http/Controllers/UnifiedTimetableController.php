@@ -66,6 +66,7 @@ class UnifiedTimetableController extends Controller
         $swapErrors = [];
         $weekendCandidates = collect();
         $exchangeOptions = collect();
+        $subjectExchangeOptions = collect();
         $programSubjects = $wholeClass ? [] : collect($rules->programFormOptions())->map(fn ($options) => $options['subjects'])->all();
         $targetDay = $assignmentLesson?->day ?? data_get($classAssignments->first(), 'slots.0.day');
         $targetWeekend = $classDays ? $classDays === 'weekend'
@@ -110,6 +111,9 @@ class UnifiedTimetableController extends Controller
                         }
                     }
                 }
+            }
+            if (!$wholeClass && $swapSlots->isNotEmpty()) {
+                $subjectExchangeOptions = $lessons->subjectExchangeOptions($swapSlots, $teachers, $data['academic_year']);
             }
             $teachers = $findingTeacher
                 ? $teachers->reject(fn ($teacher) => isset($swapErrors[$teacher->id]))->values()
@@ -177,7 +181,7 @@ class UnifiedTimetableController extends Controller
 
         $classSession = $swapSlots->first()?->schoolClass->session ?? $assignmentLesson?->schoolClass->session ?? $data['class_session'] ?? null;
         return view('school.timetables._edit-teacher-sessions', compact(
-            'exchangeOptions', 'wholeClass', 'classDays', 'weekend', 'days', 'showDays', 'programSubjects', 'teachers', 'scheduledSessions', 'slots', 'programs', 'schoolPrograms', 'khmerSubjects', 'primaryQualifications',
+            'exchangeOptions', 'subjectExchangeOptions', 'wholeClass', 'classDays', 'weekend', 'days', 'showDays', 'programSubjects', 'teachers', 'scheduledSessions', 'slots', 'programs', 'schoolPrograms', 'khmerSubjects', 'primaryQualifications',
             'assignmentLesson', 'assignmentErrors', 'assignmentVersion', 'classSession', 'classAssignments', 'swapSlots', 'swapErrors', 'scheduledMatches', 'addWeekend',
         ));
     }
@@ -200,16 +204,27 @@ class UnifiedTimetableController extends Controller
             'academic_year' => 'required|regex:/^\d{4}-\d{4}$/',
             'version' => 'required|string|size:64',
             'current_teacher' => 'required|integer|min:0',
-            'operation' => 'required|in:unassign,replace,exchange',
+            'operation' => 'required|in:unassign,replace,exchange,exchange_subject',
             'period_id' => 'sometimes|integer|min:1',
             'exchange_class' => 'required_if:operation,exchange|integer|min:1',
             'exchange_version' => 'required_if:operation,exchange|string|size:64',
+            'exchange_lesson' => 'required_if:operation,exchange_subject|integer|min:1',
+            'exchange_lesson_version' => 'required_if:operation,exchange_subject|string|size:64',
+            'source_lesson' => 'required_if:operation,exchange_subject|integer|min:1',
             'cover_teacher' => 'sometimes|required|integer|min:0|different:teacher_id',
             'confirm_vacancy' => 'accepted_if:cover_teacher,0',
             'whole_class' => 'sometimes|in:1',
             'class_days' => 'sometimes|in:weekday,weekend',
-            'teacher_id' => 'required_if:operation,replace,exchange|nullable|integer|exists:users,id',
+            'teacher_id' => 'required_if:operation,replace,exchange,exchange_subject|nullable|integer|exists:users,id',
         ]);
+        if ($data['operation'] === 'exchange_subject') {
+            abort_unless(!isset($data['whole_class']) && (int) $data['current_teacher'] > 0, 422);
+            $lessons->exchangeSubjectLesson($subject, $data['academic_year'], (int) $data['current_teacher'],
+                User::findOrFail($data['teacher_id']), (int) $data['source_lesson'], $data['version'],
+                (int) $data['exchange_lesson'], $data['exchange_lesson_version'], $data['class_days'] ?? null);
+
+            return response()->noContent();
+        }
         $exchange = $data['operation'] === 'exchange';
         if ($exchange) abort_unless(isset($data['whole_class'], $data['class_days']), 422);
         if ($exchange && !$data['current_teacher']) {

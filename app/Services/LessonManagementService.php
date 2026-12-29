@@ -385,6 +385,120 @@ class LessonManagementService
         return $options->groupBy('teacher');
     }
 
+    /**
+     * Find lessons that a busy replacement teacher can exchange with the
+     * selected subject lesson. An exchange is only offered for an exact
+     * subject, weekday, and time match in another class of the same program.
+     */
+    public function subjectExchangeOptions(Collection $sourceSlots, Collection $teachers, string $year): Collection
+    {
+        if ($sourceSlots->isEmpty() || $teachers->isEmpty()) return collect();
+
+        $teacherIds = $teachers->modelKeys();
+        $options = collect();
+        foreach ($sourceSlots as $source) {
+            $sourceClass = $source->schoolClass;
+            $sourceSubject = $source->subject;
+            if (!$sourceClass || !$sourceSubject || !$source->teacher_id) continue;
+
+            $destinations = Schedule::forAcademicYear($year)
+                ->where('entry_type', Schedule::TYPE_ACADEMIC)
+                ->where('school_class_id', '!=', $sourceClass->id)
+                ->where('day', $source->day)
+                ->where('starts_at', $source->starts_at)
+                ->where('ends_at', $source->ends_at)
+                ->whereIn('teacher_id', $teacherIds)
+                ->whereHas('subject', fn ($query) => $query->where('name', $sourceSubject->name))
+                ->whereHas('schoolClass', fn ($query) => $query->where('program', $sourceClass->program))
+                ->with(['teacher', 'subject', 'schoolClass'])
+                ->orderBy('school_class_id')->get()
+                ->filter(fn (Schedule $destination) => $destination->schoolClass
+                    && $destination->subject?->school_class_id === $destination->school_class_id
+                    && $destination->schoolClass->timetableOwnerId() !== $sourceClass->timetableOwnerId());
+
+            foreach ($destinations as $destination) {
+                $options->push([
+                    'teacher' => $destination->teacher_id,
+                    'source' => $source,
+                    'destination' => $destination,
+                    'source_version' => $this->version($source),
+                    'destination_version' => $this->version($destination),
+                ]);
+            }
+        }
+
+        return $options->groupBy('teacher')->map(fn (Collection $matches) => $matches->values());
+    }
+
+    public function exchangeSubjectLesson(Subject $subject, string $year, int $current, User $replacement,
+        int $sourceId, string $sourceVersion, int $destinationId, string $destinationVersion, ?string $days = null): void
+    {
+        $this->rules->locked(function () use ($subject, $year, $current, $replacement, $sourceId, $sourceVersion, $destinationId, $destinationVersion, $days) {
+            $subject = Subject::whereKey($subject->id)->lockForUpdate()->firstOrFail();
+            $slots = Schedule::forAcademicYear($year)->whereIn('id', [$sourceId, $destinationId])
+                ->where('entry_type', Schedule::TYPE_ACADEMIC)->with(['subject', 'schoolClass'])
+                ->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+            $source = $slots->get($sourceId);
+            $destination = $slots->get($destinationId);
+            $teacher = $replacement->fresh();
+            $validDays = $days === 'weekend' ? TeacherManagementService::WEEKEND_DAYS : TeacherManagementService::DAYS;
+
+            if (!$source || !$destination || $source->id === $destination->id || !$teacher || $teacher->id === $current
+                || $teacher->role !== 'teacher' || $teacher->status !== 'active'
+                || $source->subject_id !== $subject->id || $source->teacher_id !== $current
+                || $destination->teacher_id !== $teacher->id || !$source->subject || !$destination->subject
+                || !$source->schoolClass || !$destination->schoolClass
+                || $source->subject->school_class_id !== $source->school_class_id
+                || $destination->subject->school_class_id !== $destination->school_class_id
+                || $source->subject->name !== $destination->subject->name
+                || $source->schoolClass->program !== $destination->schoolClass->program
+                || $source->schoolClass->timetableOwnerId() === $destination->schoolClass->timetableOwnerId()
+                || $source->day !== $destination->day || $source->starts_at !== $destination->starts_at
+                || $source->ends_at !== $destination->ends_at
+                || ($days && !in_array($source->day, $validDays, true))
+                || !hash_equals($this->version($source), $sourceVersion)
+                || !hash_equals($this->version($destination), $destinationVersion)) {
+                $this->rules->fail('The matching lessons changed. Reopen the class schedule and try again.');
+            }
+
+            $sourceAttendance = $source->teacher_attendance_starts_on;
+            $destinationAttendance = $destination->teacher_attendance_starts_on;
+            $outgoing = User::findOrFail($current);
+
+            // Free both lessons first so each teacher can take the other class
+            // without the temporary overlap being treated as a conflict.
+            Schedule::whereKey([$source->id, $destination->id])->update([
+                'teacher_id' => null,
+                'teacher_attendance_starts_on' => null,
+            ]);
+            $this->setClassTeacher(new \Illuminate\Database\Eloquent\Collection([$source]), $year, $teacher);
+            $this->setClassTeacher(new \Illuminate\Database\Eloquent\Collection([$destination]), $year, $outgoing);
+
+            $destinationAfter = Schedule::whereKey($destination->id)->firstOrFail();
+            $sourceAfter = Schedule::whereKey($source->id)->firstOrFail();
+            $exchangeSnapshot = [
+                'changed_at' => now()->timestamp,
+                'class_assignment' => [$destination->id => $destinationAttendance],
+                'teacher' => $teacher->id,
+                'sync_default' => false,
+                'version' => $this->assignmentVersion(new \Illuminate\Database\Eloquent\Collection([$destinationAfter])),
+            ];
+            DB::table('schedule_follow_changes')->insert([
+                'school_class_id' => $source->school_class_id,
+                'academic_year' => $year,
+                'snapshot' => json_encode([
+                    'changed_at' => now()->timestamp,
+                    'class_assignment' => [$source->id => $sourceAttendance],
+                    'teacher' => $current,
+                    'sync_default' => false,
+                    'version' => $this->assignmentVersion(new \Illuminate\Database\Eloquent\Collection([$sourceAfter])),
+                    'exchange' => $exchangeSnapshot,
+                    'exchange_class' => $destination->school_class_id,
+                ], JSON_THROW_ON_ERROR),
+            ]);
+        });
+    }
+
     public function swapClassTeacher(Subject $subject, string $year, int $current, ?User $replacement, string $version,
         ?string $days, ?int $exchangeId = null, ?string $exchangeVersion = null, ?int $periodId = null, ?int $coverTeacher = null): void
     {

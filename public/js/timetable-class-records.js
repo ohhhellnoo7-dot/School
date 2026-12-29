@@ -1536,19 +1536,39 @@
             const selected = selectedIds.has(item.dataset.highlightSubject);
             item.classList.toggle('subject-highlight-chip-selected', selected);
             if (!item.hasAttribute('data-evening-subject')) item.setAttribute('aria-pressed', String(selected));
+            if (selected) {
+                item.classList.remove('subject-highlight-chip-flash');
+                void item.offsetWidth;
+                item.classList.add('subject-highlight-chip-flash');
+            } else {
+                item.classList.remove('subject-highlight-chip-flash');
+            }
         });
         content.querySelectorAll('[data-highlight-teacher-subjects]').forEach(item => {
-            const subjects = JSON.parse(item.dataset.highlightTeacherSubjects || '[]').map(String);
-            const selected = subjects.some(id => selectedIds.has(id));
+            const selected = item === teacherButton;
             item.classList.toggle('subject-highlight-chip-selected', selected);
             item.setAttribute('aria-pressed', String(selected));
+            if (selected) {
+                item.classList.remove('subject-highlight-chip-flash');
+                void item.offsetWidth;
+                item.classList.add('subject-highlight-chip-flash');
+            } else {
+                item.classList.remove('subject-highlight-chip-flash');
+            }
         });
 
         let firstMatch = null;
         content.querySelectorAll('.class-record-lesson[data-assignment-subject]').forEach(card => {
             const matches = selectedIds.has(card.dataset.assignmentSubject);
             card.classList.toggle('subject-highlighted', matches);
-            if (matches && !firstMatch) firstMatch = card;
+            if (matches) {
+                card.classList.remove('subject-highlight-flash');
+                void card.offsetWidth;
+                card.classList.add('subject-highlight-flash');
+                if (!firstMatch) firstMatch = card;
+            } else {
+                card.classList.remove('subject-highlight-flash');
+            }
         });
         if (firstMatch) firstMatch.scrollIntoView({
             block: 'nearest',

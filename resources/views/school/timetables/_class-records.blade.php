@@ -632,6 +632,7 @@
                                 <div class="class-record-lesson-heading">
                                     @if(! $record->isRelaxation() && $record->subject)
                                         <button type="button" class="class-record-lesson-subject" data-record-lesson-subject="{{ $subject }}"
+                                            data-highlight-subject="{{ $record->subject_id }}" aria-pressed="false"
                                             @if($unassigned) data-open-unassigned-subject="{{ $record->id }}" aria-controls="class-subject-teachers" @endif>{{ $subject }}</button>
                                     @else
                                         <strong>{{ $subject }}</strong>
@@ -647,7 +648,15 @@
                                     $record->classroom?->room_number ?: $record->room,
                                 ])->filter()->join(' · '))
                                 <small class="text-secondary">
-                                    @if($unassigned)
+                                    @if($record->teacher && $record->subject_id)
+                                        @php($lessonTeacherSubjectIds = $teacherSubjectIdsById->get($record->teacher_id, [(string) $record->subject_id]))
+                                        <button type="button" class="class-record-subject-highlight"
+                                            data-highlight-teacher-subjects="{{ collect($lessonTeacherSubjectIds)->values()->toJson() }}"
+                                            aria-pressed="false">{{ $record->teacher->name }}</button>
+                                        @if($record->classroom?->room_number || $record->room)
+                                            &middot; {{ $record->classroom?->room_number ?: $record->room }}
+                                        @endif
+                                    @elseif($unassigned)
                                         <button type="button" class="class-record-lesson-subject" data-record-lesson-subject="{{ $subject }}"
                                             data-open-unassigned-subject="{{ $record->id }}" aria-controls="class-subject-teachers">{{ $lessonDetails }}</button>
                                     @else
