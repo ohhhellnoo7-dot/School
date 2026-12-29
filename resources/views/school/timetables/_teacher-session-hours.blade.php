@@ -25,6 +25,11 @@
     $clock = fn ($minute) => sprintf('%02d:%02d', intdiv($minute, 60), $minute % 60);
     $busyCells = \App\Support\TeacherSessionPrograms::gridMatches($timeRows, $teacherLessons);
     $targetCells = \App\Support\TeacherSessionPrograms::gridMatches($timeRows, $swapSlots);
+    $overlappingTeacherLessons = $isSwap
+        ? $teacherLessons->filter(fn ($lesson) => $swapSlots->contains(fn ($target) => $target->day === $lesson->day
+            && $service::overlaps($target->starts_at, $target->ends_at, $lesson->starts_at, $lesson->ends_at)))
+            ->unique('id')->sortBy(fn ($lesson) => $lesson->day.'|'.$lesson->starts_at)->values()
+        : collect();
     $gridDays = $days;
     if (!$showDays && !$classDays) {
         $gridDays = $service::DAYS;
@@ -67,12 +72,14 @@
                         @php($matchesLesson = $target || ($assignmentLesson && $assignment['session'] === $classSession && $assignmentLesson->day === $day
                             && $service::overlaps($from, $to, $assignmentLesson->starts_at, $assignmentLesson->ends_at)))
                         @php($availableMatch = $target && !$busy && !isset($swapErrors[$teacher->id][$target->id]))
+                        @php($busyLesson = $busyCells[$minute][$day] ?? null)
+                        @php($lessonTitle = $busyLesson ? trim(($busyLesson->subject_name ?? __('Scheduled lesson')).' · '.collect([$busyLesson->class_name ?? null, $busyLesson->class_section ?? null, $busyLesson->program ?? null])->filter()->join(' · ').' · '.substr($busyLesson->starts_at, 0, 5).'–'.substr($busyLesson->ends_at, 0, 5)) : __('Open'))
                         <td><span @class([
                             'teacher-session-slot', 'teacher-session-slot-busy' => $busy, 'teacher-session-slot-open' => ! $busy,
                             'timetable-slot-match' => $matchesLesson,
                             'timetable-slot-pending' => $target ? $availableMatch : ($matchesLesson && !$assignmentLesson->teacher_id),
                         ])
-                            title="{{ $busy ? __('Scheduled') : __('Open') }}">
+                            title="{{ $lessonTitle }}">
                             <span aria-hidden="true">{{ $busy ? '●' : '✓' }}</span>
                             <span class="visually-hidden">{{ $busy ? __('Scheduled') : __('Open') }}</span>
                             @if($matchesLesson)<span class="visually-hidden">{{ __('Matches the selected lesson time') }}</span>@endif
@@ -82,4 +89,14 @@
             @endforeach
         </tbody>
     </table>
+    @if($overlappingTeacherLessons->isNotEmpty())
+        <div class="small mt-2" aria-label="{{ __('Teacher lessons at selected subject times') }}">
+            <strong>{{ __('Lessons at these subject times') }}</strong>
+            <ul class="mb-0 ps-3">
+                @foreach($overlappingTeacherLessons as $lesson)
+                    <li>{{ __($lesson->day) }} · {{ substr($lesson->starts_at, 0, 5) }}–{{ substr($lesson->ends_at, 0, 5) }} · {{ $lesson->subject_name ?? __('Scheduled lesson') }} · {{ collect([$lesson->class_name, $lesson->class_section, $lesson->program])->filter()->join(' · ') }}</li>
+                @endforeach
+            </ul>
+        </div>
+    @endif
 </div>

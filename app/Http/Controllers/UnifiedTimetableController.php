@@ -138,12 +138,13 @@ class UnifiedTimetableController extends Controller
         $scheduledSessions = DB::query()
             ->fromSub(Schedule::forAcademicYear($data['academic_year'])
                 ->where(fn ($query) => $query->whereNull('entry_type')->orWhere('entry_type', '!=', Schedule::TYPE_RELAXATION))
-                ->select('id', 'teacher_id', 'school_class_id', 'day', 'starts_at', 'ends_at', 'room')->toBase(), 'schedules')
+                ->select('id', 'teacher_id', 'school_class_id', 'subject_id', 'day', 'starts_at', 'ends_at', 'room')->toBase(), 'schedules')
             ->when($showDays || $classDays, fn ($query) => $query->whereIn('schedules.day', $days))
             ->whereIn('schedules.teacher_id', ($weekendCandidates->isEmpty() ? $teachers : $weekendCandidates)->modelKeys())
             ->join('school_classes', 'school_classes.id', '=', 'schedules.school_class_id')
+            ->leftJoin('subjects', 'subjects.id', '=', 'schedules.subject_id')
             ->whereNotNull('school_classes.session')->whereNotNull('school_classes.program')
-            ->select('schedules.id', 'schedules.teacher_id', 'schedules.school_class_id', 'school_classes.name as class_name', 'school_classes.session', 'school_classes.program', 'schedules.day', 'schedules.starts_at', 'schedules.ends_at', 'schedules.room')
+            ->select('schedules.id', 'schedules.teacher_id', 'schedules.school_class_id', 'school_classes.name as class_name', 'school_classes.section as class_section', 'subjects.name as subject_name', 'school_classes.session', 'school_classes.program', 'schedules.day', 'schedules.starts_at', 'schedules.ends_at', 'schedules.room')
             ->distinct()->get()->groupBy('teacher_id');
         // Keep teachers with existing lessons searchable without making them assignable.
         $scheduledMatches = $weekendCandidates->diff($teachers)->filter(fn ($teacher) =>

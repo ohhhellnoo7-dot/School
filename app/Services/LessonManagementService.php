@@ -406,38 +406,27 @@ class LessonManagementService
             $sourceSubject = $source->subject;
             if (!$sourceClass || !$sourceSubject || !$source->teacher_id) continue;
 
-            $destinations = Schedule::forAcademicYear($year)
+            $destinationGroups = Schedule::forAcademicYear($year)
                 ->where('entry_type', Schedule::TYPE_ACADEMIC)
                 ->where('school_class_id', '!=', $sourceClass->id)
-                ->where('day', $source->day)
-                ->where('starts_at', $source->starts_at)
-                ->where('ends_at', $source->ends_at)
                 ->whereIn('teacher_id', $teacherIds)
                 ->whereHas('subject', fn ($query) => $query->where('name', $sourceSubject->name))
                 ->whereHas('schoolClass', fn ($query) => $query->where('program', $sourceClass->program))
                 ->with(['teacher', 'subject', 'schoolClass'])
-                ->orderBy('school_class_id')->get()
+                ->orderBy('school_class_id')->orderBy('day')->orderBy('starts_at')->get()
                 ->filter(fn (Schedule $destination) => $destination->schoolClass
                     && $destination->subject?->school_class_id === $destination->school_class_id
-                    && $destination->schoolClass->timetableOwnerId() !== $sourceClass->timetableOwnerId());
+                    && $destination->schoolClass->timetableOwnerId() !== $sourceClass->timetableOwnerId())
+                ->groupBy(fn (Schedule $destination) => $destination->school_class_id.'|'.$destination->teacher_id);
 
-            foreach ($destinations as $destination) {
-                $destinationBlock = collect([$destination]);
-                $matchesWholeSubject = true;
-                foreach ($block->slice(1) as $sourceLesson) {
-                    $match = Schedule::forAcademicYear($year)
-                        ->where('entry_type', Schedule::TYPE_ACADEMIC)
-                        ->where('school_class_id', $destination->school_class_id)
-                        ->where('subject_id', $destination->subject_id)
-                        ->where('teacher_id', $destination->teacher_id)
-                        ->where('day', $sourceLesson->day)
-                        ->where('starts_at', $sourceLesson->starts_at)
-                        ->where('ends_at', $sourceLesson->ends_at)
-                        ->with(['teacher', 'subject', 'schoolClass'])->first();
-                    if (!$match) { $matchesWholeSubject = false; break; }
-                    $destinationBlock->push($match);
-                }
-                if (!$matchesWholeSubject || $destinationBlock->count() !== $block->count()) continue;
+            $signature = fn (Schedule $lesson) => $lesson->day.'|'.$lesson->starts_at.'|'.$lesson->ends_at;
+            foreach ($destinationGroups as $candidates) {
+                if ($candidates->count() !== $block->count()) continue;
+                $sourceTimes = $block->map($signature)->sort()->values();
+                $candidateTimes = $candidates->map($signature)->sort()->values();
+                if ($sourceTimes->all() !== $candidateTimes->all()) continue;
+                $destination = $candidates->first();
+                $destinationBlock = $candidates->sortBy(fn (Schedule $slot) => $slot->day.'|'.$slot->starts_at)->values();
                 $options->push([
                     'teacher' => $destination->teacher_id,
                     'source' => $block,
