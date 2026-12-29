@@ -95,8 +95,11 @@ function setupTimetableTeacherSessions(modal) {
         let visible = 0;
         for (const row of content.querySelectorAll('[data-edit-teacher]')) {
             const match = teacherMatch(row);
+            const matchesUnconfiguredProgram = match.sessions.size === 0
+                && (program ? match.programs.has(program) : match.programs.size > 0);
             const matchesAssignment = session
                 ? [session, slot].some(key => program ? match.sessions.get(key)?.has(program) : match.sessions.has(key))
+                    || matchesUnconfiguredProgram
                 : !program || match.programs.has(program);
             const hide = !matchesAssignment || !match.name.includes(query);
             if (row.hidden !== hide) row.hidden = hide;

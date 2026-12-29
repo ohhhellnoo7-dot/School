@@ -421,12 +421,28 @@ class LessonManagementService
 
             $signature = fn (Schedule $lesson) => $lesson->day.'|'.$lesson->starts_at.'|'.$lesson->ends_at;
             foreach ($destinationGroups as $candidates) {
-                if ($candidates->count() !== $block->count()) continue;
-                $sourceTimes = $block->map($signature)->sort()->values();
-                $candidateTimes = $candidates->map($signature)->sort()->values();
-                if ($sourceTimes->all() !== $candidateTimes->all()) continue;
-                $destination = $candidates->first();
-                $destinationBlock = $candidates->sortBy(fn (Schedule $slot) => $slot->day.'|'.$slot->starts_at)->values();
+                $destinationBlock = collect();
+                $matchesEverySourceLesson = true;
+                foreach ($block as $sourceLesson) {
+                    $matches = $candidates->filter(fn (Schedule $lesson) => $signature($lesson) === $signature($sourceLesson));
+                    if ($matches->count() !== 1) {
+                        $matchesEverySourceLesson = false;
+                        break;
+                    }
+                    $destinationBlock->push($matches->first());
+                }
+                if (!$matchesEverySourceLesson || $destinationBlock->unique('id')->count() !== $block->count()) continue;
+                $destinationBlock = $destinationBlock->sortBy(fn (Schedule $slot) => $slot->day.'|'.$slot->starts_at)->values();
+                $destination = $destinationBlock->first();
+                if ($this->hasSubjectTeacherConflict($sourceClass, $year, $sourceSubject->name,
+                        $block->pluck('id')->all(), $destination->teacher_id)) continue;
+                $destinationConflict = $destinationBlock->groupBy('school_class_id')->contains(
+                    fn (Collection $classLessons) => $this->hasSubjectTeacherConflict(
+                        $classLessons->first()->schoolClass, $year, $sourceSubject->name,
+                        $classLessons->pluck('id')->all(), $source->teacher_id
+                    )
+                );
+                if ($destinationConflict) continue;
                 $options->push([
                     'teacher' => $destination->teacher_id,
                     'source' => $block,
@@ -471,6 +487,14 @@ class LessonManagementService
                     || $slot->teacher_id !== $teacher->id
                     || $slot->schoolClass->program !== $source->schoolClass->program
                     || $slot->schoolClass->timetableOwnerId() === $source->schoolClass->timetableOwnerId())
+                || $this->hasSubjectTeacherConflict($source->schoolClass, $year, $source->subject->name,
+                    $sourceBlock->pluck('id')->all(), $teacher->id)
+                || $destinationBlock->groupBy('school_class_id')->contains(
+                    fn (Collection $classLessons) => $this->hasSubjectTeacherConflict(
+                        $classLessons->first()->schoolClass, $year, $source->subject->name,
+                        $classLessons->pluck('id')->all(), $current
+                    )
+                )
                 || $sourceBlock->map(fn (Schedule $slot) => $slot->day.'|'.$slot->starts_at.'|'.$slot->ends_at)->sort()->values()->all()
                     !== $destinationBlock->map(fn (Schedule $slot) => $slot->day.'|'.$slot->starts_at.'|'.$slot->ends_at)->sort()->values()->all()
                 || ($days && $sourceBlock->contains(fn (Schedule $slot) => !in_array($slot->day, $validDays, true)))
@@ -494,7 +518,7 @@ class LessonManagementService
 
             $exchangeSnapshots = [];
             foreach ($destinationBlock->groupBy('school_class_id') as $classId => $classLessons) {
-                $classIds = $classLessons->modelKeys();
+                $classIds = $classLessons->pluck('id')->all();
                 $exchangeSnapshots[$classId] = [
                     'changed_at' => now()->timestamp,
                     'class_assignment' => collect($destinationAttendance)->only($classIds)->all(),
@@ -516,6 +540,19 @@ class LessonManagementService
                 ], JSON_THROW_ON_ERROR),
             ]);
         });
+    }
+
+    private function hasSubjectTeacherConflict(SchoolClass $class, string $year, string $subjectName,
+        array $changingIds, int $assignedTeacherId): bool
+    {
+        return Schedule::forAcademicYear($year)
+            ->where('school_class_id', $class->id)
+            ->whereIn('day', TeacherManagementService::DAYS)
+            ->whereNotNull('teacher_id')
+            ->where('teacher_id', '!=', $assignedTeacherId)
+            ->whereNotIn('id', $changingIds)
+            ->whereHas('subject', fn ($query) => $query->where('name', $subjectName))
+            ->exists();
     }
 
     public function swapClassTeacher(Subject $subject, string $year, int $current, ?User $replacement, string $version,

@@ -25,9 +25,11 @@
     $clock = fn ($minute) => sprintf('%02d:%02d', intdiv($minute, 60), $minute % 60);
     $busyCells = \App\Support\TeacherSessionPrograms::gridMatches($timeRows, $teacherLessons);
     $targetCells = \App\Support\TeacherSessionPrograms::gridMatches($timeRows, $swapSlots);
+    $selectedSubjectName = $isSwap ? $swapSlots->first()->subject?->name : null;
     $overlappingTeacherLessons = $isSwap && $program === 'Khmer'
-        ? $teacherLessons->filter(fn ($lesson) => $swapSlots->contains(fn ($target) => $target->day === $lesson->day
-            && $service::overlaps($target->starts_at, $target->ends_at, $lesson->starts_at, $lesson->ends_at)))
+        ? $teacherLessons->filter(fn ($lesson) => $lesson->subject_name === $selectedSubjectName
+            && $swapSlots->contains(fn ($target) => $target->day === $lesson->day
+                && $target->starts_at === $lesson->starts_at && $target->ends_at === $lesson->ends_at))
             ->unique('id')->sortBy(fn ($lesson) => $lesson->day.'|'.$lesson->starts_at)->values()
         : collect();
     $gridDays = $days;
@@ -73,7 +75,12 @@
                             && $service::overlaps($from, $to, $assignmentLesson->starts_at, $assignmentLesson->ends_at)))
                         @php($availableMatch = $target && !$busy && !isset($swapErrors[$teacher->id][$target->id]))
                         @php($busyLesson = $busyCells[$minute][$day] ?? null)
-                        @php($lessonTitle = $program === 'Khmer' && $busyLesson
+                        @php($matchingSubjectLesson = $target && $busyLesson
+                            && $busyLesson->subject_name === $selectedSubjectName
+                            && $busyLesson->day === $target->day
+                            && $busyLesson->starts_at === $target->starts_at
+                            && $busyLesson->ends_at === $target->ends_at)
+                        @php($lessonTitle = $program === 'Khmer' && $matchingSubjectLesson
                             ? trim(($busyLesson->subject_name ?? __('Scheduled lesson')).' · '.collect([$busyLesson->class_name ?? null, $busyLesson->class_section ?? null, $busyLesson->program ?? null])->filter()->join(' · ').' · '.substr($busyLesson->starts_at, 0, 5).'–'.substr($busyLesson->ends_at, 0, 5))
                             : ($busy ? __('Scheduled') : __('Open')))
                         <td><span @class([

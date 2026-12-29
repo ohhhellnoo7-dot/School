@@ -151,6 +151,11 @@
             }
             $availableSlots = array_diff_key($slots, $sessions);
             $teacherSubjects = $primaryQualifications->get($teacher->id, collect())->pluck('subject_name');
+            $displayTeacherSubjects = $teacherSubjects;
+            if ($swapSlots->isNotEmpty() && $swapSlots->first()->schoolClass->program === 'Khmer') {
+                $selectedSubjectName = $swapSlots->first()->subject?->name;
+                $displayTeacherSubjects = $teacherSubjects->filter(fn ($name) => $name === $selectedSubjectName)->values();
+            }
             $primaryKhmerSubjects = $primary === 'Khmer' ? $teacherSubjects->values()->all() : [];
             $firstKhmerSlot = array_key_first(array_filter($sessions, fn ($entry) => ($entry['program'] ?? null) === 'Khmer'));
             $firstKhmerSubjects = $firstKhmerSlot !== null
@@ -167,7 +172,7 @@
                 $defaultKhmerSubjects = [];
             }
         @endphp
-        @continue($swapSlots->isNotEmpty() && $assignments->isEmpty())
+        {{-- A qualified teacher can take this class directly without having an existing lesson to exchange. --}}
         <li class="list-group-item py-3" data-edit-teacher="{{ $teacher->id }}" data-name="{{ $teacher->name }}"
             data-programs="{{ json_encode(array_values(array_filter([$primary, ...array_column($sessions, 'program')]))) }}" data-assignments="{{ $assignments->toJson() }}">
             <div class="d-flex align-items-center gap-2">
@@ -180,8 +185,8 @@
                     @elseif($weekend && !$teacher->weekend_teaching && $teacherLessons->isEmpty())
                         <div class="small text-secondary">{{ __('No weekend assignments yet') }}</div>
                     @endif
-                    @if($primary === 'Khmer' && $teacherSubjects->isNotEmpty())
-                        <div class="small text-secondary" data-teacher-qualifications>{{ $teacherSubjects->join(' · ') }}</div>
+                    @if($primary === 'Khmer' && $displayTeacherSubjects->isNotEmpty())
+                        <div class="small text-secondary" data-teacher-qualifications>{{ $displayTeacherSubjects->join(' · ') }}</div>
                     @endif
                 </div>
             </div>
