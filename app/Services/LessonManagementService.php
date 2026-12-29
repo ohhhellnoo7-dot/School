@@ -396,10 +396,29 @@ class LessonManagementService
 
         $teacherIds = $teachers->modelKeys();
         $options = collect();
-        foreach ($sourceSlots as $source) {
+        $sourceBlocks = $sourceSlots->groupBy(fn (Schedule $slot) => implode('|', [
+            $slot->school_class_id, $slot->subject_id, $slot->teacher_id, $slot->day,
+        ]))->flatMap(function (Collection $slots) {
+            $blocks = collect();
+            $block = collect();
+            foreach ($slots->sortBy('starts_at')->values() as $slot) {
+                if ($block->isNotEmpty() && $block->last()->ends_at !== $slot->starts_at) {
+                    $blocks->push($block);
+                    $block = collect();
+                }
+                $block->push($slot);
+            }
+            if ($block->isNotEmpty()) $blocks->push($block);
+            return $blocks;
+        })->values();
+
+        foreach ($sourceBlocks as $block) {
+            $source = $block->first();
             $sourceClass = $source->schoolClass;
             $sourceSubject = $source->subject;
             if (!$sourceClass || !$sourceSubject || !$source->teacher_id) continue;
+
+            $sourceEnd = $block->last()->ends_at;
 
             $destinations = Schedule::forAcademicYear($year)
                 ->where('entry_type', Schedule::TYPE_ACADEMIC)
@@ -417,12 +436,32 @@ class LessonManagementService
                     && $destination->schoolClass->timetableOwnerId() !== $sourceClass->timetableOwnerId());
 
             foreach ($destinations as $destination) {
+                $destinationBlock = Schedule::forAcademicYear($year)
+                    ->where('entry_type', Schedule::TYPE_ACADEMIC)
+                    ->where('school_class_id', $destination->school_class_id)
+                    ->where('subject_id', $destination->subject_id)
+                    ->where('teacher_id', $destination->teacher_id)
+                    ->where('day', $destination->day)
+                    ->where('starts_at', '>=', $source->starts_at)
+                    ->where('starts_at', '<', $sourceEnd)
+                    ->orderBy('starts_at')->get();
+                if ($destinationBlock->isEmpty() || $destinationBlock->first()->starts_at !== $source->starts_at
+                    || $destinationBlock->last()->ends_at !== $sourceEnd
+                    || $destinationBlock->count() !== $block->count()) continue;
+                $contiguous = true;
+                for ($index = 1; $index < $destinationBlock->count(); $index++) {
+                    if ($destinationBlock[$index - 1]->ends_at !== $destinationBlock[$index]->starts_at) {
+                        $contiguous = false;
+                        break;
+                    }
+                }
+                if (!$contiguous) continue;
                 $options->push([
                     'teacher' => $destination->teacher_id,
-                    'source' => $source,
-                    'destination' => $destination,
-                    'source_version' => $this->version($source),
-                    'destination_version' => $this->version($destination),
+                    'source' => $block,
+                    'destination' => $destinationBlock,
+                    'source_version' => $this->assignmentVersion($block),
+                    'destination_version' => $this->assignmentVersion($destinationBlock),
                 ]);
             }
         }
@@ -431,19 +470,23 @@ class LessonManagementService
     }
 
     public function exchangeSubjectLesson(Subject $subject, string $year, int $current, User $replacement,
-        int $sourceId, string $sourceVersion, int $destinationId, string $destinationVersion, ?string $days = null): void
+        array $sourceIds, string $sourceVersion, array $destinationIds, string $destinationVersion, ?string $days = null): void
     {
-        $this->rules->locked(function () use ($subject, $year, $current, $replacement, $sourceId, $sourceVersion, $destinationId, $destinationVersion, $days) {
+        $this->rules->locked(function () use ($subject, $year, $current, $replacement, $sourceIds, $sourceVersion, $destinationIds, $destinationVersion, $days) {
             $subject = Subject::whereKey($subject->id)->lockForUpdate()->firstOrFail();
-            $slots = Schedule::forAcademicYear($year)->whereIn('id', [$sourceId, $destinationId])
+            $slots = Schedule::forAcademicYear($year)->whereIn('id', array_merge($sourceIds, $destinationIds))
                 ->where('entry_type', Schedule::TYPE_ACADEMIC)->with(['subject', 'schoolClass'])
-                ->orderBy('id')->lockForUpdate()->get()->keyBy('id');
-            $source = $slots->get($sourceId);
-            $destination = $slots->get($destinationId);
+                ->orderBy('id')->lockForUpdate()->get();
+            $sourceBlock = $slots->whereIn('id', $sourceIds)->sortBy('starts_at')->values();
+            $destinationBlock = $slots->whereIn('id', $destinationIds)->sortBy('starts_at')->values();
+            $source = $sourceBlock->first();
+            $destination = $destinationBlock->first();
             $teacher = $replacement->fresh();
             $validDays = $days === 'weekend' ? TeacherManagementService::WEEKEND_DAYS : TeacherManagementService::DAYS;
 
-            if (!$source || !$destination || $source->id === $destination->id || !$teacher || $teacher->id === $current
+            if (!$source || !$destination || $sourceBlock->count() !== count($sourceIds) || $destinationBlock->count() !== count($destinationIds)
+                || $sourceBlock->count() !== $destinationBlock->count() || $sourceBlock->intersect($destinationBlock)->isNotEmpty()
+                || !$teacher || $teacher->id === $current
                 || $teacher->role !== 'teacher' || $teacher->status !== 'active'
                 || $source->subject_id !== $subject->id || $source->teacher_id !== $current
                 || $destination->teacher_id !== $teacher->id || !$source->subject || !$destination->subject
@@ -454,44 +497,45 @@ class LessonManagementService
                 || $source->schoolClass->program !== $destination->schoolClass->program
                 || $source->schoolClass->timetableOwnerId() === $destination->schoolClass->timetableOwnerId()
                 || $source->day !== $destination->day || $source->starts_at !== $destination->starts_at
-                || $source->ends_at !== $destination->ends_at
+                || $sourceBlock->last()->ends_at !== $destinationBlock->last()->ends_at
+                || $sourceBlock->pluck('starts_at')->all() !== $destinationBlock->pluck('starts_at')->all()
                 || ($days && !in_array($source->day, $validDays, true))
-                || !hash_equals($this->version($source), $sourceVersion)
-                || !hash_equals($this->version($destination), $destinationVersion)) {
+                || $sourceBlock->contains(fn (Schedule $slot) => $slot->subject_id !== $subject->id || $slot->teacher_id !== $current || $slot->school_class_id !== $source->school_class_id || $slot->day !== $source->day)
+                || $destinationBlock->contains(fn (Schedule $slot) => $slot->subject_id !== $destination->subject_id || $slot->teacher_id !== $teacher->id || $slot->school_class_id !== $destination->school_class_id || $slot->day !== $destination->day)
+                || !hash_equals($this->assignmentVersion($sourceBlock), $sourceVersion)
+                || !hash_equals($this->assignmentVersion($destinationBlock), $destinationVersion)) {
                 $this->rules->fail('The matching lessons changed. Reopen the class schedule and try again.');
             }
 
-            $sourceAttendance = $source->teacher_attendance_starts_on;
-            $destinationAttendance = $destination->teacher_attendance_starts_on;
             $outgoing = User::findOrFail($current);
+            $sourceAttendance = $sourceBlock->pluck('teacher_attendance_starts_on', 'id')->all();
+            $destinationAttendance = $destinationBlock->pluck('teacher_attendance_starts_on', 'id')->all();
 
             // Free both lessons first so each teacher can take the other class
             // without the temporary overlap being treated as a conflict.
-            Schedule::whereKey([$source->id, $destination->id])->update([
+            Schedule::whereKey($sourceBlock->merge($destinationBlock)->modelKeys())->update([
                 'teacher_id' => null,
                 'teacher_attendance_starts_on' => null,
             ]);
-            $this->setClassTeacher(new \Illuminate\Database\Eloquent\Collection([$source]), $year, $teacher);
-            $this->setClassTeacher(new \Illuminate\Database\Eloquent\Collection([$destination]), $year, $outgoing);
+            $this->setClassTeacher($sourceBlock, $year, $teacher);
+            $this->setClassTeacher($destinationBlock, $year, $outgoing);
 
-            $destinationAfter = Schedule::whereKey($destination->id)->firstOrFail();
-            $sourceAfter = Schedule::whereKey($source->id)->firstOrFail();
             $exchangeSnapshot = [
                 'changed_at' => now()->timestamp,
-                'class_assignment' => [$destination->id => $destinationAttendance],
+                'class_assignment' => $destinationAttendance,
                 'teacher' => $teacher->id,
                 'sync_default' => false,
-                'version' => $this->assignmentVersion(new \Illuminate\Database\Eloquent\Collection([$destinationAfter])),
+                'version' => $this->assignmentVersion(Schedule::whereKey($destinationBlock->modelKeys())->get()),
             ];
             DB::table('schedule_follow_changes')->insert([
                 'school_class_id' => $source->school_class_id,
                 'academic_year' => $year,
                 'snapshot' => json_encode([
                     'changed_at' => now()->timestamp,
-                    'class_assignment' => [$source->id => $sourceAttendance],
+                    'class_assignment' => $sourceAttendance,
                     'teacher' => $current,
                     'sync_default' => false,
-                    'version' => $this->assignmentVersion(new \Illuminate\Database\Eloquent\Collection([$sourceAfter])),
+                    'version' => $this->assignmentVersion(Schedule::whereKey($sourceBlock->modelKeys())->get()),
                     'exchange' => $exchangeSnapshot,
                     'exchange_class' => $destination->school_class_id,
                 ], JSON_THROW_ON_ERROR),

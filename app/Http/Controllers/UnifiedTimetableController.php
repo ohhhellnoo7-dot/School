@@ -208,9 +208,11 @@ class UnifiedTimetableController extends Controller
             'period_id' => 'sometimes|integer|min:1',
             'exchange_class' => 'required_if:operation,exchange|integer|min:1',
             'exchange_version' => 'required_if:operation,exchange|string|size:64',
-            'exchange_lesson' => 'required_if:operation,exchange_subject|integer|min:1',
+            'exchange_lessons' => 'required_if:operation,exchange_subject|array|min:1',
+            'exchange_lessons.*' => 'integer|min:1',
             'exchange_lesson_version' => 'required_if:operation,exchange_subject|string|size:64',
-            'source_lesson' => 'required_if:operation,exchange_subject|integer|min:1',
+            'source_lessons' => 'required_if:operation,exchange_subject|array|min:1',
+            'source_lessons.*' => 'integer|min:1',
             'cover_teacher' => 'sometimes|required|integer|min:0|different:teacher_id',
             'confirm_vacancy' => 'accepted_if:cover_teacher,0',
             'whole_class' => 'sometimes|in:1',
@@ -220,8 +222,8 @@ class UnifiedTimetableController extends Controller
         if ($data['operation'] === 'exchange_subject') {
             abort_unless(!isset($data['whole_class']) && (int) $data['current_teacher'] > 0, 422);
             $lessons->exchangeSubjectLesson($subject, $data['academic_year'], (int) $data['current_teacher'],
-                User::findOrFail($data['teacher_id']), (int) $data['source_lesson'], $data['version'],
-                (int) $data['exchange_lesson'], $data['exchange_lesson_version'], $data['class_days'] ?? null);
+                User::findOrFail($data['teacher_id']), $data['source_lessons'], $data['version'],
+                $data['exchange_lessons'], $data['exchange_lesson_version'], $data['class_days'] ?? null);
 
             return response()->noContent();
         }
