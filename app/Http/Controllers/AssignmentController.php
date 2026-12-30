@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Models\Assignment;
 use App\Models\AssignmentStudent;
+use App\Models\Examination;
+use App\Models\Subject;
 use App\Support\SchoolModules;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -118,7 +120,16 @@ class AssignmentController extends Controller
             ->orWhereHas('subject', fn ($subject) => $subject->whereLike('name', "%$search%"))))
             ->paginate(12)->withQueryString();
 
-        return view('school.assignments.teacher', compact('admin', 'owners', 'teachers', 'subjects', 'works', 'editing', 'search', 'filters', 'state', 'counts', 'published', 'next', 'options'));
+        $examSubjects = $admin
+            ? Subject::query()->whereHas('schoolClass', fn ($classes) => $classes->where('program', '!=', 'Khmer'))
+            : SchoolModules::assignmentSubjects($user)->whereHas('schoolClass', fn ($classes) => $classes->where('program', '!=', 'Khmer'));
+        $onlineExams = Examination::query()->whereNotNull('questions')
+            ->whereIn('subject_id', $examSubjects->select('subjects.id'))
+            ->with('subject.schoolClass.classGroup')
+            ->withCount(['attempts as submissions_count' => fn ($attempts) => $attempts->whereNotNull('submitted_at')])
+            ->orderByDesc('date')->orderByDesc('id')->limit(50)->get();
+
+        return view('school.assignments.teacher', compact('admin', 'owners', 'teachers', 'subjects', 'works', 'editing', 'search', 'filters', 'state', 'counts', 'published', 'next', 'options', 'onlineExams'));
     }
 
     public function publication(Request $request, int $id)

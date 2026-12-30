@@ -39,7 +39,7 @@
     <div class="col-lg-6"><section class="panel h-100">
         <div class="panel-header"><h2>Upcoming exams</h2><a href="{{ route('modules.index', 'examinations') }}">All exams</a></div>
         <div class="panel-body pt-0">@forelse($upcomingExams as $exam)
-            <a class="d-block border-bottom py-3 text-decoration-none" href="{{ route('modules.show', ['examinations', $exam->id]) }}"><strong>{{ $exam->name }}</strong><div class="small text-secondary">{{ $exam->subject?->name }} &middot; {{ $exam->date->isToday() ? 'Today' : $exam->date->format('D, M j, Y') }}</div></a>
+            <a class="d-block border-bottom py-3 text-decoration-none" href="{{ $exam->isOnline() ? route('online-exams.take', $exam->id) : route('modules.show', ['examinations', $exam->id]) }}"><strong>{{ $exam->name }}</strong><div class="small text-secondary">{{ $exam->subject?->name }} &middot; {{ $exam->date->isToday() ? 'Today' : $exam->date->format('D, M j, Y') }}@if($exam->isOnline()) &middot; Open examination @endif</div></a>
         @empty<p class="text-secondary py-3">No upcoming exams have been scheduled.</p>@endforelse</div>
     </section></div>
     <div class="col-lg-6"><section class="panel h-100">

@@ -332,6 +332,15 @@ Route::middleware(['auth', 'role:administrator,teacher,student,parent', \App\Htt
     Route::put('/school/examinations/maximums', [\App\Http\Controllers\TeacherScoresController::class, 'settings'])
         ->middleware('role:administrator')->name('scores.settings');
     Route::get('/student/assignments/status', [\App\Http\Controllers\AssignmentController::class, 'status'])->name('assignments.status');
+    Route::middleware('role:teacher,administrator')->group(function () {
+        Route::get('/online-examinations/create', [\App\Http\Controllers\OnlineExaminationController::class, 'create'])->name('online-exams.create');
+        Route::post('/online-examinations', [\App\Http\Controllers\OnlineExaminationController::class, 'store'])->name('online-exams.store');
+        Route::get('/online-examinations/{id}/attempts', [\App\Http\Controllers\OnlineExaminationController::class, 'attempts'])->whereNumber('id')->name('online-exams.attempts');
+        Route::post('/online-examinations/{id}/attempts/{attempt}/grade', [\App\Http\Controllers\OnlineExaminationController::class, 'grade'])->whereNumber(['id', 'attempt'])->name('online-exams.grade');
+        Route::get('/online-examinations/{id}/source', [\App\Http\Controllers\OnlineExaminationController::class, 'source'])->whereNumber('id')->name('online-exams.source');
+    });
+    Route::get('/online-examinations/{id}/take', [\App\Http\Controllers\OnlineExaminationController::class, 'take'])->whereNumber('id')->middleware('role:student')->name('online-exams.take');
+    Route::post('/online-examinations/{id}/submit', [\App\Http\Controllers\OnlineExaminationController::class, 'submit'])->whereNumber('id')->middleware('role:student')->name('online-exams.submit');
     Route::patch('/assignments/{id}/publication', [\App\Http\Controllers\AssignmentController::class, 'publication'])
         ->whereNumber('id')->name('assignments.publication');
     Route::get('/assignments/submissions/pending', [\App\Http\Controllers\AssignmentSubmissionController::class, 'pending'])->name('assignments.pending');

@@ -84,6 +84,7 @@
                         </time>
                         <div class="cw-copy"><strong>{{ $exam->name }}</strong><span>{{ $exam->subject?->name }}</span></div>
                         <span class="cw-pill" data-icon="{{ $icon }}">{{ $days === 0 ? __('Today') : trans_choice('In :count day|In :count days', $days) }}</span>
+                        @if($exam->isOnline())<a class="btn btn-sm btn-primary" href="{{ route('online-exams.take', $exam->id) }}">{{ __('Open examination') }}</a>@endif
                     </li>
                 @empty
                     <li class="st-empty">{{ __('No upcoming exams.') }}</li>
