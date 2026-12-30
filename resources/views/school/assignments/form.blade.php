@@ -19,7 +19,7 @@
     $khmer = $selected?->schoolClass->program === 'Khmer';
     $team = old('mode', $editing?->team_size ? 'team' : 'individual') === 'team';
 @endphp
-<dialog id="aw-dialog" class="aw" aria-labelledby="aw-title" data-open="{{ $editing || old('mode') ? 1 : 0 }}" data-return="{{ $editing ? route('teacher.assignments') : '' }}">
+<dialog id="aw-dialog" class="aw" aria-labelledby="aw-title" data-open="{{ $editing || old('mode') ? 1 : 0 }}" data-return="{{ $editing ? route('modules.index', 'assignments') : '' }}">
     <form method="post" action="{{ $edit ? route('modules.update', ['assignments', $editing]) : route('modules.store', 'assignments') }}">
         @csrf
         @if($edit) @method('PUT') @endif

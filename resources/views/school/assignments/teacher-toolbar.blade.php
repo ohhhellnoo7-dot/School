@@ -21,12 +21,12 @@
 <div class="ta-tools">
     <nav aria-label="Publication status">
         @foreach($tabs as $key => [$label, $icon])
-            <a href="{{ route('teacher.assignments', [...$filters, 'state' => $key]) }}" @if($state === $key) aria-current="page" @endif>
+            <a href="{{ route('modules.index', ['assignments', ...$filters, 'state' => $key]) }}" @if($state === $key) aria-current="page" @endif>
                 <i class="bi bi-{{ $icon }}"></i>{{ $label }} <b>{{ $counts[$key] ?? 0 }}</b>
             </a>
         @endforeach
     </nav>
-    <form action="{{ route('teacher.assignments') }}">
+    <form action="{{ route('modules.index', 'assignments') }}">
         <input type="hidden" name="state" value="{{ $state }}">
         @if($admin)
             <label><i class="bi bi-person"></i><select name="teacher" aria-label="Teacher">
@@ -48,7 +48,7 @@
             <input type="search" name="search" value="{{ $search }}" placeholder="Search assignments..." aria-label="Search assignments" maxlength="100">
         </label>
         @if(collect($filters)->except('state')->filter()->isNotEmpty())
-            <a href="{{ route('teacher.assignments', ['state'=>$state]) }}" aria-label="Clear filters"><i class="bi bi-x-lg"></i></a>
+            <a href="{{ route('modules.index', ['assignments','state'=>$state]) }}" aria-label="Clear filters"><i class="bi bi-x-lg"></i></a>
         @endif
     </form>
     <div>

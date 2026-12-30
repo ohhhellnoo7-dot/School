@@ -246,26 +246,22 @@ document.addEventListener('DOMContentLoaded', () => {
         <div class="nav-group-caption">{{ __('Academics') }}</div>
         @foreach(\App\Support\SchoolModules::all() as $key => $module)
             @continue($key === 'schedules' && auth()->user()->role === 'administrator')
-            @continue($key === 'assignments' && auth()->user()->role === 'student')
             @if(\App\Support\SchoolModules::canView(auth()->user(), $key))
                 <a class="{{ ($key === 'classes' ? request()->routeIs('class-groups.*') : (request()->route('module') === $key || ($key === 'attendance' && $parentChildAttendance) || ($key === 'fees' && request()->routeIs('finance.*')) || ($key === 'teachers' && request()->routeIs('teacher-management.*', 'teachers.schedule*', 'teacher-attendance.*', 'teacher-excuses.*')))) ? 'active' : '' }}" href="{{ $key === 'classes' ? route('class-groups.index') : route('modules.index', $key) }}">
                     <i class="bi bi-{{ $module['icon'] }}"></i><span class="nav-label">{{ __($module['title']) }}
                         @if($key === 'teachers' && auth()->user()->role === 'administrator')
                             @include('school.attendance._teacher-excuse-badge')
                         @endif
+                        @if($key === 'assignments' && auth()->user()->role === 'teacher')
+                            @php($pendingReviews = \App\Models\Assignment::pendingReviewsFor(auth()->user()))
+                            <span class="ms-auto badge rounded-pill bg-danger text-white" data-pending-reviews="{{ route('assignments.pending') }}"
+                                  aria-live="polite" title="{{ __('Submissions awaiting grading') }}" aria-label="{{ $pendingReviews }} {{ __('submissions awaiting grading') }}"
+                                  @if(!$pendingReviews) hidden @endif>{{ $pendingReviews }}</span>
+                        @endif
                     </span>
                 </a>
             @endif
         @endforeach
-        @if(in_array(auth()->user()->role, ['teacher', 'administrator'], true))
-            <a class="{{ request()->routeIs('teacher.assignments*') ? 'active' : '' }}" href="{{ route('teacher.assignments') }}">
-                <i class="bi bi-clipboard-check" aria-hidden="true"></i><span class="nav-label">{{ __('Assignments') }}</span>
-                @if(auth()->user()->role === 'teacher')
-                    @php($pendingReviews = \App\Models\Assignment::pendingReviewsFor(auth()->user()))
-                    <span class="ms-auto badge rounded-pill bg-danger text-white" data-pending-reviews="{{ route('assignments.pending') }}" aria-live="polite" title="{{ __('Submissions awaiting grading') }}" aria-label="{{ $pendingReviews }} {{ __('submissions awaiting grading') }}" @if(!$pendingReviews) hidden @endif>{{ $pendingReviews }}</span>
-                @endif
-            </a>
-        @endif
 <div class="nav-group-caption">{{ __('Workspace') }}</div>
         @if(auth()->user()->role === 'parent')
             <a class="{{ request()->routeIs('classrooms.*', 'classroom-bookings.*') ? 'active' : '' }}" href="{{ route('classrooms.index') }}"><i class="bi bi-door-open"></i><span class="nav-label">{{ __('My Class') }}</span></a>
