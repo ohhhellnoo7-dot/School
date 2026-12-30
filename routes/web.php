@@ -333,6 +333,10 @@ Route::middleware(['auth', 'role:administrator,teacher,student,parent', \App\Htt
         ->middleware('role:administrator')->name('scores.settings');
     Route::get('/student/assignments/status', [\App\Http\Controllers\AssignmentController::class, 'status'])->name('assignments.status');
     Route::middleware('role:teacher,administrator')->group(function () {
+        Route::get('/assignments/manage', [\App\Http\Controllers\AssignmentController::class, 'index'])->name('teacher.assignments');
+        Route::get('/assignments/manage/create', [\App\Http\Controllers\AssignmentController::class, 'createRecord'])->middleware('role:administrator')->name('teacher.assignments.create');
+    });
+    Route::middleware('role:teacher,administrator')->group(function () {
         Route::get('/online-examinations/create', [\App\Http\Controllers\OnlineExaminationController::class, 'create'])->name('online-exams.create');
         Route::post('/online-examinations', [\App\Http\Controllers\OnlineExaminationController::class, 'store'])->name('online-exams.store');
         Route::get('/online-examinations/{id}/attempts', [\App\Http\Controllers\OnlineExaminationController::class, 'attempts'])->whereNumber('id')->name('online-exams.attempts');

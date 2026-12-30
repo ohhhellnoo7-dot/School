@@ -35,6 +35,14 @@ class Examination extends Model
         return is_array($this->questions) && count($this->questions) > 0;
     }
 
+    public function scopeOnePerOnlineGroup($query)
+    {
+        return $query->where(fn ($rows) => $rows->whereNull('online_group_id')
+            ->orWhereNotExists(fn ($earlier) => $earlier->selectRaw('1')->from('examinations as earlier_online_exam')
+                ->whereColumn('earlier_online_exam.online_group_id', 'examinations.online_group_id')
+                ->whereColumn('earlier_online_exam.id', '<', 'examinations.id')));
+    }
+
     public function subject()
     {
         return $this->belongsTo(Subject::class);

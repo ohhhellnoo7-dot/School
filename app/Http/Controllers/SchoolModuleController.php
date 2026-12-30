@@ -105,7 +105,7 @@ class SchoolModuleController extends Controller
             return app(TeacherScoresController::class)->homeroomResults($request);
         }
         if ($module === 'assignments' && in_array($request->user()->role, ['teacher', 'administrator'], true)) {
-            return app(AssignmentController::class)->index($request);
+            return app(OnlineExaminationController::class)->index($request);
         }
         if ($module === 'examinations' && ($request->user()->role === 'teacher'
             || ($request->user()->role === 'administrator' && !$request->boolean('records')))) {
@@ -596,8 +596,8 @@ class SchoolModuleController extends Controller
 
     public function create(Request $request, string $module)
     {
-        if ($module === 'assignments' && $request->user()->role === 'teacher') {
-            return app(AssignmentController::class)->index($request, new \App\Models\Assignment());
+        if ($module === 'assignments' && in_array($request->user()->role, ['teacher', 'administrator'], true)) {
+            return app(OnlineExaminationController::class)->create($request);
         }
         $meta = SchoolModules::get($module);
         $record = new $meta['model'];
@@ -667,7 +667,8 @@ class SchoolModuleController extends Controller
             if ($record instanceof User) $record->ensureParentProfileNumber();
         });
 
-        return redirect()->route('modules.index', $module)->with('success', 'Record created successfully.');
+        return redirect()->route($module === 'assignments' ? 'teacher.assignments' : 'modules.index', $module === 'assignments' ? [] : $module)
+            ->with('success', 'Record created successfully.');
     }
 
     public function update(Request $request, string $module, int $id)

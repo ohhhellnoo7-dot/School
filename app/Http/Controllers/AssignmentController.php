@@ -4,8 +4,6 @@ namespace App\Http\Controllers;
 
 use App\Models\Assignment;
 use App\Models\AssignmentStudent;
-use App\Models\Examination;
-use App\Models\Subject;
 use App\Support\SchoolModules;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -120,16 +118,16 @@ class AssignmentController extends Controller
             ->orWhereHas('subject', fn ($subject) => $subject->whereLike('name', "%$search%"))))
             ->paginate(12)->withQueryString();
 
-        $examSubjects = $admin
-            ? Subject::query()->whereHas('schoolClass', fn ($classes) => $classes->where('program', '!=', 'Khmer'))
-            : SchoolModules::assignmentSubjects($user)->whereHas('schoolClass', fn ($classes) => $classes->where('program', '!=', 'Khmer'));
-        $onlineExams = Examination::query()->whereNotNull('questions')
-            ->whereIn('subject_id', $examSubjects->select('subjects.id'))
-            ->with('subject.schoolClass.classGroup')
-            ->withCount(['attempts as submissions_count' => fn ($attempts) => $attempts->whereNotNull('submitted_at')])
-            ->orderByDesc('date')->orderByDesc('id')->limit(50)->get();
+        return view('school.assignments.teacher', compact('admin', 'owners', 'teachers', 'subjects', 'works', 'editing', 'search', 'filters', 'state', 'counts', 'published', 'next', 'options'));
+    }
 
-        return view('school.assignments.teacher', compact('admin', 'owners', 'teachers', 'subjects', 'works', 'editing', 'search', 'filters', 'state', 'counts', 'published', 'next', 'options', 'onlineExams'));
+    public function createRecord(Request $request)
+    {
+        abort_unless($request->user()->role === 'administrator', 403);
+        $module = 'assignments';
+        $meta = SchoolModules::get($module);
+        $record = new Assignment();
+        return view('school.modules.form', compact('module', 'meta', 'record') + ['options' => SchoolModules::options($request->user(), $module)]);
     }
 
     public function publication(Request $request, int $id)
@@ -145,7 +143,7 @@ class AssignmentController extends Controller
             $work->update(['publication_state' => $state]);
         });
 
-        return redirect()->route('modules.index', ['assignments', 'state' => $state]);
+        return redirect()->route('teacher.assignments', ['state' => $state]);
     }
 
     public function save(Request $request, Assignment $record)
@@ -241,9 +239,9 @@ class AssignmentController extends Controller
         });
 
         if (($data['publication_state'] ?? $record->publication_state) === 'draft') {
-            return redirect()->route('modules.index', ['assignments', 'state' => 'draft'])->with('success', 'Draft saved.');
+            return redirect()->route('teacher.assignments', ['state' => 'draft'])->with('success', 'Draft saved.');
         }
-        return redirect()->route('modules.index', 'assignments')
+        return redirect()->route('teacher.assignments')
             ->with('success', $allClasses ? "Assignment saved for $count classes." :
                 ($editing ? 'Assignment updated.' : 'Assignment published.'));
     }

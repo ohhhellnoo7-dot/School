@@ -259,7 +259,7 @@ class StudentWorkspaceController extends Controller
 
         $examMatches = fn ($exams) => $exams->where(fn ($matches) => $matches
             ->where('name', 'like', $pattern)->orWhereHas('subject', fn ($subject) => $subject->where('name', 'like', $pattern)));
-        $exams = $query('examinations')->with('subject')->whereDate('date', '>=', $today)
+        $exams = $query('examinations')->onePerOnlineGroup()->with('subject')->whereDate('date', '>=', $today)
             ->when($search !== '', $examMatches)->orderBy('date')->orderBy('id')
             ->paginate($courseworkPanel === 'exams' ? 15 : 3, ['*'], 'exams_page')->withQueryString();
         $results = $query('grades')->whereHas('examination', fn ($exams) => $exams->when($search !== '', $examMatches));

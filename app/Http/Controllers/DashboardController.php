@@ -471,7 +471,7 @@ class DashboardController extends Controller
             },
             ...$this->teachingAttendanceData($request, $today, (bool) ($teachingDayOff ?? $teachingHoliday)),
             'upcomingAssignments' => $user->role === 'student' ? SchoolModules::query('assignments', $user)->with('subject')->whereDate('due_date', '>=', today())->orderBy('due_date')->orderBy('id')->limit(5)->get() : collect(),
-            'upcomingExams' => $user->role === 'student' ? SchoolModules::query('examinations', $user)->with('subject')->whereDate('date', '>=', today())->orderBy('date')->orderBy('id')->limit(3)->get() : collect(),
+            'upcomingExams' => $user->role === 'student' ? SchoolModules::query('examinations', $user)->onePerOnlineGroup()->with('subject')->whereDate('date', '>=', today())->orderBy('date')->orderBy('id')->limit(3)->get() : collect(),
             'studentCount' => (clone $students)->count(),
             'teacherCount' => $user->role === 'administrator' ? User::where('role', 'teacher')->count() : SchoolModules::subjects($user)->whereNotNull('teacher_id')->distinct()->count('teacher_id'),
             // Normalized class groups count each academic identity once even

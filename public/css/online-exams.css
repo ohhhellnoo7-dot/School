@@ -73,4 +73,14 @@
 .online-exam-row-copy > span,.online-exam-row-meta { color:var(--oe-muted); font-size:12px; }
 .online-exam-row-meta { white-space:nowrap; }
 .online-exam-list-empty { margin:12px 0 0; padding:14px; border-radius:12px; background:var(--surface-raised); }
+.online-exam-index-heading { padding-top:0; }
+.online-subject-section { display:grid; gap:14px; margin:17px 0; padding:17px; border:1px solid var(--oe-edge); border-radius:16px; background:color-mix(in srgb,var(--oe-wash) 40%,var(--oe-paper)); }
+.online-subject-section > header,.online-student-section > header,.online-review-section > header { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.online-subject-section > header h3,.online-student-section > header h2,.online-review-section > header h2 { margin:2px 0 0; font-size:17px; font-weight:800; }
+.online-section-kicker { color:var(--oe-muted); font-size:10px; font-weight:800; letter-spacing:.12em; }
+.online-section-total,.online-student-section > header > strong,.online-review-section > header > strong { color:var(--action); font-size:13px; font-weight:800; white-space:nowrap; }
+.online-student-section,.online-review-section { margin:18px 0; padding-top:15px; border-top:1px solid var(--oe-edge); }
+.online-student-section > header,.online-review-section > header { margin-bottom:12px; }
+.online-subject-results { display:flex; flex-wrap:wrap; gap:8px; margin-top:8px; }
+.online-subject-results > span { padding:4px 9px; border-radius:20px; background:color-mix(in srgb,var(--success) 10%,var(--oe-paper)); font-size:12px; }
 @media (max-width:700px) { .online-exam-page { padding-inline:12px; }.online-exam-grid,.online-schedule-grid { grid-template-columns:1fr; }.online-target-options { flex-direction:column; }.online-target-card { max-width:none; }.online-take-banner { align-items:flex-start; flex-direction:column; }.online-question-fields { grid-template-columns:1fr .5fr; } }
