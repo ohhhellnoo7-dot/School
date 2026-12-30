@@ -202,8 +202,7 @@ class ScheduleSubjectHours
                 throw $invalid();
             }
             if ($newTimeSlot && !in_array($data['day'], $days, true)) throw $invalid();
-            // This placement affects one class. Avoid rebuilding every class in the program
-            // merely to confirm this class's subject catalog and weekly target.
+            // Validate against this class's schedule before any curriculum transfer.
             $classSubjects = $class->subjects()->get();
             $catalogSubject = $classSubjects->firstWhere('name', $name);
             $allLessons = Schedule::forAcademicYear($year)->where('school_class_id', $class->id)
@@ -226,7 +225,9 @@ class ScheduleSubjectHours
             ]);
             $classTarget = (int) round($classHours->get($name, 0) * 60);
             $programHasSubject = $catalogSubject || Subject::where('name', $name)
-                ->whereHas('schoolClass', fn ($query) => $query->where('program', $class->program))->exists();
+                ->whereHas('schoolClass', fn ($query) => $query->where('program', $class->program))->exists()
+                || ($class->program === 'Khmer' && DB::table('schedule_catalog_subjects')
+                    ->where('name_key', Str::lower(Str::squish($name)))->exists());
             if (! $programHasSubject) throw $invalid();
             $empty = Schedule::vacatedSlots()->forAcademicYear($year)->where('school_class_id', $class->id)
                 ->whereIn('day', $days)->lockForUpdate()->get();
@@ -235,6 +236,16 @@ class ScheduleSubjectHours
             $duration = fn ($lesson) => TeacherManagementService::duration($lesson->starts_at, $lesson->ends_at);
             $minutes = $slot ? $duration($slot) : ($newTimeSlot
                 ? TeacherManagementService::duration($data['starts_at'], $data['ends_at']) : $data['hours'] * 60);
+            if ($class->program === 'Khmer') {
+                $this->reallocateKhmerPlacementHours($class, $year, $week, $name, $minutes, $classSubjects, $used);
+                $classSubjects = $class->subjects()->get();
+                $used = $draft->minutesBySubject($matchingLessons);
+                $classHours = $classSubjects->mapWithKeys(fn ($item) => [
+                    $item->name => ($item->scheduleTarget($year, $week)
+                        ?? $draft->target($item, $used, [], weekendTargets: $weekendTargets)) / 60,
+                ]);
+                $classTarget = (int) round($classHours->get($name, 0) * 60);
+            }
             $subject = $class->subjects()->where('name', $name)->lockForUpdate()->first();
             $target = (int) round($classTarget);
             if ($class->program === 'Khmer') {
@@ -308,6 +319,9 @@ class ScheduleSubjectHours
             $days = $week === 'weekend' ? TeacherManagementService::WEEKEND_DAYS : TeacherManagementService::DAYS;
             $subject = Subject::where('school_class_id', $class->id)->lockForUpdate()->findOrFail($data['subject']);
             $target = $subject->scheduleTarget($year, $week);
+            if ($target === null && $class->program === 'Khmer') {
+                $target = (int) $subject->required_weekly_minutes;
+            }
             if ($class->session === 'Evening') {
                 if (count($data['slots']) !== 1) {
                     throw ValidationException::withMessages(['slots' => __('Choose one empty evening period.')]);
@@ -566,6 +580,57 @@ class ScheduleSubjectHours
         $targets[$year][$week] = $minutes;
         $subject->schedule_targets = $targets;
         $subject->save();
+    }
+
+    private function reallocateKhmerPlacementHours(
+        SchoolClass $class,
+        string $year,
+        string $week,
+        string $name,
+        int $minutes,
+        Collection $classSubjects,
+        Collection $used,
+    ): void {
+        $curriculum = app(KhmerCurriculumService::class);
+        $profile = $curriculum->profileFor($class);
+        $canonicalName = KhmerCurriculumService::ALIASES[$name] ?? $name;
+        $requirements = $profile?->requirements ?? collect();
+        $profileTarget = (int) ($requirements->firstWhere('name', $canonicalName)?->weekly_minutes ?? 0);
+        $draft = app(ClassResetDraft::class);
+        $weekendTargets = $draft->usesWeekendTargets($class, collect(), $week);
+        $usedByName = $classSubjects->groupBy(fn (Subject $subject) =>
+            KhmerCurriculumService::ALIASES[$subject->name] ?? $subject->name
+        )->map(fn (Collection $subjects) => $subjects->sum(fn (Subject $subject) => $used->get($subject->id, 0)));
+        $targetsByName = $classSubjects->groupBy(fn (Subject $subject) =>
+            KhmerCurriculumService::ALIASES[$subject->name] ?? $subject->name
+        )->map(fn (Collection $subjects) => $subjects->sum(fn (Subject $subject) =>
+            $subject->scheduleTarget($year, $week)
+                ?? $draft->target($subject, $used, [], weekendTargets: $weekendTargets)
+        ));
+        $recipientTarget = $targetsByName->get($canonicalName, $profileTarget);
+        $recipientUsed = $usedByName->get($canonicalName, 0);
+        $needed = max(0, $recipientUsed + $minutes - $recipientTarget);
+        if (!$needed) return;
+        if (!$profile || $profileTarget > 0 || $recipientUsed > 0 || $needed % 60 !== 0) {
+            throw ValidationException::withMessages(['name' => __('This subject needs weekly hours assigned before it can be placed.')]);
+        }
+
+        $donors = $requirements->filter(function ($requirement) use ($canonicalName, $needed, $usedByName, $targetsByName) {
+            $donorName = $requirement->name;
+            $donorTarget = $targetsByName->get($donorName, (int) $requirement->weekly_minutes);
+
+            return $donorName !== $canonicalName
+                && $donorTarget >= $needed
+                && $donorTarget - $usedByName->get($donorName, 0) >= $needed;
+        });
+        if ($donors->count() !== 1) {
+            throw ValidationException::withMessages(['name' => __('Choose a subject with unfilled weekly hours to give this period to the selected subject.')]);
+        }
+
+        $donorName = $donors->first()->name;
+        for ($transferred = 0; $transferred < $needed; $transferred += 60) {
+            $this->transferHour($year, (int) $profile->grade, (string) $profile->stream, $donorName, $canonicalName);
+        }
     }
 
     public function removeClassSubject(array $data): int

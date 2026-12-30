@@ -650,9 +650,8 @@
                                 ])->filter()->join(' · '))
                                 <small class="text-secondary">
                                     @if($record->teacher && $record->subject_id)
-                                        @php($lessonTeacherSubjectIds = $teacherSubjectIdsById->get($record->teacher_id, [(string) $record->subject_id]))
                                         <button type="button" class="class-record-subject-highlight"
-                                            data-highlight-teacher-subjects="{{ collect($lessonTeacherSubjectIds)->values()->toJson() }}"
+                                            data-highlight-teacher-subjects="{{ collect([(string) $record->subject_id])->values()->toJson() }}"
                                             aria-pressed="false">{{ $record->teacher->name }}</button>
                                         @if($record->classroom?->room_number || $record->room)
                                             &middot; {{ $record->classroom?->room_number ?: $record->room }}

@@ -179,13 +179,17 @@
                 @include('school.partials.avatar', ['person' => $teacher, 'size' => 40, 'teacherIcon' => true])
                 <div>
                     <a class="fw-semibold" href="{{ route('teacher-management.show', $teacher) }}">{{ $teacher->name }}</a>
-                    @if($primary)<div class="small text-secondary">{{ __($primary) }} {{ $primary !== 'Khmer' ? __('All subjects') : '' }}</div>@endif
+                    @if($selectedSubject)
+                        <div class="small text-secondary">{{ $selectedSubject }}</div>
+                    @elseif($primary)
+                        <div class="small text-secondary">{{ __($primary) }} {{ $primary !== 'Khmer' ? __('All subjects') : '' }}</div>
+                    @endif
                     @if($showDays && $weekend && $teacherLessons->isNotEmpty())
                         <div class="small text-secondary">{{ __('Weekend classes') }} · {{ $teacherLessons->pluck('class_name')->filter()->unique()->join(', ') }}</div>
                     @elseif($weekend && !$teacher->weekend_teaching && $teacherLessons->isEmpty())
                         <div class="small text-secondary">{{ __('No weekend assignments yet') }}</div>
                     @endif
-                    @if($primary === 'Khmer' && $displayTeacherSubjects->isNotEmpty())
+                    @if(!$selectedSubject && $primary === 'Khmer' && $displayTeacherSubjects->isNotEmpty())
                         <div class="small text-secondary" data-teacher-qualifications>{{ $displayTeacherSubjects->join(' · ') }}</div>
                     @endif
                 </div>

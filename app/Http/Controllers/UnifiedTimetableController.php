@@ -181,9 +181,10 @@ class UnifiedTimetableController extends Controller
             ->merge($scheduledSessions->flatten(1)->pluck('program'))->unique()->sort();
 
         $classSession = $swapSlots->first()?->schoolClass->session ?? $assignmentLesson?->schoolClass->session ?? $data['class_session'] ?? null;
+        $selectedSubject = $data['subject'] ?? null;
         return view('school.timetables._edit-teacher-sessions', compact(
             'exchangeOptions', 'subjectExchangeOptions', 'wholeClass', 'classDays', 'weekend', 'days', 'showDays', 'programSubjects', 'teachers', 'scheduledSessions', 'slots', 'programs', 'schoolPrograms', 'khmerSubjects', 'primaryQualifications',
-            'assignmentLesson', 'assignmentErrors', 'assignmentVersion', 'classSession', 'classAssignments', 'swapSlots', 'swapErrors', 'scheduledMatches', 'addWeekend',
+            'assignmentLesson', 'assignmentErrors', 'assignmentVersion', 'classSession', 'classAssignments', 'swapSlots', 'swapErrors', 'scheduledMatches', 'addWeekend', 'selectedSubject',
         ));
     }
 
