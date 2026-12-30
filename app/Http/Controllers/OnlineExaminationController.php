@@ -78,7 +78,7 @@ class OnlineExaminationController extends Controller
             'questions.*.choices' => 'sometimes|array|max:8',
             'questions.*.choices.*' => 'nullable|string|max:500',
             'questions.*.answer' => 'nullable|integer|min:0|max:7',
-            'source_file' => 'nullable|file|mimes:pdf,doc,docx,txt,png,jpg,jpeg|max:20480',
+            'source_file' => 'nullable|file|mimes:pdf,doc,docx,txt,png,jpg,jpeg,mp3,wav,m4a,ogg|max:20480',
         ]);
 
         $questions = [];
@@ -169,7 +169,7 @@ class OnlineExaminationController extends Controller
             : 'Examination published to the selected class.';
 
         return redirect()->route('modules.index', ['assignments', 'state' => 'published'])
-            ->with('success', $message);
+            ->with('success', $message)->withFragment('online-examinations');
     }
 
     private function safeFileName(?string $original): string

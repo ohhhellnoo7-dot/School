@@ -108,8 +108,8 @@
             </div>
             <div class="online-question-actions"><button class="btn btn-outline-primary" type="button" data-add-question><i class="bi bi-plus-lg"></i> Add question</button><span data-question-guidance>Add questions until the total reaches at least 10 points.</span></div>
             <label class="online-source-file">Question source file <span class="online-optional">Optional</span>
-                <input class="form-control" type="file" name="source_file" accept=".pdf,.doc,.docx,.txt,.png,.jpg,.jpeg">
-                <small>PDF, Word, text or image; up to 20 MB. Students can open this file while taking the exam.</small>
+                <input class="form-control" type="file" name="source_file" accept=".pdf,.doc,.docx,.txt,.png,.jpg,.jpeg,.mp3,.wav,.m4a,.ogg">
+                <small>PDF, Word, text, image or listening audio; up to 20 MB. Students can open this file while taking the exam.</small>
             </label>
         </section>
 
