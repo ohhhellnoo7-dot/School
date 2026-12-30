@@ -45,6 +45,7 @@ class StudentWorkspace
         abort_unless(in_array($route, [
             'assignments.submit', 'assignments.download', 'assignments.unsubmit',
             'assignments.inbox', 'assignments.status', 'assignments.read', 'assignments.join', 'assignments.leave',
+            'online-exams.take', 'online-exams.submit', 'online-exams.source',
             'undo.latest', 'undo.restore',
             'dashboard', 'dashboard.data', 'profile.edit', 'profile.update', 'profile.photo', 'profile.photo.destroy', 'logout',
             'students.photo', 'users.photo', 'classmates.photo', 'students.study-sessions.store',

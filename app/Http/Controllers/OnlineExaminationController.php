@@ -92,8 +92,8 @@ class OnlineExaminationController extends Controller
                 'points' => $points,
             ];
             if ($question['type'] === 'multiple_choice') {
-                $choices = collect($question['choices'] ?? [])->map(fn ($choice) => trim((string) $choice))->filter()->values();
-                if ($choices->count() < 2 || $choices->count() !== $choices->unique()->count()) {
+                $choices = collect($question['choices'] ?? [])->map(fn ($choice) => trim((string) $choice))->values();
+                if ($choices->count() < 2 || $choices->contains('') || $choices->count() !== $choices->unique()->count()) {
                     throw ValidationException::withMessages(["questions.$index.choices" => 'Multiple-choice questions need at least two different answer choices.']);
                 }
                 $answer = $question['answer'] ?? null;
@@ -139,8 +139,9 @@ class OnlineExaminationController extends Controller
         }
 
         $filePath = $request->file('source_file')?->store('examinations/question-sources', 'local');
+        $sourceFileName = $request->file('source_file')?->getClientOriginalName();
         try {
-            DB::transaction(function () use ($targets, $data, $questions, $total, $filePath, $user) {
+            DB::transaction(function () use ($targets, $data, $questions, $total, $filePath, $sourceFileName, $user) {
                 foreach ($targets as $subject) {
                     Examination::create([
                         'name' => trim($data['name']),
@@ -153,7 +154,7 @@ class OnlineExaminationController extends Controller
                         'questions' => $questions,
                         'instructions' => filled($data['instructions'] ?? null) ? trim($data['instructions']) : null,
                         'source_file_path' => $filePath,
-                        'source_file_name' => $filePath ? $this->safeFileName($data, request()->file('source_file')?->getClientOriginalName()) : null,
+                        'source_file_name' => $filePath ? $this->safeFileName($sourceFileName) : null,
                         'author_id' => $user->id,
                     ]);
                 }
@@ -171,7 +172,7 @@ class OnlineExaminationController extends Controller
             ->with('success', $message);
     }
 
-    private function safeFileName(array $data, ?string $original): string
+    private function safeFileName(?string $original): string
     {
         return \Illuminate\Support\Str::limit(basename($original ?: 'question-source'), 255, '');
     }
@@ -200,7 +201,7 @@ class OnlineExaminationController extends Controller
         $now = now(config('classrooms.timezone'));
         $startsAt = $exam->startsAt();
         $endsAt = $exam->endsAt();
-        $available = $startsAt && $endsAt && $now->betweenIncluded($startsAt, $endsAt);
+        $available = $startsAt && $endsAt && $now->greaterThanOrEqualTo($startsAt) && $now->lessThanOrEqualTo($endsAt);
         if (!$attempt && $available) {
             $attempt = $exam->attempts()->firstOrCreate(
                 ['student_id' => $student->id], ['started_at' => $now]
@@ -221,6 +222,9 @@ class OnlineExaminationController extends Controller
         $student = $request->user()->student;
         $attempt = $exam->attempts()->where('student_id', $student->id)->firstOrFail();
         if ($attempt->submitted_at) return redirect()->route('online-exams.take', $exam->id)->with('success', 'Your answers have already been submitted.');
+        if (now(config('classrooms.timezone'))->gt($exam->endsAt()->copy()->addSeconds(30))) {
+            throw ValidationException::withMessages(['answers' => 'The examination time has ended. Answers were not submitted.']);
+        }
         $data = $request->validate(['answers' => 'nullable|array', 'answers.*' => 'nullable|string|max:5000']);
         $answers = [];
         foreach ($exam->questions as $index => $question) {

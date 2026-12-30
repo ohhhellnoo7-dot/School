@@ -61,7 +61,7 @@
 .online-review-answer { border-left:3px solid var(--oe-edge); padding:8px 12px; margin:8px 0; background:var(--surface-raised); }
 .online-review-answer label { max-width:240px; }
 .ta-board .aw-create-exam { border-radius:30px; padding:12px 18px; font-weight:700; background:color-mix(in srgb,var(--action) 86%,var(--primary)); border:1px solid color-mix(in srgb,var(--paper) 55%,transparent); color:var(--on-action); box-shadow:0 7px 18px color-mix(in srgb,var(--action) 20%,transparent); font-size:clamp(14px,1.08cqw,19px); }
-.online-exam-list { margin:26px 0 0; padding:20px; background:var(--oe-paper); border:1px solid var(--oe-edge); border-radius:18px; box-shadow:0 8px 24px color-mix(in srgb,var(--shadow-color) 10%,transparent); }
+.online-exam-list { --oe-paper:var(--surface); --oe-edge:var(--border-color); --oe-muted:var(--text-secondary); margin:26px 0 0; padding:20px; background:var(--oe-paper); border:1px solid var(--oe-edge); border-radius:18px; box-shadow:0 8px 24px color-mix(in srgb,var(--shadow-color) 10%,transparent); }
 .online-exam-list > header { display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom:12px; }
 .online-exam-list h2 { margin:0; font-size:20px; font-weight:800; }
 .online-exam-list h2 i { margin-right:7px; color:var(--action); }
