@@ -23,6 +23,7 @@
     $teacherAttendance = isset($attendanceSummary) && auth()->user()->role === 'teacher';
     $attendanceThemeClass = $teacherAttendance ? '' : 'windy-only';
 @endphp
+@if($module === 'announcements')<div class="announcement-page">@endif
 @if(isset($attendanceSummary))
 <div class="page-heading windy-original">
     <div><div class="eyebrow">SCHOOL WORKSPACE</div><h1>{{ $meta['title'] }}</h1><p>Track student attendance with clarity.</p></div>
@@ -95,9 +96,12 @@
     @include('school.modules._parent-overview')
 @elseif($module === 'announcements')
 <div class="announcement-heading">
-    <div>
+    <div class="announcement-heading-copy">
+        <div class="announcement-eyebrow">{{ __('School community') }}</div>
         <h1>{{ $meta['title'] }}</h1>
-        <p>{{ trans_choice(':count announcement|:count announcements', $records->total(), ['count' => number_format($records->total())]) }}</p>
+        <p>{{ __('Stay informed with the latest news, events, and updates from your school.') }}
+            <span class="announcement-count">{{ trans_choice(':count announcement|:count announcements', $records->total(), ['count' => number_format($records->total())]) }}</span>
+        </p>
     </div>
     @if($canWrite)
         <a href="{{ route('modules.create', $module) }}" class="btn btn-primary"><i class="bi bi-plus-lg me-2" aria-hidden="true"></i>{{ __('Add announcement') }}</a>
@@ -119,7 +123,7 @@
 } }}</p></div>
 @if($canWrite)<a href="{{ route('modules.create', $module) }}" class="btn btn-primary"><i class="bi bi-plus-lg me-2" aria-hidden="true"></i>Add record</a>@endif</div>
 @endif
-<section class="directory-panel {{ $module === 'parents' ? '' : 'panel' }} {{ isset($attendanceSummary) ? 'student-attendance-panel' : '' }}" @if($module === 'parents') id="parent-directory" @elseif($module === 'subjects') id="subject-directory-panel" aria-live="polite" @endif>
+<section class="directory-panel {{ $module === 'parents' ? '' : 'panel' }} {{ $module === 'announcements' ? 'announcement-directory-panel' : '' }} {{ isset($attendanceSummary) ? 'student-attendance-panel' : '' }}" @if($module === 'parents') id="parent-directory" @elseif($module === 'subjects') id="subject-directory-panel" aria-live="polite" @endif>
 @if(isset($attendanceSummary))
 <div class="panel-header windy-original"><h2>{{ $meta['title'] }} <span class="badge text-bg-light">{{ $records->total() }}</span></h2></div>
 <div class="panel-header student-attendance-toolbar windy-only">
@@ -179,7 +183,7 @@
         <div><label for="teacher-class" class="form-label">{{ __('Class') }}</label><select class="form-select" id="teacher-class" name="class"><option value="">{{ __('All classes') }}</option>@foreach($teacherFilterClasses as $class)<option value="{{ $class->id }}" data-program="{{ $class->program }}" data-session="{{ $class->session }}" @selected(request('class') == $class->id)>{{ $class->label }}</option>@endforeach</select></div>
     @endif
     @unless($module === 'parents')
-        <div class="directory-search-field"><label for="search" class="form-label">Search</label>@if($module === 'subjects')<div class="input-group"><input class="form-control" id="search" type="search" name="search" value="{{ request('search') }}" placeholder="Search subjects, code, or teacher..."><button class="btn btn-primary" type="submit" aria-label="{{ __('Search subjects') }}"><i class="bi bi-search" aria-hidden="true"></i> {{ __('Search') }}</button></div>@else<input class="form-control" id="search" type="search" name="search" value="{{ request('search') }}" placeholder="{{ $module === 'teachers' ? 'Search name prefix or email' : 'Search records' }}">@endif</div>
+        <div class="directory-search-field"><label for="search" class="form-label">{{ __('Search') }}</label>@if($module === 'subjects')<div class="input-group"><input class="form-control" id="search" type="search" name="search" value="{{ request('search') }}" placeholder="Search subjects, code, or teacher..."><button class="btn btn-primary" type="submit" aria-label="{{ __('Search subjects') }}"><i class="bi bi-search" aria-hidden="true"></i> {{ __('Search') }}</button></div>@elseif($module === 'announcements')<div class="announcement-search-wrap"><i class="bi bi-search" aria-hidden="true"></i><input class="form-control" id="search" type="search" name="search" value="{{ request('search') }}" placeholder="{{ __('Search records') }}"></div>@else<input class="form-control" id="search" type="search" name="search" value="{{ request('search') }}" placeholder="{{ $module === 'teachers' ? 'Search name prefix or email' : 'Search records' }}">@endif</div>
     @endunless
     @if($module === 'parents')<div><label for="parent-gender" class="form-label"><i class="bi bi-people-fill" aria-hidden="true"></i>{{ __('Gender') }}</label><select id="parent-gender" name="gender" class="form-select"><option value="">All genders</option>@foreach(['male' => 'Male', 'female' => 'Female', 'unspecified' => 'Other / not provided'] as $key => $label)<option value="{{ $key }}" @selected(request('gender') === $key)>{{ $label }}</option>@endforeach</select></div>@endif
     @if($module === 'classes')<div><label for="class-session" class="form-label">{{ __('Session') }}</label><select id="class-session" name="session" class="form-select"><option value="">{{ __('All sessions') }}</option>@foreach(['Morning', 'Afternoon', 'Evening'] as $session)<option value="{{ $session }}" @selected(request('session') === $session)>{{ $session }}</option>@endforeach</select></div>@endif
@@ -215,11 +219,19 @@
 @else
 <div class="table-responsive"><table class="table table-hover"><thead><tr>
 @if($module === 'grades')<th><input type="checkbox" data-grade-all aria-label="Select all records on this page"></th>@endif
-@if($recordIsPerson = $module === 'teachers')<th>{{ __('Profile') }}</th>@endif<th>ID</th>
+@if($recordIsPerson = $module === 'teachers')<th>{{ __('Profile') }}</th>@endif
+<th>@if($module === 'announcements')<i class="bi bi-hash" aria-hidden="true"></i>@else{{ __('ID') }}@endif</th>
+@if($module === 'announcements')
+    <th><i class="bi bi-file-earmark-text" aria-hidden="true"></i> {{ __('Title') }}</th>
+    <th><i class="bi bi-list-task" aria-hidden="true"></i> {{ __('Body') }}</th>
+    <th><i class="bi bi-people-fill" aria-hidden="true"></i> {{ __('Audience') }}</th>
+    <th><i class="bi bi-calendar3" aria-hidden="true"></i> {{ __('Published at') }}</th>
+@else
 @foreach($columns as $field => $type)
 <th>{{ \Illuminate\Support\Str::headline(str_replace('_id', '', $field)) }}</th>
 @if($module === 'attendance' && $field === 'student_id')<th>{{ __('Gender') }}</th>@endif
 @endforeach
+@endif
 @if(isset($attendanceClasses))<th class="{{ $attendanceThemeClass }}">{{ __('Class') }} / {{ __('Session') }}</th>@endif
 @if($module === 'subjects')<th>{{ __('Assignment') }}</th>@endif
 @if($module === 'classes')<th>{{ __('Students') }}</th>@endif
@@ -239,7 +251,19 @@
 <tr>
 @if($module === 'grades')<td><input type="checkbox" data-grade-row aria-label="Select record {{ $record->id }}"></td>@endif
 @if($recordIsPerson)<td>@include('school.partials.avatar', ['person' => $record])</td>@endif<td>{{ $record->id }}</td>
-@foreach($columns as $field => $type)<td class="field-{{ $field }}" style="min-width:100px;max-width:350px">@if($module === 'grades')
+@foreach($columns as $field => $type)<td class="field-{{ $field }}" style="min-width:100px;max-width:350px">@if($module === 'announcements' && $field === 'title')
+    <span class="announcement-row-title"><span class="announcement-row-dot" aria-hidden="true"></span>{{ $record->$field }}</span>
+@elseif($module === 'announcements' && $field === 'audience')
+    @php([$audienceLabel, $audienceIcon] = match ($record->$field) {
+        'student' => [__('Student'), 'mortarboard-fill'],
+        'parent' => [__('Parent'), 'people-fill'],
+        'teacher' => [__('Teacher'), 'person-workspace'],
+        default => [__('All'), 'people-fill'],
+    ])
+    <span class="announcement-audience announcement-audience-{{ $record->$field }}"><i class="bi bi-{{ $audienceIcon }}" aria-hidden="true"></i>{{ $audienceLabel }}</span>
+@elseif($module === 'announcements' && $field === 'published_at' && $record->$field instanceof \DateTimeInterface)
+    <span class="announcement-published-date"><i class="bi bi-calendar3" aria-hidden="true"></i>{{ $record->$field->format('M d, Y') }}</span>
+@elseif($module === 'grades')
     @include('school.modules._grade-value')
 @elseif($module === 'subjects' && $field === 'teacher_id')
     @if($subjectTeachers->isNotEmpty())
@@ -305,6 +329,7 @@
     <a class="grade-monthly-link" href="{{ route('modules.index',['grades','month'=>today(config('classrooms.timezone'))->format('Y-m')]) }}">Monthly results</a>
 @endif
 {{ $records->links() }}</div></section>
+@if($module === 'announcements')</div>@endif
 @endsection
 
 @if($module === 'subjects')
