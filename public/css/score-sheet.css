@@ -154,3 +154,209 @@ html[data-theme="light"] #scorebook{
 #scorebook td.sb-hold:has(:checked){background:color-mix(in srgb,#ef634d 14%,transparent)}
 #scorebook .compact tr>td.sb-hold:first-child{display:flex;width:auto;grid-column:1/-1;flex-direction:row;align-items:center;justify-content:start}
 #scorebook .compact td.sb-hold input[type=checkbox]{margin:0}
+
+/* Bright cyan score workspace, matching the rounded announcement directory. */
+body:has(#scorebook) #main-content{
+    padding:14px clamp(12px,1.25vw,22px) 20px!important;
+    background:linear-gradient(180deg,#eaf9ff 0%,#f5fbff 100%);
+}
+#scorebook{
+    --sb-brand:#087e9b;
+    --sb-sky:#75d8ee;
+    --sb-line:#c8e5ef;
+    --sb-soft:#e2f5fa;
+    --sb-stripe:#f5fbfd;
+    --sb-panel:#f8fdff;
+    --sb-start:#0c9dac;
+    --sb-shadow:0 5px 18px #0b6e8a12;
+    color:#133b5b;
+}
+html[data-theme="light"] #scorebook{
+    --sb-brand:#087e9b;
+    --sb-sky:#75d8ee;
+    --sb-line:#c8e5ef;
+    --sb-soft:#e2f5fa;
+    --sb-stripe:#f5fbfd;
+    --sb-panel:#f8fdff;
+    --sb-start:#0c9dac;
+    color:#133b5b;
+}
+#scorebook .sb-hero{
+    min-height:clamp(138px,12.8vw,166px);
+    margin:0 0 12px;
+    padding:20px clamp(18px,2.4vw,32px);
+    overflow:visible;
+    border:1px solid #c4eaf4;
+    border-radius:22px;
+    background:
+        radial-gradient(circle at 87% 18%,#ffffff91 0 2px,transparent 3px),
+        radial-gradient(circle at 91% 28%,#ffffff83 0 2px,transparent 3px),
+        radial-gradient(circle at 95% 16%,#ffffff8c 0 2px,transparent 3px),
+        linear-gradient(112deg,#ddf6ff 0%,#bceefa 54%,#73d9e9 100%);
+    box-shadow:0 7px 22px #1485a414;
+}
+#scorebook .sb-hero::before{
+    content:"";
+    position:absolute;
+    z-index:-1;
+    inset:auto -2% -1px 30%;
+    height:62%;
+    background:linear-gradient(110deg,#5fd4e7a8,#05b8c9d9);
+    clip-path:polygon(0 70%,8% 53%,17% 48%,27% 56%,38% 33%,51% 54%,65% 26%,76% 36%,88% 5%,100% 18%,100% 100%,0 100%);
+}
+#scorebook .sb-hero::after{
+    content:"";
+    position:absolute;
+    z-index:-1;
+    right:4%;
+    top:15%;
+    width:clamp(125px,18vw,250px);
+    aspect-ratio:1;
+    border:1px solid #ffffff72;
+    border-radius:50%;
+    box-shadow:0 0 0 18px #ffffff19,0 0 0 38px #ffffff12;
+}
+#scorebook .sb-hero svg{right:4%;bottom:0;width:35%;height:90%;opacity:.35}
+#scorebook .sb-hero>i{
+    display:grid;
+    place-items:center;
+    flex:0 0 auto;
+    width:clamp(54px,5.5vw,72px);
+    aspect-ratio:1;
+    border:1px solid #ffffffb5;
+    border-radius:20px;
+    background:#ffffffc7;
+    color:#087e9b;
+    font-size:clamp(27px,3vw,38px);
+    filter:none;
+    box-shadow:0 8px 20px #087e9b1c;
+}
+#scorebook .sb-hero>div:not(.sb-period){max-width:58%;position:relative;z-index:1}
+#scorebook .sb-hero h1{
+    margin:0 0 5px;
+    color:#123f6b;
+    font-size:clamp(25px,2.8vw,38px);
+    letter-spacing:-.04em;
+    line-height:1.15;
+}
+#scorebook .sb-hero>div:not(.sb-period)::before{
+    content:"MONTHLY CLASS SCORES";
+    display:block;
+    margin-bottom:5px;
+    color:#087e9b;
+    font-size:clamp(9px,.8vw,11px);
+    font-weight:800;
+    letter-spacing:.13em;
+}
+#scorebook .sb-hero a{color:#155a7c;font-weight:600}
+#scorebook .sb-hero .sb-period{z-index:2}
+#scorebook .sb-period .ex-year{border:1px solid #c8e5ef;border-radius:18px;background:#ffffffed;color:#173f61;box-shadow:0 4px 13px #087e9b12}
+#scorebook .sb-stats{
+    margin:0 0 12px;
+    padding:0;
+    gap:10px;
+    background:transparent;
+    box-shadow:none;
+}
+#scorebook .sb-stats>div{
+    min-height:64px;
+    padding:9px 14px;
+    gap:11px;
+    border:1px solid #d8edf4;
+    border-radius:16px;
+    background:#fff;
+    box-shadow:0 4px 13px #0b6e8a0c;
+}
+#scorebook .sb-stats i{width:38px;font-size:19px;background:#e6f7fb;color:#087e9b}
+#scorebook .sb-stats b{font-size:21px;color:#133b5b}
+#scorebook .sb-stats aside{font-size:12px;color:#526e83}
+#scorebook #sb-average{width:46px;font-size:12px;color:#087e9b}
+#scorebook>details.panel{
+    margin:0 0 12px!important;
+    padding:12px 16px!important;
+    border:1px solid #d8edf4;
+    border-radius:17px;
+    background:#fff;
+    box-shadow:0 4px 13px #0b6e8a0c;
+    color:#254b68;
+}
+#scorebook>details.panel summary{font-weight:650;cursor:pointer}
+#scorebook .sb-panel{
+    padding:0;
+    overflow:hidden;
+    border:1px solid #d7ebf2;
+    border-radius:22px;
+    background:#fff;
+    box-shadow:0 7px 22px #0b6e8a12;
+}
+#scorebook .sb-bar{
+    gap:12px;
+    padding:13px 16px;
+    border-bottom:1px solid #e2f0f5;
+    background:linear-gradient(180deg,#fff,#f8fcfe);
+}
+#scorebook .sb-tabs{
+    gap:4px;
+    padding:4px;
+    border:1px solid #d6eaf2;
+    border-radius:17px;
+    background:#f5fbfd;
+    box-shadow:none;
+}
+#scorebook .sb-tabs button{
+    min-height:42px;
+    padding-inline:clamp(12px,1.5vw,21px);
+    border-radius:13px;
+}
+#scorebook .sb-tabs button:not(.sb-primary){color:#315b76}
+#scorebook :is(button,input,select,.sb-locked){border-color:#c9e3ed;border-radius:13px}
+#scorebook button{min-height:42px;padding:8px 15px;gap:8px}
+#scorebook .sb-primary{background:linear-gradient(110deg,#0c9da8,#087d91);color:#fff;box-shadow:0 5px 13px #087e9b20}
+#scorebook .sb-bar>div:last-child button{background:#fff;color:#214b68}
+#scorebook .sb-bar>div:last-child button i{color:#087e9b}
+#scorebook #sb-status:not(:empty),#scorebook #sb-unsaved:not([hidden]),#scorebook #sb-sync:not(:empty){margin:0 16px;padding:8px 0;color:#53728a}
+#scorebook #sb-history{margin:0 16px 10px!important;padding:10px 12px;border:1px solid #dceef4;border-radius:13px;background:#f8fcfe}
+#scorebook #sb-history summary{color:#315b76}
+#scorebook .sb-scroll{max-height:66vh;margin:0 12px 10px;border:1px solid #e0eef3;border-radius:15px}
+#scorebook table{background:#fff}
+#scorebook table :is(td,th){padding:9px 6px;border-color:#e4f0f4}
+#scorebook thead{background:#e7f7fb}
+#scorebook thead th{background:#e3f4f8;color:#155675;border-color:#f7fcfe;border-radius:0}
+#scorebook thead th:first-child{border-top-left-radius:14px}
+#scorebook thead th:last-child{border-top-right-radius:14px}
+#scorebook thead .sb-teachers th{background:#f2fafd;color:#55758b}
+#scorebook tbody tr{background:#fff;transition:background-color .15s ease}
+#scorebook tbody tr:nth-child(odd){background:#f8fcfe}
+#scorebook tbody tr:hover{background:#eaf8fc}
+#scorebook tbody th div{gap:10px}
+#scorebook tbody img{width:38px;height:38px}
+#scorebook tbody th small{color:#7892a3}
+#scorebook td :is(input,.sb-locked),#scorebook td button.hw-score{
+    min-height:35px;
+    padding:6px 7px;
+    border:1px solid #c9e4ed;
+    border-radius:12px;
+    background:#fff;
+    color:#214b68;
+}
+#scorebook :is(.sb-total,.sb-mean,.sb-grade,.sb-rank){font-variant-numeric:tabular-nums;color:#0b5678}
+#scorebook :is(.sb-grade,.sb-rank){font-weight:750}
+#scorebook .sb-mean[data-pending]{color:#8193a0}
+#scorebook footer{margin:0 12px;padding:14px 4px 16px;border-color:#e2f0f5}
+#scorebook footer button{border-radius:14px}
+#scorebook footer .sb-primary{background:linear-gradient(110deg,#0c9da8,#087d91)}
+#scorebook :is(#sb-settings label,#sb-summary div){border:1px solid #e0eef3;background:#f7fcfe;border-radius:14px}
+
+@media(max-width:767px){
+    body:has(#scorebook) #main-content{padding:10px 10px 16px!important}
+    #scorebook .sb-hero{min-height:132px;padding:16px;border-radius:18px}
+    #scorebook .sb-hero>div:not(.sb-period){max-width:100%}
+    #scorebook .sb-hero .sb-period{margin-left:0;width:100%}
+    #scorebook .sb-stats{gap:7px}
+    #scorebook .sb-stats>div{min-height:56px;padding:7px;border-radius:13px}
+    #scorebook .sb-bar{padding:10px;gap:8px}
+    #scorebook .sb-bar>div{width:100%;justify-content:center}
+    #scorebook .sb-tabs{width:100%;justify-content:space-around}
+    #scorebook .sb-tabs button{flex:1;min-width:0;padding-inline:6px;font-size:11px}
+    #scorebook .sb-scroll{margin-inline:8px}
+}
