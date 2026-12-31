@@ -247,6 +247,7 @@
     $subjectTeachers = $module === 'subjects'
         ? collect([$record->teacher])->merge($record->schedules->pluck('teacher'))->filter()->unique('id')->values()
         : collect();
+    $gender = $module === 'attendance' ? $record->student?->gender : null;
 @endphp
 <tr>
 @if($module === 'grades')<td><input type="checkbox" data-grade-row aria-label="Select record {{ $record->id }}"></td>@endif
@@ -281,9 +282,6 @@
 @elseif($module === 'classes' && $field === 'name')<a href="{{ route('classes.timetable', $record->id) }}">{{ $record->name }}</a>@elseif($module === 'teachers' && $field === 'name')<a href="{{ route('teachers.schedule', $record) }}">{{ $record->name }}</a>@else @include('school.modules.value') @endif</td>
 @if($module === 'attendance' && $field === 'student_id')
 <td class="text-nowrap">
-    @php
-        $gender = $record->student?->gender;
-    @endphp
     @if(in_array($gender, ['male', 'female'], true))
         <span class="attendance-gender attendance-gender--{{ $gender }}">
             <i class="bi bi-gender-{{ $gender }}" aria-hidden="true"></i>
