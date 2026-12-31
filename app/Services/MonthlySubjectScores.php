@@ -50,7 +50,11 @@ class MonthlySubjectScores
         $exams = $records->groupBy('subject_id');
         $frozen = $records->first(fn ($exam) => $exam->score_scheme !== null)?->score_scheme;
         $scale = $frozen === null ? KhmerScoreScale::forRoom($room) : null;
-        $limits = $frozen ?? [];
+        // Rebuild the active score limits from current subject columns. A frozen
+        // scheme can retain subject IDs that have since been replaced; keeping
+        // those stale keys makes visible marks disappear from totals and leaves
+        // students pending for marks that are no longer shown.
+        $limits = [];
         $languageProgram = in_array($room->program, ['English', 'Chinese', 'Japan'], true);
         $columns = [];
         foreach ($subjects as $subject) {
@@ -71,7 +75,7 @@ class MonthlySubjectScores
             $key = 'subject'.$subject->id;
             $name = KhmerScoreScale::subjectName($subject->name);
             $max = (int) ($monthly?->total_marks ?? $frozen[$key] ?? $scale[$name] ?? ($languageProgram ? 10 : 100));
-            if ($frozen === null && ($scale === null || isset($scale[$name]))) {
+            if ($scale === null || isset($scale[$name])) {
                 $limits[$key] = $max;
             }
             $columns[$key] = [
