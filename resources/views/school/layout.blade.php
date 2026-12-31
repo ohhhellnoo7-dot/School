@@ -110,8 +110,8 @@ a.attendance-status-tile:hover, a.attendance-status-tile:focus-visible { outline
 .school-brand-cancel { margin-left:auto; }
 .school-brand-help { margin:0; color:#596987; font-size:9px; line-height:1.4; }
 @media(max-width:700px) { .school-brand-editor { top:84px; left:12px; width:calc(100vw - 24px); max-height:calc(100vh - 96px); padding:20px; border-radius:20px; } .school-brand-title { font-size:26px; } .school-brand-edit input { height:46px; font-size:16px; } .school-brand-editor .btn { min-height:40px; } .school-brand-logo-section { padding:14px 12px; } .school-brand-logo-copy strong { font-size:17px; } .school-brand-logo-copy small,.school-brand-help { font-size:11px; } }
-#sidebar .brand .brand-mark { width:54px; height:54px; flex:0 0 54px; padding:3px; border-radius:50%; }
-#sidebar .brand .brand-mark img { width:100%; height:100%; object-fit:contain; border:0; border-radius:inherit; background:transparent; }
+#sidebar .brand .brand-mark { box-sizing:border-box; display:grid; place-items:center; width:54px; height:54px; flex:0 0 54px; padding:2px; overflow:hidden; border-radius:50%; line-height:0; }
+#sidebar .brand .brand-mark img { display:block; width:100%; height:100%; object-fit:contain; object-position:center; border:0; border-radius:inherit; background:transparent; }
 [data-school-brand] { cursor:text; }
 </style>
 @if(auth()->user()->role === 'administrator')
