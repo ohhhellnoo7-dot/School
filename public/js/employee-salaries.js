@@ -159,7 +159,19 @@ document.querySelectorAll('[data-salary-search]').forEach((form) => {
             const button = payment.querySelector('button');
             button.type = 'submit';
             button.textContent = 'Pay';
-            content.replaceChildren(payment);
+            if (details.closest('#payroll-status-unrecorded')) {
+                const progress = document.createElement('p');
+                progress.className = 'mb-0';
+                progress.dataset.payrollPaymentProgress = '';
+                progress.setAttribute('role', 'status');
+                progress.textContent = 'Recording payment…';
+                payment.hidden = true;
+                payment.dataset.payrollAutoPay = 'true';
+                content.replaceChildren(progress, payment);
+                payment.requestSubmit();
+            } else {
+                content.replaceChildren(payment);
+            }
         } catch {
             delete details.dataset.loaded;
             content.textContent = 'Could not load the salary. Close and reopen to try again.';
@@ -227,6 +239,11 @@ document.querySelectorAll('[data-salary-search]').forEach((form) => {
         } catch (error) {
             const current = currentPaymentForm();
             if (current) {
+                if (current.dataset.payrollAutoPay === 'true') {
+                    current.hidden = false;
+                    current.parentElement.querySelector('[data-payroll-payment-progress]')?.remove();
+                    delete current.dataset.payrollAutoPay;
+                }
                 const message = document.createElement('small');
                 message.className = 'd-block text-danger mt-1';
                 message.setAttribute('role', 'alert');
