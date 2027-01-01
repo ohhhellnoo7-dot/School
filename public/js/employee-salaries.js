@@ -127,10 +127,12 @@ document.querySelectorAll('[data-salary-search]').forEach((form) => {
         const details = event.target;
         if (!details.matches('[data-previous-salary]')) return;
         const contentRow = details.closest('tr')?.nextElementSibling;
-        if (contentRow?.matches('.payroll-inline-payment-row')) contentRow.hidden = !details.open;
+        const inlineContentRow = contentRow?.matches('.payroll-inline-payment-row') ? contentRow : null;
+        if (inlineContentRow) inlineContentRow.hidden = !details.open;
         if (!details.open || details.dataset.loaded) return;
         details.dataset.loaded = 'true';
-        const content = contentRow?.querySelector('[data-previous-salary-content]');
+        const content = inlineContentRow?.querySelector('[data-previous-salary-content]')
+            ?? details.querySelector('[data-previous-salary-content]');
         if (!content) return;
         content.textContent = 'Loading salary?';
         try {
