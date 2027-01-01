@@ -255,12 +255,14 @@
 @foreach($columns as $field => $type)<td class="field-{{ $field }}" style="min-width:100px;max-width:350px">@if($module === 'announcements' && $field === 'title')
     <span class="announcement-row-title"><span class="announcement-row-dot" aria-hidden="true"></span>{{ $record->$field }}</span>
 @elseif($module === 'announcements' && $field === 'audience')
-    @php([$audienceLabel, $audienceIcon] = match ($record->$field) {
+    @php
+    [$audienceLabel, $audienceIcon] = match ($record->$field) {
         'student' => [__('Student'), 'mortarboard-fill'],
         'parent' => [__('Parent'), 'people-fill'],
         'teacher' => [__('Teacher'), 'person-workspace'],
         default => [__('All'), 'people-fill'],
-    ])
+    };
+    @endphp
     <span class="announcement-audience announcement-audience-{{ $record->$field }}"><i class="bi bi-{{ $audienceIcon }}" aria-hidden="true"></i>{{ $audienceLabel }}</span>
 @elseif($module === 'announcements' && $field === 'published_at' && $record->$field instanceof \DateTimeInterface)
     <span class="announcement-published-date"><i class="bi bi-calendar3" aria-hidden="true"></i>{{ $record->$field->format('M d, Y') }}</span>

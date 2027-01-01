@@ -47,9 +47,7 @@
     }
 }
 
-/* Full-width announcement workspace based on the reference screen. */
-body:has(.announcement-page) .sidebar { display: none !important; }
-body:has(.announcement-page) .workspace { margin-left: 0 !important; min-width: 0; }
+/* Announcement workspace based on the reference screen. */
 body:has(.announcement-page) .topbar {
     height: 66px;
     min-height: 66px;
@@ -58,7 +56,6 @@ body:has(.announcement-page) .topbar {
     background: #f8fcff;
     border-bottom: 1px solid #dbeef5;
 }
-body:has(.announcement-page) .topbar :is(.sidebar-toggle, [data-bs-target="#sidebar"], .breadcrumb-label) { display: none !important; }
 body:has(.announcement-page) .topbar > .d-flex:first-child { flex: 1 1 180px; min-width: 0; gap: 12px !important; }
 body:has(.announcement-page) .topbar > .d-flex:last-child { flex: 0 1 auto; min-width: 0; gap: clamp(6px, .8vw, 12px) !important; }
 body:has(.announcement-page) .topbar .portal-search { width: min(22vw, 230px); min-width: 170px; max-width: 230px; min-height: 40px; }
