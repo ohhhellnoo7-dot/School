@@ -56,12 +56,16 @@
                                         <details data-previous-salary
                                             data-url="{{ route('employee-salaries.show', ['teacher' => $teacher, 'month' => $month->format('Y-m')]) }}">
                                             <summary class="btn btn-sm btn-primary">{{ __('Pay') }}</summary>
-                                            <div class="mt-2" data-previous-salary-content aria-live="polite"></div>
                                         </details>
                                     @endif
                                 </td>
                             @endif
                         </tr>
+                        @if($status === 'unrecorded' && $payableTeachers->has($teacher->id))
+                            <tr class="payroll-inline-payment-row" hidden>
+                                <td colspan="5"><div data-previous-salary-content aria-live="polite"></div></td>
+                            </tr>
+                        @endif
                     @endforeach
                 </tbody>
             </table>

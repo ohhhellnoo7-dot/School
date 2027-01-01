@@ -464,6 +464,12 @@
     overflow: auto;
 }
 .payroll-status-dialog::backdrop { background: rgb(0 0 0 / .45); }
+.payroll-inline-payment-row[hidden] { display: none !important; }
+.payroll-inline-payment-row > td { padding: 0 !important; background: color-mix(in srgb, var(--payroll-accent) 7%, var(--surface)); }
+.payroll-inline-payment-row [data-previous-salary-content] { max-width: 38rem; margin: .75rem auto; padding: 1.15rem 1.25rem; border: 1px solid var(--payroll-border); border-radius: .9rem; background: var(--surface); }
+.payroll-inline-payment-row form[data-payroll-pay] { margin: 0; }
+.payroll-inline-payment-row .salary-payment-amount { margin-bottom: .9rem; }
+.payroll-inline-payment-row .form-control { max-width: 100%; }
 .payroll-status-key { margin: 0; }
 .payroll-status-key > div { display: flex; justify-content: space-between; align-items: center; gap: .5rem; padding: .55rem 0; border-bottom: 1px solid var(--payroll-border); }
 .payroll-status-key > div:last-child { border-bottom: 0; }
