@@ -144,6 +144,10 @@ document.querySelectorAll('[data-salary-search]').forEach((form) => {
                 content.textContent = 'No payable salary for this month.';
                 return;
             }
+            if (details.closest('#payroll-status-unrecorded')) {
+                const confirmation = payment.querySelector('[name="confirm"]');
+                if (confirmation) confirmation.checked = true;
+            }
             const prefix = new URL(details.dataset.url).pathname.split('/').pop() + '-' + payment.elements.month.value;
             payment.removeAttribute('id');
             for (const input of payment.querySelectorAll('[id]')) {
