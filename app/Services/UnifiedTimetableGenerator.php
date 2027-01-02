@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\{Schedule, SchoolClass};
+use App\Support\AcademicYear;
 use Illuminate\Support\Facades\DB;
 
 /** Stages all selected cohorts in one transaction, then always rolls preview back. */
@@ -26,7 +27,7 @@ class UnifiedTimetableGenerator
                 Schedule::whereIn('school_class_id', $classIds)->update(['cancelled_at' => now()]);
                 foreach ($classes as $class) {
                     $plan = $this->rotation->preview($class, false, $relaxation->get($class->id, collect()));
-                    foreach ($plan['rows'] as &$row) $row['academic_year'] = $academicYear ?? now('Asia/Phnom_Penh')->year.'-'.(now('Asia/Phnom_Penh')->year + 1);
+                    foreach ($plan['rows'] as &$row) $row['academic_year'] = $academicYear ?? AcademicYear::current();
                     unset($row);
                     $this->rotation->confirm($plan);
                     $plans[] = $plan;

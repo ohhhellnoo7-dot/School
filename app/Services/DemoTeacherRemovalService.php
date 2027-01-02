@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\{Schedule, SchoolClass, User};
+use App\Support\AcademicYear;
 use Illuminate\Support\Facades\{DB, Schema, Storage};
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -46,7 +47,7 @@ class DemoTeacherRemovalService
             $reassigned=[]; $unfilled=[];
             foreach($affected as $old) {
                 $duration=$rules::duration($old->starts_at,$old->ends_at);
-                $data=['school_class_id'=>$old->school_class_id,'subject_id'=>$old->subject_id,'classroom_id'=>$old->classroom_id,'day'=>$old->day,'starts_at'=>substr($old->starts_at,0,5),'ends_at'=>substr($old->ends_at,0,5),'academic_year'=>$old->academic_year ?: now()->year.'-'.(now()->year+1)];
+                $data=['school_class_id'=>$old->school_class_id,'subject_id'=>$old->subject_id,'classroom_id'=>$old->classroom_id,'day'=>$old->day,'starts_at'=>substr($old->starts_at,0,5),'ends_at'=>substr($old->ends_at,0,5),'academic_year'=>$old->academic_year ?: AcademicYear::current()];
                 $saved=null;
                 foreach($teachers->where('program',$old->schoolClass?->program)->sortBy(fn($t)=>$used[$t->id]??0) as $teacher) {
                     if(!$old->subject || !$qualifications[$teacher->id]->contains($old->subject->name) || ($used[$teacher->id]??0)+$duration>$limits[$teacher->id]) continue;

@@ -10,7 +10,7 @@
         <label class="col-md-8">Class and cohort<select class="form-select" name="school_class_id" required>
             @foreach($classes as $class)<option value="{{ $class->id }}" @selected(old('school_class_id', request('school_class_id')) == $class->id)>{{ $class->label }}</option>@endforeach
         </select></label>
-        <label class="col-md-4">Academic year<input class="form-control" name="academic_year" value="{{ old('academic_year', now()->year.'-'.(now()->year+1)) }}" pattern="[0-9]{4}-[0-9]{4}" required></label>
+        <label class="col-md-4">Academic year<input class="form-control" name="academic_year" value="{{ old('academic_year', \App\Support\AcademicYear::current()) }}" pattern="[0-9]{4}-[0-9]{4}" required></label>
     </div>
     <p class="alert alert-info" data-context></p>
     <div class="mb-3 d-flex flex-wrap gap-2" data-weekly-hours aria-live="polite"></div>

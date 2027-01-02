@@ -10,6 +10,7 @@ use App\Models\ClassroomBooking;
 use App\Models\SchoolClass;
 use App\Models\Student;
 use App\Models\User;
+use App\Support\AcademicYear;
 use App\Services\AutomaticClassroomAssignmentService;
 use App\Services\ClassroomAvailabilityService;
 use App\Services\ClassroomBookingService;
@@ -177,7 +178,7 @@ class ClassroomController extends Controller
         ]);
         $moment = $this->moment($filters);
         if ($request->boolean('live')) $moment = CarbonImmutable::now(config('app.timezone'));
-        $academicYear = $filters['academic_year'] ?? $moment->year.'-'.($moment->year+1);
+        $academicYear = $filters['academic_year'] ?? AcademicYear::forDate($moment);
         $classDays = $filters['class_days'] ?? null;
         $detailDays = $classDays === 'weekend' ? \App\Services\TeacherManagementService::WEEKEND_DAYS : self::DAYS;
         $snapshot = collect($availabilityService->forMoment($moment, ['search' => $classroom->room_number, 'academic_year' => $academicYear, 'detail_days' => $classDays]))
@@ -414,7 +415,7 @@ class ClassroomController extends Controller
         $classDays = $request->validate(['class_days' => ['nullable', Rule::in(['weekday', 'weekend'])]])['class_days'] ?? null;
         $filters = $request->validate(['date' => 'nullable|date_format:Y-m-d', 'time' => 'nullable|date_format:H:i', 'academic_year' => ['nullable', 'regex:/^\d{4}-\d{4}$/'], 'program' => ['nullable', Rule::in(\App\Models\Program::names())], 'session' => ['nullable', Rule::in(self::SESSIONS)], 'evening_period' => ['nullable', 'integer', 'exists:evening_study_periods,id']]);
         $moment = $request->boolean('live') ? CarbonImmutable::now(config('app.timezone')) : $this->moment($filters);
-        $snapshot = $availabilityService->forMoment($moment, ['academic_year' => $filters['academic_year'] ?? $moment->year.'-'.($moment->year+1), 'detail_evening_period' => $filters['evening_period'] ?? null, 'detail_program' => $filters['program'] ?? null, 'detail_session' => ($filters['program'] ?? null) === 'Chinese' ? 'Evening' : ($filters['session'] ?? null), 'detail_days' => $classDays])->first(fn ($row) => $row['classroom']->id === $classroom->id);
+        $snapshot = $availabilityService->forMoment($moment, ['academic_year' => $filters['academic_year'] ?? AcademicYear::forDate($moment), 'detail_evening_period' => $filters['evening_period'] ?? null, 'detail_program' => $filters['program'] ?? null, 'detail_session' => ($filters['program'] ?? null) === 'Chinese' ? 'Evening' : ($filters['session'] ?? null), 'detail_days' => $classDays])->first(fn ($row) => $row['classroom']->id === $classroom->id);
         return response()->json(['html' => view('school.classrooms._lesson-status', compact('snapshot'))->render(), 'label' => $moment->format('D, M j, Y H:i')])->header('Cache-Control', 'no-store');
     }
 
@@ -601,7 +602,7 @@ class ClassroomController extends Controller
         $allowedRoomIds = $this->visibleClassrooms($request->user())->pluck('id')->map(fn ($id) => (int) $id);
         if ($request->boolean('live')) $moment = CarbonImmutable::now(config('app.timezone'));
         $serviceFilters = $filters;
-        $academicYear = $filters['academic_year'] ?? $moment->year.'-'.($moment->year + 1);
+        $academicYear = $filters['academic_year'] ?? AcademicYear::forDate($moment);
         if (($filters['class_days'] ?? null) === 'weekend' && empty($filters['academic_year'])) {
             $weekendLessons = \App\Models\Schedule::whereIn('classroom_id', $allowedRoomIds)
                 ->whereIn('day', \App\Services\TeacherManagementService::WEEKEND_DAYS);

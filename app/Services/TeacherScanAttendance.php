@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\{AttendanceSessionSetting, EmployeeSalaryProfile, EveningStudyPeriod, Schedule, TeacherAttendance, TeacherSessionAttendance, User};
+use App\Support\AcademicYear;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -48,7 +49,7 @@ class TeacherScanAttendance
             ->where('day', $day->format('l'))
             ->forTeacherAttendanceOn($date)
             ->where(fn ($q) => $q->whereNull('entry_type')->orWhere('entry_type', Schedule::TYPE_ACADEMIC))
-            ->when($day->isWeekend(), fn ($query) => $query->forAcademicYear($day->year.'-'.($day->year + 1)))
+            ->when($day->isWeekend(), fn ($query) => $query->forAcademicYear(AcademicYear::forDate($day)))
             ->get()->filter(fn ($lesson) => $lesson->schoolClass?->session);
         $sessions = $lessons->groupBy(fn ($lesson) => $lesson->schoolClass->session)
             ->toBase()

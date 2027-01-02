@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\{Schedule, SchoolClass, Subject};
+use App\Support\AcademicYear;
 use App\Support\KhmerLessonDuration;
 use Illuminate\Support\Facades\DB;
 
@@ -30,7 +31,7 @@ class CurriculumSetupService
             if ($unknown->isEmpty()) return ['class_id' => $class->id, 'configured' => 0, 'created_subjects' => $created];
             [$start, $end] = $class->sessionHours();
             $capacity = TeacherManagementService::duration($start, $end) * count(TeacherManagementService::DAYS);
-            $lessons = Schedule::where('school_class_id', $class->id)->where(fn ($q) => $q->where('academic_year', now()->year.'-'.(now()->year + 1))->orWhereNull('academic_year'))->get();
+            $lessons = Schedule::where('school_class_id', $class->id)->forAcademicYear(AcademicYear::current())->get();
             // A full, non-overlapping existing study week is the strongest available school allocation.
             $covered = [];
             foreach ($lessons as $lesson) {

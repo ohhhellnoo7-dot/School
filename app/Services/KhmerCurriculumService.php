@@ -2,6 +2,7 @@
 namespace App\Services;
 
 use App\Models\{CurriculumProfile, SchoolClass, Subject, Schedule, User};
+use App\Support\AcademicYear;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -78,7 +79,7 @@ class KhmerCurriculumService
         $rules = app(TeacherManagementService::class);
         $classes = SchoolClass::with(['subjects','classGroup'])->where('program','Khmer')->get();
         $teachers = User::where('role','teacher')->where('status','active')->where('program','Khmer')->get();
-        $year ??= now()->year.'-'.(now()->year+1);
+        $year ??= AcademicYear::current();
         $outside = Schedule::whereNotIn('school_class_id',$classes->modelKeys())->where(fn ($q)=>$q->where('academic_year',$year)->orWhereNull('academic_year'))->get();
         $staff = $teachers->map(function ($teacher) use ($rules,$outside) {
             $other = $outside->where('teacher_id',$teacher->id);

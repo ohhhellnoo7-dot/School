@@ -9,6 +9,7 @@ use App\Models\SchoolClass;
 use App\Models\Student;
 use App\Models\StudentExcuse;
 use App\Models\User;
+use App\Support\AcademicYear;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -25,7 +26,7 @@ class TeachingAttendance
             ->whereNotNull('subject_id')
             ->where('day', $date->format('l'))
             ->forTeacherAttendanceOn($date->toDateString())
-            ->forAcademicYear($date->year.'-'.($date->year + 1))
+            ->forAcademicYear(AcademicYear::forDate($date))
             ->orderBy('starts_at')->orderBy('id');
     }
 
@@ -51,7 +52,7 @@ class TeachingAttendance
     {
         $programs = array_unique(array_column($assignments, 'program'));
         if ($programs === []) return [];
-        $academicYear ??= $date ? $date->year.'-'.($date->year + 1) : \App\Support\AcademicYear::current();
+        $academicYear ??= $date ? AcademicYear::forDate($date) : AcademicYear::current();
 
         $teacherLessons = fn ($lessons) => $lessons->where('teacher_id', $teacher->id)
             ->when($date, fn ($query) => $query->whereIn('day', $date->isWeekend() ? TeacherManagementService::WEEKEND_DAYS : TeacherManagementService::DAYS))

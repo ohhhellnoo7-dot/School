@@ -77,7 +77,7 @@ $records = collect(range(1, $attendanceMonth->daysInMonth))->map(fn ($day) => $c
         <details class="mb-4" @if(request()->filled('attendance_date')) open @endif>
             <summary class="btn btn-outline-primary">Record daily attendance · {{ $attendanceClass->name }} {{ $attendanceClass->section }}@if(isset($eveningPeriods[$selectedEveningPeriod])) &middot; {{ $eveningPeriods[$selectedEveningPeriod]['label'] }} ({{ $eveningPeriods[$selectedEveningPeriod]['starts_at'] }}&ndash;{{ $eveningPeriods[$selectedEveningPeriod]['ends_at'] }})@endif</summary>
             <form method="get" class="d-flex flex-wrap align-items-end gap-2 mt-3 mb-3">
-                @foreach(['evening_period' => $selectedEveningPeriod, 'program' => $selectedProgram, 'session' => $selectedSession, 'academic_year' => request('academic_year', $moment->year.'-'.($moment->year+1))] as $key => $value)
+                @foreach(['evening_period' => $selectedEveningPeriod, 'program' => $selectedProgram, 'session' => $selectedSession, 'academic_year' => request('academic_year', \App\Support\AcademicYear::forDate($moment))] as $key => $value)
                     <input type="hidden" name="{{ $key }}" value="{{ $value }}">
                 @endforeach
                 <label>Attendance date<input class="form-control" type="date" name="attendance_date" value="{{ $attendanceDate }}" required></label>
@@ -90,7 +90,7 @@ $records = collect(range(1, $attendanceMonth->daysInMonth))->map(fn ($day) => $c
                 @csrf
                 <input type="hidden" name="evening_period" value="{{ $selectedEveningPeriod }}">
                 <input type="hidden" name="school_class_id" value="{{ $attendanceClass->id }}">
-                <input type="hidden" name="academic_year" value="{{ request('academic_year', $moment->year.'-'.($moment->year+1)) }}">
+                <input type="hidden" name="academic_year" value="{{ request('academic_year', \App\Support\AcademicYear::forDate($moment)) }}">
                 <input type="hidden" name="attendance_date" value="{{ $attendanceDate }}">
                 <p>Recording attendance for <strong>{{ $attendanceDate }}</strong></p>
                 <p class="small text-secondary">Choose “Use daily attendance” to remove a class mark and use the saved dashboard status.</p>

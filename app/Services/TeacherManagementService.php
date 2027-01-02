@@ -6,6 +6,7 @@ use App\Models\EveningStudyPeriod;
 
 use App\Models\{ClassSession, Schedule, SchoolClass, Subject, User};
 use App\Support\{TeacherTimetable, TimetableConflicts};
+use App\Support\AcademicYear;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
@@ -153,7 +154,7 @@ class TeacherManagementService
         if (\App\Models\TeacherAttendance::excusedOn($now->toDateString())->where('teacher_id', $teacher->id)->exists()) {
             return ['status' => __('Excused'), 'current' => __('No lesson'), 'next' => __('No lesson'), 'time' => $timestamp];
         }
-        $academicYear = $now->year.'-'.($now->year+1);
+        $academicYear = AcademicYear::forDate($now);
         $lessons = $this->lessons($teacher)->filter(fn ($s)=>\App\Support\AcademicYear::overlaps($s->academic_year,$academicYear))->where('day', $day)->sortBy('starts_at');
         $current = $lessons->first(fn ($s) => self::minute($s->starts_at) <= self::minute($time) && self::minute($s->ends_at) > self::minute($time));
         $next = $lessons->first(fn ($s) => self::minute($s->starts_at) > self::minute($time));

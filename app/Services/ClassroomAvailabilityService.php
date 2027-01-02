@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Classroom;
 use App\Models\ClassroomBooking;
 use App\Models\Schedule;
+use App\Support\AcademicYear;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
@@ -50,7 +51,7 @@ class ClassroomAvailabilityService
             ->where('starts_at', '<=', $selected->format('H:i:s'))->where('ends_at', '>', $selected->format('H:i:s'))->get();
         $minute = ($selected->hour * 60) + $selected->minute;
         $day = $selected->englishDayOfWeek;
-        $academicYear = $filters['academic_year'] ?? $selected->year.'-'.($selected->year+1);
+        $academicYear = $filters['academic_year'] ?? AcademicYear::forDate($selected);
         $weeklyLessons = Schedule::with(['subject.teacher', 'teacher', 'schoolClass.classGroup'])->where(fn ($q)=>$q->where('academic_year',$academicYear)->orWhereNull('academic_year'))->get();
         $scheduledSubjects = $weeklyLessons->filter(fn ($lesson) => $lesson->teacher_id && $lesson->subject && $lesson->schoolClass?->class_group_id)
             ->groupBy(['schoolClass.class_group_id', 'teacher_id']);

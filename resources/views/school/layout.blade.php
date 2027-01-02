@@ -286,7 +286,7 @@ document.addEventListener('DOMContentLoaded', () => {
     @include('school.partials.windy-landscape', ['placement' => 'sidebar'])
     @yield('exam-sidebar-art')
     <div class="school-switch windy-original"><span class="school-icon"><i class="bi bi-buildings"></i></span><div><strong>Greenfield Academy</strong><small>{{ __('School management portal') }}</small></div></div>
-    <div class="sidebar-footer"><span class="live-dot"></span> {{ __('Academic year') }} {{ now()->year }}–{{ now()->addYear()->format('y') }}<small>{{ __('Building brighter futures, together.') }}</small></div>
+    <div class="sidebar-footer"><span class="live-dot"></span> {{ __('Academic year') }} {{ \App\Support\AcademicYear::current() }}<small>{{ __('Building brighter futures, together.') }}</small></div>
 </aside>
 <div class="workspace">
     <header class="topbar">

@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\{Classroom, ClassroomBooking, ClassSession, Schedule, SchoolClass, Subject, User};
+use App\Support\AcademicYear;
 use Illuminate\Support\Facades\DB;
 
 /** Plans individual lessons from approved curriculum, without modifying preview data. */
@@ -204,7 +205,7 @@ class RotationTimetableGenerator
                     if (! $subject->teacher_id) $subject->update(['teacher_id' => $row['teacher_id']]);
                     if ($subject->teacher_id !== $row['teacher_id']) $this->rules->fail('Subject assignment changed. Generate a new preview.');
                 }
-                Schedule::create($row + ['generated_at' => now(), 'academic_year' => now('Asia/Phnom_Penh')->year.'-'.(now('Asia/Phnom_Penh')->year + 1)]);
+                Schedule::create($row + ['generated_at' => now(), 'academic_year' => AcademicYear::current()]);
             }
         });
     }
