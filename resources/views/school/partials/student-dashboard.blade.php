@@ -93,12 +93,15 @@
                             <time datetime="{{ $lessonDate->toDateString() }}">{{ $lessonDate->translatedFormat('D, M j') }}</time>
                         </div>
                         <div class="student-schedule-controls">
-                            @if($lessonGroups->isNotEmpty())
+                            @if($lessonGroups->count() > 1)
                                 <select aria-label="{{ __('Class') }}" data-study-picker>
                                     @foreach($lessonGroups as $key => $items)
                                         <option value="{{ $key }}">{{ $studentSessions->first(fn($c) => $c->timetableOwnerId() === (int) $key)?->grade_section ?? $items->first()->schoolClass?->grade_section ?? __('Other lessons') }}</option>
                                     @endforeach
                                 </select>
+                            @elseif($lessonGroups->isNotEmpty())
+                                @php($selectedClassId = $lessonGroups->keys()->first())
+                                <span class="student-schedule-class-label"><i class="bi bi-mortarboard" aria-hidden="true"></i>{{ $studentSessions->first(fn($c) => $c->timetableOwnerId() === (int) $selectedClassId)?->grade_section ?? $lessonGroups->first()->first()->schoolClass?->grade_section ?? __('Other lessons') }}</span>
                             @endif
                             <a class="student-schedule-full-link" href="{{ route('dashboard', ['section'=>'timetable','date'=>$lessonDate->toDateString()]) }}">{{ __('View Full Schedule') }} <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
                         </div>
