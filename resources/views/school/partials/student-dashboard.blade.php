@@ -129,7 +129,12 @@
                                                     </span>
                                                     <span><strong>{{ $grades ?: $program }}</strong>
                                                         <small>{{ $lesson->subject?->name ?? __('Study break') }}</small>
-                                                        @if($lesson->teacher)<small class="study-teacher-name">{{ __('Teacher') }}: {{ $lesson->teacher->name }}</small>@endif
+                                                        @if($lesson->teacher)
+                                                            <small class="study-teacher-name">
+                                                                <img class="study-teacher-avatar" src="{{ $lesson->teacher->profile_photo_url }}" alt="" width="22" height="22" loading="lazy">
+                                                                <span>{{ __('Teacher') }}: {{ $lesson->teacher->name }}</span>
+                                                            </small>
+                                                        @endif
                                                         <small class="sd-live-lesson" data-lesson-label
                                                             data-current="{{ $lesson->subject ? __('Studying now') : __('Break in progress') }}"
                                                             @if($lesson->subject) data-next="{{ __('Up next') }}" data-completed="{{ __('Completed') }}" @endif

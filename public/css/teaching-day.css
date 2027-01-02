@@ -99,7 +99,8 @@
 .study-list time { font-size: .93em; font-weight: 800; background: color-mix(in srgb,var(--tone) 15%,var(--surface-raised, var(--surface))); padding: 9px 1cqi; border-radius: 12px; white-space: nowrap; }
 .study-icon { display: grid; place-items: center; width: clamp(34px,3.7cqi,46px); aspect-ratio: 1; color: var(--on-action, #fff); font-size: 1.4em; background: linear-gradient(155deg,#ffffff55,transparent),var(--tone); border-radius: 11px; box-shadow: 0 3px 5px color-mix(in srgb,var(--text-primary) 16%,transparent); }
 .study-list small:not([hidden]) { display: block; font-size: .84em; }
-.study-list .study-teacher-name { color: var(--text-secondary); font-size: .78em; }
+.study-list .study-teacher-name { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--text-secondary); font-size: .78em; }
+.study-list .study-teacher-avatar { width: 22px; height: 22px; flex: none; object-fit: cover; border: 1px solid var(--border-color); border-radius: 50%; }
 .sd-study [data-student-lessons],
 .sd-study :is([data-lesson-content], [data-study-group], [data-study-group] [data-session-block]) {
     display: flex;
