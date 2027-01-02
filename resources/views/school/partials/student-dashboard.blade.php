@@ -100,7 +100,9 @@
                                     @endforeach
                                 </select>
                             @elseif($lessonGroups->isNotEmpty())
-                                @php($selectedClassId = $lessonGroups->keys()->first())
+                                @php
+                                    $selectedClassId = $lessonGroups->keys()->first();
+                                @endphp
                                 <span class="student-schedule-class-label"><i class="bi bi-mortarboard" aria-hidden="true"></i>{{ $studentSessions->first(fn($c) => $c->timetableOwnerId() === (int) $selectedClassId)?->grade_section ?? $lessonGroups->first()->first()->schoolClass?->grade_section ?? __('Other lessons') }}</span>
                             @endif
                             <a class="student-schedule-full-link" href="{{ route('dashboard', ['section'=>'timetable','date'=>$lessonDate->toDateString()]) }}">{{ __('View Full Schedule') }} <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
