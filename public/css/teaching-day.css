@@ -71,6 +71,26 @@
 .study-list li:nth-child(4n+2) { --tone: var(--warning); }
 .study-list li:nth-child(4n+3) { --tone: var(--violet); }
 .study-list li:nth-child(4n) { --tone: var(--success); }
+.student-dashboard [data-student-lessons] [data-study-group] .study-list li:nth-child(4n+1) { --tone: var(--theme-tile-1, var(--primary)); }
+.student-dashboard [data-student-lessons] [data-study-group] .study-list li:nth-child(4n+2) { --tone: var(--theme-tile-2, var(--violet)); }
+.student-dashboard [data-student-lessons] [data-study-group] .study-list li:nth-child(4n+3) { --tone: var(--theme-tile-3, var(--warning)); }
+.student-dashboard [data-student-lessons] [data-study-group] .study-list li:nth-child(4n) { --tone: var(--theme-tile-4, var(--success)); }
+.student-dashboard [data-student-lessons] [data-study-group] .study-list li {
+    background: color-mix(in srgb,var(--tone) 13%,var(--surface));
+    border-color: color-mix(in srgb,var(--tone) 28%,var(--border-color));
+    border-left: 5px solid var(--tone);
+    box-shadow: 0 3px 7px color-mix(in srgb,var(--tone) 16%,transparent);
+}
+.student-dashboard [data-student-lessons] .study-list time {
+    background: color-mix(in srgb,var(--tone) 17%,var(--surface));
+    color: var(--text-primary);
+}
+.student-dashboard [data-student-lessons] .study-icon {
+    color: var(--tone);
+    background: color-mix(in srgb,var(--tone) 15%,var(--surface));
+    border: 1px solid color-mix(in srgb,var(--tone) 28%,var(--border-color));
+    box-shadow: none;
+}
 .study-list li::before {
     content: ''; position: absolute; left: -41px; width: 16px; height: 16px;
     background: color-mix(in srgb,var(--tone) 30%,var(--surface-raised, var(--surface))); border: 3px solid var(--tone);
