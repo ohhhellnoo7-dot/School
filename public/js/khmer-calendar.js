@@ -102,7 +102,8 @@
         for (const row of rows) {
             const current = isToday && row.dataset.lessonStart <= time && time < row.dataset.lessonEnd;
             const label = row.querySelector('[data-lesson-label]');
-            const status = current ? 'current' : row === next ? 'next' : isToday && time >= row.dataset.lessonEnd ? 'completed' : '';
+            const completed = panel.dataset.date < dayKey || (isToday && time >= row.dataset.lessonEnd);
+            const status = current ? 'current' : row === next ? 'next' : completed ? 'completed' : 'upcoming';
             const text = label.dataset[status] ?? '';
             if (label.textContent !== text) label.textContent = text;
             label.hidden = !text;
