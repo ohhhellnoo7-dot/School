@@ -9,6 +9,5 @@
 <div class="form-check auth-remember"><input id="remember" name="remember" type="checkbox" class="form-check-input" value="1" @checked(old('remember'))><label for="remember" class="form-check-label">{{ __('Keep me signed in') }}</label></div>
 <button class="btn btn-primary w-100 auth-submit" type="submit">{{ __('Sign in') }} <i class="bi bi-arrow-right" aria-hidden="true"></i></button>
 </form>
-<p class="auth-account">{{ __('Need an account or forgot your password?') }} <a href="#account-help">{{ __('Ask your school administrator') }}</a></p>
-<div class="auth-help" id="account-help"><i class="bi bi-info-circle" aria-hidden="true"></i><p>{{ __('Your school administrator can confirm your sign-in email, link your account, or reset your password.') }}</p></div>
+<p class="auth-account">{{ __('Need an account or forgot your password?') }} {{ __('Ask your school administrator') }}</p>
 @endsection
