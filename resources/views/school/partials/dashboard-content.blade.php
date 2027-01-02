@@ -347,7 +347,23 @@
 @endunless
 <div class="row g-3 dashboard-feature-row">
     @if($role === 'administrator')
-    <div class="col-lg-8">@include('school.partials.dashboard-revenue')</div>
+    <div class="col-12">@include('school.partials.dashboard-revenue')</div>
+    <div class="w-100"></div>
+    <div class="col-lg-8">
+        @include('school.attendance._workspace', [
+            'insights' => $dashboardAttendance['insights'],
+            'counts' => $teacherAttendanceCounts,
+            'total' => $teacherAttendanceTotal,
+            'date' => $reportDate->toDateString(),
+            'filters' => ['session' => $attendanceSession],
+            'attendanceTitle' => 'Teacher attendance report',
+            'attendanceChartId' => 'teacherAttendanceChart',
+            'attendanceActionUrl' => route('teacher-attendance.index', ['scheduled_by_date' => 1] + $reportQuery).'#teacher-attendance-records',
+            'attendanceScope' => $reportDate->isWeekend()
+                ? __('Counts teachers scheduled to work on the selected weekend date.')
+                : ($attendanceSession ?: 'All sessions').' across all programs for the selected report date.',
+        ])
+    </div>
     @endif
     @if($isParent)
         <div class="col-12 col-lg-6">@include('school.partials.dashboard-payment-coverage')</div>
@@ -435,23 +451,6 @@
 @endunless
 @endif
 @if(auth()->user()->role === 'administrator')
-<div class="mb-4">
-@include('school.attendance._workspace', [
-    'insights' => $dashboardAttendance['insights'],
-    'counts' => $teacherAttendanceCounts,
-    'total' => $teacherAttendanceTotal,
-    'date' => $reportDate->toDateString(),
-    'filters' => ['session' => $attendanceSession],
-    'attendanceTitle' => 'Teacher attendance report',
-    'attendanceChartId' => 'teacherAttendanceChart',
-    'attendanceActionUrl' => route('teacher-attendance.index', ['scheduled_by_date' => 1] + $reportQuery).'#teacher-attendance-records',
-    'attendanceScope' => $reportDate->isWeekend()
-        ? __('Counts teachers scheduled to work on the selected weekend date.')
-        : ($attendanceSession ?: 'All sessions').' across all programs for the selected report date.',
-])
-</div>
-@endif
-@if($role === 'administrator')
 <div class="row g-3 dashboard-feature-row">
     <div class="col-lg-8">@include('school.partials.monthly-attendance-trend')</div>
     <div class="col-lg-4"><section class="panel h-100"><div class="panel-header"><div class="dashboard-panel-title"><span aria-hidden="true">&#128101;</span><div><h2>Students by gender</h2><p>Different perspectives. Shared possibilities.</p></div></div></div>@php($genderTotal = collect($charts['gender'])->sum())
