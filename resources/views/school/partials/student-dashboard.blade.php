@@ -116,6 +116,24 @@
                     <p class="sd-empty" data-lesson-status role="status" hidden></p>
                     <div data-lesson-content>
                         @if($lessonGroups->isNotEmpty())
+                            @foreach($lessonGroups as $classId => $lessons)
+                                @php
+                                    $scheduleSessions = $lessons->map(fn ($lesson) => $lesson->dashboardSession())->unique()->values();
+                                @endphp
+                                <div class="student-schedule-session-summary" data-study-group="{{ $classId }}" @if(!$loop->first) hidden @endif>
+                                    @foreach($scheduleSessions as $scheduleSession)
+                                        @php
+                                            $sessionLabel = str_starts_with($scheduleSession, 'Evening ') ? 'Evening' : $scheduleSession;
+                                            $sessionIcon = match ($sessionLabel) {
+                                                'Morning' => 'sunrise-fill',
+                                                'Afternoon' => 'sun-fill',
+                                                default => 'moon-stars-fill',
+                                            };
+                                        @endphp
+                                        <span class="student-schedule-session" data-session-tone="{{ $sessionLabel }}"><i class="bi bi-{{ $sessionIcon }}" aria-hidden="true"></i>{{ __($sessionLabel) }} {{ __('Session') }}</span>
+                                    @endforeach
+                                </div>
+                            @endforeach
                             <div class="student-schedule-table-wrap">
                                 <table class="student-schedule-table">
                                     <thead>
