@@ -50,6 +50,7 @@ class StudentWorkspace
             'dashboard', 'dashboard.data', 'profile.edit', 'profile.update', 'profile.photo', 'profile.photo.destroy', 'logout',
             'students.photo', 'users.photo', 'classmates.photo', 'students.study-sessions.store',
             'timetables.index', 'timetables.data', 'classes.timetable',
+            'school-profile.logo',
             'fees.qr', 'fees.pay', 'fees.checkout', 'fees.status',
             'finance.invoice', 'finance.receipt',
             'school.days-off.announcements', 'school.tuition.announcements',
