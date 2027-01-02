@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Models\Schedule;
+use App\Models\User;
 use App\Services\TeacherManagementService;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
@@ -95,13 +96,53 @@ class AttendanceSession
             ->when($session, fn ($query) => $query->whereHas('schoolClass', fn ($classes) => $classes->where('session', $session)))
             ->whereNotNull('teacher_id')->distinct()->pluck('teacher_id');
 
+        $weekendProfiles = collect();
+        if (array_intersect($days, TeacherManagementService::WEEKEND_DAYS)) {
+            $weekendProfiles = User::where('role', 'teacher')->whereNotNull('weekend_teaching')
+                ->get(['id', 'weekend_teaching'])
+                ->filter(fn (User $teacher) => self::weekendProfileMatches($teacher->weekend_teaching, $session))
+                ->pluck('id');
+        }
+
         if ($session !== null) {
-            return $ids;
+            return $ids->merge($weekendProfiles)->unique();
         }
 
         $working = DB::table('teacher_working_periods')->whereIn('weekday', $days)->get()->groupBy('teacher_id')
             ->filter(fn ($periods) => TeacherManagementService::workingMinutes($periods) > 0);
 
-        return $ids->merge($working->keys())->unique();
+        return $ids->merge($working->keys())->merge($weekendProfiles)->unique();
+    }
+
+    private static function weekendProfileMatches(?array $profile, ?string $session): bool
+    {
+        if (! $profile) {
+            return false;
+        }
+
+        $assignments = $profile['sessions'] ?? [];
+        $primaryProgram = $profile['program'] ?? null;
+        if (! $primaryProgram && ! $assignments) {
+            return false;
+        }
+        if ($session === null) {
+            return true;
+        }
+
+        // A primary weekend program without a matching session is a general weekend assignment.
+        $primaryHasSession = $primaryProgram && collect($assignments)
+            ->contains(fn ($assignment) => ($assignment['program'] ?? null) === $primaryProgram);
+        if ($primaryProgram && ! $primaryHasSession) {
+            return true;
+        }
+
+        foreach (array_keys($assignments) as $slot) {
+            $assignedSession = str_starts_with($slot, 'evening_') ? 'Evening' : $slot;
+            if (in_array($assignedSession, self::scanNames($session), true)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }
