@@ -94,14 +94,14 @@
 .student-dashboard [data-student-lessons] .student-schedule-tab { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 36px; padding: 7px 14px; border: 1px solid var(--border-color); border-radius: 999px; background: var(--surface-raised, var(--surface)); color: var(--text-primary); font-size: .78rem; font-weight: 700; text-decoration: none; box-shadow: 0 2px 6px color-mix(in srgb,var(--text-primary) 7%,transparent); }
 .student-dashboard [data-student-lessons] .student-schedule-tab:hover { border-color: var(--action, var(--primary)); color: var(--primary); }
 .student-dashboard [data-student-lessons] .student-schedule-tab.is-active { border-color: var(--action, var(--primary)); background: var(--action, var(--primary)); color: var(--on-action, #fff); box-shadow: 0 4px 10px color-mix(in srgb,var(--action, var(--primary)) 25%,transparent); }
-.student-dashboard [data-student-lessons] .student-schedule-table-wrap { width: 100%; overflow-x: auto; }
-.student-dashboard [data-student-lessons] .student-schedule-table { width: 100%; min-width: 540px; border-collapse: separate; border-spacing: 0 7px; table-layout: fixed; color: var(--text-primary); font-size: .78rem; }
+.student-dashboard [data-student-lessons] .student-schedule-table-wrap { width: 100%; min-width: 0; max-width: 100%; overflow-x: auto; }
+.student-dashboard [data-student-lessons] .student-schedule-table { width: 100%; min-width: 0; max-width: 100%; border-collapse: separate; border-spacing: 0 7px; table-layout: fixed; color: var(--text-primary); font-size: .78rem; }
 .student-dashboard [data-student-lessons] .student-schedule-table th { padding: 9px 8px; background: var(--surface-tint); color: var(--text-secondary); font-size: .72rem; font-weight: 750; text-align: left; }
-.student-dashboard [data-student-lessons] .student-schedule-table th:first-child { border-radius: 14px 0 0 14px; padding-left: 13px; width: 22%; }
-.student-dashboard [data-student-lessons] .student-schedule-table th:nth-child(2) { width: 23%; }
-.student-dashboard [data-student-lessons] .student-schedule-table th:nth-child(3) { width: 23%; }
-.student-dashboard [data-student-lessons] .student-schedule-table th:nth-child(4) { width: 16%; }
-.student-dashboard [data-student-lessons] .student-schedule-table th:last-child { border-radius: 0 14px 14px 0; width: 16%; }
+.student-dashboard [data-student-lessons] .student-schedule-table th:first-child { border-radius: 14px 0 0 14px; padding-left: 10px; width: 25%; }
+.student-dashboard [data-student-lessons] .student-schedule-table th:nth-child(2) { width: 18%; }
+.student-dashboard [data-student-lessons] .student-schedule-table th:nth-child(3) { width: 24%; }
+.student-dashboard [data-student-lessons] .student-schedule-table th:nth-child(4) { width: 14%; }
+.student-dashboard [data-student-lessons] .student-schedule-table th:last-child { border-radius: 0 14px 14px 0; width: 19%; }
 .student-dashboard [data-student-lessons] .student-schedule-row { --schedule-tone: var(--theme-tile-1, var(--primary)); }
 .student-dashboard [data-student-lessons] .student-schedule-row:nth-child(4n+2) { --schedule-tone: var(--theme-tile-2, var(--violet)); }
 .student-dashboard [data-student-lessons] .student-schedule-row:nth-child(4n+3) { --schedule-tone: var(--success); }
@@ -111,11 +111,13 @@
 .student-dashboard [data-student-lessons] .student-schedule-row td:last-child { border-right: 1px solid color-mix(in srgb,var(--schedule-tone) 23%,var(--border-color)); border-radius: 0 14px 14px 0; }
 .student-dashboard [data-student-lessons] .student-schedule-row:hover td { background: color-mix(in srgb,var(--schedule-tone) 10%,var(--surface-raised, var(--surface))); }
 .student-dashboard [data-student-lessons] .student-schedule-time, .student-dashboard [data-student-lessons] .student-schedule-subject, .student-dashboard [data-student-lessons] .student-schedule-person, .student-dashboard [data-student-lessons] .student-schedule-room { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
-.student-dashboard [data-student-lessons] .student-schedule-time { padding: 6px 8px; border-radius: 11px; background: color-mix(in srgb,var(--schedule-tone) 14%,var(--surface)); font-variant-numeric: tabular-nums; font-weight: 750; white-space: nowrap; }
+.student-dashboard [data-student-lessons] .student-schedule-time { gap: 4px; padding: 5px 6px; border-radius: 11px; background: color-mix(in srgb,var(--schedule-tone) 14%,var(--surface)); font-size: .72rem; font-variant-numeric: tabular-nums; font-weight: 750; white-space: nowrap; }
 .student-dashboard [data-student-lessons] .student-schedule-time i, .student-dashboard [data-student-lessons] .student-schedule-subject i { flex: none; color: var(--schedule-tone); font-size: 1.25em; }
-.student-dashboard [data-student-lessons] .student-schedule-subject strong { font-weight: 750; }
-.student-dashboard [data-student-lessons] .student-schedule-person img { flex: none; width: 25px; height: 25px; object-fit: cover; border: 1px solid var(--border-color); border-radius: 50%; }
-.student-dashboard [data-student-lessons] .student-schedule-person > span { min-width: 0; }
+.student-dashboard [data-student-lessons] .student-schedule-subject { display: flex; flex-wrap: nowrap; gap: 4px; }
+.student-dashboard [data-student-lessons] .student-schedule-subject strong { flex: 1; min-width: 0; font-weight: 750; overflow-wrap: anywhere; }
+.student-dashboard [data-student-lessons] .student-schedule-person { display: flex; flex-wrap: wrap; gap: 5px; }
+.student-dashboard [data-student-lessons] .student-schedule-person img { flex: none; width: 23px; height: 23px; object-fit: cover; border: 1px solid var(--border-color); border-radius: 50%; }
+.student-dashboard [data-student-lessons] .student-schedule-person > span { min-width: 0; overflow-wrap: anywhere; }
 .student-dashboard [data-student-lessons] .student-schedule-room { flex-direction: column; align-items: flex-start; gap: 1px; }
 .student-dashboard [data-student-lessons] .student-schedule-room strong { padding: 2px 8px; border-radius: 999px; background: color-mix(in srgb,var(--schedule-tone) 14%,var(--surface)); }
 .student-dashboard [data-student-lessons] .student-schedule-room small { color: var(--text-secondary); font-size: .82em; }
@@ -125,6 +127,7 @@
 .student-dashboard [data-student-lessons] .student-schedule-status[data-status="current"] { background: color-mix(in srgb,var(--success) 15%,var(--surface)); color: var(--success); }
 .student-dashboard [data-student-lessons] .student-schedule-status[data-status="completed"] { background: color-mix(in srgb,var(--success) 10%,var(--surface)); color: var(--success); }
 .student-dashboard [data-student-lessons] tbody[data-study-group] { display: table-row-group; flex: initial; justify-content: initial; }
+.student-dashboard [data-student-lessons] [data-lesson-content] { justify-content: flex-start; }
 .sd-study [data-student-lessons],
 .sd-study :is([data-lesson-content], [data-study-group], [data-study-group] [data-session-block]) {
     display: flex;
